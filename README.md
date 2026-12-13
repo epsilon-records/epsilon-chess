@@ -59,16 +59,3 @@ swift build -c release --product epsilon-uci
 ```
 
 The **Elo gauntlet** workflow (Actions tab → Elo gauntlet → Run workflow) plays it against Stockfish limited to fixed `UCI_Elo` levels with [fastchess](https://github.com/Disservin/fastchess), from 64 balanced openings with colors swapped, and writes the fitted rating with a 95% interval to the run summary. About 200 games per level gives roughly ±40. Treat the number as approximate: Stockfish calibrated `UCI_Elo` at longer time controls.
-
-## Rust engine
-
-`engine/` is the engine rewritten in Rust: bitboard move generation with make/unmake, Zobrist hashing with repetition detection, and the same alpha-beta search and evaluation as the Swift engine, behind a UCI front end.
-
-```sh
-cd engine
-cargo test --release            # perft on five reference positions, hashing, search
-cargo run --release             # UCI; also: go perft 6, bench 6, d
-```
-
-The app still uses the Swift engine; it will call the Rust search through a C interface next. The Elo gauntlet plays the Rust engine by default (`engine: procedure` plays the Swift one).
-
