@@ -141,3 +141,7 @@ Actions tab.
 
 Work on a branch and open a pull request; CI must pass before merging. Engine changes should
 keep perft exact and should not lose Elo in the gauntlet.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Epsilon Records LLC.
