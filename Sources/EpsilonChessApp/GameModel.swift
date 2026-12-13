@@ -63,6 +63,27 @@ final class GameModel {
         }
     }
 
+    /// Starts a drag from `square` if it holds one of the player's pieces on their turn.
+    /// The piece becomes the selection, so its legal targets show while dragging.
+    func beginDrag(_ square: Int) -> Bool {
+        guard isHumanTurn, let piece = position.board[square], piece.color == humanColor else { return false }
+        selected = square
+        return true
+    }
+
+    /// Ends a drag. A drop on a legal square plays the move (asking for the piece on a promotion);
+    /// any other drop puts the piece back and keeps it selected, so a click can still finish the move.
+    func drop(from: Int, to: Int?) {
+        guard isHumanTurn, let to, to != from else { return }
+        let options = position.legalMoves().filter { $0.from == from && $0.to == to }
+        if options.count > 1 {
+            selected = from
+            promotionChoices = options
+        } else if let move = options.first {
+            play(move)
+        }
+    }
+
     func play(_ move: Move) {
         selected = nil
         promotionChoices = nil
