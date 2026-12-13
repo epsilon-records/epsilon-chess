@@ -1,0 +1,15 @@
+//! The Epsilon Chess engine.
+//!
+//! Bitboard move generation with make/unmake, alpha-beta search and a UCI front end
+//! (`epsilon-engine`). The macOS app keeps its Swift rules and procedure explanations and
+//! will call this search through a C interface.
+
+pub mod attacks;
+pub mod board;
+pub mod eval;
+pub mod search;
+pub mod types;
+
+pub use board::{Board, START_FEN};
+pub use search::{Limits, SearchLine, Searcher};
+pub use types::Move;

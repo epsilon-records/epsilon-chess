@@ -1,0 +1,32 @@
+name: Rust engine
+
+on:
+  push:
+    branches: [main]
+    paths: [engine/**, .github/workflows/engine.yml]
+  pull_request:
+    paths: [engine/**, .github/workflows/engine.yml]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal && cargo --version
+      - name: Test (perft, hashing, search)
+        run: cargo test --release
+      - name: UCI smoke test and speed
+        run: |
+          cargo build --release
+          out=$( (printf 'uci\nisready\ngo perft 5\nbench 6\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\n'; sleep 2; printf 'quit\n') | target/release/epsilon-engine)
+          echo "$out"
+          echo "$out" | grep -q '^uciok$'
+          echo "$out" | grep -q '^bestmove a1a8$'
+          echo "$out" | grep -q '^perft 5: 4865609 nodes'
+          echo "$out" | grep '^bench' >> "$GITHUB_STEP_SUMMARY"
