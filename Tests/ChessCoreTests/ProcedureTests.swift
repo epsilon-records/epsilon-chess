@@ -2,7 +2,8 @@
 import XCTest
 
 final class ProcedureTests: XCTestCase {
-    private let engine = ProcedureEngine()
+    /// Fixed depth, so results do not depend on the speed of the machine running the tests.
+    private let engine = ProcedureEngine(limits: .fixed(depth: 4))
 
     private func decide(_ fen: String, file: StaticString = #filePath, line: UInt = #line) -> Decision? {
         guard let p = Position(fen: fen) else {
@@ -109,6 +110,51 @@ final class ProcedureTests: XCTestCase {
         }
         let be6 = engine.analyse(Move(from: Sq.parse("c8")!, to: Sq.parse("e6")!), in: p)
         XCTAssertEqual(be6?.risk, 400)
+    }
+
+    // Search: positions checked with Stockfish.
+
+    func testFindsSmotheredMateByQueenSacrifice() {
+        // Qg8+! Rxg8 Nf7#. One move ahead the queen is simply lost.
+        let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1")
+        XCTAssertEqual(d?.san, "Qg8+")
+        XCTAssertEqual(d?.source, .checkmate)
+        XCTAssertEqual(d?.line, "Qg8+ Rxg8 Nf7#")
+        XCTAssertEqual(d?.evaluation, "mate in 2")
+    }
+
+    func testFindsQuietMateInTwo() {
+        // Kf7! (no check) Kh7 Rh1#. Only the full-width search sees a quiet first move.
+        let d = decide("7k/8/5K2/8/8/8/8/6R1 w - - 0 1")
+        XCTAssertEqual(d?.san, "Kf7")
+        XCTAssertEqual(d?.evaluation, "mate in 2")
+    }
+
+    func testFindsQuietRookMateInTwo() {
+        // Rh1! Kf8 Rh8#.
+        let d = decide("6k1/8/5K2/8/8/8/8/1R6 w - - 0 1")
+        XCTAssertEqual(d?.san, "Rh1")
+        XCTAssertEqual(d?.evaluation, "mate in 2")
+    }
+
+    func testFindsTwoMoveCombination() {
+        // Rxd7 Rxd7 Nf6+ and Nxd7, or Nf6+ first: both win a piece (Stockfish +2.2).
+        let d = decide("3r2k1/p2b1p1p/1p6/8/4N3/8/5PPP/3R2K1 w - - 0 1")
+        XCTAssertTrue(["Rxd7", "Nf6+"].contains(d?.san ?? ""), d?.san ?? "nil")
+        XCTAssertFalse(d?.line.isEmpty ?? true)
+    }
+
+    func testPrefersMateInOneToLongerMates() {
+        // Re8# and Qd8# mate at once; Stockfish also sees longer mates that must not be preferred.
+        let d = decide("6k1/5ppp/8/8/8/8/r4PPP/3QR1K1 w - - 0 1")
+        XCTAssertTrue(["Re8#", "Qd8#"].contains(d?.san ?? ""), d?.san ?? "nil")
+    }
+
+    func testEvaluationFormatting() {
+        XCTAssertEqual(formatEvaluation(140), "+1.4")
+        XCTAssertEqual(formatEvaluation(-30), "-0.3")
+        XCTAssertEqual(formatEvaluation(SearchScore.mate - 3), "mate in 2")
+        XCTAssertEqual(formatEvaluation(-(SearchScore.mate - 4)), "mated in 2")
     }
 
     func testExplainsAllSevenSteps() {

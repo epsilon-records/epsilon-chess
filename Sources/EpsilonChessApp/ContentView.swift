@@ -97,6 +97,21 @@ struct DecisionView: View {
                 Text(decision.summary)
                     .font(.callout)
             }
+            if !decision.line.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("Line")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(decision.line)
+                        .font(.callout.monospaced())
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let evaluation = decision.evaluation {
+                        Text(evaluation)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(decision.notes) { note in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

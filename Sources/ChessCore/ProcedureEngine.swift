@@ -27,7 +27,7 @@ public enum ProcedureStep: Int, CaseIterable, Sendable, Identifiable {
 
 /// Which part of the procedure produced the chosen move.
 public enum DecisionSource: Sendable, Equatable {
-    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate
+    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate, combination
 
     public var label: String {
         switch self {
@@ -40,12 +40,13 @@ public enum DecisionSource: Sendable, Equatable {
         case .quiet: return "Quiet move"
         case .damageControl: return "Damage control"
         case .stalemate: return "Draw by stalemate"
+        case .combination: return "Combination"
         }
     }
 
     var step: ProcedureStep? {
         switch self {
-        case .checkmate, .attack: return .attack
+        case .checkmate, .attack, .combination: return .attack
         case .fork: return .fork
         case .pin, .skewer: return .pin
         case .defense: return .defense
@@ -68,13 +69,22 @@ public struct Decision: Sendable {
     public let source: DecisionSource
     public let summary: String
     public let notes: [StepNote]
+    /// The line the search expects, in algebraic notation; empty when no search ran.
+    public let line: String
+    /// The search's evaluation for the mover, such as "+1.4" or "mate in 3"; nil when no search ran.
+    public let evaluation: String?
 }
 
 /// Chooses moves by running the procedure: the opponent's threat first, then fork, pin,
 /// attack and defense, executed with the least valuable unit and verified against the
 /// opponent's best reply.
 public struct ProcedureEngine: Sendable {
-    public init() {}
+    /// Look-ahead used to verify the procedure's move (step 7) and to find forced mates.
+    public let limits: SearchLimits
+
+    public init(limits: SearchLimits = .play) {
+        self.limits = limits
+    }
 
     // MARK: Candidate analysis
 
@@ -403,8 +413,44 @@ public struct ProcedureEngine: Sendable {
                 best = c
             }
         }
-        let chosenSource = source(of: best, currentThreat: currentThreat)
+        // Step 7, deepened: search forced mates, then verify the procedure's move by
+        // look-ahead. The search overrides it only for a mate or a clearly better line.
+        var searchSource: DecisionSource?
+        var lineMoves: [Move] = []
+        var evaluation: Int?
+        var searchedDepth = 0
+        var searchedNodes = 0
+        if !best.mates {
+            let searcher = Searcher(timeLimit: limits.timeLimit)
+            if let mate = searcher.mateByChecks(p, maxMoves: limits.mateSearchMoves),
+               let c = candidates.first(where: { $0.move == mate[0] }) {
+                best = c
+                searchSource = .checkmate
+                lineMoves = mate
+                evaluation = SearchScore.mate - mate.count
+            } else if let root = searcher.bestLine(p, maxDepth: limits.maxDepth) {
+                let verifier = Searcher(timeLimit: nil)
+                let procedure = verifier.score(of: best.move, in: p, depth: root.depth)
+                lineMoves = procedure.pv
+                evaluation = procedure.score
+                searchedDepth = root.depth
+                searchedNodes = root.nodes + verifier.nodes
+                let rootMates = root.score >= SearchScore.mateThreshold
+                if root.move != best.move, rootMates || root.score > procedure.score + 60,
+                   let c = candidates.first(where: { $0.move == root.move }) {
+                    best = c
+                    searchSource = rootMates ? .checkmate : .combination
+                    lineMoves = root.pv
+                    evaluation = root.score
+                } else if procedure.score >= SearchScore.mateThreshold {
+                    searchSource = .checkmate
+                }
+            }
+        }
+        let chosenSource = searchSource ?? source(of: best, currentThreat: currentThreat)
         let decisiveStep = chosenSource.step
+        let lineText = p.sanLine(lineMoves)
+        let evaluationText = evaluation.map(formatEvaluation)
 
         func san(_ c: Candidate) -> String { p.san(c.move) }
         func top(_ list: [Candidate], by key: (Candidate) -> Int) -> Candidate? {
@@ -458,7 +504,9 @@ public struct ProcedureEngine: Sendable {
 
         // 4. Attack: checks, captures, threats
         let attacks = safe.filter { $0.givesCheck || $0.captureGain > 0 || $0.threatGain > 0 || $0.mates }
-        if let a = top(attacks, by: score) {
+        if searchSource != nil {
+            note(.attack, "\(san(best)) leads by force to: \(lineText) (\(evaluationText ?? "")).")
+        } else if let a = top(attacks, by: score) {
             var parts: [String] = []
             if a.mates { parts.append("checkmate") } else if a.givesCheck { parts.append("check") }
             if let promo = a.move.promotion {
@@ -502,14 +550,27 @@ public struct ProcedureEngine: Sendable {
         // 7. Verification
         if best.mates {
             note(.verification, "\(san(best)) is checkmate; no reply exists.")
+        } else if searchSource == .checkmate {
+            note(.verification, "Forced mate found by search: \(lineText).")
+        } else if searchedDepth > 0 {
+            let oneMove = best.risk == 0
+                ? "the opponent cannot win material, fork or mate in one"
+                : "the worst case one move ahead is that \(best.riskReason)"
+            note(.verification, "After \(san(best)), \(oneMove). Searched \(searchedDepth) plies (\(searchedNodes) positions); expected line \(lineText), evaluation \(evaluationText ?? "0.0").")
         } else if best.risk == 0 {
             note(.verification, "After \(san(best)), the opponent cannot win material, fork or mate in one.")
         } else {
             note(.verification, "After \(san(best)), the worst case is that \(best.riskReason).")
         }
 
-        let summary = summaryText(best, source: chosenSource, in: p)
-        return Decision(move: best.move, san: san(best), source: chosenSource, summary: summary, notes: notes)
+        var summary = summaryText(best, source: chosenSource, in: p)
+        if searchSource == .checkmate, let e = evaluationText, lineMoves.count > 1 {
+            summary = "\(san(best)) forces \(e): \(lineText)."
+        } else if searchSource == .combination {
+            summary = "\(san(best)) wins by force (\(evaluationText ?? "")): \(lineText)."
+        }
+        return Decision(move: best.move, san: san(best), source: chosenSource, summary: summary, notes: notes,
+                        line: lineText, evaluation: evaluationText)
     }
 
     private func defenseKind(_ c: Candidate, threats: [(square: Int, loss: Int)], in p: Position) -> String {
@@ -554,8 +615,23 @@ public struct ProcedureEngine: Sendable {
             return "Every move loses something; \(move) loses the least."
         case .stalemate:
             return "\(move) stalemates the opponent: the game is drawn."
+        case .combination:
+            return "\(move) starts a combination found by search."
         }
     }
+}
+
+/// Formats a search score for the mover: "+1.4", "-0.3" or "mate in 3".
+func formatEvaluation(_ score: Int) -> String {
+    if score >= SearchScore.mateThreshold {
+        let moves = (SearchScore.mate - score + 1) / 2
+        return "mate in \(moves)"
+    }
+    if score <= -SearchScore.mateThreshold {
+        let moves = (SearchScore.mate + score + 1) / 2
+        return "mated in \(moves)"
+    }
+    return String(format: "%+.1f", Double(score) / 100)
 }
 
 /// Formats centipawns as pawns, for example 300 → "3 pawns".
