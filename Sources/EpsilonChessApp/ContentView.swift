@@ -33,7 +33,7 @@ struct SidePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Procedure Chess")
+                Text("Epsilon Chess")
                     .font(.title2.weight(.semibold))
                 Text(model.status)
                     .font(.headline)

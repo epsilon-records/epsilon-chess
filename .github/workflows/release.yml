@@ -1,6 +1,6 @@
 name: Release
 
-# Builds, tests and publishes a macOS release with ProcedureChess.app attached.
+# Builds, tests and publishes a macOS release with Epsilon Chess.app attached.
 # Start it by pushing a tag (git tag v1.0.0 && git push origin v1.0.0), or from the
 # Actions tab with a version number, which creates the tag on main.
 on:
@@ -42,8 +42,8 @@ jobs:
           BUILD: ${{ github.run_number }}
         run: |
           scripts/bundle-app.sh
-          mv build/ProcedureChess.zip "build/ProcedureChess-${VERSION}-macOS.zip"
-          shasum -a 256 "build/ProcedureChess-${VERSION}-macOS.zip" | tee build/SHA256SUMS.txt
+          mv build/EpsilonChess.zip "build/EpsilonChess-${VERSION}-macOS.zip"
+          shasum -a 256 "build/EpsilonChess-${VERSION}-macOS.zip" | tee build/SHA256SUMS.txt
 
       - name: Publish release
         env:
@@ -52,11 +52,11 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           cat > build/notes.md <<EOF
-          Procedure Chess ${VERSION} for macOS 14 (Sonoma) or later, Apple silicon.
+          Epsilon Chess ${VERSION} for macOS 14 (Sonoma) or later, Apple silicon.
 
           ## Install
-          1. Download \`ProcedureChess-${VERSION}-macOS.zip\` below and unzip it.
-          2. Move **ProcedureChess.app** to Applications.
+          1. Download \`EpsilonChess-${VERSION}-macOS.zip\` below and unzip it.
+          2. Move **Epsilon Chess.app** to Applications.
           3. The app is not notarized. The first time, right-click it and choose **Open**, then **Open** again.
              If macOS still refuses, use **Open Anyway** in System Settings › Privacy & Security.
 
@@ -64,9 +64,9 @@ jobs:
           defense, least valuable unit, verification) and shows which step decided it.
           EOF
           gh release create "$TAG" \
-            --title "Procedure Chess ${VERSION}" \
+            --title "Epsilon Chess ${VERSION}" \
             --target "${GITHUB_SHA}" \
             --notes-file build/notes.md \
             --generate-notes \
-            "build/ProcedureChess-${VERSION}-macOS.zip" \
+            "build/EpsilonChess-${VERSION}-macOS.zip" \
             build/SHA256SUMS.txt

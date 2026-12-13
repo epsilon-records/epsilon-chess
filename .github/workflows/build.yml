@@ -22,14 +22,14 @@ jobs:
         run: swift test -c release -Xswiftc -enable-testing
 
       - name: Build app
-        run: swift build -c release --product ProcedureChess
+        run: swift build -c release --product EpsilonChess
 
-      - name: Bundle ProcedureChess.app
+      - name: Bundle Epsilon Chess.app
         run: scripts/bundle-app.sh
 
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
-          name: ProcedureChess-app
-          path: build/ProcedureChess.zip
+          name: EpsilonChess-app
+          path: build/EpsilonChess.zip
           if-no-files-found: error

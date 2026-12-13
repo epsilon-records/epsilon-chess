@@ -1,31 +1,41 @@
 #!/usr/bin/env bash
 # Wraps the release binary from `swift build -c release` in a macOS .app bundle,
-# signs it ad hoc and zips it to build/ProcedureChess.zip.
+# adds the app icon, signs it ad hoc and zips it to build/EpsilonChess.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Build first: --show-bin-path only prints the directory, so without this a clean
 # checkout has no binary and a dirty one would package a stale build.
-swift build -c release --product ProcedureChess
-BIN="$(swift build -c release --show-bin-path)/ProcedureChess"
-APP="build/ProcedureChess.app"
+swift build -c release --product EpsilonChess
+BIN="$(swift build -c release --show-bin-path)/EpsilonChess"
+APP="build/Epsilon Chess.app"
 # Version shown in Finder and About; the release workflow passes the tag (v1.2.3 -> 1.2.3).
 VERSION="${VERSION:-1.0.0}"
 BUILD="${BUILD:-1}"
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/ProcedureChess"
+cp "$BIN" "$APP/Contents/MacOS/EpsilonChess"
+
+# App icon: every size macOS asks for, from the 1024 px master (scripts/make-icon.py draws it).
+ICONSET="build/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    sips -z "$((size * 2))" "$((size * 2))" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Procedure Chess</string>
-    <key>CFBundleDisplayName</key><string>Procedure Chess</string>
-    <key>CFBundleIdentifier</key><string>com.natehouk.procedurechess</string>
-    <key>CFBundleExecutable</key><string>ProcedureChess</string>
+    <key>CFBundleName</key><string>Epsilon Chess</string>
+    <key>CFBundleDisplayName</key><string>Epsilon Chess</string>
+    <key>CFBundleIdentifier</key><string>com.epsilonrecords.chess</string>
+    <key>CFBundleExecutable</key><string>EpsilonChess</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD}</string>
@@ -36,6 +46,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+plutil -lint "$APP/Contents/Info.plist"
+test -s "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --sign - "$APP"
-ditto -c -k --keepParent "$APP" build/ProcedureChess.zip
+ditto -c -k --keepParent "$APP" build/EpsilonChess.zip
 echo "Built $APP"

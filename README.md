@@ -1,4 +1,6 @@
-# Procedure Chess
+# Epsilon Chess
+
+<img src="Resources/AppIcon.png" alt="Epsilon Chess app icon" width="128">
 
 A native macOS chess game (SwiftUI, macOS 14+). The computer chooses every move with the
 seven-step procedure from *A Systematic Procedure for Move Selection in Chess*, and shows
@@ -6,16 +8,16 @@ which step decided it.
 
 ## Download
 
-Get the latest `ProcedureChess-<version>-macOS.zip` from [Releases](https://github.com/natehouk/chess/releases) (macOS 14+, Apple silicon). The app is not notarized: the first time, right-click it and choose **Open**.
+Get the latest `EpsilonChess-<version>-macOS.zip` from [Releases](https://github.com/natehouk/chess/releases) (macOS 14+, Apple silicon). The app is not notarized: the first time, right-click it and choose **Open**.
 
 To publish a release, push a tag (`git tag v1.2.0 && git push origin v1.2.0`) or run the **Release** workflow from the Actions tab with a version number.
 
 ## Run it
 
-- **Xcode:** open `Package.swift`, choose the **ProcedureChess** scheme and **My Mac**, then press ⌘R.
-- **Terminal:** `swift run ProcedureChess`
+- **Xcode:** open `Package.swift`, choose the **EpsilonChess** scheme and **My Mac**, then press ⌘R.
+- **Terminal:** `swift run EpsilonChess`
 - **Tests:** `swift test` (faster in release mode: `swift test -c release -Xswiftc -enable-testing`)
-- **App bundle:** `scripts/bundle-app.sh` builds `build/ProcedureChess.app` (ad-hoc signed). CI attaches it to every run as the `ProcedureChess-app` artifact.
+- **App bundle:** `scripts/bundle-app.sh` builds `build/Epsilon Chess.app` (ad-hoc signed). CI attaches it to every run as the `EpsilonChess-app` artifact.
 
 ## How the computer chooses a move
 
@@ -39,7 +41,8 @@ explains itself. It will not see combinations longer than one move plus one repl
 ## Layout
 
 - `Sources/ChessCore`: rules (FEN, legal moves, castling, en passant, promotion, SAN, game results), static exchange evaluation, and `ProcedureEngine`.
-- `Sources/ProcedureChessApp`: SwiftUI app with board, reasoning panel, hint, take-back and board flip.
+- `Sources/EpsilonChessApp`: SwiftUI app with board, reasoning panel, hint, take-back and board flip.
+- `Resources/AppIcon.png`: the 1024 px app icon master, drawn by `scripts/make-icon.py`; `bundle-app.sh` turns it into `AppIcon.icns`.
 - `Tests/ChessCoreTests`: perft move-count tests against published reference values, plus procedure tests (mate in one, knight fork, least valuable unit, verification, defense).
 
 ## Shortcuts
