@@ -27,7 +27,7 @@ public enum ProcedureStep: Int, CaseIterable, Sendable, Identifiable {
 
 /// Which part of the procedure produced the chosen move.
 public enum DecisionSource: Sendable, Equatable {
-    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl
+    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate
 
     public var label: String {
         switch self {
@@ -39,6 +39,7 @@ public enum DecisionSource: Sendable, Equatable {
         case .defense: return "Defense"
         case .quiet: return "Quiet move"
         case .damageControl: return "Damage control"
+        case .stalemate: return "Draw by stalemate"
         }
     }
 
@@ -48,7 +49,7 @@ public enum DecisionSource: Sendable, Equatable {
         case .fork: return .fork
         case .pin, .skewer: return .pin
         case .defense: return .defense
-        case .quiet, .damageControl: return nil
+        case .quiet, .damageControl, .stalemate: return nil
         }
     }
 }
@@ -84,6 +85,10 @@ public struct ProcedureEngine: Sendable {
         var captureGain = 0
         var givesCheck = false
         var mates = false
+        /// The move leaves the opponent without a legal move and not in check: a draw.
+        var stalemates = false
+        /// What a draw is worth to the mover against the current material balance.
+        var drawValue = 0
         var risk = 0
         var riskReason = ""
         var forkGain = 0
@@ -113,8 +118,15 @@ public struct ProcedureEngine: Sendable {
         c.captureGain = (p.capturedPiece(m)?.kind.value ?? 0)
             + (m.promotion.map { $0.value - PieceKind.pawn.value } ?? 0)
         c.givesCheck = after.isInCheck
-        c.mates = c.givesCheck && !after.hasLegalMove
+        let opponentHasMove = after.hasLegalMove
+        c.mates = c.givesCheck && !opponentHasMove
         if c.mates { return c }
+        c.stalemates = !c.givesCheck && !opponentHasMove
+        if c.stalemates {
+            // Scored as a draw, never as the material the move would otherwise win.
+            c.drawValue = -materialBalance(of: us, in: p)
+            return c
+        }
 
         (c.risk, c.riskReason) = verify(after, us: us)
 
@@ -168,6 +180,16 @@ public struct ProcedureEngine: Sendable {
             if next.isInCheck && !next.hasLegalMove {
                 return (100_000, "it allows checkmate with \(after.san(reply))")
             }
+            // Captures by the reply, including en passant (where the pawn taken is not on
+            // the landing square), net of what we win back by recapturing there.
+            if let victim = after.capturedPiece(reply), victim.color == us {
+                let promotion = reply.promotion.map { $0.value - PieceKind.pawn.value } ?? 0
+                let loss = victim.kind.value + promotion - max(0, next.exchangeGain(at: reply.to, by: us))
+                if loss > worst {
+                    worst = loss
+                    reason = "\(after.san(reply)) wins material (about \(pawns(loss)))"
+                }
+            }
             let fork = forkGain(in: next, forker: reply.to, attacker: us.opposite)
             if fork.gain > worst {
                 worst = fork.gain
@@ -201,9 +223,10 @@ public struct ProcedureEngine: Sendable {
         guard targets.count >= 2 else { return (0, []) }
         gains.sort(by: >)
         // The opponent saves the most valuable target; a check leaves the other one hanging.
-        var gain = hitsKing ? (gains.first ?? 0) : (gains.count >= 2 ? gains[1] : 0)
-        // A fork only works if the forking piece cannot simply be taken.
-        gain = max(0, gain - pos.exposure(of: forker))
+        let gain = hitsKing ? (gains.first ?? 0) : (gains.count >= 2 ? gains[1] : 0)
+        // A fork only works if the forking piece cannot simply be taken: if the opponent
+        // can win it, they take it instead of conceding a target.
+        if pos.exposure(of: forker) > 0 { return (0, []) }
         return (gain, gain > 0 ? targets : [])
     }
 
@@ -300,6 +323,13 @@ public struct ProcedureEngine: Sendable {
         return score
     }
 
+    /// Our material minus the opponent's, in centipawns.
+    func materialBalance(of us: PieceColor, in p: Position) -> Int {
+        p.board.compactMap { $0 }.reduce(0) { total, piece in
+            total + (piece.color == us ? piece.kind.value : -piece.kind.value)
+        }
+    }
+
     /// Step 6: cheaper units score higher when they do the same job.
     func unitBonus(_ c: Candidate) -> Int {
         max(0, (1000 - c.mover.kind.exchangeValue) / 50)
@@ -307,12 +337,14 @@ public struct ProcedureEngine: Sendable {
 
     func score(_ c: Candidate) -> Int {
         if c.mates { return 1_000_000 }
+        if c.stalemates { return c.drawValue }
         let motif = max(c.forkGain, c.lineValue, c.attackValue)
         return c.net + motif + c.quiet / 2 + unitBonus(c)
     }
 
     func source(of c: Candidate, currentThreat: Int) -> DecisionSource {
         if c.mates { return .checkmate }
+        if c.stalemates { return .stalemate }
         if c.net >= 0 {
             if c.forkGain > 0 { return .fork }
             if c.skewerGain > 0 && c.skewerGain >= c.pinValue + c.pileOnGain { return .skewer }
@@ -352,7 +384,7 @@ public struct ProcedureEngine: Sendable {
         func top(_ list: [Candidate], by key: (Candidate) -> Int) -> Candidate? {
             list.max { key($0) < key($1) }
         }
-        let safe = candidates.filter { $0.net >= 0 }
+        let safe = candidates.filter { $0.net >= 0 && !$0.stalemates }
 
         var notes: [StepNote] = []
         func note(_ step: ProcedureStep, _ text: String) {
@@ -374,7 +406,11 @@ public struct ProcedureEngine: Sendable {
         }
 
         // 2. Fork
-        if let f = top(safe.filter { $0.forkGain > 0 }, by: { $0.forkGain + $0.net }) {
+        // When the fork decided the move, describe the move actually played.
+        let forkNote: Candidate? = decisiveStep == .fork
+            ? best
+            : top(safe.filter { $0.forkGain > 0 }, by: { $0.forkGain + $0.net })
+        if let f = forkNote {
             let names = f.forkTargets.compactMap { s in f.after.board[s].map { "\($0.kind.name) on \(Sq.name(s))" } }
             note(.fork, "\(san(f)) attacks the \(names.joined(separator: " and ")), winning about \(pawns(f.forkGain)).")
         } else {
@@ -399,6 +435,9 @@ public struct ProcedureEngine: Sendable {
         if let a = top(attacks, by: score) {
             var parts: [String] = []
             if a.mates { parts.append("checkmate") } else if a.givesCheck { parts.append("check") }
+            if let promo = a.move.promotion {
+                parts.append("promotes to a \(promo.name) (about \(pawns(promo.value - PieceKind.pawn.value)) gained)")
+            }
             if a.captureGain > 0, let victim = p.capturedPiece(a.move) {
                 parts.append("captures the \(victim.kind.name), net about \(pawns(a.net))")
             }
@@ -413,7 +452,7 @@ public struct ProcedureEngine: Sendable {
         // 5. Defense
         if currentThreat == 0 && !p.isInCheck {
             note(.defense, "Nothing to defend.")
-        } else if let d = top(candidates.filter { $0.risk < max(currentThreat, 1) || p.isInCheck }, by: score) {
+        } else if let d = top(candidates.filter { !$0.stalemates && ($0.risk < max(currentThreat, 1) || p.isInCheck) }, by: score) {
             note(.defense, "\(san(d)) \(defenseKind(d, threats: threats, in: p)).")
         } else {
             note(.defense, "No move saves all the material; limiting the loss.")
@@ -483,6 +522,8 @@ public struct ProcedureEngine: Sendable {
             return "No tactic found; \(move) improves the position safely."
         case .damageControl:
             return "Every move loses something; \(move) loses the least."
+        case .stalemate:
+            return "\(move) stalemates the opponent: the game is drawn."
         }
     }
 }

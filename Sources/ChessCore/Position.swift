@@ -106,8 +106,17 @@ public struct Position: Hashable, Sendable {
     }
 
     /// Identifies a position for the repetition rule: placement, side, castling and en passant.
+    /// The en passant square counts only when a legal en passant capture exists.
     public var repetitionKey: String {
-        fen.split(separator: " ").prefix(4).joined(separator: " ")
+        var parts = fen.split(separator: " ").prefix(4).map(String.init)
+        if enPassant != nil, !legalMoves().contains(where: { $0.isEnPassant }) {
+            parts[3] = "-"
+        }
+        return parts.joined(separator: " ")
+    }
+
+    static func increment(_ counter: Int) -> Int {
+        counter == Int.max ? counter : counter + 1
     }
 
     // MARK: Attacks
@@ -235,7 +244,9 @@ public struct Position: Hashable, Sendable {
                     guard let t = Sq.make(f + df, r + dir) else { continue }
                     if let target = board[t] {
                         if target.color != us { addPawnMove(&moves, from: s, to: t) }
-                    } else if t == enPassant {
+                    } else if t == enPassant, Sq.rank(t) == (us == .white ? 5 : 2),
+                              board[t - 8 * dir] == Piece(.pawn, us.opposite) {
+                        // Only a real en passant target: the right rank, with the enemy pawn behind it.
                         moves.append(Move(from: s, to: t, isEnPassant: true))
                     }
                 }
@@ -346,8 +357,9 @@ public struct Position: Hashable, Sendable {
         next.castling.subtract(Position.rightsLost(touching: m.from))
         next.castling.subtract(Position.rightsLost(touching: m.to))
         next.enPassant = (piece.kind == .pawn && abs(m.to - m.from) == 16) ? (m.from + m.to) / 2 : nil
-        next.halfmoveClock = (piece.kind == .pawn || captured != nil) ? 0 : halfmoveClock + 1
-        if us == .black { next.fullmoveNumber += 1 }
+        // Counters saturate rather than overflow, so a FEN with huge counters cannot trap.
+        next.halfmoveClock = (piece.kind == .pawn || captured != nil) ? 0 : Position.increment(halfmoveClock)
+        if us == .black { next.fullmoveNumber = Position.increment(fullmoveNumber) }
         next.sideToMove = us.opposite
         return next
     }
@@ -391,11 +403,19 @@ public struct Position: Hashable, Sendable {
         return text
     }
 
-    /// True when neither side can possibly deliver mate (K v K, K+minor v K).
+    /// True when neither side can possibly deliver mate: K v K, K+minor v K, or only
+    /// bishops left, all on squares of one colour. Opposite-coloured bishops are not a dead draw.
     public var hasInsufficientMaterial: Bool {
-        let pieces = board.compactMap { $0 }.filter { $0.kind != .king }
-        if pieces.isEmpty { return true }
-        if pieces.count == 1, pieces[0].kind == .knight || pieces[0].kind == .bishop { return true }
+        let others = (0..<64).compactMap { s -> (square: Int, piece: Piece)? in
+            guard let p = board[s], p.kind != .king else { return nil }
+            return (s, p)
+        }
+        if others.isEmpty { return true }
+        if others.count == 1, others[0].piece.kind == .knight || others[0].piece.kind == .bishop { return true }
+        if others.allSatisfy({ $0.piece.kind == .bishop }) {
+            let colours = Set(others.map { (Sq.file($0.square) + Sq.rank($0.square)) % 2 })
+            return colours.count == 1
+        }
         return false
     }
 }

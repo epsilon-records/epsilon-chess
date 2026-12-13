@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Build first: --show-bin-path only prints the directory, so without this a clean
+# checkout has no binary and a dirty one would package a stale build.
+swift build -c release --product ProcedureChess
 BIN="$(swift build -c release --show-bin-path)/ProcedureChess"
 APP="build/ProcedureChess.app"
 

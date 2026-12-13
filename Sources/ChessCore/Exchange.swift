@@ -28,10 +28,15 @@ extension Position {
                 probe[target] = attacker
                 if Position.leastValuableAttacker(on: probe, of: target, by: side.opposite) != nil { break }
             }
-            gains.append(onSquare - (gains.last ?? 0))
-            onSquare = attacker.kind.exchangeValue
+            // A pawn capturing onto the last rank promotes (to a queen): it gains the
+            // promotion and leaves a queen on the square for any recapture.
+            let promotes = attacker.kind == .pawn && (Sq.rank(target) == 0 || Sq.rank(target) == 7)
+            let placed = promotes ? Piece(.queen, attacker.color) : attacker
+            let promotionGain = promotes ? PieceKind.queen.value - PieceKind.pawn.value : 0
+            gains.append(onSquare + promotionGain - (gains.last ?? 0))
+            onSquare = placed.kind.exchangeValue
             board[from] = nil
-            board[target] = attacker
+            board[target] = placed
             side = side.opposite
         }
         guard !gains.isEmpty else { return 0 }

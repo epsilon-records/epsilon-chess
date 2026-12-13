@@ -81,6 +81,44 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(stalemate.result, .stalemate)
     }
 
+    func testStaticExchangeCountsPromotion() {
+        // axb8=Q wins the rook (5) and turns a pawn into a queen (+8).
+        let p = position("1r5k/P7/8/8/8/8/8/7K w - - 0 1")
+        XCTAssertEqual(p.exchangeGain(at: Sq.parse("b8")!, by: .white), 1_300)
+    }
+
+    func testEnPassantNeedsAnEnemyPawnBehindTheTarget() {
+        // The FEN claims d6, but d5 holds a knight: no en passant capture exists.
+        let p = position("7k/8/8/3nP3/8/8/8/7K w - d6 0 1")
+        XCTAssertFalse(p.legalMoves().contains { $0.isEnPassant })
+        // A real en passant target still works.
+        let q = position("7k/8/8/3pP3/8/8/8/7K w - d6 0 1")
+        XCTAssertTrue(q.legalMoves().contains { $0.isEnPassant && $0.to == Sq.parse("d6")! })
+    }
+
+    func testRepetitionIgnoresUnusableEnPassantSquare() {
+        var game = GameRecord()
+        let line = ["e2e4", "g8f6", "g1f3", "f6g8", "f3g1", "g8f6", "g1f3", "f6g8", "f3g1"]
+        for uci in line {
+            XCTAssertTrue(game.play(Move(from: Sq.parse(String(uci.prefix(2)))!, to: Sq.parse(String(uci.suffix(2)))!)), uci)
+        }
+        XCTAssertEqual(game.result, .threefoldRepetition)
+    }
+
+    func testSameColouredBishopsAreADeadDraw() {
+        XCTAssertTrue(position("7k/8/8/8/5b2/8/8/K1B5 w - - 0 1").hasInsufficientMaterial)
+        // Opposite-coloured bishops are not automatically drawn.
+        XCTAssertFalse(position("7k/8/8/8/4b3/8/8/K1B5 w - - 0 1").hasInsufficientMaterial)
+    }
+
+    func testHugeMoveCountersDoNotTrap() {
+        let p = position("7k/8/8/8/8/8/P7/K7 b - - 9223372036854775807 9223372036854775807")
+        XCTAssertFalse(p.legalMoves().isEmpty)
+        let after = p.applying(p.legalMoves()[0])
+        XCTAssertEqual(after.fullmoveNumber, Int.max)
+        XCTAssertEqual(after.halfmoveClock, Int.max)
+    }
+
     func testStaticExchange() {
         // Rook takes a knight defended by a pawn: wins 3, loses 5.
         let p = position("4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1")

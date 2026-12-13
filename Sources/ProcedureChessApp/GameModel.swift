@@ -19,6 +19,8 @@ final class GameModel {
 
     private let engine = ProcedureEngine()
     private var thinkingID = 0
+    /// Changes on every new game, so results computed for an earlier game are dropped.
+    private var gameID = 0
 
     var position: Position { record.current }
     var result: GameResult? { record.result }
@@ -71,6 +73,7 @@ final class GameModel {
 
     func newGame(as color: PieceColor) {
         thinkingID += 1
+        gameID += 1
         isThinking = false
         record = GameRecord()
         humanColor = color
@@ -95,10 +98,11 @@ final class GameModel {
     func requestHint() {
         guard isHumanTurn else { return }
         let start = position
+        let game = gameID
         let engine = engine
         Task {
             let decision = await Task.detached(priority: .userInitiated) { engine.decide(start) }.value
-            guard self.position == start else { return }
+            guard self.gameID == game, self.position == start, self.isHumanTurn else { return }
             self.hint = decision
         }
     }
@@ -118,6 +122,7 @@ final class GameModel {
             self.isThinking = false
             guard let decision else { return }
             self.lastDecision = decision
+            self.hint = nil
             self.record.play(decision.move)
         }
     }
