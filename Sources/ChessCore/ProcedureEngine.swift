@@ -130,6 +130,12 @@ public struct ProcedureEngine: Sendable {
 
         (c.risk, c.riskReason) = verify(after, us: us)
 
+        c.quiet = quietScore(m, mover: mover, in: p)
+
+        // A piece the opponent can win earns nothing for what it attacks: they take it
+        // instead of answering the fork, pin, skewer or threat.
+        guard after.exposure(of: m.to) == 0 else { return c }
+
         let fork = forkGain(in: after, forker: m.to, attacker: us)
         c.forkGain = fork.gain
         c.forkTargets = fork.targets
@@ -159,7 +165,6 @@ public struct ProcedureEngine: Sendable {
             }
         }
 
-        c.quiet = quietScore(m, mover: mover, in: p)
         return c
     }
 
