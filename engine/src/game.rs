@@ -1,0 +1,210 @@
+//! A game from its starting position: moves, undo, and every way a game can end.
+
+use crate::board::Board;
+use crate::rules::COLOR_NAMES;
+use crate::types::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GameResult {
+    Checkmate { winner: usize },
+    Stalemate,
+    FiftyMoveRule,
+    ThreefoldRepetition,
+    InsufficientMaterial,
+    Resignation { winner: usize },
+    DrawAgreed,
+    TimeForfeit { winner: usize },
+    /// A flag fell, but the other side cannot checkmate.
+    TimeoutWithInsufficientMaterial,
+}
+
+impl GameResult {
+    pub fn key(self) -> &'static str {
+        match self {
+            GameResult::Checkmate { .. } => "checkmate",
+            GameResult::Stalemate => "stalemate",
+            GameResult::FiftyMoveRule => "fiftyMoveRule",
+            GameResult::ThreefoldRepetition => "threefoldRepetition",
+            GameResult::InsufficientMaterial => "insufficientMaterial",
+            GameResult::Resignation { .. } => "resignation",
+            GameResult::DrawAgreed => "drawAgreed",
+            GameResult::TimeForfeit { .. } => "timeForfeit",
+            GameResult::TimeoutWithInsufficientMaterial => "timeoutWithInsufficientMaterial",
+        }
+    }
+
+    pub fn winner(self) -> Option<usize> {
+        match self {
+            GameResult::Checkmate { winner } | GameResult::Resignation { winner } | GameResult::TimeForfeit { winner } => Some(winner),
+            _ => None,
+        }
+    }
+
+    pub fn description(self) -> String {
+        match self {
+            GameResult::Checkmate { winner } => format!("Checkmate. {} wins.", COLOR_NAMES[winner]),
+            GameResult::Stalemate => "Draw by stalemate.".into(),
+            GameResult::FiftyMoveRule => "Draw by the fifty-move rule.".into(),
+            GameResult::ThreefoldRepetition => "Draw by threefold repetition.".into(),
+            GameResult::InsufficientMaterial => "Draw by insufficient material.".into(),
+            GameResult::Resignation { winner } => {
+                format!("{} resigns. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
+            }
+            GameResult::DrawAgreed => "Draw by agreement.".into(),
+            GameResult::TimeForfeit { winner } => {
+                format!("{} lost on time. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
+            }
+            GameResult::TimeoutWithInsufficientMaterial => "Draw: time ran out, but the opponent cannot checkmate.".into(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Game {
+    start_fen: String,
+    /// positions[0] is the start; positions[i] follows moves[i - 1].
+    positions: Vec<Board>,
+    keys: Vec<String>,
+    pub moves: Vec<Move>,
+    pub sans: Vec<String>,
+    /// A result decided off the board: resignation, agreement or time.
+    pub adjudication: Option<GameResult>,
+}
+
+impl Game {
+    pub fn new(fen: &str) -> Option<Game> {
+        let mut b = Board::from_fen(fen).ok()?;
+        let key = b.repetition_key();
+        Some(Game { start_fen: fen.to_string(), positions: vec![b], keys: vec![key], moves: vec![], sans: vec![], adjudication: None })
+    }
+
+    pub fn current(&self) -> &Board {
+        self.positions.last().unwrap()
+    }
+
+    pub fn current_mut(&mut self) -> &mut Board {
+        self.positions.last_mut().unwrap()
+    }
+
+    /// Plays `m` if it is legal and the game is not over.
+    pub fn play(&mut self, m: Move) -> bool {
+        if self.result().is_some() || !self.current_mut().legal_moves().contains(&m) {
+            return false;
+        }
+        let san = self.current_mut().san(m);
+        let mut next = self.current().clone();
+        next.play(m);
+        self.keys.push(next.repetition_key());
+        self.positions.push(next);
+        self.moves.push(m);
+        self.sans.push(san);
+        true
+    }
+
+    pub fn play_uci(&mut self, uci: &str) -> bool {
+        match self.current_mut().parse_uci(uci) {
+            Some(m) => self.play(m),
+            None => false,
+        }
+    }
+
+    pub fn resign(&mut self, color: usize) {
+        if self.result().is_none() {
+            self.adjudication = Some(GameResult::Resignation { winner: 1 - color });
+        }
+    }
+
+    pub fn agree_draw(&mut self) {
+        if self.result().is_none() {
+            self.adjudication = Some(GameResult::DrawAgreed);
+        }
+    }
+
+    /// `color` ran out of time: it loses unless the opponent has no way to checkmate.
+    pub fn flag_fell(&mut self, color: usize) {
+        if self.result().is_none() {
+            self.adjudication = Some(if self.current().has_mating_material(1 - color) {
+                GameResult::TimeForfeit { winner: 1 - color }
+            } else {
+                GameResult::TimeoutWithInsufficientMaterial
+            });
+        }
+    }
+
+    /// Takes back the last move, or first a resignation, agreed draw or flag fall.
+    pub fn undo(&mut self) {
+        if self.adjudication.take().is_some() {
+            return;
+        }
+        if self.moves.pop().is_some() {
+            self.sans.pop();
+            self.positions.pop();
+            self.keys.pop();
+        }
+    }
+
+    pub fn result(&self) -> Option<GameResult> {
+        if let Some(a) = self.adjudication {
+            return Some(a);
+        }
+        let mut b = self.current().clone();
+        if !b.has_legal_move() {
+            return Some(if b.in_check() { GameResult::Checkmate { winner: 1 - b.side } } else { GameResult::Stalemate });
+        }
+        if b.halfmove >= 100 {
+            return Some(GameResult::FiftyMoveRule);
+        }
+        if b.has_insufficient_material() {
+            return Some(GameResult::InsufficientMaterial);
+        }
+        let key = self.keys.last().unwrap();
+        if self.keys.iter().filter(|k| *k == key).count() >= 3 {
+            return Some(GameResult::ThreefoldRepetition);
+        }
+        None
+    }
+
+    /// The game as a UCI position command body: "fen <start> moves e2e4 …".
+    pub fn position_command(&self) -> String {
+        let mut s = format!("fen {}", self.start_fen);
+        if !self.moves.is_empty() {
+            s.push_str(" moves");
+            for m in &self.moves {
+                s.push(' ');
+                s.push_str(&m.uci());
+            }
+        }
+        s
+    }
+}
+
+impl Board {
+    /// A board from a UCI position command body: "startpos [moves …]" or "fen <fen> [moves …]".
+    /// The moves become game history, so repetitions are seen.
+    pub fn from_position_command(text: &str) -> Option<Board> {
+        let tokens: Vec<&str> = text.split_whitespace().collect();
+        let mut i;
+        let mut board = match tokens.first() {
+            Some(&"startpos") => {
+                i = 1;
+                Board::start()
+            }
+            Some(&"fen") => {
+                i = 1;
+                let start = i;
+                while i < tokens.len() && tokens[i] != "moves" {
+                    i += 1;
+                }
+                Board::from_fen(&tokens[start..i].join(" ")).ok()?
+            }
+            _ => return None,
+        };
+        if tokens.get(i) == Some(&"moves") {
+            for text in &tokens[i + 1..] {
+                let m = board.parse_uci(text)?;
+                board.play(m);
+            }
+        }
+        Some(board)
+    }
+}

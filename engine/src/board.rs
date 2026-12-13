@@ -261,6 +261,18 @@ impl Board {
         piece
     }
 
+    /// Puts a piece on an empty square (no move bookkeeping).
+    pub(crate) fn set(&mut self, s: usize, piece: u8) {
+        self.put(piece, s);
+    }
+
+    /// Empties a square if a piece stands there (no move bookkeeping).
+    pub(crate) fn clear(&mut self, s: usize) {
+        if self.mailbox[s] != NO_PIECE {
+            self.remove(s);
+        }
+    }
+
     #[inline(always)]
     pub fn occupied(&self) -> Bitboard {
         self.by_color[0] | self.by_color[1]

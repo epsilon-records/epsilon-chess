@@ -7,6 +7,7 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use epsilon_engine::procedure::{ProcedureEngine, ProcedureLimits};
 use epsilon_engine::search::{mate_in, Limits, Searcher};
 use epsilon_engine::{Board, START_FEN};
 
@@ -17,29 +18,7 @@ fn send(line: &str) {
 }
 
 fn set_position(tokens: &[&str]) -> Option<Board> {
-    let mut i = 1;
-    let mut board = match tokens.get(i) {
-        Some(&"startpos") => {
-            i += 1;
-            Board::from_fen(START_FEN).ok()?
-        }
-        Some(&"fen") => {
-            i += 1;
-            let start = i;
-            while i < tokens.len() && tokens[i] != "moves" {
-                i += 1;
-            }
-            Board::from_fen(&tokens[start..i].join(" ")).ok()?
-        }
-        _ => return None,
-    };
-    if tokens.get(i) == Some(&"moves") {
-        for text in &tokens[i + 1..] {
-            let m = board.parse_uci(text)?;
-            board.play(m);
-        }
-    }
-    Some(board)
+    Board::from_position_command(&tokens[1..].join(" "))
 }
 
 fn value(tokens: &[&str], key: &str) -> Option<u64> {
@@ -77,8 +56,29 @@ fn score_text(score: i32) -> String {
     }
 }
 
+/// Plays like the app: the seven-step procedure, verified by search. With `go infinite`
+/// or `go nodes`, a plain search answers instead (the procedure has no "stop").
 fn go(mut board: Board, limits: Limits, stop: Arc<AtomicBool>) {
     let start = Instant::now();
+    if limits.time.is_some() || (limits.nodes.is_none() && limits.max_depth < 64) {
+        // decide() can take about twice its budget (a search, then a re-score of the
+        // procedure's move), so it gets half.
+        let engine = ProcedureEngine::new(ProcedureLimits {
+            max_depth: limits.max_depth,
+            time: limits.time.map(|t| t / 2),
+            mate_moves: 3,
+        });
+        match engine.decide(&board) {
+            Some(d) => {
+                let ms = start.elapsed().as_millis();
+                let eval = d.evaluation.clone().unwrap_or_default();
+                send(&format!("info string {} {} line {} time {ms}", d.source.label(), eval, d.line));
+                send(&format!("bestmove {}", d.mv.uci()));
+            }
+            None => send("bestmove 0000"),
+        }
+        return;
+    }
     let mut searcher = Searcher::new(&limits);
     searcher.stop = stop;
     let line = searcher.best_line(&mut board, limits.max_depth, |l| {
@@ -149,7 +149,7 @@ fn main() {
         let Some(&command) = tokens.first() else { continue };
         match command {
             "uci" => {
-                send("id name Epsilon Chess 0.1");
+                send(&format!("id name Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
                 send("id author Epsilon Records");
                 send("uciok");
             }

@@ -34,7 +34,10 @@ jobs:
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Test
-        run: swift test -c release -Xswiftc -enable-testing
+        run: |
+          scripts/build-engine.sh
+          (cd engine && cargo test --release)
+          swift test -c release -Xswiftc -enable-testing
 
       - name: Build and bundle
         env:

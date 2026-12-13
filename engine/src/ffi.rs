@@ -1,0 +1,241 @@
+//! C interface for the macOS app. Strings in and out are UTF-8; every string the library
+//! returns must be released with `ec_string_free`. Complex results are JSON.
+
+use std::ffi::{c_char, CStr, CString};
+use std::time::Duration;
+
+use crate::board::{Board, START_FEN};
+use crate::game::Game;
+use crate::procedure::{Decision, ProcedureEngine, ProcedureLimits};
+use crate::rules::PIECE_NAMES;
+use crate::types::*;
+
+fn json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn give(s: String) -> *mut c_char {
+    CString::new(s).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+}
+
+unsafe fn read(s: *const c_char) -> Option<String> {
+    if s.is_null() {
+        return None;
+    }
+    CStr::from_ptr(s).to_str().ok().map(str::to_owned)
+}
+
+fn color_key(c: usize) -> &'static str {
+    if c == WHITE { "white" } else { "black" }
+}
+
+fn move_json(b: &mut Board, m: Move) -> String {
+    format!(
+        "{{\"uci\":{},\"san\":{},\"from\":{},\"to\":{},\"promotion\":{},\"castle\":{},\"enPassant\":{}}}",
+        json_string(&m.uci()),
+        json_string(&b.san(m)),
+        m.from(),
+        m.to(),
+        m.promotion().map(|k| json_string(PIECE_NAMES[k])).unwrap_or_else(|| "null".into()),
+        m.is_castle(),
+        m.is_en_passant()
+    )
+}
+
+fn state_json(g: &Game) -> String {
+    let mut b = g.current().clone();
+    let board: Vec<String> = (0..64)
+        .map(|s| match b.piece_at(s) {
+            Some((c, k)) => format!("{{\"color\":\"{}\",\"kind\":\"{}\"}}", color_key(c), PIECE_NAMES[k]),
+            None => "null".into(),
+        })
+        .collect();
+    let result = g.result();
+    let legal: Vec<String> = if result.is_some() {
+        vec![]
+    } else {
+        b.legal_moves().into_iter().map(|m| move_json(&mut b.clone(), m)).collect()
+    };
+    let history: Vec<String> = g
+        .moves
+        .iter()
+        .zip(&g.sans)
+        .map(|(m, san)| format!("{{\"uci\":{},\"san\":{},\"from\":{},\"to\":{}}}", json_string(&m.uci()), json_string(san), m.from(), m.to()))
+        .collect();
+    let result_json = match result {
+        Some(r) => format!(
+            "{{\"kind\":\"{}\",\"winner\":{},\"text\":{}}}",
+            r.key(),
+            r.winner().map(|w| format!("\"{}\"", color_key(w))).unwrap_or_else(|| "null".into()),
+            json_string(&r.description())
+        ),
+        None => "null".into(),
+    };
+    let in_check = b.in_check();
+    format!(
+        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{}}}",
+        json_string(&b.to_fen()),
+        color_key(b.side),
+        in_check,
+        b.fullmove,
+        b.halfmove,
+        board.join(","),
+        legal.join(","),
+        history.join(","),
+        result_json,
+        g.adjudication.is_some(),
+        json_string(&g.position_command())
+    )
+}
+
+fn decision_json(d: &Decision) -> String {
+    let notes: Vec<String> = d
+        .notes
+        .iter()
+        .map(|n| {
+            format!(
+                "{{\"step\":{},\"title\":{},\"text\":{},\"decisive\":{}}}",
+                n.step as u8,
+                json_string(n.step.title()),
+                json_string(&n.text),
+                n.decisive
+            )
+        })
+        .collect();
+    format!(
+        "{{\"uci\":{},\"san\":{},\"from\":{},\"to\":{},\"source\":\"{}\",\"label\":{},\"step\":{},\"summary\":{},\"notes\":[{}],\"line\":{},\"evaluation\":{}}}",
+        json_string(&d.mv.uci()),
+        json_string(&d.san),
+        d.mv.from(),
+        d.mv.to(),
+        d.source.key(),
+        json_string(d.source.label()),
+        d.source.step().map(|s| (s as u8).to_string()).unwrap_or_else(|| "null".into()),
+        json_string(&d.summary),
+        notes.join(","),
+        json_string(&d.line),
+        d.evaluation.as_deref().map(json_string).unwrap_or_else(|| "null".into())
+    )
+}
+
+fn limits(max_depth: u32, time_ms: u32, mate_moves: u32) -> ProcedureLimits {
+    ProcedureLimits {
+        max_depth: max_depth.max(1),
+        time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
+        mate_moves,
+    }
+}
+
+/// A new game from a FEN, or the standard start when `fen` is null or empty. Null if the FEN is invalid.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_new(fen: *const c_char) -> *mut Game {
+    let fen = read(fen).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| START_FEN.to_string());
+    match Game::new(&fen) {
+        Some(g) => Box::into_raw(Box::new(g)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_free(game: *mut Game) {
+    if !game.is_null() {
+        drop(Box::from_raw(game));
+    }
+}
+
+/// The game's state as JSON: board, legal moves with SAN, history, result, position command.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_state(game: *const Game) -> *mut c_char {
+    match game.as_ref() {
+        Some(g) => give(state_json(g)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Plays a move given in UCI notation. Returns whether it was legal and played.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_play(game: *mut Game, uci: *const c_char) -> bool {
+    match (game.as_mut(), read(uci)) {
+        (Some(g), Some(u)) => g.play_uci(&u),
+        _ => false,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_undo(game: *mut Game) {
+    if let Some(g) = game.as_mut() {
+        g.undo();
+    }
+}
+
+/// `color`: 0 white, 1 black.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_resign(game: *mut Game, color: u32) {
+    if let Some(g) = game.as_mut() {
+        g.resign((color & 1) as usize);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_agree_draw(game: *mut Game) {
+    if let Some(g) = game.as_mut() {
+        g.agree_draw();
+    }
+}
+
+/// `color` ran out of time.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_flag(game: *mut Game, color: u32) {
+    if let Some(g) = game.as_mut() {
+        g.flag_fell((color & 1) as usize);
+    }
+}
+
+/// Runs the procedure on a position command ("startpos moves …" or "fen … moves …") and
+/// returns the decision as JSON, or null when there is no legal move. `time_ms` 0 means no
+/// time limit. Safe to call from any thread.
+#[no_mangle]
+pub unsafe extern "C" fn ec_decide(position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32) -> *mut c_char {
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
+    match ProcedureEngine::new(limits(max_depth, time_ms, mate_moves)).decide(&board) {
+        Some(d) => give(decision_json(&d)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Whether the engine, playing `color` (0 white, 1 black), accepts a draw in this position.
+#[no_mangle]
+pub unsafe extern "C" fn ec_accepts_draw(position: *const c_char, color: u32, depth: u32, time_ms: u32) -> bool {
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return false };
+    ProcedureEngine::new(limits(depth, time_ms, 0)).accepts_draw(&board, (color & 1) as usize, depth)
+}
+
+/// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN.
+#[no_mangle]
+pub unsafe extern "C" fn ec_has_mating_material(fen: *const c_char, color: u32) -> bool {
+    read(fen).and_then(|f| Board::from_fen(&f).ok()).is_some_and(|b| b.has_mating_material((color & 1) as usize))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ec_string_free(s: *mut c_char) {
+    if !s.is_null() {
+        drop(CString::from_raw(s));
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn ec_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
+}
