@@ -1,0 +1,151 @@
+import ChessCore
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var model: GameModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            BoardView(model: model)
+                .padding(24)
+                .frame(minWidth: 520)
+            Divider()
+            SidePanel(model: model)
+                .frame(width: 360)
+        }
+        .confirmationDialog(
+            "Promote to",
+            isPresented: Binding(
+                get: { model.promotionChoices != nil },
+                set: { if !$0 { model.promotionChoices = nil } }
+            )
+        ) {
+            ForEach(model.promotionChoices ?? [], id: \.self) { move in
+                Button(move.promotion?.name.capitalized ?? "Queen") { model.play(move) }
+            }
+        }
+    }
+}
+
+struct SidePanel: View {
+    let model: GameModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Procedure Chess")
+                    .font(.title2.weight(.semibold))
+                Text(model.status)
+                    .font(.headline)
+                    .foregroundStyle(model.result == nil ? Color.secondary : Color.accentColor)
+            }
+
+            HStack {
+                Menu("New Game") {
+                    Button("Play as White") { model.newGame(as: .white) }
+                    Button("Play as Black") { model.newGame(as: .black) }
+                }
+                .fixedSize()
+                Button("Take Back") { model.undo() }
+                    .disabled(!model.canUndo)
+                Button("Hint") { model.requestHint() }
+                    .disabled(!model.isHumanTurn)
+                Button {
+                    model.flipped.toggle()
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .help("Flip board")
+                .accessibilityLabel("Flip board")
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let hint = model.hint {
+                        DecisionView(title: "Hint for you", decision: hint)
+                    }
+                    if let decision = model.lastDecision {
+                        DecisionView(title: "Why the computer played \(decision.san)", decision: decision)
+                    } else if model.hint == nil {
+                        Text("After each computer move, this panel shows the seven steps of the procedure and which one decided the move. Ask for a hint to see the procedure run for your side.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    MoveList(sanMoves: model.record.sanMoves)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(20)
+    }
+}
+
+struct DecisionView: View {
+    let title: String
+    let decision: Decision
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline)
+            HStack(spacing: 8) {
+                Text(decision.source.label)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                Text(decision.summary)
+                    .font(.callout)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(decision.notes) { note in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(note.step.rawValue)")
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(note.decisive ? Color.accentColor : Color.secondary.opacity(0.2)))
+                            .foregroundStyle(note.decisive ? Color.white : Color.primary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.step.title)
+                                .font(.callout.weight(.semibold))
+                            Text(note.text)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+    }
+}
+
+struct MoveList: View {
+    let sanMoves: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Moves")
+                .font(.headline)
+            if sanMoves.isEmpty {
+                Text("No moves yet.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
+                        GridRow {
+                            Text("\(i + 1).")
+                                .foregroundStyle(.secondary)
+                            Text(sanMoves[2 * i])
+                            Text(2 * i + 1 < sanMoves.count ? sanMoves[2 * i + 1] : "")
+                        }
+                        .font(.callout.monospacedDigit())
+                    }
+                }
+            }
+        }
+    }
+}
