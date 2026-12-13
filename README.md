@@ -48,3 +48,14 @@ explains itself. It will not see combinations longer than one move plus one repl
 ## Shortcuts
 
 ⌘N new game as White · ⇧⌘N as Black · ⌘Z take back · ⌥⌘H hint · ⌥⌘F flip board
+
+## Engine strength (Elo)
+
+`epsilon-uci` is the engine with a [UCI](https://www.chessprogramming.org/UCI) front end, so it can play other engines:
+
+```sh
+swift build -c release --product epsilon-uci
+.build/release/epsilon-uci   # then: uci, position startpos, go movetime 1000
+```
+
+The **Elo gauntlet** workflow (Actions tab → Elo gauntlet → Run workflow) plays it against Stockfish limited to fixed `UCI_Elo` levels with [fastchess](https://github.com/Disservin/fastchess), from 64 balanced openings with colors swapped, and writes the fitted rating with a 95% interval to the run summary. About 200 games per level gives roughly ±40. Treat the number as approximate: Stockfish calibrated `UCI_Elo` at longer time controls.
