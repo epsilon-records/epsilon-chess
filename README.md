@@ -144,4 +144,8 @@ keep perft exact and should not lose Elo in the gauntlet.
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 Epsilon Records LLC.
+[GPL-3.0](LICENSE). Copyright (c) 2026 Epsilon Records LLC.
+
+Epsilon Chess is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License, version 3, as published by the Free Software Foundation.
+It comes with no warranty; see the licence for details.
