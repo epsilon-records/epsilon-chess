@@ -102,6 +102,8 @@ public struct ProcedureEngine: Sendable {
         var threatGain = 0
         var threatTarget: Int?
         var quiet = 0
+        /// Our knights, bishops, rooks and queens left with no defender after the move.
+        var loosePieces = 0
 
         /// Expected material after the opponent's best reply (step 7).
         var net: Int { captureGain - risk }
@@ -128,7 +130,8 @@ public struct ProcedureEngine: Sendable {
             return c
         }
 
-        (c.risk, c.riskReason) = verify(after, us: us)
+        (c.risk, c.riskReason) = verify(after, us: us, moved: m.to)
+        c.loosePieces = loosePieces(of: us, in: after)
 
         c.quiet = quietScore(m, mover: mover, in: p)
 
@@ -169,15 +172,25 @@ public struct ProcedureEngine: Sendable {
     }
 
     /// Step 7: the worst material loss `us` faces after the opponent's best reply in `after`.
-    func verify(_ after: Position, us: PieceColor) -> (Int, String) {
+    /// A piece the move itself places en prise counts on top of anything already hanging:
+    /// walking a second piece into attack is never a way to limit a loss.
+    func verify(_ after: Position, us: PieceColor, moved: Int) -> (Int, String) {
         var worst = 0
         var reason = ""
-        for s in 0..<64 {
+        for s in 0..<64 where s != moved {
             guard let piece = after.board[s], piece.color == us, piece.kind != .king else { continue }
             let loss = after.exposure(of: s)
             if loss > worst {
                 worst = loss
                 reason = "the \(piece.kind.name) on \(Sq.name(s)) can be won (about \(pawns(loss)))"
+            }
+        }
+        if let piece = after.board[moved], piece.color == us {
+            let loss = after.exposure(of: moved)
+            if loss > 0 {
+                let own = "the \(piece.kind.name) moved to \(Sq.name(moved)) can be won (about \(pawns(loss)))"
+                reason = worst > 0 ? "\(reason), and \(own)" : own
+                worst += loss
             }
         }
         for reply in after.legalMoves() {
@@ -340,11 +353,19 @@ public struct ProcedureEngine: Sendable {
         max(0, (1000 - c.mover.kind.exchangeValue) / 50)
     }
 
+    /// Pieces of `us` other than pawns and the king that nothing defends ("loose pieces drop off").
+    func loosePieces(of us: PieceColor, in pos: Position) -> Int {
+        (0..<64).filter { s in
+            guard let p = pos.board[s], p.color == us, p.kind != .pawn, p.kind != .king else { return false }
+            return pos.attackers(of: s, by: us).isEmpty
+        }.count
+    }
+
     func score(_ c: Candidate) -> Int {
         if c.mates { return 1_000_000 }
         if c.stalemates { return c.drawValue }
         let motif = max(c.forkGain, c.lineValue, c.attackValue)
-        return c.net + motif + c.quiet / 2 + unitBonus(c)
+        return c.net + motif + c.quiet / 2 + unitBonus(c) - 15 * c.loosePieces
     }
 
     func source(of c: Candidate, currentThreat: Int) -> DecisionSource {
@@ -459,6 +480,10 @@ public struct ProcedureEngine: Sendable {
             note(.defense, "Nothing to defend.")
         } else if let d = top(candidates.filter { !$0.stalemates && ($0.risk < max(currentThreat, 1) || p.isInCheck) }, by: score) {
             note(.defense, "\(san(d)) \(defenseKind(d, threats: threats, in: p)).")
+        } else if let threatened = threats.first?.square, let piece = p.board[threatened],
+                  let escape = top(candidates.filter { $0.move.from == threatened }, by: score),
+                  !escape.riskReason.isEmpty {
+            note(.defense, "No move saves all the material. Moving the \(piece.kind.name) from \(Sq.name(threatened)) fails: after \(san(escape)), \(escape.riskReason).")
         } else {
             note(.defense, "No move saves all the material; limiting the loss.")
         }
