@@ -4,6 +4,12 @@ A native macOS chess game (SwiftUI, macOS 14+). The computer chooses every move 
 seven-step procedure from *A Systematic Procedure for Move Selection in Chess*, and shows
 which step decided it.
 
+## Download
+
+Get the latest `ProcedureChess-<version>-macOS.zip` from [Releases](https://github.com/natehouk/chess/releases) (macOS 14+, Apple silicon). The app is not notarized: the first time, right-click it and choose **Open**.
+
+To publish a release, push a tag (`git tag v1.2.0 && git push origin v1.2.0`) or run the **Release** workflow from the Actions tab with a version number.
+
 ## Run it
 
 - **Xcode:** open `Package.swift`, choose the **ProcedureChess** scheme and **My Mac**, then press ⌘R.
