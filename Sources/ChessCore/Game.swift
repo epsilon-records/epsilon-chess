@@ -6,6 +6,8 @@ public enum GameResult: Equatable, Sendable {
     case fiftyMoveRule
     case threefoldRepetition
     case insufficientMaterial
+    case resignation(winner: PieceColor)
+    case drawAgreed
 
     public var description: String {
         switch self {
@@ -14,6 +16,8 @@ public enum GameResult: Equatable, Sendable {
         case .fiftyMoveRule: return "Draw by the fifty-move rule."
         case .threefoldRepetition: return "Draw by threefold repetition."
         case .insufficientMaterial: return "Draw by insufficient material."
+        case .resignation(let winner): return "\(winner.opposite.name) resigns. \(winner.name) wins."
+        case .drawAgreed: return "Draw by agreement."
         }
     }
 }
@@ -23,6 +27,8 @@ public struct GameRecord: Sendable {
     public private(set) var positions: [Position]
     public private(set) var moves: [Move] = []
     public private(set) var sanMoves: [String] = []
+    /// A result decided off the board: a resignation or an agreed draw.
+    public private(set) var adjudication: GameResult?
 
     public init(start: Position = .start) {
         positions = [start]
@@ -41,7 +47,24 @@ public struct GameRecord: Sendable {
         return true
     }
 
+    /// `color` resigns; the other side wins. Ignored once the game is over.
+    public mutating func resign(_ color: PieceColor) {
+        guard result == nil else { return }
+        adjudication = .resignation(winner: color.opposite)
+    }
+
+    /// Both sides agree to a draw. Ignored once the game is over.
+    public mutating func agreeDraw() {
+        guard result == nil else { return }
+        adjudication = .drawAgreed
+    }
+
+    /// Takes back the last move, or first a resignation or agreed draw.
     public mutating func undo() {
+        if adjudication != nil {
+            adjudication = nil
+            return
+        }
         guard !moves.isEmpty else { return }
         moves.removeLast()
         sanMoves.removeLast()
@@ -49,6 +72,7 @@ public struct GameRecord: Sendable {
     }
 
     public var result: GameResult? {
+        if let adjudication { return adjudication }
         let position = current
         if !position.hasLegalMove {
             return position.isInCheck ? .checkmate(winner: position.sideToMove.opposite) : .stalemate

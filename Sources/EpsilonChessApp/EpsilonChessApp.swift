@@ -30,6 +30,12 @@ struct EpsilonChessApp: App {
                     .disabled(!model.canUndo)
             }
             CommandMenu("Game") {
+                Button("Offer Draw") { model.offerDraw() }
+                    .keyboardShortcut("d", modifiers: [.command, .option])
+                    .disabled(!model.canOfferDraw)
+                Button("Resign") { model.resign() }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(!model.canResign)
                 Button("Hint") { model.requestHint() }
                     .keyboardShortcut("h", modifiers: [.command, .option])
                     .disabled(!model.isHumanTurn)

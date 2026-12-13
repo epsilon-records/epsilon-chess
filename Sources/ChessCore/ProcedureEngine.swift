@@ -394,6 +394,21 @@ public struct ProcedureEngine: Sendable {
     // MARK: Decision
 
     /// Runs the procedure for the side to move. Returns nil when there is no legal move.
+    /// Whether the engine, playing `color`, accepts a draw offered in position `p`.
+    ///
+    /// It searches the position and accepts when it stands worse by half a pawn or more,
+    /// or when the game is level (within a quarter pawn) after move 30. A forced mate for
+    /// the engine, or any clear advantage, is never given away.
+    public func acceptsDraw(in p: Position, as color: PieceColor, depth: Int = 5) -> Bool {
+        guard p.hasLegalMove else { return false }
+        guard let line = Searcher(timeLimit: limits.timeLimit).bestLine(p, maxDepth: min(depth, limits.maxDepth)) else {
+            return false
+        }
+        let ours = p.sideToMove == color ? line.score : -line.score
+        if ours <= -50 { return true }
+        return abs(ours) <= 25 && p.fullmoveNumber > 30
+    }
+
     public func decide(_ p: Position) -> Decision? {
         let us = p.sideToMove
         let moves = p.legalMoves()

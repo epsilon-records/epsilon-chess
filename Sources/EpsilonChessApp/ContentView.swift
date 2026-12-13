@@ -29,6 +29,7 @@ struct ContentView: View {
 
 struct SidePanel: View {
     let model: GameModel
+    @State private var confirmingResign = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -57,6 +58,19 @@ struct SidePanel: View {
                 }
                 .help("Flip board")
                 .accessibilityLabel("Flip board")
+            }
+
+            HStack {
+                Button("Offer Draw") { model.offerDraw() }
+                    .disabled(!model.canOfferDraw)
+                    .help("The computer accepts if it stands worse, or if the game is level after move 30.")
+                Button("Resign", role: .destructive) { confirmingResign = true }
+                    .disabled(!model.canResign)
+            }
+            .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
+                Button("Resign", role: .destructive) { model.resign() }
+            } message: {
+                Text("You can take it back with Take Back.")
             }
 
             ScrollView {

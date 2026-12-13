@@ -16,6 +16,11 @@ final class GameModel {
     /// The procedure run for the player's side, on request.
     private(set) var hint: Decision?
     private(set) var isThinking = false
+    /// The engine's answer to the player's last draw offer, shown until the next move.
+    private(set) var drawOfferReply: String?
+    /// The move count at the player's last draw offer: one offer per move.
+    private var drawOfferedAt: Int?
+    private(set) var isConsideringDraw = false
 
     private let engine = ProcedureEngine()
     private var thinkingID = 0
@@ -26,7 +31,9 @@ final class GameModel {
     var result: GameResult? { record.result }
     var lastMove: Move? { record.moves.last }
     var isHumanTurn: Bool { result == nil && !isThinking && position.sideToMove == humanColor }
-    var canUndo: Bool { !isThinking && !record.moves.isEmpty }
+    var canUndo: Bool { !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty) }
+    var canResign: Bool { result == nil && !record.moves.isEmpty }
+    var canOfferDraw: Bool { isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
     var whiteAtBottom: Bool { (humanColor == .white) != flipped }
@@ -38,7 +45,9 @@ final class GameModel {
 
     var status: String {
         if let result { return result.description }
+        if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
+        if let drawOfferReply { return drawOfferReply }
         let side = position.sideToMove == humanColor ? "Your move" : "Computer to move"
         return position.isInCheck ? "\(side): check." : "\(side)."
     }
@@ -84,7 +93,44 @@ final class GameModel {
         }
     }
 
+    func resign() {
+        guard canResign else { return }
+        thinkingID += 1
+        isThinking = false
+        selected = nil
+        promotionChoices = nil
+        hint = nil
+        record.resign(humanColor)
+    }
+
+    /// Offers the engine a draw. It answers after a short search; one offer per move.
+    func offerDraw() {
+        guard canOfferDraw else { return }
+        drawOfferedAt = record.moves.count
+        isConsideringDraw = true
+        let start = position
+        let game = gameID
+        let engineColor = humanColor.opposite
+        let engine = engine
+        Task {
+            let accepts = await Task.detached(priority: .userInitiated) {
+                engine.acceptsDraw(in: start, as: engineColor)
+            }.value
+            try? await Task.sleep(for: .milliseconds(400))
+            guard self.gameID == game, self.position == start else { return }
+            self.isConsideringDraw = false
+            if accepts {
+                self.selected = nil
+                self.hint = nil
+                self.record.agreeDraw()
+            } else {
+                self.drawOfferReply = "Draw declined. Your move."
+            }
+        }
+    }
+
     func play(_ move: Move) {
+        drawOfferReply = nil
         selected = nil
         promotionChoices = nil
         hint = nil
@@ -103,11 +149,22 @@ final class GameModel {
         promotionChoices = nil
         lastDecision = nil
         hint = nil
+        drawOfferReply = nil
+        drawOfferedAt = nil
+        isConsideringDraw = false
         engineMoveIfNeeded()
     }
 
     func undo() {
         guard canUndo else { return }
+        drawOfferReply = nil
+        if record.adjudication != nil {
+            // Takes back the resignation or agreed draw only; the moves stay.
+            record.undo()
+            selected = nil
+            engineMoveIfNeeded()
+            return
+        }
         record.undo()
         if position.sideToMove != humanColor { record.undo() }
         selected = nil
