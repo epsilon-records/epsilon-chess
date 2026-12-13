@@ -135,16 +135,36 @@ final class GameModel {
     /// Clocks start once both sides have made their first move.
     private func commit(_ move: Move) -> Bool {
         let mover = position.sideToMove
+        var left: Double?
         if let tc = timeControl {
-            if let turnStart { remaining[mover, default: tc.seconds] -= Date().timeIntervalSince(turnStart) }
-            if record.moves.count >= 2 { remaining[mover, default: tc.seconds] += tc.increment }
+            var t = remaining[mover, default: tc.seconds]
+            if let turnStart { t -= Date().timeIntervalSince(turnStart) }
+            // A move made after the flag fell does not count, even between clock ticks.
+            if turnStart != nil && t <= 0 {
+                flagFall(mover)
+                return false
+            }
+            left = t + (record.moves.count >= 2 ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        if let left { remaining[mover] = left }
         if timeControl != nil {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
             now = Date()
         }
         return true
+    }
+
+    /// `side` ran out of time: stop everything and record the result.
+    private func flagFall(_ side: PieceColor) {
+        thinkingID += 1
+        isThinking = false
+        isConsideringDraw = false
+        selected = nil
+        promotionChoices = nil
+        turnStart = nil
+        remaining[side] = 0
+        record.flagFell(side)
     }
 
     /// Stops both clocks, charging the side to move for the time used.
@@ -165,14 +185,7 @@ final class GameModel {
                 self.now = Date()
                 let side = self.position.sideToMove
                 if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
-                    self.thinkingID += 1
-                    self.isThinking = false
-                    self.isConsideringDraw = false
-                    self.selected = nil
-                    self.promotionChoices = nil
-                    self.turnStart = nil
-                    self.remaining[side] = 0
-                    self.record.flagFell(side)
+                    self.flagFall(side)
                 }
             }
         }
