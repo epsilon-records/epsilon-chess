@@ -4,6 +4,10 @@ import SwiftUI
 struct BoardView: View {
     let model: GameModel
 
+    /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
+    @State private var dragFrom: Int?
+    @State private var dragPoint: CGPoint = .zero
+
     private let light = Color(red: 0.93, green: 0.90, blue: 0.82)
     private let dark = Color(red: 0.44, green: 0.56, blue: 0.48)
 
@@ -25,12 +29,70 @@ struct BoardView: View {
                 }
             }
             .frame(width: size, height: size)
+            .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
+            .coordinateSpace(name: "board")
+            .gesture(dragGesture(cell: cell))
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityLabel("Chess board")
+    }
+
+    /// The square under a point in board coordinates, or nil off the board.
+    private func square(at point: CGPoint, cell: CGFloat) -> Int? {
+        guard cell > 0 else { return nil }
+        let column = Int((point.x / cell).rounded(.down))
+        let row = Int((point.y / cell).rounded(.down))
+        guard (0..<8).contains(column), (0..<8).contains(row) else { return nil }
+        return square(row: row, column: column)
+    }
+
+    private func dragGesture(cell: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
+            .onChanged { value in
+                if dragFrom == nil {
+                    guard let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
+                    dragFrom = s
+                }
+                dragPoint = value.location
+            }
+            .onEnded { value in
+                defer { dragFrom = nil }
+                guard let from = dragFrom else { return }
+                model.drop(from: from, to: square(at: value.location, cell: cell))
+            }
+    }
+
+    /// The dragged piece, drawn under the pointer, and an outline on the square it would land on.
+    @ViewBuilder
+    private func dragOverlay(cell: CGFloat) -> some View {
+        if let from = dragFrom, let piece = model.position.board[from] {
+            if let over = square(at: dragPoint, cell: cell), over != from {
+                let row = model.whiteAtBottom ? 7 - Sq.rank(over) : Sq.rank(over)
+                let column = model.whiteAtBottom ? Sq.file(over) : 7 - Sq.file(over)
+                Rectangle()
+                    .strokeBorder(Color.white.opacity(0.85), lineWidth: max(2, cell * 0.05))
+                    .frame(width: cell, height: cell)
+                    .offset(x: CGFloat(column) * cell, y: CGFloat(row) * cell)
+                    .allowsHitTesting(false)
+            }
+            glyph(piece, cell: cell)
+                .scaleEffect(1.12)
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 3)
+                .frame(width: cell, height: cell)
+                .offset(x: dragPoint.x - cell / 2, y: dragPoint.y - cell / 2)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func glyph(_ piece: Piece, cell: CGFloat) -> some View {
+        Text(piece.glyph)
+            .font(.system(size: cell * 0.78))
+            .foregroundStyle(piece.color == .white ? Color.white : Color.black)
+            .shadow(color: piece.color == .white ? .black.opacity(0.9) : .white.opacity(0.35), radius: 1.2)
+            .shadow(color: piece.color == .white ? .black.opacity(0.6) : .clear, radius: 0.5)
     }
 
     private func square(row: Int, column: Int) -> Int {
@@ -64,11 +126,9 @@ struct BoardView: View {
                 RadialGradient(colors: [Color.red.opacity(0.85), .clear], center: .center, startRadius: 0, endRadius: cell * 0.6)
             }
             if let piece {
-                Text(piece.glyph)
-                    .font(.system(size: cell * 0.78))
-                    .foregroundStyle(piece.color == .white ? Color.white : Color.black)
-                    .shadow(color: piece.color == .white ? .black.opacity(0.9) : .white.opacity(0.35), radius: 1.2)
-                    .shadow(color: piece.color == .white ? .black.opacity(0.6) : .clear, radius: 0.5)
+                // While dragged, the piece leaves a faint ghost on its square.
+                glyph(piece, cell: cell)
+                    .opacity(dragFrom == s ? 0.25 : 1)
             }
             if isTarget {
                 if piece == nil {
