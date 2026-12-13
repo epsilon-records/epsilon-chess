@@ -5,7 +5,7 @@ name: Elo gauntlet
 # 4-game smoke test (UCI_Elo 1320, 2+0.05) so the pipeline is checked before it is merged.
 on:
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/openings.epd, Sources/EpsilonUCI/**]
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/openings.epd, Sources/EpsilonUCI/**, engine/**]
   workflow_dispatch:
     inputs:
       levels:
@@ -17,6 +17,11 @@ on:
       tc:
         description: "Time control, seconds+increment"
         default: "10+0.1"
+      engine:
+        description: "Which engine plays: rust (engine/, the search) or procedure (Swift, the app's procedure + search)"
+        type: choice
+        options: [rust, procedure]
+        default: rust
 
 jobs:
   gauntlet:
@@ -31,7 +36,16 @@ jobs:
           swift --version
 
       - name: Build engine
-        run: swift build -c release --product epsilon-uci
+        env:
+          ENGINE: ${{ inputs.engine || 'rust' }}
+        run: |
+          if [ "$ENGINE" = rust ]; then
+            (cd engine && cargo build --release)
+            echo "ENGINE_CMD=$PWD/engine/target/release/epsilon-engine" >> "$GITHUB_ENV"
+          else
+            swift build -c release --product epsilon-uci
+            echo "ENGINE_CMD=$PWD/.build/release/epsilon-uci" >> "$GITHUB_ENV"
+          fi
 
       - name: Stockfish and fastchess
         run: |
@@ -52,7 +66,7 @@ jobs:
           for elo in $LEVELS; do
             echo "::group::Stockfish UCI_Elo $elo"
             /tmp/fastchess/fastchess \
-              -engine cmd="$PWD/.build/release/epsilon-uci" name=Epsilon \
+              -engine cmd="$ENGINE_CMD" name=Epsilon \
               -engine cmd="$(command -v stockfish)" name="SF$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" option.Threads=1 option.Hash=16 \
               -each tc="$TC" \
               -openings file=scripts/openings.epd format=epd order=random \
