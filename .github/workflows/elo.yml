@@ -1,0 +1,73 @@
+name: Elo gauntlet
+
+# Plays Epsilon Chess against Stockfish limited to fixed UCI_Elo levels and fits a rating.
+# Run it by hand from the Actions tab. A pull request that changes the gauntlet itself runs a
+# 4-game smoke test (UCI_Elo 1320, 2+0.05) so the pipeline is checked before it is merged.
+on:
+  pull_request:
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/openings.epd, Sources/EpsilonUCI/**]
+  workflow_dispatch:
+    inputs:
+      levels:
+        description: "Stockfish UCI_Elo levels, space-separated (1320 is Stockfish's minimum)"
+        default: "1320 1500 1700"
+      games:
+        description: "Games per level (even; each opening is played with both colors)"
+        default: "100"
+      tc:
+        description: "Time control, seconds+increment"
+        default: "10+0.1"
+
+jobs:
+  gauntlet:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          swift --version
+
+      - name: Build engine
+        run: swift build -c release --product epsilon-uci
+
+      - name: Stockfish and fastchess
+        run: |
+          brew install stockfish
+          stockfish quit | head -1
+          git clone --depth 1 https://github.com/Disservin/fastchess.git /tmp/fastchess
+          make -C /tmp/fastchess -j3
+          /tmp/fastchess/fastchess --version || true
+
+      - name: Play
+        env:
+          LEVELS: ${{ inputs.levels || '1320' }}
+          GAMES: ${{ inputs.games || '4' }}
+          TC: ${{ inputs.tc || '2+0.05' }}
+        run: |
+          mkdir -p games
+          rounds=$(( GAMES / 2 ))
+          for elo in $LEVELS; do
+            echo "::group::Stockfish UCI_Elo $elo"
+            /tmp/fastchess/fastchess \
+              -engine cmd="$PWD/.build/release/epsilon-uci" name=Epsilon \
+              -engine cmd="$(command -v stockfish)" name="SF$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" option.Threads=1 option.Hash=16 \
+              -each tc="$TC" \
+              -openings file=scripts/openings.epd format=epd order=random \
+              -rounds "$rounds" -games 2 -repeat \
+              -concurrency 2 -recover \
+              -pgnout file="games/sf$elo.pgn"
+            echo "::endgroup::"
+          done
+
+      - name: Estimate Elo
+        run: python3 scripts/elo_fit.py games/*.pgn | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload games
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elo-games
+          path: games/
