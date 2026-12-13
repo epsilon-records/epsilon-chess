@@ -22,6 +22,18 @@ final class GameModel {
     private var drawOfferedAt: Int?
     private(set) var isConsideringDraw = false
 
+    // MARK: Clocks
+    /// The time control for the next new game; nil plays without clocks.
+    var preferredTimeControl: TimeControl?
+    /// The current game's time control; nil when untimed.
+    private(set) var timeControl: TimeControl?
+    /// Seconds left for each side at the start of the current turn.
+    private var remaining: [PieceColor: Double] = [:]
+    /// When the side to move's clock started running; nil while clocks are stopped.
+    private var turnStart: Date?
+    /// Refreshed by the clock task so the clock display updates.
+    private(set) var now = Date()
+
     private let engine = ProcedureEngine()
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
@@ -31,7 +43,10 @@ final class GameModel {
     var result: GameResult? { record.result }
     var lastMove: Move? { record.moves.last }
     var isHumanTurn: Bool { result == nil && !isThinking && position.sideToMove == humanColor }
-    var canUndo: Bool { !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty) }
+    /// Take-backs are off in timed games, as on a real clock.
+    var canUndo: Bool {
+        timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+    }
     var canResign: Bool { result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
@@ -93,8 +108,68 @@ final class GameModel {
         }
     }
 
+    /// Seconds left on `color`'s clock, or nil in an untimed game.
+    func timeLeft(_ color: PieceColor) -> Double? {
+        guard timeControl != nil, let base = remaining[color] else { return nil }
+        guard let turnStart, result == nil, position.sideToMove == color else { return base }
+        return max(0, base - now.timeIntervalSince(turnStart))
+    }
+
+    /// Whether `color`'s clock is running now.
+    func clockRunning(_ color: PieceColor) -> Bool {
+        turnStart != nil && result == nil && position.sideToMove == color
+    }
+
+    /// Plays a move and does the clock accounting: the mover is charged for the turn and gets the increment.
+    /// Clocks start once both sides have made their first move.
+    private func commit(_ move: Move) -> Bool {
+        let mover = position.sideToMove
+        if let tc = timeControl {
+            if let turnStart { remaining[mover, default: tc.seconds] -= Date().timeIntervalSince(turnStart) }
+            if record.moves.count >= 2 { remaining[mover, default: tc.seconds] += tc.increment }
+        }
+        guard record.play(move) else { return false }
+        if timeControl != nil {
+            turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
+            now = Date()
+        }
+        return true
+    }
+
+    /// Stops both clocks, charging the side to move for the time used.
+    private func stopClocks() {
+        if let turnStart, timeControl != nil {
+            remaining[position.sideToMove, default: 0] -= Date().timeIntervalSince(turnStart)
+        }
+        turnStart = nil
+    }
+
+    /// Ticks the display and ends the game when a flag falls.
+    private func startClockTask() {
+        let game = gameID
+        Task {
+            while self.gameID == game, self.timeControl != nil, self.result == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard self.gameID == game else { return }
+                self.now = Date()
+                let side = self.position.sideToMove
+                if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
+                    self.thinkingID += 1
+                    self.isThinking = false
+                    self.isConsideringDraw = false
+                    self.selected = nil
+                    self.promotionChoices = nil
+                    self.turnStart = nil
+                    self.remaining[side] = 0
+                    self.record.flagFell(side)
+                }
+            }
+        }
+    }
+
     func resign() {
         guard canResign else { return }
+        stopClocks()
         thinkingID += 1
         isThinking = false
         selected = nil
@@ -120,6 +195,7 @@ final class GameModel {
             guard self.gameID == game, self.position == start else { return }
             self.isConsideringDraw = false
             if accepts {
+                self.stopClocks()
                 self.selected = nil
                 self.hint = nil
                 self.record.agreeDraw()
@@ -134,7 +210,7 @@ final class GameModel {
         selected = nil
         promotionChoices = nil
         hint = nil
-        guard record.play(move) else { return }
+        guard commit(move) else { return }
         engineMoveIfNeeded()
     }
 
@@ -152,6 +228,11 @@ final class GameModel {
         drawOfferReply = nil
         drawOfferedAt = nil
         isConsideringDraw = false
+        timeControl = preferredTimeControl
+        remaining = timeControl.map { [.white: $0.seconds, .black: $0.seconds] } ?? [:]
+        turnStart = nil
+        now = Date()
+        if timeControl != nil { startClockTask() }
         engineMoveIfNeeded()
     }
 
@@ -190,18 +271,23 @@ final class GameModel {
         thinkingID += 1
         let id = thinkingID
         let start = position
-        let engine = engine
+        var engine = engine
+        if let tc = timeControl, let left = timeLeft(start.sideToMove) {
+            // decide() can take about twice its budget (a search, then a re-score), so it gets half.
+            engine = ProcedureEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2))
+        }
+        let timed = timeControl != nil
         isThinking = true
         Task {
             let decision = await Task.detached(priority: .userInitiated) { engine.decide(start) }.value
-            // A short pause so the move does not appear instantly.
-            try? await Task.sleep(for: .milliseconds(300))
+            // A short pause so the move does not appear instantly; not on the clock.
+            if !timed { try? await Task.sleep(for: .milliseconds(300)) }
             guard id == self.thinkingID, self.position == start else { return }
             self.isThinking = false
             guard let decision else { return }
             self.lastDecision = decision
             self.hint = nil
-            self.record.play(decision.move)
+            _ = self.commit(decision.move)
         }
     }
 }

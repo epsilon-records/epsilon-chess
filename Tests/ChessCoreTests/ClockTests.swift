@@ -1,0 +1,39 @@
+import XCTest
+@testable import ChessCore
+
+final class ClockTests: XCTestCase {
+    func testFlagFallLosesWhenOpponentCanMate() {
+        var game = GameRecord()
+        game.flagFell(.white)
+        XCTAssertEqual(game.result, .timeForfeit(winner: .black))
+        XCTAssertEqual(game.result?.description, "White lost on time. Black wins.")
+    }
+
+    func testFlagFallDrawsWhenOpponentCannotMate() {
+        // Black has only king and knight: White's flag falls, but Black cannot checkmate.
+        var game = GameRecord(start: Position(fen: "4k3/8/8/3n4/8/8/8/R3K3 w - - 0 50")!)
+        game.flagFell(.white)
+        XCTAssertEqual(game.result, .timeoutWithInsufficientMaterial)
+    }
+
+    func testMatingMaterial() {
+        let p = Position(fen: "4k3/8/8/3n4/8/8/4P3/4K3 w - - 0 1")!
+        XCTAssertTrue(p.hasMatingMaterial(.white), "a pawn can promote")
+        XCTAssertFalse(p.hasMatingMaterial(.black), "a lone knight cannot mate")
+    }
+
+    func testLabelsAndCategories() {
+        XCTAssertEqual(TimeControl(minutes: 3, increment: 2).label, "3+2")
+        XCTAssertEqual(TimeControl(minutes: 1).category, "Bullet")
+        XCTAssertEqual(TimeControl(minutes: 3, increment: 2).category, "Blitz")
+        XCTAssertEqual(TimeControl(minutes: 15, increment: 10).category, "Rapid")
+        XCTAssertEqual(TimeControl(minutes: 30, increment: 20).category, "Classical")
+    }
+
+    func testEngineBudgetStaysInsideTheClock() {
+        let blitz = TimeControl(minutes: 3, increment: 2)
+        XCTAssertEqual(blitz.engineBudget(remaining: 180), 180.0 / 30 + 1.5, accuracy: 1e-9)
+        XCTAssertLessThanOrEqual(blitz.engineBudget(remaining: 3), 0.5)
+        XCTAssertGreaterThan(blitz.engineBudget(remaining: 0.1), 0)
+    }
+}
