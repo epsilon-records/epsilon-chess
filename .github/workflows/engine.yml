@@ -24,7 +24,7 @@ jobs:
       - name: UCI smoke test and speed
         run: |
           cargo build --release
-          out=$(printf 'uci\nisready\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\ngo perft 5\nbench 6\nquit\n' | target/release/epsilon-engine)
+          out=$( (printf 'uci\nisready\ngo perft 5\nbench 6\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\n'; sleep 2; printf 'quit\n') | target/release/epsilon-engine)
           echo "$out"
           echo "$out" | grep -q '^uciok$'
           echo "$out" | grep -q '^bestmove a1a8$'
