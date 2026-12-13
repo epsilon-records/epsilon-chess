@@ -23,8 +23,12 @@ final class GameModel {
     private(set) var isConsideringDraw = false
 
     // MARK: Clocks
-    /// The time control for the next new game; nil plays without clocks.
-    var preferredTimeControl: TimeControl?
+    /// The time control for the next new game; nil plays without clocks. Kept in Settings.
+    var preferredTimeControl: TimeControl? {
+        get { settings.timeControl }
+        set { settings.timeControl = newValue }
+    }
+    private let settings = AppSettings.shared
     /// The current game's time control; nil when untimed.
     private(set) var timeControl: TimeControl?
     /// Seconds left for each side at the start of the current turn.
@@ -34,7 +38,8 @@ final class GameModel {
     /// Refreshed by the clock task so the clock display updates.
     private(set) var now = Date()
 
-    private let engine = ProcedureEngine()
+    /// The engine for untimed games, using the thinking time from Settings.
+    private var engine: ProcedureEngine { ProcedureEngine(limits: settings.untimedLimits) }
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
@@ -71,6 +76,10 @@ final class GameModel {
         guard isHumanTurn else { return }
         if let from = selected {
             let options = position.legalMoves().filter { $0.from == from && $0.to == square }
+            if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
+                play(queen)
+                return
+            }
             if options.count > 1 {
                 promotionChoices = options
                 return
@@ -100,7 +109,9 @@ final class GameModel {
     func drop(from: Int, to: Int?) {
         guard isHumanTurn, let to, to != from else { return }
         let options = position.legalMoves().filter { $0.from == from && $0.to == to }
-        if options.count > 1 {
+        if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
+            play(queen)
+        } else if options.count > 1 {
             selected = from
             promotionChoices = options
         } else if let move = options.first {

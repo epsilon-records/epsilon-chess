@@ -43,5 +43,9 @@ struct EpsilonChessApp: App {
                     .keyboardShortcut("f", modifiers: [.command, .option])
             }
         }
+
+        Settings {
+            SettingsView(settings: AppSettings.shared)
+        }
     }
 }
