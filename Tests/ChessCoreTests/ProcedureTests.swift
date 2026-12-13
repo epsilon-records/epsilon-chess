@@ -90,6 +90,27 @@ final class ProcedureTests: XCTestCase {
         XCTAssertFalse(attack?.text.hasSuffix(": .") ?? true, attack?.text ?? "")
     }
 
+    func testDoesNotWalkASecondPieceIntoAPawnFork() {
+        // d5 attacks the knight on c6. Be6 hands the same pawn a second target, and moving
+        // the knight allows Qa4+ against the loose e4 knight. Giving up c6 for a pawn
+        // (about 2 pawns) while keeping everything else safe is the least bad.
+        guard let p = Position(fen: "r1bqkb1r/pp2pppp/2np4/3P4/4n3/2P5/PP3PPP/RNBQKBNR b KQkq - 0 5"),
+              let d = engine.decide(p) else { return XCTFail("No decision") }
+        XCTAssertNotEqual(d.san, "Be6")
+        XCTAssertNotEqual(d.move.from, Sq.parse("c6")!, "\(d.san) runs into Qa4+")
+        XCTAssertLessThanOrEqual(engine.analyse(d.move, in: p)?.risk ?? .max, 200, d.san)
+        let defense = d.notes.first { $0.step == .defense }?.text ?? ""
+        XCTAssertTrue(defense.contains("Moving the knight from c6 fails"), defense)
+    }
+
+    func testCountsAPieceMovedEnPriseOnTopOfWhatHangs() {
+        guard let p = Position(fen: "r1bqkb1r/pp2pppp/2np4/3P4/4n3/2P5/PP3PPP/RNBQKBNR b KQkq - 0 5") else {
+            return XCTFail("Bad FEN")
+        }
+        let be6 = engine.analyse(Move(from: Sq.parse("c8")!, to: Sq.parse("e6")!), in: p)
+        XCTAssertEqual(be6?.risk, 400)
+    }
+
     func testExplainsAllSevenSteps() {
         let d = decide(Position.startFEN)
         XCTAssertEqual(d?.notes.map(\.step), ProcedureStep.allCases)
