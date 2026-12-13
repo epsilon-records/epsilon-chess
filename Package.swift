@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "ProcedureChess",
+    name: "EpsilonChess",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "ProcedureChess", targets: ["ProcedureChessApp"]),
+        .executable(name: "EpsilonChess", targets: ["EpsilonChessApp"]),
         .library(name: "ChessCore", targets: ["ChessCore"]),
     ],
     targets: [
         .target(name: "ChessCore"),
-        .executableTarget(name: "ProcedureChessApp", dependencies: ["ChessCore"]),
+        .executableTarget(name: "EpsilonChessApp", dependencies: ["ChessCore"]),
         .testTarget(name: "ChessCoreTests", dependencies: ["ChessCore"]),
     ]
 )

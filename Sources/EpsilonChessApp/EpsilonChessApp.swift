@@ -3,7 +3,7 @@ import ChessCore
 import SwiftUI
 
 @main
-struct ProcedureChessApp: App {
+struct EpsilonChessApp: App {
     @State private var model = GameModel()
 
     init() {
@@ -12,7 +12,7 @@ struct ProcedureChessApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Procedure Chess") {
+        WindowGroup("Epsilon Chess") {
             ContentView(model: model)
                 .frame(minWidth: 940, minHeight: 640)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
