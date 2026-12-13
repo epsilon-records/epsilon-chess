@@ -309,9 +309,10 @@ final class GameModel {
             guard id == self.thinkingID, self.position == start else { return }
             self.isThinking = false
             guard let decision else { return }
+            // Explain only a move that was played: one made after the flag fell is refused.
+            guard self.commit(decision.move) else { return }
             self.lastDecision = decision
             self.hint = nil
-            _ = self.commit(decision.move)
         }
     }
 }
