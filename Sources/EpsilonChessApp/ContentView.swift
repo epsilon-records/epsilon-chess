@@ -92,7 +92,9 @@ struct SidePanel: View {
             .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
                 Button("Resign", role: .destructive) { model.resign() }
             } message: {
-                Text("You can take it back with Take Back.")
+                Text(model.timeControl == nil
+                     ? "You can take it back with Take Back."
+                     : "In a timed game a resignation cannot be taken back.")
             }
 
             ScrollView {
