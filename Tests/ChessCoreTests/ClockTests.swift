@@ -5,7 +5,8 @@ final class ClockTests: XCTestCase {
     func testFlagFallLosesWhenOpponentCanMate() {
         var game = GameRecord()
         game.flagFell(.white)
-        XCTAssertEqual(game.result, .timeForfeit(winner: .black))
+        XCTAssertEqual(game.result?.kind, "timeForfeit")
+        XCTAssertEqual(game.result?.winner, .black)
         XCTAssertEqual(game.result?.description, "White lost on time. Black wins.")
     }
 
@@ -13,7 +14,7 @@ final class ClockTests: XCTestCase {
         // Black has only king and knight: White's flag falls, but Black cannot checkmate.
         var game = GameRecord(start: Position(fen: "4k3/8/8/3n4/8/8/8/R3K3 w - - 0 50")!)
         game.flagFell(.white)
-        XCTAssertEqual(game.result, .timeoutWithInsufficientMaterial)
+        XCTAssertEqual(game.result?.kind, "timeoutWithInsufficientMaterial")
     }
 
     func testMatingMaterial() {

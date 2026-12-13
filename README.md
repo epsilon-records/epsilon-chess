@@ -66,17 +66,18 @@ Each legal move is analysed, then the procedure runs in order:
 
 ## The engine
 
-There are two engines in the repository:
+There is one engine, written in Rust (`engine/`): the rules, the seven-step procedure and
+its explanations, the look-ahead search and the game record. The app is a SwiftUI
+interface that calls it through a C interface (`engine/include/epsilon_engine.h`), so the
+app, the UCI program and the Elo gauntlet all play the same code.
 
-| | Swift (`Sources/ChessCore`) | Rust (`engine/`) |
-|---|---|---|
-| Used by | the app today | UCI play, the Elo gauntlet; the app next |
-| Board | 64-square array, copied per move | bitboards, make/unmake, Zobrist hashing |
-| Search | alpha-beta to about depth 5–8 | the same search, about depth 8 in 1.5 s, repetition detection |
-| Speed | — | perft about 44 M positions/s; search about 7 M nodes/s (one core) |
+- Bitboard move generation with make/unmake and Zobrist hashing; perft about 44 M positions/s.
+- Alpha-beta search with iterative deepening, quiescence, check extensions and repetition
+  detection; about 7 M nodes/s on one core.
 
-The Rust engine speaks [UCI](https://www.chessprogramming.org/UCI), so any chess GUI or
-tournament manager can run it:
+The engine also speaks [UCI](https://www.chessprogramming.org/UCI), so any chess GUI or
+tournament manager can run it. `go` with a clock, `movetime` or `depth` plays exactly as
+the app does; `go infinite` and `go nodes` run a plain search.
 
 ```sh
 cd engine
@@ -85,8 +86,7 @@ target/release/epsilon-engine     # uci · position startpos moves e2e4 · go mo
                                   # also: go perft 6 · bench 6 · d
 ```
 
-The plan is to move the search into the app through a C interface, keeping the
-explanations in Swift. Work toward feature parity with Stockfish is tracked in Linear
+Work toward feature parity with Stockfish is tracked in Linear
 (*Epsilon Chess: Stockfish parity*).
 
 ### Engine strength
@@ -95,7 +95,7 @@ The **Elo gauntlet** workflow (Actions → Elo gauntlet → Run workflow) plays 
 against Stockfish limited to fixed `UCI_Elo` levels using
 [fastchess](https://github.com/Disservin/fastchess), from 64 balanced openings with colors
 swapped. It fits a rating with a 95% interval and writes it to the run summary. Inputs:
-levels, games per level, time control, and which engine plays (`rust` or `procedure`). About
+levels, games per level and time control. About
 200 games per level gives roughly ±40 Elo. Treat the figure as approximate: Stockfish
 calibrated `UCI_Elo` at longer time controls.
 
@@ -104,24 +104,24 @@ calibrated `UCI_Elo` at longer time controls.
 Requirements: Xcode 16 / Swift 6 toolchain for the app, Rust stable for `engine/`.
 
 ```sh
+scripts/build-engine.sh                         # build the Rust engine as Frameworks/EpsilonEngine.xcframework
 swift run EpsilonChess                          # run the app
-swift test -c release -Xswiftc -enable-testing  # rules (perft), procedure, clocks, game end
+swift test -c release -Xswiftc -enable-testing  # the app's bridge to the engine, clocks
 scripts/bundle-app.sh                           # build "build/Epsilon Chess.app" (ad-hoc signed)
 
-cd engine && cargo test --release               # perft on five reference positions, hashing, search
+cd engine && cargo test --release               # perft, hashing, search, procedure, game rules
 ```
 
-In Xcode, open `Package.swift`, choose the **EpsilonChess** scheme and **My Mac**, then ⌘R.
+Run `scripts/build-engine.sh` again after changing anything under `engine/`. In Xcode, open `Package.swift`, choose the **EpsilonChess** scheme and **My Mac**, then ⌘R.
 
 ### Repository layout
 
 | Path | What it is |
 |---|---|
-| `Sources/ChessCore` | Rules (FEN, legal moves, SAN, results), exchange evaluation, the procedure engine, search, clocks |
+| `Sources/ChessCore` | Swift wrappers over the engine (positions, games, decisions) and time controls |
 | `Sources/EpsilonChessApp` | SwiftUI app: board, side panel, clocks, settings, piece styles |
-| `Sources/EpsilonUCI` | UCI front end for the Swift procedure engine |
-| `engine/` | Rust engine crate and `epsilon-engine` UCI binary |
-| `Tests/ChessCoreTests` | Swift tests |
+| `engine/` | The engine (Rust): rules, procedure, search, game record, C interface, `epsilon-engine` UCI binary |
+| `Tests/ChessCoreTests` | Swift tests of the engine bridge and clocks |
 | `Resources/AppIcon.png` | App icon master, drawn by `scripts/make-icon.py` |
 | `scripts/` | App bundling, icon, Elo fit, gauntlet openings |
 
@@ -129,7 +129,7 @@ In Xcode, open `Package.swift`, choose the **EpsilonChess** scheme and **My Mac*
 
 | Workflow | When | What |
 |---|---|---|
-| Build and test | every push and pull request | Swift tests, UCI smoke test, app bundle artifact |
+| Build and test | every push and pull request | builds the engine library, Swift tests, app bundle artifact |
 | Rust engine | changes under `engine/` | cargo tests, UCI smoke test, bench in the summary |
 | Elo gauntlet | by hand; 4-game smoke test on gauntlet changes | rating against Stockfish |
 | Release | tag `v*` or by hand with a version | tests, app zip, checksums, GitHub release |

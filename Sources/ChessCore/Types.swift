@@ -1,5 +1,8 @@
 import Foundation
 
+// Value types for the board as the app shows it. The rules and the engine live in Rust
+// (engine/); see Engine.swift.
+
 public enum PieceColor: Int, Sendable, Hashable, CaseIterable {
     case white = 0
     case black = 1
@@ -7,12 +10,24 @@ public enum PieceColor: Int, Sendable, Hashable, CaseIterable {
     public var opposite: PieceColor { self == .white ? .black : .white }
     public var name: String { self == .white ? "White" : "Black" }
 
-    /// The rank direction this side's pawns move in.
-    var forward: Int { self == .white ? 1 : -1 }
+    /// The color as the Rust engine names it: "white" or "black".
+    init?(key: String) {
+        switch key {
+        case "white": self = .white
+        case "black": self = .black
+        default: return nil
+        }
+    }
 }
 
 public enum PieceKind: Int, Sendable, Hashable, CaseIterable {
     case pawn, knight, bishop, rook, queen, king
+
+    /// The kind as the Rust engine names it: "pawn", "knight" and so on.
+    init?(key: String) {
+        guard let kind = PieceKind.allCases.first(where: { $0.name == key }) else { return nil }
+        self = kind
+    }
 
     /// Material value in centipawns. The king has no material value.
     public var value: Int {
@@ -60,16 +75,6 @@ public enum PieceKind: Int, Sendable, Hashable, CaseIterable {
         case .rook: return "r"
         case .queen: return "q"
         case .king: return "k"
-        }
-    }
-
-    /// Directions a sliding piece moves in, or nil for pieces that do not slide.
-    var slidingDirections: [(Int, Int)]? {
-        switch self {
-        case .bishop: return Position.bishopDirections
-        case .rook: return Position.rookDirections
-        case .queen: return Position.rookDirections + Position.bishopDirections
-        default: return nil
         }
     }
 }

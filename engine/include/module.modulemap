@@ -1,5 +1,4 @@
 module EpsilonEngineFFI {
     header "epsilon_engine.h"
-    link "epsilon_engine"
     export *
 }

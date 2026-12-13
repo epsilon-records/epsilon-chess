@@ -1,0 +1,350 @@
+import EpsilonEngineFFI
+import Foundation
+
+// The app's view of the Rust engine (engine/, linked as EpsilonEngine.xcframework). The rules,
+// the procedure, the search and the game record all run in Rust; these types only carry
+// what the interface shows.
+
+// MARK: JSON from the engine
+
+private struct StateJSON: Decodable {
+    struct PieceJSON: Decodable {
+        let color: String
+        let kind: String
+    }
+    struct MoveJSON: Decodable {
+        let uci: String
+        let san: String
+        let from: Int
+        let to: Int
+        let promotion: String?
+        let castle: Bool?
+        let enPassant: Bool?
+    }
+    struct ResultJSON: Decodable {
+        let kind: String
+        let winner: String?
+        let text: String
+    }
+    let fen: String
+    let side: String
+    let inCheck: Bool
+    let fullmove: Int
+    let halfmove: Int
+    let board: [PieceJSON?]
+    let legal: [MoveJSON]
+    let history: [MoveJSON]
+    let result: ResultJSON?
+    let adjudicated: Bool
+    let position: String
+}
+
+private struct DecisionJSON: Decodable {
+    struct NoteJSON: Decodable {
+        let step: Int
+        let text: String
+        let decisive: Bool
+    }
+    let uci: String
+    let san: String
+    let source: String
+    let label: String
+    let summary: String
+    let notes: [NoteJSON]
+    let line: String
+    let evaluation: String?
+}
+
+/// Takes ownership of a string the engine returned.
+private func take(_ pointer: UnsafeMutablePointer<CChar>?) -> String? {
+    guard let pointer else { return nil }
+    defer { ec_string_free(pointer) }
+    return String(cString: pointer)
+}
+
+private func decode<T: Decodable>(_ type: T.Type, _ text: String?) -> T? {
+    guard let data = text?.data(using: .utf8) else { return nil }
+    return try? JSONDecoder().decode(type, from: data)
+}
+
+private extension StateJSON.MoveJSON {
+    var move: Move {
+        Move(from: from, to: to, promotion: promotion.flatMap(PieceKind.init(key:)),
+             isCastle: castle ?? false, isEnPassant: enPassant ?? false)
+    }
+}
+
+/// A move as the engine wrote it in UCI notation, for example "e7e8q".
+private func move(uci: String) -> Move? {
+    let chars = Array(uci)
+    guard chars.count >= 4, let from = Sq.parse(String(chars[0...1])), let to = Sq.parse(String(chars[2...3])) else { return nil }
+    let promotion: PieceKind? = chars.count > 4 ? PieceKind.allCases.first { $0.fenLetter == chars[4] } : nil
+    return Move(from: from, to: to, promotion: promotion)
+}
+
+// MARK: Position
+
+/// A position as the engine sees it, with its legal moves and their algebraic notation.
+public struct Position: Sendable {
+    public let fen: String
+    public let board: [Piece?]
+    public let sideToMove: PieceColor
+    public let isInCheck: Bool
+    public let fullmoveNumber: Int
+    public let halfmoveClock: Int
+    /// The game so far as a UCI position command body ("fen … moves …"), so the engine
+    /// sees repetitions.
+    public let command: String
+    private let legal: [(move: Move, san: String)]
+
+    fileprivate init(_ s: StateJSON) {
+        fen = s.fen
+        board = s.board.map { p in
+            p.flatMap { j in
+                guard let kind = PieceKind(key: j.kind), let color = PieceColor(key: j.color) else { return nil }
+                return Piece(kind, color)
+            }
+        }
+        sideToMove = PieceColor(key: s.side) ?? .white
+        isInCheck = s.inCheck
+        fullmoveNumber = s.fullmove
+        halfmoveClock = s.halfmove
+        command = s.position
+        legal = s.legal.map { ($0.move, $0.san) }
+    }
+
+    public static let startFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    public static let start = Position(fen: startFEN)!
+
+    /// A position from FEN; nil if the engine rejects it.
+    public init?(fen: String) {
+        guard let game = GameHandle(fen: fen), let state = game.state else { return nil }
+        self.init(state)
+    }
+
+    /// Legal moves; empty once the game is over.
+    public func legalMoves() -> [Move] { legal.map(\.move) }
+    public var hasLegalMove: Bool { !legal.isEmpty }
+
+    /// Standard algebraic notation for one of this position's legal moves.
+    public func san(_ m: Move) -> String {
+        legal.first { $0.move == m }?.san ?? m.uci
+    }
+
+    public func kingSquare(of color: PieceColor) -> Int? {
+        board.firstIndex(of: Piece(.king, color))
+    }
+}
+
+extension Position: Equatable {
+    public static func == (a: Position, b: Position) -> Bool {
+        a.command == b.command && a.fen == b.fen
+    }
+}
+
+// MARK: Game
+
+public struct GameResult: Equatable, Sendable {
+    /// The engine's name for how the game ended, such as "checkmate" or "timeForfeit".
+    public let kind: String
+    public let winner: PieceColor?
+    public let description: String
+}
+
+private final class GameHandle: @unchecked Sendable {
+    let pointer: OpaquePointer
+
+    init?(fen: String) {
+        guard let p = ec_game_new(fen) else { return nil }
+        pointer = p
+    }
+
+    deinit { ec_game_free(pointer) }
+
+    fileprivate var state: StateJSON? { decode(StateJSON.self, take(ec_game_state(pointer))) }
+}
+
+/// A game from its starting position. Every rule, including repetitions and how a game ends,
+/// is decided by the engine.
+public struct GameRecord: Sendable {
+    private let handle: GameHandle
+    public private(set) var current: Position
+    public private(set) var moves: [Move] = []
+    public private(set) var sanMoves: [String] = []
+    public private(set) var result: GameResult?
+    /// A result decided off the board: resignation, agreement or time.
+    public private(set) var adjudication: GameResult?
+
+    public init(start: Position = .start) {
+        handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
+        current = start
+        refresh()
+    }
+
+    private mutating func refresh() {
+        guard let s = handle.state else { return }
+        current = Position(s)
+        moves = s.history.compactMap { h in
+            // The legal move as it was played, with its castling and en passant flags.
+            Move(from: h.from, to: h.to, promotion: move(uci: h.uci)?.promotion)
+        }
+        sanMoves = s.history.map(\.san)
+        result = s.result.map { GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text) }
+        adjudication = s.adjudicated ? result : nil
+    }
+
+    /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
+    @discardableResult
+    public mutating func play(_ m: Move) -> Bool {
+        let played = ec_game_play(handle.pointer, m.uci)
+        if played { refresh() }
+        return played
+    }
+
+    public mutating func resign(_ color: PieceColor) {
+        ec_game_resign(handle.pointer, UInt32(color.rawValue))
+        refresh()
+    }
+
+    public mutating func agreeDraw() {
+        ec_game_agree_draw(handle.pointer)
+        refresh()
+    }
+
+    /// `color` ran out of time. It loses unless the opponent has no way to checkmate.
+    public mutating func flagFell(_ color: PieceColor) {
+        ec_game_flag(handle.pointer, UInt32(color.rawValue))
+        refresh()
+    }
+
+    /// Takes back the last move, or first a resignation, agreed draw or flag fall.
+    public mutating func undo() {
+        ec_game_undo(handle.pointer)
+        refresh()
+    }
+}
+
+// MARK: Procedure
+
+/// The seven steps of "A Systematic Procedure for Move Selection in Chess".
+public enum ProcedureStep: Int, CaseIterable, Sendable, Identifiable {
+    case opponentThreat = 1
+    case fork
+    case pin
+    case attack
+    case defense
+    case leastValuableUnit
+    case verification
+
+    public var id: Int { rawValue }
+
+    public var title: String {
+        switch self {
+        case .opponentThreat: return "Opponent's threat"
+        case .fork: return "Fork"
+        case .pin: return "Pin and skewer"
+        case .attack: return "Attack"
+        case .defense: return "Defense"
+        case .leastValuableUnit: return "Least valuable unit"
+        case .verification: return "Verification"
+        }
+    }
+}
+
+/// Which part of the procedure produced the chosen move.
+public enum DecisionSource: String, Sendable, Equatable {
+    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate, combination
+
+    public var label: String {
+        switch self {
+        case .checkmate: return "Attack: checkmate"
+        case .fork: return "Fork"
+        case .pin: return "Pin"
+        case .skewer: return "Skewer"
+        case .attack: return "Attack"
+        case .defense: return "Defense"
+        case .quiet: return "Quiet move"
+        case .damageControl: return "Damage control"
+        case .stalemate: return "Draw by stalemate"
+        case .combination: return "Combination"
+        }
+    }
+}
+
+public struct StepNote: Sendable, Identifiable {
+    public let step: ProcedureStep
+    public let text: String
+    /// True for the step that decided the move.
+    public let decisive: Bool
+    public var id: Int { step.rawValue }
+}
+
+public struct Decision: Sendable {
+    public let move: Move
+    public let san: String
+    public let source: DecisionSource
+    public let summary: String
+    public let notes: [StepNote]
+    /// The line the search expects, in algebraic notation; empty when no search ran.
+    public let line: String
+    /// The search's evaluation for the mover, such as "+1.4" or "mate in 3"; nil when no search ran.
+    public let evaluation: String?
+}
+
+public struct SearchLimits: Sendable {
+    public var maxDepth: Int
+    /// Seconds; nil searches to `maxDepth` however long it takes.
+    public var timeLimit: Double?
+    public var mateSearchMoves: Int
+
+    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3) {
+        self.maxDepth = maxDepth
+        self.timeLimit = timeLimit
+        self.mateSearchMoves = mateSearchMoves
+    }
+
+    /// For play: deepens until the time is used, up to 8 plies.
+    public static let play = SearchLimits(maxDepth: 8, timeLimit: 1.5)
+    /// A fixed depth, so results do not depend on machine speed.
+    public static func fixed(depth: Int) -> SearchLimits { SearchLimits(maxDepth: depth, timeLimit: nil) }
+
+    fileprivate var milliseconds: UInt32 { timeLimit.map { UInt32(max(1, $0 * 1000)) } ?? 0 }
+}
+
+/// Runs the procedure in the Rust engine: the opponent's threat first, then fork, pin, attack
+/// and defense, executed with the least valuable unit and verified by look-ahead search.
+public struct ProcedureEngine: Sendable {
+    public let limits: SearchLimits
+
+    public init(limits: SearchLimits = .play) {
+        self.limits = limits
+    }
+
+    /// The move for the side to move, with the explanation; nil when there is no legal move.
+    public func decide(_ p: Position) -> Decision? {
+        let text = take(ec_decide(p.command, UInt32(limits.maxDepth), limits.milliseconds, UInt32(limits.mateSearchMoves)))
+        guard let d = decode(DecisionJSON.self, text) else { return nil }
+        let played = p.legalMoves().first { $0.uci == d.uci } ?? move(uci: d.uci)
+        guard let played else { return nil }
+        return Decision(
+            move: played,
+            san: d.san,
+            source: DecisionSource(rawValue: d.source) ?? .quiet,
+            summary: d.summary,
+            notes: d.notes.compactMap { n in
+                ProcedureStep(rawValue: n.step).map { StepNote(step: $0, text: n.text, decisive: n.decisive) }
+            },
+            line: d.line,
+            evaluation: d.evaluation
+        )
+    }
+
+    /// Whether the engine, playing `color`, accepts a draw offered in `p`: when it stands half a
+    /// pawn or more worse, or when level after move 30.
+    public func acceptsDraw(in p: Position, as color: PieceColor, depth: Int = 5) -> Bool {
+        ec_accepts_draw(p.command, UInt32(color.rawValue), UInt32(depth), limits.milliseconds)
+    }
+}
+
+/// The engine library's version.
+public var engineVersion: String { String(cString: ec_version()) }

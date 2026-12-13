@@ -18,18 +18,11 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app || true
           swift --version
 
-      - name: Test (rules perft + procedure)
-        run: swift test -c release -Xswiftc -enable-testing
+      - name: Build the Rust engine library
+        run: scripts/build-engine.sh
 
-      - name: UCI engine smoke test
-        run: |
-          swift build -c release --product epsilon-uci
-          out=$(printf 'uci\nisready\nposition startpos moves e2e4 e7e5\ngo movetime 300\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\nquit\n' | .build/release/epsilon-uci)
-          echo "$out"
-          echo "$out" | grep -q '^uciok$'
-          echo "$out" | grep -q '^readyok$'
-          test "$(echo "$out" | grep -c '^bestmove [a-h][1-8][a-h][1-8]')" -eq 2
-          echo "$out" | grep -q '^bestmove a1a8$'
+      - name: Test (Swift bridge to the engine)
+        run: swift test -c release -Xswiftc -enable-testing
 
       - name: Build app
         run: swift build -c release --product EpsilonChess
