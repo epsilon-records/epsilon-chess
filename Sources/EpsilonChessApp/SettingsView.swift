@@ -1,0 +1,101 @@
+import ChessCore
+import SwiftUI
+
+/// Epsilon Chess → Settings… (⌘,)
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        TabView {
+            appearance
+                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+            game
+                .tabItem { Label("Game", systemImage: "flag.checkered") }
+            computer
+                .tabItem { Label("Computer", systemImage: "cpu") }
+        }
+        .frame(width: 520)
+        .padding(.vertical, 8)
+    }
+
+    private var appearance: some View {
+        Form {
+            Picker("Pieces", selection: $settings.pieceStyle) {
+                ForEach(PieceStyle.allCases) { Text($0.name).tag($0) }
+            }
+            Picker("Board", selection: $settings.boardTheme) {
+                ForEach(BoardTheme.allCases) { Text($0.name).tag($0) }
+            }
+            Preview(style: settings.pieceStyle, theme: settings.boardTheme)
+                .frame(height: 64)
+                .accessibilityLabel("Preview of \(settings.pieceStyle.name) pieces on the \(settings.boardTheme.name) board")
+            Toggle("Show coordinates", isOn: $settings.showCoordinates)
+            Toggle("Show legal moves", isOn: $settings.showLegalMoves)
+            Toggle("Highlight the last move", isOn: $settings.highlightLastMove)
+        }
+        .formStyle(.grouped)
+    }
+
+    private var game: some View {
+        Form {
+            Picker("Time control for new games", selection: Binding(
+                get: { settings.timeControl },
+                set: { settings.timeControl = $0 }
+            )) {
+                Text("Untimed").tag(TimeControl?.none)
+                ForEach(TimeControl.presets, id: \.self) { tc in
+                    Text("\(tc.category) \(tc.label)").tag(TimeControl?.some(tc))
+                }
+            }
+            Toggle("Always promote to a queen", isOn: $settings.autoQueen)
+            Toggle("Ask before resigning", isOn: $settings.confirmResign)
+            Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
+            HStack {
+                Spacer()
+                Button("Restore Defaults") { settings.restoreDefaults() }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var computer: some View {
+        Form {
+            Picker("Thinking time (untimed games)", selection: $settings.thinkingTime) {
+                ForEach(AppSettings.thinkingTimes, id: \.self) { t in
+                    Text(t < 1 ? "\(Int(t * 1000)) ms" : "\(t == t.rounded() ? String(Int(t)) : String(t)) s").tag(t)
+                }
+            }
+            Text("In timed games the computer plans its time from its own clock. Longer thinking makes it stronger in untimed games.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+    }
+
+    /// A strip of squares showing one of each piece in the chosen style.
+    private struct Preview: View {
+        let style: PieceStyle
+        let theme: BoardTheme
+
+        var body: some View {
+            GeometryReader { geo in
+                let cell = min(geo.size.height, geo.size.width / 8)
+                let pieces: [Piece] = [
+                    Piece(.king, .white), Piece(.queen, .black), Piece(.rook, .white), Piece(.bishop, .black),
+                    Piece(.knight, .white), Piece(.pawn, .black), Piece(.pawn, .white), Piece(.knight, .black),
+                ]
+                HStack(spacing: 0) {
+                    ForEach(0..<8, id: \.self) { i in
+                        ZStack {
+                            Rectangle().fill(i % 2 == 0 ? theme.light : theme.dark)
+                            PieceView(piece: pieces[i], style: style, size: cell)
+                        }
+                        .frame(width: cell, height: cell)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}

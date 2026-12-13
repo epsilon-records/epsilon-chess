@@ -8,8 +8,9 @@ struct BoardView: View {
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
 
-    private let light = Color(red: 0.93, green: 0.90, blue: 0.82)
-    private let dark = Color(red: 0.44, green: 0.56, blue: 0.48)
+    private let settings = AppSettings.shared
+    private var light: Color { settings.boardTheme.light }
+    private var dark: Color { settings.boardTheme.dark }
 
     var body: some View {
         GeometryReader { geo in
@@ -88,11 +89,7 @@ struct BoardView: View {
     }
 
     private func glyph(_ piece: Piece, cell: CGFloat) -> some View {
-        Text(piece.glyph)
-            .font(.system(size: cell * 0.78))
-            .foregroundStyle(piece.color == .white ? Color.white : Color.black)
-            .shadow(color: piece.color == .white ? .black.opacity(0.9) : .white.opacity(0.35), radius: 1.2)
-            .shadow(color: piece.color == .white ? .black.opacity(0.6) : .clear, radius: 0.5)
+        PieceView(piece: piece, style: settings.pieceStyle, size: cell)
     }
 
     private func square(row: Int, column: Int) -> Int {
@@ -111,9 +108,9 @@ struct BoardView: View {
     private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
         let isLight = (Sq.file(s) + Sq.rank(s)) % 2 == 1
         let piece = model.position.board[s]
-        let isLastMove = model.lastMove.map { $0.from == s || $0.to == s } ?? false
+        let isLastMove = settings.highlightLastMove && (model.lastMove.map { $0.from == s || $0.to == s } ?? false)
         let isSelected = model.selected == s
-        let isTarget = marks.targets.contains(s)
+        let isTarget = settings.showLegalMoves && marks.targets.contains(s)
         let isCheckedKing = marks.checkedKing == s
         let isHint = model.hint.map { $0.move.from == s || $0.move.to == s } ?? false
 
@@ -137,14 +134,14 @@ struct BoardView: View {
                     Circle().stroke(Color.black.opacity(0.3), lineWidth: cell * 0.08).padding(cell * 0.04)
                 }
             }
-            if column == 0 {
+            if settings.showCoordinates && column == 0 {
                 Text(String(Sq.rank(s) + 1))
                     .font(.system(size: cell * 0.16, weight: .semibold))
                     .foregroundStyle(isLight ? dark : light)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(cell * 0.05)
             }
-            if row == 7 {
+            if settings.showCoordinates && row == 7 {
                 Text(Sq.fileLetter(s))
                     .font(.system(size: cell * 0.16, weight: .semibold))
                     .foregroundStyle(isLight ? dark : light)

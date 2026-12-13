@@ -73,13 +73,20 @@ struct SidePanel: View {
                 }
                 .help("Flip board")
                 .accessibilityLabel("Flip board")
+                SettingsLink {
+                    Image(systemName: "gearshape")
+                }
+                .help("Settings")
+                .accessibilityLabel("Settings")
             }
 
             HStack {
                 Button("Offer Draw") { model.offerDraw() }
                     .disabled(!model.canOfferDraw)
                     .help("The computer accepts if it stands worse, or if the game is level after move 30.")
-                Button("Resign", role: .destructive) { confirmingResign = true }
+                Button("Resign", role: .destructive) {
+                    if AppSettings.shared.confirmResign { confirmingResign = true } else { model.resign() }
+                }
                     .disabled(!model.canResign)
             }
             .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
@@ -93,9 +100,9 @@ struct SidePanel: View {
                     if let hint = model.hint {
                         DecisionView(title: "Hint for you", decision: hint)
                     }
-                    if let decision = model.lastDecision {
+                    if let decision = model.lastDecision, AppSettings.shared.showExplanations {
                         DecisionView(title: "Why the computer played \(decision.san)", decision: decision)
-                    } else if model.hint == nil {
+                    } else if model.hint == nil, AppSettings.shared.showExplanations {
                         Text("After each computer move, this panel shows the seven steps of the procedure and which one decided the move. Ask for a hint to see the procedure run for your side.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
