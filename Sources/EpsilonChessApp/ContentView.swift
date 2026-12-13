@@ -41,10 +41,25 @@ struct SidePanel: View {
                     .foregroundStyle(model.result == nil ? Color.secondary : Color.accentColor)
             }
 
+            if let tc = model.timeControl {
+                VStack(spacing: 6) {
+                    // The clock nearest each side of the board, top first.
+                    let top: PieceColor = model.whiteAtBottom ? .black : .white
+                    ClockView(model: model, color: top, title: top == model.humanColor ? "You" : "Computer")
+                    ClockView(model: model, color: top.opposite, title: top.opposite == model.humanColor ? "You" : "Computer")
+                    Text("\(tc.category) \(tc.label)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+
             HStack {
                 Menu("New Game") {
                     Button("Play as White") { model.newGame(as: .white) }
                     Button("Play as Black") { model.newGame(as: .black) }
+                    Divider()
+                    TimeControlPicker(model: model)
                 }
                 .fixedSize()
                 Button("Take Back") { model.undo() }
@@ -176,5 +191,60 @@ struct MoveList: View {
                 }
             }
         }
+    }
+}
+
+/// The time control picker for the next game, in the New Game menu.
+struct TimeControlPicker: View {
+    @Bindable var model: GameModel
+
+    var body: some View {
+        Picker("Time Control (next game)", selection: $model.preferredTimeControl) {
+            Text("Untimed").tag(TimeControl?.none)
+            ForEach(TimeControl.presets, id: \.self) { tc in
+                Text("\(tc.category) \(tc.label)").tag(TimeControl?.some(tc))
+            }
+        }
+    }
+}
+
+/// One player's clock: minutes and seconds, tenths under ten seconds, highlighted while running.
+struct ClockView: View {
+    let model: GameModel
+    let color: PieceColor
+    let title: String
+
+    var body: some View {
+        let left = model.timeLeft(color) ?? 0
+        let running = model.clockRunning(color)
+        HStack {
+            Circle()
+                .fill(color == .white ? Color.white : Color.black)
+                .overlay(Circle().stroke(Color.secondary, lineWidth: 1))
+                .frame(width: 10, height: 10)
+            Text(title)
+                .font(.callout)
+            Spacer()
+            Text(Self.format(left))
+                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                .foregroundStyle(left < 10 && running ? Color.red : Color.primary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(running ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title) clock, \(Self.format(left))")
+    }
+
+    static func format(_ seconds: Double) -> String {
+        let s = max(0, seconds)
+        if s < 10 { return String(format: "0:%04.1f", s) }
+        let whole = Int(s.rounded(.down))
+        return whole >= 3600
+            ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
+            : String(format: "%d:%02d", whole / 60, whole % 60)
     }
 }

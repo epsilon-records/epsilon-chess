@@ -8,6 +8,9 @@ public enum GameResult: Equatable, Sendable {
     case insufficientMaterial
     case resignation(winner: PieceColor)
     case drawAgreed
+    case timeForfeit(winner: PieceColor)
+    /// A flag fell, but the other side cannot checkmate.
+    case timeoutWithInsufficientMaterial
 
     public var description: String {
         switch self {
@@ -18,6 +21,8 @@ public enum GameResult: Equatable, Sendable {
         case .insufficientMaterial: return "Draw by insufficient material."
         case .resignation(let winner): return "\(winner.opposite.name) resigns. \(winner.name) wins."
         case .drawAgreed: return "Draw by agreement."
+        case .timeForfeit(let winner): return "\(winner.opposite.name) lost on time. \(winner.name) wins."
+        case .timeoutWithInsufficientMaterial: return "Draw: time ran out, but the opponent cannot checkmate."
         }
     }
 }
@@ -57,6 +62,14 @@ public struct GameRecord: Sendable {
     public mutating func agreeDraw() {
         guard result == nil else { return }
         adjudication = .drawAgreed
+    }
+
+    /// `color` ran out of time. It loses unless the opponent has no way to checkmate.
+    public mutating func flagFell(_ color: PieceColor) {
+        guard result == nil else { return }
+        adjudication = current.hasMatingMaterial(color.opposite)
+            ? .timeForfeit(winner: color.opposite)
+            : .timeoutWithInsufficientMaterial
     }
 
     /// Takes back the last move, or first a resignation or agreed draw.
