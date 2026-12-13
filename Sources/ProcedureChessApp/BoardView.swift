@@ -1,0 +1,102 @@
+import ChessCore
+import SwiftUI
+
+struct BoardView: View {
+    let model: GameModel
+
+    private let light = Color(red: 0.93, green: 0.90, blue: 0.82)
+    private let dark = Color(red: 0.44, green: 0.56, blue: 0.48)
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let cell = size / 8
+            let marks = Marks(
+                targets: model.legalTargets,
+                checkedKing: model.position.isInCheck ? model.position.kingSquare(of: model.position.sideToMove) : nil
+            )
+            VStack(spacing: 0) {
+                ForEach(0..<8, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(0..<8, id: \.self) { column in
+                            squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
+                        }
+                    }
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityLabel("Chess board")
+    }
+
+    private func square(row: Int, column: Int) -> Int {
+        let rank = model.whiteAtBottom ? 7 - row : row
+        let file = model.whiteAtBottom ? column : 7 - column
+        return rank * 8 + file
+    }
+
+    /// Board-wide highlights, computed once per render rather than once per square.
+    private struct Marks {
+        let targets: Set<Int>
+        let checkedKing: Int?
+    }
+
+    @ViewBuilder
+    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
+        let isLight = (Sq.file(s) + Sq.rank(s)) % 2 == 1
+        let piece = model.position.board[s]
+        let isLastMove = model.lastMove.map { $0.from == s || $0.to == s } ?? false
+        let isSelected = model.selected == s
+        let isTarget = marks.targets.contains(s)
+        let isCheckedKing = marks.checkedKing == s
+        let isHint = model.hint.map { $0.move.from == s || $0.move.to == s } ?? false
+
+        ZStack {
+            Rectangle().fill(isLight ? light : dark)
+            if isLastMove { Rectangle().fill(Color.yellow.opacity(0.35)) }
+            if isHint { Rectangle().fill(Color.blue.opacity(0.30)) }
+            if isSelected { Rectangle().fill(Color.orange.opacity(0.45)) }
+            if isCheckedKing {
+                RadialGradient(colors: [Color.red.opacity(0.85), .clear], center: .center, startRadius: 0, endRadius: cell * 0.6)
+            }
+            if let piece {
+                Text(piece.glyph)
+                    .font(.system(size: cell * 0.78))
+                    .foregroundStyle(piece.color == .white ? Color.white : Color.black)
+                    .shadow(color: piece.color == .white ? .black.opacity(0.9) : .white.opacity(0.35), radius: 1.2)
+                    .shadow(color: piece.color == .white ? .black.opacity(0.6) : .clear, radius: 0.5)
+            }
+            if isTarget {
+                if piece == nil {
+                    Circle().fill(Color.black.opacity(0.22)).frame(width: cell * 0.3, height: cell * 0.3)
+                } else {
+                    Circle().stroke(Color.black.opacity(0.3), lineWidth: cell * 0.08).padding(cell * 0.04)
+                }
+            }
+            if column == 0 {
+                Text(String(Sq.rank(s) + 1))
+                    .font(.system(size: cell * 0.16, weight: .semibold))
+                    .foregroundStyle(isLight ? dark : light)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(cell * 0.05)
+            }
+            if row == 7 {
+                Text(Sq.fileLetter(s))
+                    .font(.system(size: cell * 0.16, weight: .semibold))
+                    .foregroundStyle(isLight ? dark : light)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(cell * 0.05)
+            }
+        }
+        .frame(width: cell, height: cell)
+        .contentShape(Rectangle())
+        .onTapGesture { model.tap(s) }
+        .accessibilityElement()
+        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ""))
+        .accessibilityAddTraits(.isButton)
+    }
+}

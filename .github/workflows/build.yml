@@ -1,0 +1,35 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          swift --version
+
+      - name: Test (rules perft + procedure)
+        run: swift test -c release -Xswiftc -enable-testing
+
+      - name: Build app
+        run: swift build -c release --product ProcedureChess
+
+      - name: Bundle ProcedureChess.app
+        run: scripts/bundle-app.sh
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProcedureChess-app
+          path: build/ProcedureChess.zip
+          if-no-files-found: error
