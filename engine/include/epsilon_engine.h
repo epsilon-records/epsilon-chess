@@ -1,0 +1,35 @@
+// C interface to the Epsilon Chess engine (Rust). See engine/src/ffi.rs.
+// Every char* returned must be released with ec_string_free. Colors: 0 white, 1 black.
+#ifndef EPSILON_ENGINE_H
+#define EPSILON_ENGINE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct Game ECGame;
+
+ECGame *ec_game_new(const char *fen);
+void ec_game_free(ECGame *game);
+char *ec_game_state(const ECGame *game);
+bool ec_game_play(ECGame *game, const char *uci);
+void ec_game_undo(ECGame *game);
+void ec_game_resign(ECGame *game, uint32_t color);
+void ec_game_agree_draw(ECGame *game);
+void ec_game_flag(ECGame *game, uint32_t color);
+
+char *ec_decide(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves);
+bool ec_accepts_draw(const char *position, uint32_t color, uint32_t depth, uint32_t time_ms);
+bool ec_has_mating_material(const char *fen, uint32_t color);
+
+void ec_string_free(char *s);
+const char *ec_version(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

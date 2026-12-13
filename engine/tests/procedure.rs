@@ -1,0 +1,169 @@
+//! The Swift procedure tests, ported. Fixed depth so results do not depend on machine speed.
+
+use epsilon_engine::procedure::{format_evaluation, ProcedureEngine, ProcedureLimits, Source, Step};
+use epsilon_engine::search::MATE;
+use epsilon_engine::types::{parse_square, Move};
+use epsilon_engine::{Board, START_FEN};
+
+fn engine() -> ProcedureEngine {
+    ProcedureEngine::new(ProcedureLimits::fixed(4))
+}
+
+fn decide(fen: &str) -> epsilon_engine::procedure::Decision {
+    engine().decide(&Board::from_fen(fen).unwrap()).expect("a decision")
+}
+
+fn mv(b: &mut Board, uci: &str) -> Move {
+    b.parse_uci(uci).unwrap_or_else(|| panic!("{uci} not legal"))
+}
+
+#[test]
+fn plays_mate_in_one() {
+    let d = decide("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+    assert_eq!(d.san, "Ra8#");
+    assert_eq!(d.source, Source::Checkmate);
+}
+
+#[test]
+fn finds_knight_fork() {
+    let d = decide("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1");
+    assert_eq!(d.san, "Nc7+");
+    assert_eq!(d.source, Source::Fork);
+}
+
+#[test]
+fn takes_undefended_material() {
+    assert_eq!(decide("4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1").san, "Qxd5");
+}
+
+#[test]
+fn uses_least_valuable_unit() {
+    assert_eq!(decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1").san, "exd5");
+}
+
+#[test]
+fn verification_avoids_hanging_the_queen() {
+    let b = Board::from_fen("4k3/8/8/2p5/8/8/8/3QK3 w - - 0 1").unwrap();
+    let d = engine().decide(&b).unwrap();
+    assert!(b.after(d.mv).threats_against(0).is_empty(), "{} leaves material en prise", d.san);
+}
+
+#[test]
+fn defends_attacked_piece() {
+    let b = Board::from_fen("4k3/8/8/4p3/3N4/8/8/4K3 w - - 0 1").unwrap();
+    let d = engine().decide(&b).unwrap();
+    assert!(b.after(d.mv).threats_against(0).is_empty(), "{} leaves the knight en prise", d.san);
+}
+
+#[test]
+fn avoids_stalemating_a_won_ending() {
+    let b = Board::from_fen("8/k1P5/2K5/8/8/8/8/8 w - - 0 1").unwrap();
+    let d = engine().decide(&b).unwrap();
+    assert!(b.after(d.mv).has_legal_move(), "{} stalemates", d.san);
+    assert_ne!(d.source, Source::Stalemate);
+}
+
+#[test]
+fn ignores_fork_when_forker_can_be_taken() {
+    assert_ne!(decide("8/8/2r1k3/8/3P4/8/8/7K w - - 0 1").san, "d5+");
+}
+
+#[test]
+fn verification_sees_en_passant() {
+    let mut b = Board::from_fen("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1").unwrap();
+    let e4 = mv(&mut b, "e2e4");
+    assert_eq!(engine().risk_of(&b, e4), Some(100));
+    assert_ne!(engine().decide(&b).unwrap().san, "e4");
+}
+
+#[test]
+fn promotion_note_is_descriptive() {
+    let d = decide("8/4P3/8/8/8/8/k7/6K1 w - - 0 1");
+    let attack = d.notes.iter().find(|n| n.step == Step::Attack).unwrap();
+    assert!(!attack.text.ends_with(": ."), "{}", attack.text);
+}
+
+const BE6_FEN: &str = "r1bqkb1r/pp2pppp/2np4/3P4/4n3/2P5/PP3PPP/RNBQKBNR b KQkq - 0 5";
+
+#[test]
+fn does_not_walk_a_second_piece_into_a_pawn_fork() {
+    let b = Board::from_fen(BE6_FEN).unwrap();
+    let d = engine().decide(&b).unwrap();
+    assert_ne!(d.san, "Be6");
+    assert_ne!(d.mv.from(), parse_square("c6").unwrap(), "{} runs into Qa4+", d.san);
+    assert!(engine().risk_of(&b, d.mv).unwrap() <= 200, "{}", d.san);
+    let defense = &d.notes.iter().find(|n| n.step == Step::Defense).unwrap().text;
+    assert!(defense.contains("Moving the knight from c6 fails"), "{defense}");
+}
+
+#[test]
+fn counts_a_piece_moved_en_prise_on_top_of_what_hangs() {
+    let mut b = Board::from_fen(BE6_FEN).unwrap();
+    let be6 = mv(&mut b, "c8e6");
+    assert_eq!(engine().risk_of(&b, be6), Some(400));
+}
+
+#[test]
+fn finds_smothered_mate_by_queen_sacrifice() {
+    let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1");
+    assert_eq!(d.san, "Qg8+");
+    assert_eq!(d.source, Source::Checkmate);
+    assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
+    assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
+}
+
+#[test]
+fn finds_quiet_mate_in_two() {
+    let d = decide("7k/8/5K2/8/8/8/8/6R1 w - - 0 1");
+    assert_eq!(d.san, "Kf7");
+    assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
+}
+
+#[test]
+fn finds_quiet_rook_mate_in_two() {
+    let d = decide("6k1/8/5K2/8/8/8/8/1R6 w - - 0 1");
+    assert_eq!(d.san, "Rh1");
+    assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
+}
+
+#[test]
+fn finds_two_move_combination() {
+    let d = decide("3r2k1/p2b1p1p/1p6/8/4N3/8/5PPP/3R2K1 w - - 0 1");
+    assert!(["Rxd7", "Nf6+"].contains(&d.san.as_str()), "{}", d.san);
+    assert!(!d.line.is_empty());
+}
+
+#[test]
+fn prefers_mate_in_one_to_longer_mates() {
+    let d = decide("6k1/5ppp/8/8/8/8/r4PPP/3QR1K1 w - - 0 1");
+    assert!(["Re8#", "Qd8#"].contains(&d.san.as_str()), "{}", d.san);
+}
+
+#[test]
+fn evaluation_formatting() {
+    assert_eq!(format_evaluation(140), "+1.4");
+    assert_eq!(format_evaluation(-30), "-0.3");
+    assert_eq!(format_evaluation(MATE - 3), "mate in 2");
+    assert_eq!(format_evaluation(-(MATE - 4)), "mated in 2");
+}
+
+#[test]
+fn explains_all_seven_steps() {
+    let d = decide(START_FEN);
+    let steps: Vec<Step> = d.notes.iter().map(|n| n.step).collect();
+    assert_eq!(steps, Step::ALL);
+}
+
+#[test]
+fn draw_offers() {
+    let e = ProcedureEngine::new(ProcedureLimits::fixed(3));
+    // Black (the engine) has a bare king against king and queen: accepts.
+    assert!(e.accepts_draw(&Board::from_fen("4k3/8/8/8/8/8/8/3QK3 w - - 0 40").unwrap(), 1, 5));
+    // Black is a queen up: declines.
+    assert!(!e.accepts_draw(&Board::from_fen("3qk3/8/8/8/8/8/8/4K3 w - - 0 40").unwrap(), 1, 5));
+    // Level on move 1: declines.
+    let mut b = Board::start();
+    let m = b.parse_uci("e2e4").unwrap();
+    b.make(m);
+    assert!(!e.accepts_draw(&b, 0, 5));
+}
