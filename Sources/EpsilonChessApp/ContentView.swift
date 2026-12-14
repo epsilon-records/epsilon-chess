@@ -11,6 +11,7 @@ private enum EpsilonPalette {
 
 struct ContentView: View {
     @Bindable var model: GameModel
+    @Bindable private var settings = AppSettings.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,7 +133,7 @@ struct ContentView: View {
             Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
             Spacer(minLength: 4)
             Menu {
-                Picker("Board perspective", selection: $AppSettings.shared.boardPerspective) {
+                Picker("Board perspective", selection: $settings.boardPerspective) {
                     ForEach(BoardPerspective.allCases) { mode in
                         Text(mode.name).tag(mode)
                     }
