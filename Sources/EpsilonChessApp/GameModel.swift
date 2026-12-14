@@ -125,6 +125,8 @@ final class GameModel {
             selected = nil
             return
         }
+        // Do not interrupt an in-flight engine or draw-offer task; its completion is tied to the live position.
+        guard !isThinking && !isConsideringDraw else { return }
         let target = min(max(0, ply), record.moves.count)
         guard let historical = record.position(atPly: target) else { return }
         reviewPly = target
