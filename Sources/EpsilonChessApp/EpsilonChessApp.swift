@@ -1,22 +1,30 @@
-import AppKit
 import ChessCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 @main
 struct EpsilonChessApp: App {
     @State private var model = GameModel()
 
+    #if os(macOS)
     init() {
-        // Needed when launched with `swift run`, so the window comes to the front and takes keyboard focus.
         NSApplication.shared.setActivationPolicy(.regular)
     }
+    #endif
 
     var body: some Scene {
         WindowGroup("Epsilon Chess") {
             ContentView(model: model)
+                #if os(macOS)
                 .frame(minWidth: 1120, minHeight: 760)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
+                #else
+                .preferredColorScheme(.dark)
+                #endif
         }
+        #if os(macOS)
         .commands {
             CommandGroup(after: .windowArrangement) {
                 Button("Toggle Full Screen") {
@@ -53,5 +61,6 @@ struct EpsilonChessApp: App {
         Settings {
             SettingsView(settings: AppSettings.shared)
         }
+        #endif
     }
 }
