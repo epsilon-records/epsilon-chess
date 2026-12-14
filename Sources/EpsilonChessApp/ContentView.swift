@@ -131,6 +131,15 @@ struct ContentView: View {
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
                 .disabled(!model.isHumanTurn)
             Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
+            if let move = model.pendingMove {
+                HStack(spacing: 6) {
+                    Text("Confirm \\(Sq.name(move.from)) → \\(Sq.name(move.to))").font(.system(size: 9, weight: .semibold))
+                    Button("Play") { model.confirmPendingMove() }.font(.system(size: 9, weight: .bold))
+                    Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 9, weight: .medium))
+                }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
+            } else if let move = model.premove {
+                Text("PREMOVE  \\(Sq.name(move.from)) → \\(Sq.name(move.to))").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(EpsilonPalette.amber)
+            }
             Spacer(minLength: 4)
             Menu {
                 Picker("Board perspective", selection: $settings.boardPerspective) {
