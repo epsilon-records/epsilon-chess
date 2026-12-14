@@ -9,8 +9,6 @@ final class GameModel {
     private(set) var humanColor: PieceColor = .white
     var flipped = false
     var selected: Int?
-    private(set) var pendingMove: Move?
-    private(set) var premove: Move?
     /// Moves waiting for the player's choice of promotion piece.
     var promotionChoices: [Move]?
     /// The engine's explanation of its last move.
@@ -75,20 +73,11 @@ final class GameModel {
     }
 
     func tap(_ square: Int) {
-        if isThinking && settings.enablePremoves {
-            if let from = selected {
-                premove = Move(from: from, to: square)
-                selected = nil
-            } else if let piece = position.board[square], piece.color == humanColor {
-                selected = square
-            }
-            return
-        }
         guard isHumanTurn else { return }
         if let from = selected {
             let options = position.legalMoves().filter { $0.from == from && $0.to == square }
             if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
-                requestPlay(queen)
+                play(queen)
                 return
             }
             if options.count > 1 {
@@ -96,7 +85,7 @@ final class GameModel {
                 return
             }
             if let move = options.first {
-                requestPlay(move)
+                play(move)
                 return
             }
         }
@@ -121,29 +110,14 @@ final class GameModel {
         guard isHumanTurn, let to, to != from else { return }
         let options = position.legalMoves().filter { $0.from == from && $0.to == to }
         if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
-            requestPlay(queen)
+            play(queen)
         } else if options.count > 1 {
             selected = from
             promotionChoices = options
         } else if let move = options.first {
-            requestPlay(move)
+            play(move)
         }
     }
-
-    private func requestPlay(_ move: Move) {
-        if settings.confirmMove { pendingMove = move } else { play(move) }
-    }
-
-    func confirmPendingMove() {
-        guard let move = pendingMove, isHumanTurn else { return }
-        pendingMove = nil
-        play(move)
-    }
-
-    func cancelPendingMove() { pendingMove = nil }
-    func cancelPremove() { premove = nil; selected = nil }
-
-    func choosePromotion(_ move: Move) { requestPlay(move) }
 
     /// Seconds left on `color`'s clock, or nil in an untimed game.
     func timeLeft(_ color: PieceColor) -> Double? {
@@ -259,7 +233,6 @@ final class GameModel {
         drawOfferReply = nil
         selected = nil
         promotionChoices = nil
-        pendingMove = nil
         hint = nil
         guard commit(move) else { return }
         engineMoveIfNeeded()
@@ -273,8 +246,6 @@ final class GameModel {
         humanColor = color
         flipped = false
         selected = nil
-        pendingMove = nil
-        premove = nil
         promotionChoices = nil
         lastDecision = nil
         hint = nil
@@ -319,14 +290,6 @@ final class GameModel {
         }
     }
 
-    private func executePremoveIfPossible() {
-        guard let queued = premove, result == nil, position.sideToMove == humanColor else { return }
-        premove = nil
-        let matches = position.legalMoves().filter { $0.from == queued.from && $0.to == queued.to }
-        guard let move = matches.first(where: { $0.promotion == .queen }) ?? matches.first else { return }
-        requestPlay(move)
-    }
-
     private func engineMoveIfNeeded() {
         guard result == nil, position.sideToMove != humanColor else { return }
         thinkingID += 1
@@ -335,7 +298,8 @@ final class GameModel {
         var engine = engine
         if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             // decide() can take about twice its budget (a search, then a re-score), so it gets half.
-            engine = ProcedureEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2))
+            engine = ProcedureEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
+                                                         useBook: AppSettings.shared.useOpeningBook))
         }
         let timed = timeControl != nil
         isThinking = true
@@ -350,7 +314,6 @@ final class GameModel {
             guard self.commit(decision.move) else { return }
             self.lastDecision = decision
             self.hint = nil
-            self.executePremoveIfPossible()
         }
     }
 }
