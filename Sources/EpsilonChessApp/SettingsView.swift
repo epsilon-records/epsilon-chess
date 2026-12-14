@@ -56,6 +56,7 @@ struct SettingsView: View {
             Toggle("Enable premoves", isOn: $settings.enablePremoves)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
+            Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
             HStack {
                 Spacer()
                 Button("Restore Defaults") { settings.restoreDefaults() }
