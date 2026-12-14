@@ -279,7 +279,11 @@ private extension SceneKitBoardRepresentable {
         func add(_ geometry: SCNGeometry, y: Float) {
             geometry.materials = [material]
             let node = SCNNode(geometry: geometry)
+            #if os(macOS)
+            node.position.y = CGFloat(y)
+            #else
             node.position.y = y
+            #endif
             root.addChildNode(node)
         }
         add(SCNCylinder(radius: 0.29, height: 0.10), y: 0.05)
