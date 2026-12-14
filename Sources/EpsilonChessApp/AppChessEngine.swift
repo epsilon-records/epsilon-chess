@@ -9,15 +9,16 @@ struct AppChessEngine: Sendable {
     let executablePath: String
 
     func decide(_ position: Position) -> Decision? {
-        if choice == .external, !executablePath.isEmpty {
+        if choice == .external {
             #if os(macOS)
-            if let decision = UCIProcessEngine(path: executablePath, limits: limits).decide(position) {
+            if !executablePath.isEmpty,
+               let decision = UCIProcessEngine(path: executablePath, limits: limits).decide(position) {
                 return decision
             }
-            // Keep play available if an external executable is missing or fails its UCI handshake.
+            let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
             if let fallback = ProcedureEngine(limits: limits).decide(position) {
                 return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
-                                summary: "External UCI engine unavailable; Epsilon Engine fallback. \(fallback.summary)",
+                                summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
                                 notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
             }
             return nil
