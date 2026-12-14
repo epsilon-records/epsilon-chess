@@ -1,6 +1,11 @@
 import ChessCore
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 private enum EpsilonPalette {
     static let background = Color.clear
@@ -16,6 +21,7 @@ struct ContentView: View {
     @State private var showingSettings = false
     @State private var showingPGNImporter = false
     @State private var showingFENEditor = false
+    @State private var showingRepertoire = false
     @State private var showingOpeningExplorer = false
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
@@ -59,6 +65,10 @@ struct ContentView: View {
         .foregroundStyle(.primary)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
+        }
+        .sheet(isPresented: $showingRepertoire) {
+            OpeningRepertoireView(model: model)
+                .frame(minWidth: 380, minHeight: 440)
         }
         .sheet(isPresented: $showingOpeningExplorer) {
             OpeningExplorerView(model: model)
@@ -201,6 +211,7 @@ struct ContentView: View {
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
             Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
+            Button { showingRepertoire = true } label: { toolbarButton("books.vertical", title: "REPERTOIRE") }
             ShareLink(item: model.record.exportPGN()) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
             ShareLink(item: model.position.fen) { toolbarButton("doc.text", title: "EXPORT FEN") }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
@@ -514,6 +525,110 @@ struct OpeningExplorerView: View {
                     Button("Back") { model.undoOpeningExplorerMove() }
                         .disabled(model.explorerMoves.isEmpty)
                     Button("Reset") { model.resetOpeningExplorer() }
+                }
+            }
+        }
+    }
+}
+
+
+private struct RepertoireEntry: Codable, Identifiable {
+    let id: UUID
+    var name: String
+    let fen: String
+    let opening: String?
+    let eco: String?
+    let savedAt: Date
+}
+
+struct OpeningRepertoireView: View {
+    @Bindable var model: GameModel
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("openingRepertoire.v1") private var storedEntries = "[]"
+    @State private var entryName = ""
+
+    private var entries: [RepertoireEntry] {
+        guard let data = storedEntries.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([RepertoireEntry].self, from: data) else { return [] }
+        return decoded.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    private func persist(_ entries: [RepertoireEntry]) {
+        guard let data = try? JSONEncoder().encode(entries),
+              let text = String(data: data, encoding: .utf8) else { return }
+        storedEntries = text
+    }
+
+    private func saveCurrentPosition() {
+        let name = entryName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let opening = model.record.fork(atPly: model.reviewPly ?? model.record.moves.count)?.opening
+        var updated = entries
+        updated.removeAll { $0.fen == model.position.fen }
+        updated.append(RepertoireEntry(id: UUID(), name: name, fen: model.position.fen,
+                                       opening: opening?.name, eco: opening?.eco, savedAt: Date()))
+        persist(updated)
+        entryName = ""
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Save current position") {
+                    TextField("Repertoire line or position name", text: $entryName)
+                    Button("Save Position") { saveCurrentPosition() }
+                        .disabled(entryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text(model.record.opening.map { "\($0.name) · \($0.eco)" } ?? "Custom or unclassified position")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Saved repertoire") {
+                    if entries.isEmpty {
+                        ContentUnavailableView("No saved positions", systemImage: "books.vertical",
+                                               description: Text("Save a position from any game or imported PGN to build your personal repertoire."))
+                    } else {
+                        ForEach(entries) { entry in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.name).font(.headline)
+                                        if let opening = entry.opening {
+                                            Text([entry.eco, opening].compactMap { $0 }.joined(separator: " · "))
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Button("Load") {
+                                        if model.loadPosition(fen: entry.fen) { dismiss() }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                                Text(entry.fen).font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            .padding(.vertical, 3)
+                            .swipeActions {
+                                Button(role: .destructive) { persist(entries.filter { $0.id != entry.id }) } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                            .contextMenu {
+                                Button("Copy FEN") {
+                                    #if os(macOS)
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(entry.fen, forType: .string)
+                                    #else
+                                    UIPasteboard.general.string = entry.fen
+                                    #endif
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Opening Repertoire")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
             }
         }
