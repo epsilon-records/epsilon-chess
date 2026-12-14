@@ -4,6 +4,7 @@ import SwiftUI
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -17,6 +18,12 @@ struct SettingsView: View {
         }
         .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 520)
         .padding(.vertical, 8)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
     }
 
     private var appearance: some View {
