@@ -562,7 +562,7 @@ struct OpeningRepertoireView: View {
     private func saveCurrentPosition() {
         let name = entryName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        let opening = model.record.opening
+        let opening = model.record.fork(atPly: model.reviewPly ?? model.record.moves.count)?.opening
         var updated = entries
         updated.removeAll { $0.fen == model.position.fen }
         updated.append(RepertoireEntry(id: UUID(), name: name, fen: model.position.fen,
