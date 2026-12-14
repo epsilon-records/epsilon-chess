@@ -3,15 +3,18 @@ name: Rust engine
 on:
   push:
     branches: [main]
-    paths: [engine/**, .github/workflows/engine.yml]
+    paths: [engine/**, scripts/validate_uci.sh, .github/workflows/engine.yml]
   pull_request:
-    paths: [engine/**, .github/workflows/engine.yml]
+    paths: [engine/**, scripts/validate_uci.sh, .github/workflows/engine.yml]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: runnersio-4vcpu-ubuntu-2404
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: engine
@@ -20,13 +23,29 @@ jobs:
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal && cargo --version
       - name: Test (perft, hashing, search)
-        run: cargo test --release
+        run: cargo test --locked --release
+      - name: Build Linux UCI engine
+        run: cargo build --locked --release
       - name: UCI smoke test and speed
         run: |
-          cargo build --release
           out=$( (printf 'uci\nisready\ngo perft 5\nbench 6\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\n'; sleep 2; printf 'quit\n') | target/release/epsilon-engine)
           echo "$out"
           echo "$out" | grep -q '^uciok$'
+          echo "$out" | grep -q '^readyok$'
           echo "$out" | grep -q '^bestmove a1a8$'
           echo "$out" | grep -q '^perft 5: 4865609 nodes'
           echo "$out" | grep '^bench' >> "$GITHUB_STEP_SUMMARY"
+      - name: Package engine and build metadata
+        run: |
+          mkdir -p ../dist
+          cp target/release/epsilon-engine ../dist/epsilon-engine-linux-x86_64
+          chmod +x ../dist/epsilon-engine-linux-x86_64
+          sha256sum ../dist/epsilon-engine-linux-x86_64 > ../dist/SHA256SUMS
+          printf '{"engine":"epsilon-chess","commit":"%s","target":"x86_64-unknown-linux-gnu","runner":"%s"}\n' "$GITHUB_SHA" "$RUNNER_NAME" > ../dist/build.json
+      - name: Upload Linux UCI engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-engine-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
