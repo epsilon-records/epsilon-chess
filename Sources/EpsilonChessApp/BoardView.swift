@@ -33,12 +33,26 @@ struct BoardView: View {
             .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
             .coordinateSpace(name: "board")
             .gesture(dragGesture(cell: cell))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .rotation3DEffect(.degrees(settings.boardPerspective.tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.62)
+            .rotation3DEffect(.degrees(settings.boardPerspective.yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+            .shadow(color: Color.black.opacity(0.58), radius: settings.boardPerspective == .cinematic ? 28 : 18, x: 0, y: settings.boardPerspective.depth)
+            .overlay(alignment: .bottom) {
+                if settings.boardPerspective != .flat {
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(LinearGradient(colors: [Color(red: 0.32, green: 0.22, blue: 0.12), Color(red: 0.08, green: 0.07, blue: 0.06)], startPoint: .top, endPoint: .bottom))
+                        .frame(height: settings.boardPerspective.depth)
+                        .offset(y: settings.boardPerspective.depth)
+                        .allowsHitTesting(false)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .accessibilityLabel("Chess board")
+        .padding(.horizontal, settings.boardPerspective == .cinematic ? 12 : 4)
+        .padding(.vertical, settings.boardPerspective == .flat ? 4 : 20)
+        .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective")
     }
 
     /// The square under a point in board coordinates, or nil off the board.
