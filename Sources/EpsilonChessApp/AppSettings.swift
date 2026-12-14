@@ -82,6 +82,8 @@ final class AppSettings {
     var highlightLastMove: Bool { didSet { defaults.set(highlightLastMove, forKey: "highlightLastMove") } }
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
     var confirmResign: Bool { didSet { defaults.set(confirmResign, forKey: "confirmResign") } }
+    var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
+    var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
@@ -100,6 +102,8 @@ final class AppSettings {
         highlightLastMove = d.object(forKey: "highlightLastMove") as? Bool ?? true
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
+        confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
+        enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         timeControlCode = d.string(forKey: "timeControl") ?? ""
@@ -120,7 +124,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "showExplanations", "thinkingTime", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "enablePremoves", "showExplanations", "thinkingTime", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -131,6 +135,8 @@ final class AppSettings {
         highlightLastMove = true
         autoQueen = false
         confirmResign = true
+        confirmMove = false
+        enablePremoves = true
         showExplanations = true
         thinkingTime = 1.5
         timeControlCode = ""
