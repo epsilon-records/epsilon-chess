@@ -23,6 +23,7 @@ struct ContentView: View {
                     VStack(spacing: 14) {
                         VStack(spacing: 12) {
                             playerStrip
+                            openingLineBanner
                             BoardView(model: model).frame(maxWidth: 560)
                             boardToolbar
                         }
@@ -36,6 +37,7 @@ struct ContentView: View {
                 HStack(alignment: .top, spacing: 22) {
                     VStack(spacing: 14) {
                         playerStrip
+                        openingLineBanner
                         BoardView(model: model)
                             .frame(maxWidth: 760, maxHeight: .infinity)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,6 +125,40 @@ struct ContentView: View {
             playerBadge(color: model.whiteAtBottom ? .black : .white, name: model.whiteAtBottom ? "EPSILON ENGINE" : "YOU", subtitle: model.whiteAtBottom ? "BLACK · ENGINE" : "BLACK · HUMAN")
         }
         .padding(.horizontal, 5)
+    }
+
+    private var openingLineBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "book.closed.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(EpsilonPalette.amber)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("OPENING LINE")
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundStyle(EpsilonPalette.muted)
+                if let opening = model.record.opening {
+                    Text(opening.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("ECO \(opening.eco)")
+                        .font(.system(size: 8, weight: .medium, design: .monospaced))
+                        .foregroundStyle(EpsilonPalette.amber)
+                } else {
+                    Text(model.record.sanMoves.isEmpty ? "Awaiting first moves" : "Unclassified opening")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(EpsilonPalette.muted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(EpsilonPalette.elevated.opacity(0.75), in: RoundedRectangle(cornerRadius: 11))
+        .accessibilityElement(children: .combine)
     }
 
     private func playerBadge(color: PieceColor, name: String, subtitle: String) -> some View {
@@ -262,7 +298,7 @@ struct SidePanel: View {
                         .padding(13).frame(maxWidth: .infinity, alignment: .leading)
                         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
                     }
-                    MoveList(sanMoves: model.record.sanMoves, opening: model.record.opening)
+                    MoveList(sanMoves: model.record.sanMoves)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -321,19 +357,12 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let sanMoves: [String]
-    let opening: Opening?
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("MOVE HISTORY").font(.system(size: 9, weight: .bold)).tracking(1.4).foregroundStyle(EpsilonPalette.amber)
                 Spacer()
                 Text("\(sanMoves.count) PLY").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
-            }
-            if let opening {
-                Text("\(opening.eco) \(opening.name)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(EpsilonPalette.muted)
-                    .textSelection(.enabled)
             }
             if sanMoves.isEmpty {
                 Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted)
