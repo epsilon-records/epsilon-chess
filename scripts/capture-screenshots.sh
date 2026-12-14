@@ -43,7 +43,7 @@ capture_simulator() {
   local device_name="$1"
   local output="$2"
   local udid
-  udid="$(xcrun simctl list devices available | sed -n "/$device_name (/s/.*(\([A-F0-9-]*\)).*/\1/p" | head -n 1)"
+  udid="$(xcrun simctl list devices available | grep -F "$device_name (" | head -n 1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')"
   if [[ -z "$udid" ]]; then
     echo "Simulator not found: $device_name" >&2
     xcrun simctl list devices available
