@@ -164,6 +164,11 @@ impl Game {
         None
     }
 
+    /// The most specific named opening the game has passed through (ECO code, name).
+    pub fn opening(&self) -> Option<(&'static str, &'static str)> {
+        self.keys.iter().rev().find_map(|k| crate::book::opening_name(k))
+    }
+
     /// The game as a UCI position command body: "fen <start> moves e2e4 …".
     pub fn position_command(&self) -> String {
         let mut s = format!("fen {}", self.start_fen);
