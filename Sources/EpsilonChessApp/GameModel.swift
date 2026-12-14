@@ -6,6 +6,9 @@ import Observation
 @Observable
 final class GameModel {
     private(set) var record = GameRecord()
+    private(set) var reviewPly: Int?
+    private var reviewedPosition: Position?
+    private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     var flipped = false
     var selected: Int?
@@ -46,10 +49,32 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
 
-    var position: Position { record.current }
+    var position: Position { reviewedPosition ?? record.current }
     var result: GameResult? { record.result }
-    var lastMove: Move? { record.moves.last }
-    var isHumanTurn: Bool { result == nil && !isThinking && position.sideToMove == humanColor }
+    var lastMove: Move? { reviewPly == nil ? record.moves.last : reviewedLastMove }
+    var isReviewing: Bool { reviewPly != nil }
+    var isHumanTurn: Bool { !isReviewing && result == nil && !isThinking && position.sideToMove == humanColor }
+
+    /// Show a historical position without changing the live game or its clocks.
+    func reviewMove(_ ply: Int?) {
+        guard let ply else {
+            reviewPly = nil
+            reviewedPosition = nil
+            reviewedLastMove = nil
+            selected = nil
+            return
+        }
+        let target = min(max(0, ply), record.moves.count)
+        var replay = GameRecord()
+        for move in record.moves.prefix(target) {
+            guard let legal = replay.current.legalMoves().first(where: { $0.uci == move.uci }) else { return }
+            guard replay.play(legal) else { return }
+        }
+        reviewPly = target
+        reviewedPosition = replay.current
+        reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
+        selected = nil
+    }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
         timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
@@ -66,6 +91,7 @@ final class GameModel {
     }
 
     var status: String {
+        if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \(reviewPly) of \(record.moves.count)" }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
@@ -270,6 +296,9 @@ final class GameModel {
         gameID += 1
         isThinking = false
         record = GameRecord()
+        reviewPly = nil
+        reviewedPosition = nil
+        reviewedLastMove = nil
         humanColor = color
         flipped = false
         selected = nil
@@ -292,6 +321,7 @@ final class GameModel {
     func undo() {
         guard canUndo else { return }
         drawOfferReply = nil
+        reviewMove(nil)
         if record.adjudication != nil {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
