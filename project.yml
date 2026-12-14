@@ -21,6 +21,7 @@ targets:
         embed: false
     settings:
       base:
+        PRODUCT_NAME: ChessCore
         PRODUCT_MODULE_NAME: ChessCore
         PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chesscore.macos
         MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -51,6 +52,7 @@ targets:
         embed: false
     settings:
       base:
+        PRODUCT_NAME: ChessCore
         PRODUCT_MODULE_NAME: ChessCore
         PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chesscore.ios
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
