@@ -23,8 +23,11 @@ struct SettingsView: View {
             Picker("Pieces", selection: $settings.pieceStyle) {
                 ForEach(PieceStyle.allCases) { Text($0.name).tag($0) }
             }
-            Picker("Board", selection: $settings.boardTheme) {
+            Picker("Board material", selection: $settings.boardTheme) {
                 ForEach(BoardTheme.allCases) { Text($0.name).tag($0) }
+            }
+            Picker("Perspective", selection: $settings.boardPerspective) {
+                ForEach(BoardPerspective.allCases) { Text($0.name).tag($0) }
             }
             Preview(style: settings.pieceStyle, theme: settings.boardTheme)
                 .frame(height: 64)
