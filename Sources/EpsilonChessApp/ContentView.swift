@@ -13,26 +13,42 @@ struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     @State private var showingSettings = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            HStack(alignment: .top, spacing: 22) {
-                VStack(spacing: 14) {
-                    playerStrip
-                    BoardView(model: model)
-                        .frame(maxWidth: 760, maxHeight: .infinity)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    boardToolbar
+            if horizontalSizeClass == .compact {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        VStack(spacing: 12) {
+                            playerStrip
+                            BoardView(model: model).frame(maxWidth: 560)
+                            boardToolbar
+                        }
+                        .padding(12)
+                        .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                        SidePanel(model: model).frame(minHeight: 360)
+                    }
+                    .padding(12)
                 }
-                .padding(22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 22))
-                SidePanel(model: model)
-                    .frame(width: 330)
+            } else {
+                HStack(alignment: .top, spacing: 22) {
+                    VStack(spacing: 14) {
+                        playerStrip
+                        BoardView(model: model)
+                            .frame(maxWidth: 760, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        boardToolbar
+                    }
+                    .padding(22)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 22))
+                    SidePanel(model: model).frame(width: 330)
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 18)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
         }
         .background(EpsilonPalette.background.ignoresSafeArea())
         .foregroundStyle(.white)
