@@ -49,6 +49,7 @@ pub enum Source {
     DamageControl,
     Stalemate,
     Combination,
+    Book,
 }
 
 impl Source {
@@ -64,6 +65,7 @@ impl Source {
             Source::DamageControl => "Damage control",
             Source::Stalemate => "Draw by stalemate",
             Source::Combination => "Combination",
+            Source::Book => "Opening book",
         }
     }
 
@@ -79,6 +81,7 @@ impl Source {
             Source::DamageControl => "damageControl",
             Source::Stalemate => "stalemate",
             Source::Combination => "combination",
+            Source::Book => "book",
         }
     }
 
@@ -119,16 +122,18 @@ pub struct ProcedureLimits {
     pub max_depth: u32,
     pub time: Option<Duration>,
     pub mate_moves: u32,
+    /// Play from the opening book while the position is in it.
+    pub use_book: bool,
 }
 
 impl ProcedureLimits {
     /// For play: deepens until the time is used, up to 8 plies.
     pub fn play() -> Self {
-        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), mate_moves: 3 }
+        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), mate_moves: 3, use_book: true }
     }
     /// For tests and analysis: a fixed depth, so results do not depend on machine speed.
     pub fn fixed(depth: u32) -> Self {
-        ProcedureLimits { max_depth: depth, time: None, mate_moves: 3 }
+        ProcedureLimits { max_depth: depth, time: None, mate_moves: 3, use_book: false }
     }
     fn search_limits(&self) -> Limits {
         Limits { max_depth: self.max_depth, time: self.time, nodes: None }
@@ -445,6 +450,16 @@ impl ProcedureEngine {
         // an alpha-beta search picks the move. When it disagrees with the procedure, the
         // procedure's choice is scored at the same depth so the explanation can compare them.
         let procedure_i = best_i;
+        // The opening book comes first: a book move needs no search.
+        let mut book_i: Option<usize> = None;
+        if self.limits.use_book {
+            if let Some(m) = crate::book::book_move(&mut p.clone(), 0) {
+                book_i = find(m);
+            }
+        }
+        if let Some(i) = book_i {
+            best_i = i;
+        }
         let mut search_source: Option<Source> = None;
         let mut line_moves: Vec<Move> = vec![];
         let mut evaluation: Option<i32> = None;
@@ -452,7 +467,7 @@ impl ProcedureEngine {
         let mut searched_nodes = 0u64;
         // (procedure's move score, search's move score) when the search overruled the procedure.
         let mut overruled: Option<(i32, i32)> = None;
-        if !candidates[best_i].mates {
+        if book_i.is_none() && !candidates[best_i].mates {
             let mut searcher = Searcher::new(&self.limits.search_limits());
             let mut sb = p.clone();
             if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
@@ -494,7 +509,7 @@ impl ProcedureEngine {
             }
         }
         let best = &candidates[best_i];
-        let chosen = search_source.unwrap_or_else(|| Self::source(best, current_threat));
+        let chosen = if book_i.is_some() { Source::Book } else { search_source.unwrap_or_else(|| Self::source(best, current_threat)) };
         let decisive = chosen.step();
         let line_text = p.san_line(&line_moves);
         let evaluation_text = evaluation.map(format_evaluation);
@@ -635,7 +650,12 @@ impl ProcedureEngine {
 
         // 7. Verification
         let best_san = san_of(best.mv);
-        if best.mates {
+        let opening = book_i.and_then(|_| crate::book::opening_name(&best.after.clone().repetition_key()))
+            .or_else(|| crate::book::opening_name(&p.clone().repetition_key()));
+        if book_i.is_some() {
+            let name = opening.map(|(eco, n)| format!(" ({eco} {n})")).unwrap_or_default();
+            note(Step::Verification, format!("{best_san} is a book move{name}: sound opening theory, so no search was needed."));
+        } else if best.mates {
             note(Step::Verification, format!("{best_san} is checkmate; no reply exists."));
         } else if search_source == Some(Source::Checkmate) {
             note(Step::Verification, format!("Forced mate found by search: {line_text}."));
@@ -670,6 +690,12 @@ impl ProcedureEngine {
         }
 
         let mut summary = summary_text(best, chosen, &best_san);
+        if book_i.is_some() {
+            summary = match opening {
+                Some((eco, name)) => format!("{best_san}: opening book, {name} ({eco})."),
+                None => format!("{best_san}: a move from the opening book."),
+            };
+        }
         if search_source == Some(Source::Checkmate) && line_moves.len() > 1 {
             if let Some(e) = &evaluation_text {
                 summary = format!("{best_san} forces {e}: {line_text}.");
@@ -735,6 +761,7 @@ fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
         Source::DamageControl => format!("Every move loses something; {san} loses the least."),
         Source::Stalemate => format!("{san} stalemates the opponent: the game is drawn."),
         Source::Combination => format!("{san} starts a combination found by search."),
+        Source::Book => format!("{san} is a move from the opening book."),
     }
 }
 
