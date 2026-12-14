@@ -27,6 +27,22 @@ struct SceneKitBoardView: View {
         )
         .aspectRatio(1, contentMode: .fit)
         .accessibilityLabel("Three-dimensional chess board. Drag to rotate and scroll or pinch to zoom.")
+        .accessibilityRepresentation {
+            Grid {
+                ForEach(0..<8, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<8, id: \.self) { column in
+                            let rank = whiteAtBottom ? 7 - row : row
+                            let file = whiteAtBottom ? column : 7 - column
+                            let square = rank * 8 + file
+                            Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
+                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty"))
+                                .accessibilityHint("Double-tap to select this square or move the selected piece here.")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
