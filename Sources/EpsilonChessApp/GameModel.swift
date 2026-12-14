@@ -347,7 +347,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        clearPersistedGame()
+        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
     }
 
     func newGame(as color: PieceColor) {
