@@ -18,6 +18,12 @@ struct EpsilonChessApp: App {
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
         .commands {
+            CommandGroup(after: .windowArrangement) {
+                Button("Toggle Full Screen") {
+                    NSApplication.shared.keyWindow?.toggleFullScreen(nil)
+                }
+                .keyboardShortcut("f", modifiers: [.control, .command])
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Game as White") { model.newGame(as: .white) }
                     .keyboardShortcut("n")
