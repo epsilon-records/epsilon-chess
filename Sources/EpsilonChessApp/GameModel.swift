@@ -142,6 +142,8 @@ final class GameModel {
 
     func cancelPendingMove() { pendingMove = nil }
 
+    func choosePromotion(_ move: Move) { requestPlay(move) }
+
     /// Seconds left on `color`'s clock, or nil in an untimed game.
     func timeLeft(_ color: PieceColor) -> Double? {
         guard timeControl != nil, let base = remaining[color] else { return nil }
