@@ -64,7 +64,7 @@ struct ContentView: View {
             )
         ) {
             ForEach(model.promotionChoices ?? [], id: \.self) { move in
-                Button(move.promotion?.name.capitalized ?? "Queen") { model.play(move) }
+                Button(move.promotion?.name.capitalized ?? "Queen") { model.choosePromotion(move) }
             }
         }
     }
