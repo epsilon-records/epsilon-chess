@@ -51,6 +51,8 @@ struct SettingsView: View {
                 }
             }
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
+            Toggle("Confirm every move", isOn: $settings.confirmMove)
+            Toggle("Enable premoves", isOn: $settings.enablePremoves)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
             HStack {
