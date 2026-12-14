@@ -103,6 +103,8 @@ final class AppSettings {
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
     var confirmResign: Bool { didSet { defaults.set(confirmResign, forKey: "confirmResign") } }
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
+    /// Allow undo in untimed casual games. Disabled by default.
+    var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     /// The computer plays known opening theory from its book.
@@ -126,6 +128,7 @@ final class AppSettings {
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
+        allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
@@ -148,7 +151,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -161,6 +164,7 @@ final class AppSettings {
         autoQueen = false
         confirmResign = true
         confirmMove = false
+        allowTakebacks = false
         enablePremoves = true
         showExplanations = true
         useOpeningBook = true
