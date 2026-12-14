@@ -1,0 +1,266 @@
+import ChessCore
+import SceneKit
+import SwiftUI
+#if os(macOS)
+import AppKit
+private typealias ScenePlatformColor = NSColor
+#else
+import UIKit
+private typealias ScenePlatformColor = UIColor
+#endif
+
+/// A lightweight SceneKit board. SceneKit supplies real geometry and native orbit/zoom controls.
+struct SceneKitBoardView: View {
+    let pieces: [Piece?]
+    let whiteAtBottom: Bool
+    let theme: BoardTheme
+    let onSquareTap: (Int) -> Void
+
+    var body: some View {
+        SceneKitBoardRepresentable(
+            pieces: pieces,
+            whiteAtBottom: whiteAtBottom,
+            theme: theme,
+            onSquareTap: onSquareTap
+        )
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityLabel("Three-dimensional chess board. Drag to rotate and scroll or pinch to zoom.")
+    }
+}
+
+#if os(macOS)
+private struct SceneKitBoardRepresentable: NSViewRepresentable {
+    let pieces: [Piece?]
+    let whiteAtBottom: Bool
+    let theme: BoardTheme
+    let onSquareTap: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.scene = context.coordinator.scene
+        view.backgroundColor = .clear
+        view.autoenablesDefaultLighting = true
+        view.allowsCameraControl = true
+        view.cameraControlConfiguration.allowsTranslation = false
+        let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleClick(_:)))
+        view.addGestureRecognizer(click)
+        context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.whiteAtBottom = whiteAtBottom
+        updatePieces(in: context.coordinator.scene.rootNode)
+        return view
+    }
+
+    func updateNSView(_ view: SCNView, context: Context) {
+        context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.whiteAtBottom = whiteAtBottom
+        updatePieces(in: context.coordinator.scene.rootNode)
+    }
+
+    private func updatePieces(in root: SCNNode) {
+        root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
+        for index in pieces.indices {
+            guard let piece = pieces[index] else { continue }
+            let row = index / 8
+            let column = index % 8
+            let visualRow = whiteAtBottom ? 7 - (index / 8) : index / 8
+            let visualColumn = whiteAtBottom ? index % 8 : 7 - (index % 8)
+            let node = SceneKitBoardRepresentable.makePiece(piece)
+            node.name = "piece_\(row)_\(column)"
+            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            root.addChildNode(node)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
+        var onSquareTap: ((Int) -> Void)?
+        var whiteAtBottom = true
+
+        @objc func handleClick(_ gesture: NSClickGestureRecognizer) {
+            guard let view = gesture.view as? SCNView else { return }
+            let point = gesture.location(in: view)
+            guard let hit = view.hitTest(point, options: nil).first,
+                  let name = hit.node.name, name.hasPrefix("square_") else { return }
+            let parts = name.split(separator: "_")
+            guard parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]) else { return }
+            let rank = whiteAtBottom ? 7 - row : row
+            let file = whiteAtBottom ? column : 7 - column
+            onSquareTap?(rank * 8 + file)
+        }
+    }
+}
+#else
+private struct SceneKitBoardRepresentable: UIViewRepresentable {
+    let pieces: [Piece?]
+    let whiteAtBottom: Bool
+    let theme: BoardTheme
+    let onSquareTap: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.scene = context.coordinator.scene
+        view.backgroundColor = .clear
+        view.autoenablesDefaultLighting = true
+        view.allowsCameraControl = true
+        view.cameraControlConfiguration.allowsTranslation = false
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(tap)
+        context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.whiteAtBottom = whiteAtBottom
+        updatePieces(in: context.coordinator.scene.rootNode)
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.whiteAtBottom = whiteAtBottom
+        updatePieces(in: context.coordinator.scene.rootNode)
+    }
+
+    private func updatePieces(in root: SCNNode) {
+        root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
+        for index in pieces.indices {
+            guard let piece = pieces[index] else { continue }
+            let row = index / 8
+            let column = index % 8
+            let visualRow = whiteAtBottom ? 7 - row : row
+            let visualColumn = whiteAtBottom ? column : 7 - column
+            let node = SceneKitBoardRepresentable.makePiece(piece)
+            node.name = "piece_\(row)_\(column)"
+            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            root.addChildNode(node)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
+        var onSquareTap: ((Int) -> Void)?
+        var whiteAtBottom = true
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view as? SCNView else { return }
+            let point = gesture.location(in: view)
+            guard let hit = view.hitTest(point, options: nil).first,
+                  let name = hit.node.name, name.hasPrefix("square_") else { return }
+            let parts = name.split(separator: "_")
+            guard parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]) else { return }
+            let rank = whiteAtBottom ? 7 - row : row
+            let file = whiteAtBottom ? column : 7 - column
+            onSquareTap?(rank * 8 + file)
+        }
+    }
+}
+#endif
+
+private extension SceneKitBoardRepresentable {
+    static func makeScene(theme: BoardTheme) -> SCNScene {
+        let scene = SCNScene()
+        let colors = boardColors(theme)
+        for row in 0..<8 {
+            for column in 0..<8 {
+                let tile = SCNBox(width: 1, height: 0.12, length: 1, chamferRadius: 0.015)
+                let material = SCNMaterial()
+                material.diffuse.contents = (row + column).isMultiple(of: 2) ? colors.0 : colors.1
+                tile.materials = [material]
+                let node = SCNNode(geometry: tile)
+                node.name = "square_\(row)_\(column)"
+                node.position = SCNVector3(Float(column) - 3.5, 0, Float(row) - 3.5)
+                scene.rootNode.addChildNode(node)
+            }
+        }
+
+        let border = SCNBox(width: 8.18, height: 0.22, length: 8.18, chamferRadius: 0.04)
+        let borderMaterial = SCNMaterial()
+        borderMaterial.diffuse.contents = ScenePlatformColor(calibratedWhite: 0.18, alpha: 1)
+        border.materials = [borderMaterial]
+        let borderNode = SCNNode(geometry: border)
+        borderNode.position = SCNVector3(0, -0.17, 0)
+        scene.rootNode.addChildNode(borderNode)
+
+        let camera = SCNCamera()
+        camera.fieldOfView = 42
+        let cameraNode = SCNNode()
+        cameraNode.camera = camera
+        cameraNode.position = SCNVector3(0, 10.5, 11.5)
+        cameraNode.look(at: SCNVector3(0, 0, 0))
+        scene.rootNode.addChildNode(cameraNode)
+
+        let key = SCNLight()
+        key.type = .directional
+        key.intensity = 900
+        let keyNode = SCNNode()
+        keyNode.light = key
+        keyNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 4, 0)
+        scene.rootNode.addChildNode(keyNode)
+
+        let ambient = SCNLight()
+        ambient.type = .ambient
+        ambient.intensity = 350
+        let ambientNode = SCNNode()
+        ambientNode.light = ambient
+        scene.rootNode.addChildNode(ambientNode)
+        return scene
+    }
+
+    static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
+        switch theme {
+        case .green:
+            return (ScenePlatformColor(calibratedRed: 0.93, green: 0.90, blue: 0.82, alpha: 1), ScenePlatformColor(calibratedRed: 0.44, green: 0.56, blue: 0.48, alpha: 1))
+        case .wood:
+            return (ScenePlatformColor(calibratedRed: 0.94, green: 0.85, blue: 0.71, alpha: 1), ScenePlatformColor(calibratedRed: 0.71, green: 0.53, blue: 0.39, alpha: 1))
+        case .blue:
+            return (ScenePlatformColor(calibratedRed: 0.87, green: 0.90, blue: 0.94, alpha: 1), ScenePlatformColor(calibratedRed: 0.45, green: 0.56, blue: 0.69, alpha: 1))
+        case .slate:
+            return (ScenePlatformColor(calibratedWhite: 0.86, alpha: 1), ScenePlatformColor(calibratedWhite: 0.50, alpha: 1))
+        case .epsilon:
+            return (ScenePlatformColor(calibratedRed: 1, green: 0.93, blue: 0.62, alpha: 1), ScenePlatformColor(calibratedRed: 0.96, green: 0.66, blue: 0.13, alpha: 1))
+        }
+    }
+
+    static func makePiece(_ piece: Piece) -> SCNNode {
+        let root = SCNNode()
+        let white = piece.color == .white
+        let material = SCNMaterial()
+        material.diffuse.contents = white
+            ? ScenePlatformColor(calibratedWhite: 0.94, alpha: 1)
+            : ScenePlatformColor(calibratedWhite: 0.12, alpha: 1)
+        material.specular.contents = ScenePlatformColor(calibratedWhite: white ? 0.45 : 0.25, alpha: 1)
+        material.shininess = 28
+
+        func add(_ geometry: SCNGeometry, y: Float) {
+            geometry.materials = [material]
+            let node = SCNNode(geometry: geometry)
+            node.position.y = y
+            root.addChildNode(node)
+        }
+        add(SCNCylinder(radius: 0.29, height: 0.10), y: 0.05)
+        switch piece.kind {
+        case .pawn:
+            add(SCNCylinder(radius: 0.15, height: 0.25), y: 0.22)
+            add(SCNSphere(radius: 0.14), y: 0.43)
+        case .rook:
+            add(SCNCylinder(radius: 0.19, height: 0.34), y: 0.27)
+            add(SCNBox(width: 0.38, height: 0.11, length: 0.38, chamferRadius: 0.02), y: 0.49)
+        case .knight:
+            add(SCNCone(topRadius: 0.07, bottomRadius: 0.21, height: 0.50), y: 0.35)
+            add(SCNSphere(radius: 0.13), y: 0.62)
+        case .bishop:
+            add(SCNCone(topRadius: 0.04, bottomRadius: 0.19, height: 0.52), y: 0.36)
+            add(SCNSphere(radius: 0.09), y: 0.66)
+        case .queen:
+            add(SCNCylinder(radius: 0.17, height: 0.25), y: 0.23)
+            add(SCNCone(topRadius: 0.05, bottomRadius: 0.22, height: 0.40), y: 0.56)
+            add(SCNSphere(radius: 0.11), y: 0.79)
+        case .king:
+            add(SCNCylinder(radius: 0.17, height: 0.29), y: 0.25)
+            add(SCNCone(topRadius: 0.05, bottomRadius: 0.22, height: 0.40), y: 0.57)
+            add(SCNBox(width: 0.07, height: 0.30, length: 0.07, chamferRadius: 0.01), y: 0.88)
+            add(SCNBox(width: 0.22, height: 0.06, length: 0.07, chamferRadius: 0.01), y: 0.88)
+        }
+        return root
+    }
+}
