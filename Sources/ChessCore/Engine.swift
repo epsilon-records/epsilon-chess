@@ -216,6 +216,18 @@ public struct GameRecord: Sendable {
         return replay.current
     }
 
+    /// Creates an independent record replayed from the original start through `ply`.
+    /// Unlike copying the value directly, this does not share the underlying engine handle.
+    public func fork(atPly ply: Int) -> GameRecord? {
+        guard (0...moves.count).contains(ply) else { return nil }
+        var fork = GameRecord(start: start)
+        for recordedMove in moves.prefix(ply) {
+            guard let legal = fork.current.legalMoves().first(where: { $0.uci == recordedMove.uci }),
+                  fork.play(legal) else { return nil }
+        }
+        return fork
+    }
+
     /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
     @discardableResult
     public mutating func play(_ m: Move) -> Bool {
