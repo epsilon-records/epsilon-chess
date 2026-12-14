@@ -202,6 +202,7 @@ private extension SceneKitBoardRepresentable {
 
     static func makeScene(theme: BoardTheme) -> SCNScene {
         let scene = SCNScene()
+        scene.background.contents = ScenePlatformColor.clear
         let colors = boardColors(theme)
         for row in 0..<8 {
             for column in 0..<8 {
