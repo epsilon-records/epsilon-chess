@@ -5,6 +5,9 @@ name: Release
 on:
   release:
     types: [published]
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
@@ -16,10 +19,10 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -31,7 +34,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 
       - name: Select Xcode
         run: |
@@ -48,7 +51,7 @@ jobs:
 
       - name: Bundle macOS app
         env:
-          VERSION: ${{ github.event.release.tag_name || inputs.tag }}
+          VERSION: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
           BUILD: ${{ github.run_number }}
         run: |
           VERSION="${VERSION#v}" scripts/bundle-app.sh
@@ -59,7 +62,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-release
-          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag }}-macOS.zip
+          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}-macOS.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -71,7 +74,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 
       - name: Select Xcode and install XcodeGen
         run: |
@@ -114,7 +117,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios-release
-          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag }}-iOS-unsigned.xcarchive.zip
+          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}-iOS-unsigned.xcarchive.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -142,7 +145,7 @@ jobs:
       - name: Attach packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || inputs.tag }}
+          tag_name: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
           files: |
             release-assets/*
           fail_on_unmatched_files: true
