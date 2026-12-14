@@ -3,7 +3,7 @@ name: Rust engine
 on:
   push:
     branches: [main]
-    paths: [engine/**, scripts/validate_uci.sh, .github/workflows/engine.yml]
+    paths: [engine/**, .github/workflows/engine.yml]
   pull_request:
     paths: [engine/**, scripts/validate_uci.sh, .github/workflows/engine.yml]
   workflow_dispatch:
