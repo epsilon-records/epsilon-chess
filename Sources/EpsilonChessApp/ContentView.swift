@@ -1,5 +1,6 @@
 import ChessCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 private enum EpsilonPalette {
     static let background = Color.clear
@@ -13,6 +14,8 @@ struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     @State private var showingSettings = false
+    @State private var showingPGNImporter = false
+    @State private var importError: String?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -52,6 +55,35 @@ struct ContentView: View {
         .foregroundStyle(.primary)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
+        }
+        .fileImporter(
+            isPresented: $showingPGNImporter,
+            allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let source = try String(contentsOf: url, encoding: .utf8)
+                    let imported = try PGNImporter.importGame(source)
+                    model.loadImportedGame(imported)
+                } catch {
+                    importError = error.localizedDescription
+                }
+            case .failure(let error):
+                importError = error.localizedDescription
+            }
+        }
+        .alert("Could Not Import PGN", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "The PGN file could not be read.")
         }
         .confirmationDialog(
             "Promote to",
@@ -138,6 +170,7 @@ struct ContentView: View {
             Menu {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
+                Button("Import PGN…") { showingPGNImporter = true }
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
