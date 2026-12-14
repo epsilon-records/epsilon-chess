@@ -1,0 +1,27 @@
+name: Website
+on:
+  pull_request:
+    paths:
+      - "public/**"
+      - "netlify.toml"
+      - "scripts/check-site.mjs"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "netlify.toml"
+      - "scripts/check-site.mjs"
+      - ".github/workflows/site.yml"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate static site
+        run: node scripts/check-site.mjs
