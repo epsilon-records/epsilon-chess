@@ -1,0 +1,57 @@
+name: Capture app screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: app-screenshots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          xcodebuild -version
+          swift --version
+
+      - name: Capture macOS and iOS app screens
+        run: bash scripts/capture-screenshots.sh
+
+      - name: Verify screenshot set
+        run: |
+          test -s docs/screenshots/macos-main.png
+          test -s docs/screenshots/iphone-main.png
+          test -s docs/screenshots/ipad-main.png
+          file docs/screenshots/*.png
+
+      - name: Open pull request with screenshots
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: docs/generated-app-screenshots
+          delete-branch: true
+          commit-message: "docs: add captured macOS and iOS screenshots"
+          title: "docs: add native macOS and iOS screenshots"
+          body: |
+            Automated screenshot capture from the running Epsilon Chess application.
+
+            - macOS app capture
+            - iPhone Simulator capture
+            - iPad Simulator capture
+
+            Captures were produced by the macOS GitHub Actions runner. No mockups or generated images are used.
+          add-paths: |
+            docs/screenshots/*.png
