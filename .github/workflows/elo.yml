@@ -1,75 +1,73 @@
 name: Elo gauntlet
 
-# Plays Epsilon Chess against Stockfish limited to fixed UCI_Elo levels and fits a rating.
-# Run it by hand from the Actions tab. A pull request that changes the gauntlet itself runs a
-# 4-game smoke test (UCI_Elo 1320, 2+0.05) so the pipeline is checked before it is merged.
 on:
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/openings.epd, engine/**]
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, bash scripts/run_tournament.sh, bash scripts/install-fastchess.sh, scripts/openings.epd]
   workflow_dispatch:
     inputs:
       levels:
-        description: "Stockfish UCI_Elo levels, space-separated (1320 is Stockfish's minimum)"
+        description: "Stockfish UCI_Elo levels, space-separated"
         default: "1320 1500 1700"
+        required: true
+        type: string
       games:
-        description: "Games per level (even; each opening is played with both colors)"
+        description: "Games per level (even; both colors)"
         default: "100"
+        required: true
+        type: string
       tc:
         description: "Time control, seconds+increment"
         default: "10+0.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   gauntlet:
-    runs-on: macos-15
+    runs-on: runnersio-4vcpu-ubuntu-2404
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-
-      - name: Toolchain
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          swift --version
-
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
       - name: Build engine
+        run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Install Stockfish
         run: |
-          (cd engine && cargo build --release)
-          echo "ENGINE_CMD=$PWD/engine/target/release/epsilon-engine" >> "$GITHUB_ENV"
-
-      - name: Stockfish and fastchess
+          sudo apt-get update
+          sudo apt-get install -y stockfish
+          command -v stockfish || test -x /usr/games/stockfish
+      - name: Install pinned fastchess
         run: |
-          brew install stockfish
-          stockfish quit | head -1
-          git clone --depth 1 https://github.com/Disservin/fastchess.git /tmp/fastchess
-          make -C /tmp/fastchess -j3
-          /tmp/fastchess/fastchess --version || true
-
-      - name: Play
+          bash scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
+          echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
+      - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || '1320' }}
+          LEVELS: ${{ inputs.levels || '1320 1500 1700' }}
           GAMES: ${{ inputs.games || '4' }}
           TC: ${{ inputs.tc || '2+0.05' }}
         run: |
-          mkdir -p games
-          rounds=$(( GAMES / 2 ))
-          for elo in $LEVELS; do
-            echo "::group::Stockfish UCI_Elo $elo"
-            /tmp/fastchess/fastchess \
-              -engine cmd="$ENGINE_CMD" name=Epsilon \
-              -engine cmd="$(command -v stockfish)" name="SF$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" option.Threads=1 option.Hash=16 \
-              -each tc="$TC" \
-              -openings file=scripts/openings.epd format=epd order=random \
-              -rounds "$rounds" -games 2 -repeat \
-              -concurrency 2 -recover \
-              -pgnout file="games/sf$elo.pgn"
-            echo "::endgroup::"
-          done
-
+          STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
+          bash scripts/run_tournament.sh \
+            "$PWD/engine/target/release/epsilon-engine" \
+            "$STOCKFISH" fastchess "$LEVELS" "$GAMES" "$TC" 2 16 games
       - name: Estimate Elo
-        run: python3 scripts/elo_fit.py games/*.pgn | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload games
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(games/*.pgn)
+          if (("${#files[@]}" > 0)); then
+            python3 scripts/elo_fit.py "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No PGN files were produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload games and metadata
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: elo-games
+          name: epsilon-elo-gauntlet
           path: games/
+          if-no-files-found: warn
+          retention-days: 90

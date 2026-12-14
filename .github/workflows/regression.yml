@@ -1,0 +1,64 @@
+name: Engine strength regression
+
+on:
+  pull_request:
+    paths: [engine/**, scripts/compare_pgn.py, bash scripts/install-fastchess.sh, scripts/openings.epd, .github/workflows/regression.yml]
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Baseline branch, tag or commit"
+        default: "main"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: runnersio-4vcpu-ubuntu-2404
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Resolve baseline
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base_ref || 'main' }}
+        run: |
+          git fetch origin "$BASE_REF"
+          BASE_SHA="$(git rev-parse FETCH_HEAD)"
+          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          git worktree add /tmp/epsilon-baseline "$BASE_SHA"
+      - name: Build candidate and baseline
+        run: |
+          cargo build --locked --release --manifest-path engine/Cargo.toml
+          cargo build --locked --release --manifest-path /tmp/epsilon-baseline/engine/Cargo.toml
+      - name: Install pinned fastchess
+        run: |
+          bash scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
+          echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
+      - name: Play paired regression match
+        run: |
+          mkdir -p games
+          fastchess \
+            -engine cmd="$PWD/engine/target/release/epsilon-engine" name=Candidate \
+            -engine cmd="/tmp/epsilon-baseline/engine/target/release/epsilon-engine" name=Baseline \
+            -each tc=2+1 \
+            -openings file=scripts/openings.epd format=epd order=random \
+            -rounds 50 -games 2 -repeat \
+            -concurrency 2 -recover \
+            -pgnout file=games/regression.pgn
+      - name: Analyze regression
+        run: python3 scripts/compare_pgn.py games/regression.pgn Candidate Baseline | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload paired games
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-strength-regression
+          path: games/
+          if-no-files-found: warn
+          retention-days: 90

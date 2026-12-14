@@ -146,13 +146,18 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 
 | Workflow | When | What |
 |---|---|---|
-| Build and test | every push and pull request | builds the engine library, Swift tests, app bundle artifact |
-| Rust engine | changes under `engine/` | cargo tests, UCI smoke test, bench in the summary |
-| Elo gauntlet | by hand; 4-game smoke test on gauntlet changes | rating against Stockfish |
-| Release | tag `v*` or by hand with a version | tests, app zip, checksums, GitHub release |
+| Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
+| Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (runners.io) |
+| Elo gauntlet | manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (runners.io) |
+| Engine tournament | manual | configurable Stockfish head-to-head tournament (runners.io) |
+| Strength regression | engine pull requests | paired candidate-versus-baseline match (runners.io) |
+| Release | tag `v*` or manually | macOS application package, checksums and GitHub release |
 
-To publish a release: `git tag v1.4.0 && git push origin v1.4.0`, or run **Release** from the
-Actions tab.
+Linux CI uses [runners.io](https://www.runners.io/) managed GitHub Actions runners. Connect the GitHub App to this repository before enabling these jobs. runners.io does not provide macOS runners, so the SwiftUI build remains on GitHub-hosted macOS.
+
+See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, artifacts and tournament operations, and [docs/BENCHMARKING.md](docs/BENCHMARKING.md) for rating interpretation and regression policy.
+
+To publish a release: `git tag v1.4.0 && git push origin v1.4.0`, or run **Release** from the Actions tab.
 
 ### Contributing
 
