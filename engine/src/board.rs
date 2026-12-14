@@ -540,6 +540,173 @@ impl Board {
         self.hash = u.hash;
     }
 
+    /// Passes the move (for null-move pruning). Repetitions are not counted across it.
+    pub fn make_null(&mut self) {
+        self.game_hashes.push(self.hash);
+        self.history.push(Undo {
+            mv: Move::NONE,
+            captured: NO_PIECE,
+            castling: self.castling,
+            en_passant: self.en_passant,
+            halfmove: self.halfmove,
+            hash: self.hash,
+        });
+        if self.en_passant >= 0 {
+            self.hash ^= KEYS.en_passant[(self.en_passant & 7) as usize];
+            self.en_passant = -1;
+        }
+        self.halfmove = 0;
+        self.side ^= 1;
+        self.hash ^= KEYS.black;
+    }
+
+    pub fn unmake_null(&mut self) {
+        let u = self.history.pop().expect("unmake_null without make_null");
+        self.game_hashes.pop();
+        self.side ^= 1;
+        self.en_passant = u.en_passant;
+        self.halfmove = u.halfmove;
+        self.hash = u.hash;
+    }
+
+    /// The last move made in the search or game, if any (Move::NONE after a null move).
+    pub fn last_move(&self) -> Option<Move> {
+        self.history.last().map(|u| u.mv)
+    }
+
+    /// The same position with colours swapped and the board mirrored (UCI `flip`).
+    pub fn flipped(&self) -> Board {
+        let fen = self.to_fen();
+        let f: Vec<&str> = fen.split(' ').collect();
+        let swap = |c: char| if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() };
+        let placement: Vec<String> = f[0].split('/').rev().map(|r| r.chars().map(swap).collect()).collect();
+        let side = if f[1] == "w" { "b" } else { "w" };
+        let castling: String = if f[2] == "-" {
+            "-".into()
+        } else {
+            let c: String = f[2].chars().map(swap).collect();
+            let order = |ch: &char| "KQkq".find(*ch).unwrap_or(9);
+            let mut v: Vec<char> = c.chars().collect();
+            v.sort_by_key(order);
+            v.into_iter().collect()
+        };
+        let ep = if f[3] == "-" {
+            "-".to_string()
+        } else {
+            let mut ch = f[3].chars();
+            let file = ch.next().unwrap();
+            let rank = ch.next().unwrap().to_digit(10).unwrap();
+            format!("{file}{}", 9 - rank)
+        };
+        Board::from_fen(&format!("{} {side} {castling} {ep} {} {}", placement.join("/"), f[4], f[5])).unwrap_or_else(|_| self.clone())
+    }
+
+    /// Non-pawn material of both sides, in centipawns.
+    pub fn non_pawn_material(&self) -> i32 {
+        (0..12).filter(|p| p % 6 != PAWN && p % 6 != KING).map(|p| self.pieces[p].count_ones() as i32 * VALUES[p % 6]).sum()
+    }
+
+    /// Whether a pseudo-legal move gives check (false if it is illegal).
+    pub fn gives_check(&mut self, m: Move) -> bool {
+        self.make(m);
+        let check = !self.left_king_in_check() && self.in_check();
+        self.unmake();
+        check
+    }
+
+    /// Whether the side to move has a piece other than pawns and the king.
+    pub fn has_non_pawn_material(&self, color: usize) -> bool {
+        let b = color * 6;
+        self.pieces[b + KNIGHT] | self.pieces[b + BISHOP] | self.pieces[b + ROOK] | self.pieces[b + QUEEN] != 0
+    }
+
+    /// Key of the pawn structure, for the correction history.
+    pub fn pawn_key(&self) -> u64 {
+        let w = self.pieces[PAWN].wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let bl = self.pieces[6 + PAWN].wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+        (w ^ bl.rotate_left(31)) ^ (w >> 29)
+    }
+
+    /// Static exchange evaluation: whether the exchange `m` starts on its target square
+    /// gains at least `threshold` centipawns for the side to move.
+    pub fn see_ge(&self, m: Move, threshold: i32) -> bool {
+        const V: [i32; 6] = [100, 320, 330, 500, 950, 20_000];
+        if m.is_castle() {
+            return threshold <= 0;
+        }
+        let from = m.from();
+        let to = m.to();
+        let mut swap = if m.is_en_passant() {
+            V[PAWN]
+        } else if self.mailbox[to] != NO_PIECE {
+            V[self.mailbox[to] as usize % 6]
+        } else {
+            0
+        } - threshold;
+        if let Some(k) = m.promotion() {
+            swap += V[k] - V[PAWN];
+        }
+        if swap < 0 {
+            return false;
+        }
+        let moved = match m.promotion() {
+            Some(k) => k,
+            None => self.mailbox[from] as usize % 6,
+        };
+        swap = V[moved] - swap;
+        if swap <= 0 {
+            return true;
+        }
+        let mut occ = self.occupied() ^ bit(from) ^ bit(to);
+        if m.is_en_passant() {
+            occ ^= bit(if self.side == WHITE { to - 8 } else { to + 8 });
+        }
+        let bishops = self.pieces[BISHOP] | self.pieces[6 + BISHOP] | self.pieces[QUEEN] | self.pieces[6 + QUEEN];
+        let rooks = self.pieces[ROOK] | self.pieces[6 + ROOK] | self.pieces[QUEEN] | self.pieces[6 + QUEEN];
+        let attackers_of = |occ: Bitboard| -> Bitboard {
+            (attacks::PAWN_ATTACKS[BLACK][to] & self.pieces[PAWN])
+                | (attacks::PAWN_ATTACKS[WHITE][to] & self.pieces[6 + PAWN])
+                | (attacks::KNIGHT[to] & (self.pieces[KNIGHT] | self.pieces[6 + KNIGHT]))
+                | (attacks::KING_ATTACKS[to] & (self.pieces[KING] | self.pieces[6 + KING]))
+                | (attacks::bishop(to, occ) & bishops)
+                | (attacks::rook(to, occ) & rooks)
+        };
+        let mut attackers = attackers_of(occ) & occ;
+        let mut stm = self.side;
+        let mut result = true;
+        loop {
+            stm ^= 1;
+            attackers &= occ;
+            let mine = attackers & self.by_color[stm];
+            if mine == 0 {
+                break;
+            }
+            result = !result;
+            // Least valuable attacker.
+            let mut kind = PAWN;
+            let mut found = 0;
+            while kind <= KING {
+                found = mine & self.pieces[stm * 6 + kind];
+                if found != 0 {
+                    break;
+                }
+                kind += 1;
+            }
+            if kind == KING {
+                // The king may capture only if the other side has no attackers left.
+                return if attackers & self.by_color[stm ^ 1] != 0 { !result } else { result };
+            }
+            swap = V[kind] - swap;
+            if swap < i32::from(result) {
+                break;
+            }
+            occ ^= found & found.wrapping_neg();
+            // Uncover x-ray attackers behind the captured piece.
+            attackers |= (attacks::bishop(to, occ) & bishops) | (attacks::rook(to, occ) & rooks);
+        }
+        result
+    }
+
     /// Makes a move for good: it becomes part of the game history used for repetitions.
     pub fn play(&mut self, m: Move) {
         self.make(m);

@@ -13,6 +13,7 @@ pub mod game;
 pub mod procedure;
 pub mod rules;
 pub mod search;
+pub mod strength;
 pub mod types;
 
 pub use board::{Board, START_FEN};

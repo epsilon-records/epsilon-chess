@@ -106,18 +106,36 @@ interface that calls it through a C interface (`engine/include/epsilon_engine.h`
 app, the UCI program and the Elo gauntlet all play the same code.
 
 - Bitboard move generation with make/unmake and Zobrist hashing; perft about 44 M positions/s.
-- Alpha-beta search with iterative deepening, quiescence, check extensions and repetition
-  detection; about 7 M nodes/s on one core.
+- Principal-variation search with iterative deepening and aspiration windows. Pruning and
+  reductions: transposition table, null move, reverse futility, razoring, ProbCut, futility,
+  late-move pruning, SEE pruning, late-move reductions and internal iterative reductions.
+  Check and singular extensions.
+- Move ordering by the table's move, captures (most valuable victim, capture history),
+  killers, counter-moves and quiet-move histories (butterfly and continuation); a
+  pawn-structure correction history adjusts the static evaluation.
+- Hand-written evaluation, tapered from middlegame to endgame: material, piece-square terms,
+  mobility, pawn structure, bishop pair, rooks on open files and the seventh rank, king
+  shelter and attacks, drawish-ending scaling. No neural network.
+- Several threads share a lock-free transposition table (lazy SMP).
 
 The engine also speaks [UCI](https://www.chessprogramming.org/UCI), so any chess GUI or
-tournament manager can run it. `go` with a clock, `movetime` or `depth` plays exactly as
-the app does; `go infinite` and `go nodes` run a plain search.
+tournament manager can run it.
+
+| | |
+|---|---|
+| Options | `Threads`, `Hash`, `Clear Hash`, `Ponder`, `MultiPV`, `Skill Level`, `UCI_LimitStrength`, `UCI_Elo`, `UCI_ShowWDL`, `Move Overhead`, `nodestime`, `OwnBook`, `Debug Log File`, `NumaPolicy` (accepted; threads are not bound to nodes) |
+| `go` | `wtime` `btime` `winc` `binc` `movestogo` `depth` `nodes` `mate` `movetime` `infinite` `ponder` `searchmoves`; `stop`, `ponderhit` |
+| Output | `info depth seldepth multipv score cp/mate [lowerbound/upperbound] [wdl] nodes nps hashfull tbhits time pv`, `currmove` after 3 s, `bestmove … ponder …` |
+| Developer | `bench [hash threads depth]`, `speedtest [threads seconds]`, `perft N`, `go perft N`, `d`, `eval`, `flip`, `compiler`, `export_net` |
+
+In UCI the search plays with the whole time budget; the seven-step explanations are made
+by the app. With `OwnBook` on (the default), opening moves come from the book.
 
 ```sh
 cd engine
 cargo build --release
 target/release/epsilon-engine     # uci · position startpos moves e2e4 · go movetime 1000
-                                  # also: go perft 6 · bench 6 · d
+                                  # also: go perft 6 · bench · d · eval
 ```
 
 Work toward feature parity with Stockfish is tracked in Linear
