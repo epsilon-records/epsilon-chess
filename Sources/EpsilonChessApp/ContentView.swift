@@ -49,15 +49,34 @@ struct ContentView: View {
                     .padding(12)
             }
             #else
-            ScrollView {
-                VStack(spacing: 14) {
-                    playerStrip
-                    openingLineBanner
-                    BoardView(model: model).frame(maxWidth: 560)
-                    boardToolbar
-                    SidePanel(model: model).frame(minHeight: 360)
+            if horizontalSizeClass == .regular {
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(spacing: 12) {
+                        playerStrip
+                        openingLineBanner
+                        BoardView(model: model)
+                            .frame(maxWidth: 620)
+                        boardToolbar
+                    }
+                    .frame(maxWidth: 660)
+                    SidePanel(model: model)
+                        .frame(minWidth: 300, idealWidth: 360, maxWidth: 420)
+                        .frame(maxHeight: .infinity)
                 }
-                .padding(12)
+                .padding(16)
+                .frame(maxWidth: 1180, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        playerStrip
+                        openingLineBanner
+                        BoardView(model: model).frame(maxWidth: 560)
+                        boardToolbar
+                        SidePanel(model: model).frame(minHeight: 360)
+                    }
+                    .padding(12)
+                }
             }
             #endif
         }
