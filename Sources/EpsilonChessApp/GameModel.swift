@@ -75,7 +75,7 @@ final class GameModel {
     private(set) var now = Date()
 
     /// The engine for untimed games, using the thinking time from Settings.
-    private var engine: ProcedureEngine { ProcedureEngine(limits: settings.untimedLimits) }
+    private var engine: AppChessEngine { AppChessEngine(limits: settings.untimedLimits, choice: settings.engineChoice, executablePath: settings.externalEnginePath) }
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
@@ -527,7 +527,7 @@ final class GameModel {
         analysisTotal = positions.count
         analysisError = nil
         isAnalyzing = true
-        let procedure = ProcedureEngine(limits: .fixed(depth: depth))
+        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath)
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []

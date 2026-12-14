@@ -1,5 +1,8 @@
 import ChessCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
@@ -117,6 +120,32 @@ struct SettingsView: View {
     }
     private var computer: some View {
         Form {
+            Picker("Engine", selection: $settings.engineChoice) {
+                ForEach(EngineChoice.allCases) { choice in
+                    Text(choice.name).tag(choice)
+                }
+            }
+            #if os(macOS)
+            if settings.engineChoice == .external {
+                HStack {
+                    TextField("UCI executable path", text: $settings.externalEnginePath)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Choose…", action: chooseExternalEngine)
+                }
+                Text("Choose a UCI-compatible engine executable. The selected engine is used for play, hints and game analysis. Epsilon Engine remains available as the default.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if settings.externalEnginePath.isEmpty {
+                    Text("Select an executable before choosing an external engine.")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+            #else
+            Text("Epsilon Engine is used on iPhone and iPad. External executable engines are supported on macOS.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            #endif
             Picker("Thinking time (untimed games)", selection: $settings.thinkingTime) {
                 ForEach(AppSettings.thinkingTimes, id: \.self) { t in
                     Text(t < 1 ? "\(Int(t * 1000)) ms" : "\(t == t.rounded() ? String(Int(t)) : String(t)) s").tag(t)
@@ -128,6 +157,20 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
     }
+
+    #if os(macOS)
+    private func chooseExternalEngine() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a UCI chess engine"
+        panel.message = "Select an executable that implements the Universal Chess Interface (UCI)."
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            settings.externalEnginePath = url.path
+        }
+    }
+    #endif
 
     /// A strip of squares showing one of each piece in the chosen style.
     private struct Preview: View {

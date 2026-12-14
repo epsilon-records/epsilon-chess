@@ -1,0 +1,179 @@
+import ChessCore
+import Foundation
+
+/// Selects the app's built-in procedure engine or a user-installed UCI engine.
+/// The built-in engine is always available and remains the default.
+struct AppChessEngine: Sendable {
+    let limits: SearchLimits
+    let choice: EngineChoice
+    let executablePath: String
+
+    func decide(_ position: Position) -> Decision? {
+        if choice == .external, !executablePath.isEmpty {
+            #if os(macOS)
+            if let decision = UCIProcessEngine(path: executablePath, limits: limits).decide(position) {
+                return decision
+            }
+            // Keep play available if an external executable is missing or fails its UCI handshake.
+            if let fallback = ProcedureEngine(limits: limits).decide(position) {
+                return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
+                                summary: "External UCI engine unavailable; Epsilon Engine fallback. \(fallback.summary)",
+                                notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
+            }
+            return nil
+            #else
+            return ProcedureEngine(limits: limits).decide(position)
+            #endif
+        }
+        return ProcedureEngine(limits: limits).decide(position)
+    }
+
+    func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
+        ProcedureEngine(limits: limits).acceptsDraw(in: position, as: color)
+    }
+}
+
+#if os(macOS)
+private final class UCIOutputBuffer: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var pending = ""
+    private var lines: [String] = []
+    private var closed = false
+
+    func append(_ data: Data) {
+        condition.lock()
+        pending += String(decoding: data, as: UTF8.self)
+        while let newline = pending.firstIndex(of: "\n") {
+            let line = String(pending[..<newline]).trimmingCharacters(in: .newlines)
+            lines.append(line)
+            pending.removeSubrange(...newline)
+        }
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func finish() {
+        condition.lock()
+        if !pending.isEmpty {
+            lines.append(pending)
+            pending = ""
+        }
+        closed = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func nextLine(timeout: TimeInterval) -> String? {
+        condition.lock()
+        defer { condition.unlock() }
+        let deadline = Date().addingTimeInterval(timeout)
+        while lines.isEmpty && !closed {
+            if !condition.wait(until: deadline) { return nil }
+        }
+        return lines.isEmpty ? nil : lines.removeFirst()
+    }
+}
+
+private struct UCIProcessEngine {
+    let path: String
+    let limits: SearchLimits
+
+    func decide(_ position: Position) -> Decision? {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        let process = Process()
+        let input = Pipe()
+        let output = Pipe()
+        let buffer = UCIOutputBuffer()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { buffer.finish() } else { buffer.append(data) }
+        }
+
+        do {
+            try process.run()
+            defer {
+                output.fileHandleForReading.readabilityHandler = nil
+                try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
+                if process.isRunning { process.terminate() }
+                process.waitUntilExit()
+                buffer.finish()
+            }
+
+            func send(_ command: String) throws {
+                try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
+            }
+
+            try send("uci")
+            var engineName = "External UCI engine"
+            let handshakeDeadline = Date().addingTimeInterval(8)
+            var handshakeComplete = false
+            while Date() < handshakeDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow)) {
+                if line.hasPrefix("id name ") { engineName = String(line.dropFirst(8)) }
+                if line == "uciok" { handshakeComplete = true; break }
+            }
+            guard handshakeComplete else { return nil }
+
+            try send("isready")
+            let readyDeadline = Date().addingTimeInterval(8)
+            var ready = false
+            while Date() < readyDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow)) {
+                if line == "readyok" { ready = true; break }
+            }
+            guard ready else { return nil }
+
+            try send("position \(position.command)")
+            if let seconds = limits.timeLimit, seconds > 0 {
+                try send("go movetime \(max(1, Int(seconds * 1000)))")
+            } else {
+                try send("go depth \(max(1, limits.maxDepth))")
+            }
+
+            var evaluation: String?
+            var pv: [String] = []
+            let searchTimeout = max(30, (limits.timeLimit ?? 0) + 15)
+            let searchDeadline = Date().addingTimeInterval(searchTimeout)
+            var bestMove: String?
+            while Date() < searchDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow)) {
+                let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+                guard let first = tokens.first else { continue }
+                if first == "info" {
+                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
+                        if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
+                            evaluation = String(format: "%.2f", cp / 100)
+                        } else if tokens[score + 1] == "mate" {
+                            evaluation = "mate in \(tokens[score + 2])"
+                        }
+                    }
+                    if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {
+                        pv = Array(tokens[(pvIndex + 1)...])
+                    }
+                } else if first == "bestmove", tokens.count > 1 {
+                    bestMove = tokens[1]
+                    break
+                }
+            }
+            guard let uci = bestMove, let move = position.legalMoves().first(where: { $0.uci == uci }) else {
+                return nil
+            }
+
+            var pvGame = GameRecord(start: position)
+            for token in pv {
+                guard let next = pvGame.current.legalMoves().first(where: { $0.uci == token }),
+                      pvGame.play(next) else { break }
+            }
+            return Decision(move: move, san: position.san(move), source: .quiet,
+                            summary: "Selected by \(engineName).", notes: [],
+                            line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation)
+        } catch {
+            return nil
+        }
+    }
+}
+#endif
