@@ -1,11 +1,9 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-// The engine is the Rust crate in engine/. Run scripts/build-engine.sh first: it builds
-// Frameworks/EpsilonEngine.xcframework, which ChessCore links.
 let package = Package(
     name: "EpsilonChess",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "EpsilonChess", targets: ["EpsilonChessApp"]),
         .library(name: "ChessCore", targets: ["ChessCore"]),

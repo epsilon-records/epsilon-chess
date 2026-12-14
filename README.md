@@ -15,6 +15,21 @@ Get the latest `EpsilonChess-<version>-macOS.zip` from
 [Releases](https://github.com/epsilon-records/epsilon-chess/releases) and unzip it. The app
 is not notarized yet: the first time, right-click **Epsilon Chess** and choose **Open**.
 
+## Desktop experience
+
+Epsilon Chess now offers a dark graphite interface with warm amber accents, a dedicated match center, move history, engine explanations, and persistent board presentation settings. Choose between three board perspectives: **Classic 2D**, **Isometric 3D**, and **Cinematic 3D**. The 3D modes use native SwiftUI perspective transforms, so the board remains lightweight and interactive without a separate 3D runtime. Board materials, piece styles, coordinates, legal-move markers, and other appearance options remain configurable.
+
+## Game controls
+
+- **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
+- **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
+- **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
+- **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
+
+## Apple platforms
+
+The shared SwiftUI interface targets macOS 14+ and iOS 17+. The Rust engine XCFramework includes macOS, iOS device, and iOS Simulator architectures. GitHub Actions builds the iOS Simulator app and an unsigned iOS device archive. App Store submission still requires Apple Developer signing, provisioning, an App Store Connect record, screenshots, and store metadata; see [iOS release preparation](docs/IOS_RELEASE.md).
+
 ## Features
 
 **Playing**

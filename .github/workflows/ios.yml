@@ -1,0 +1,62 @@
+name: iOS build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build universal Apple engine framework
+        run: scripts/build-engine.sh
+
+      - name: Prepare app icon
+        run: bash scripts/prepare-ios-assets.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild -project EpsilonChess.xcodeproj \
+            -scheme EpsilonChess-iOS \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Archive iOS app (unsigned release validation)
+        run: |
+          xcodebuild -project EpsilonChess.xcodeproj \
+            -scheme EpsilonChess-iOS \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/EpsilonChess-iOS.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Upload iOS archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: EpsilonChess-iOS-unsigned-archive
+          path: build/EpsilonChess-iOS.xcarchive
+          if-no-files-found: error
+          retention-days: 14

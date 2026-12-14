@@ -4,6 +4,7 @@ import SwiftUI
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         TabView {
@@ -14,7 +15,7 @@ struct SettingsView: View {
             computer
                 .tabItem { Label("Computer", systemImage: "cpu") }
         }
-        .frame(width: 520)
+        .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 520)
         .padding(.vertical, 8)
     }
 
@@ -23,8 +24,11 @@ struct SettingsView: View {
             Picker("Pieces", selection: $settings.pieceStyle) {
                 ForEach(PieceStyle.allCases) { Text($0.name).tag($0) }
             }
-            Picker("Board", selection: $settings.boardTheme) {
+            Picker("Board material", selection: $settings.boardTheme) {
                 ForEach(BoardTheme.allCases) { Text($0.name).tag($0) }
+            }
+            Picker("Perspective", selection: $settings.boardPerspective) {
+                ForEach(BoardPerspective.allCases) { Text($0.name).tag($0) }
             }
             Preview(style: settings.pieceStyle, theme: settings.boardTheme)
                 .frame(height: 64)
@@ -48,6 +52,8 @@ struct SettingsView: View {
                 }
             }
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
+            Toggle("Confirm every move", isOn: $settings.confirmMove)
+            Toggle("Enable premoves", isOn: $settings.enablePremoves)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
             HStack {

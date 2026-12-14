@@ -7,6 +7,9 @@ struct BoardView: View {
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
+    @State private var arrowMode = false
+    @State private var arrowStart: Int?
+    @State private var arrows: [(from: Int, to: Int)] = []
 
     private let settings = AppSettings.shared
     private var light: Color { settings.boardTheme.light }
@@ -31,14 +34,39 @@ struct BoardView: View {
             }
             .frame(width: size, height: size)
             .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
+            .overlay { arrowOverlay(size: size) }
+            .overlay(alignment: .topTrailing) {
+                Button { arrowMode.toggle(); arrowStart = nil } label: {
+                    Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(arrowMode ? Color.black : Color.white)
+                        .padding(8)
+                        .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
+                }
+                .buttonStyle(.plain).padding(8).help("Draw move arrows")
+            }
             .coordinateSpace(name: "board")
             .gesture(dragGesture(cell: cell))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .rotation3DEffect(.degrees(settings.boardPerspective.tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.62)
+            .rotation3DEffect(.degrees(settings.boardPerspective.yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+            .shadow(color: Color.black.opacity(0.58), radius: settings.boardPerspective == .cinematic ? 28 : 18, x: 0, y: settings.boardPerspective.depth)
+            .overlay(alignment: .bottom) {
+                if settings.boardPerspective != .flat {
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(LinearGradient(colors: [Color(red: 0.32, green: 0.22, blue: 0.12), Color(red: 0.08, green: 0.07, blue: 0.06)], startPoint: .top, endPoint: .bottom))
+                        .frame(height: settings.boardPerspective.depth)
+                        .offset(y: settings.boardPerspective.depth)
+                        .allowsHitTesting(false)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .accessibilityLabel("Chess board")
+        .padding(.horizontal, settings.boardPerspective == .cinematic ? 12 : 4)
+        .padding(.vertical, settings.boardPerspective == .flat ? 4 : 20)
+        .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective")
     }
 
     /// The square under a point in board coordinates, or nil off the board.
@@ -86,6 +114,39 @@ struct BoardView: View {
                 .offset(x: dragPoint.x - cell / 2, y: dragPoint.y - cell / 2)
                 .allowsHitTesting(false)
         }
+    }
+
+    private func arrowOverlay(size: CGFloat) -> some View {
+        Canvas { context, canvasSize in
+            let cell = size / 8
+            for arrow in arrows {
+                let start = center(of: arrow.from, cell: cell)
+                let end = center(of: arrow.to, cell: cell)
+                var path = Path()
+                path.move(to: start)
+                path.addLine(to: end)
+                context.stroke(path, with: .color(Color.orange.opacity(0.88)), style: StrokeStyle(lineWidth: max(4, cell * 0.11), lineCap: .round))
+                let angle = atan2(end.y - start.y, end.x - start.x)
+                let length = cell * 0.23
+                let left = CGPoint(x: end.x - length * cos(angle - .pi / 6), y: end.y - length * sin(angle - .pi / 6))
+                let right = CGPoint(x: end.x - length * cos(angle + .pi / 6), y: end.y - length * sin(angle + .pi / 6))
+                var head = Path()
+                head.move(to: end); head.addLine(to: left); head.addLine(to: right); head.closeSubpath()
+                context.fill(head, with: .color(Color.orange.opacity(0.92)))
+            }
+            if let start = arrowStart {
+                let p = center(of: start, cell: cell)
+                let rect = CGRect(x: p.x - cell * 0.3, y: p.y - cell * 0.3, width: cell * 0.6, height: cell * 0.6)
+                context.stroke(Path(ellipseIn: rect), with: .color(.orange), lineWidth: 3)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func center(of square: Int, cell: CGFloat) -> CGPoint {
+        let row = model.whiteAtBottom ? 7 - Sq.rank(square) : Sq.rank(square)
+        let column = model.whiteAtBottom ? Sq.file(square) : 7 - Sq.file(square)
+        return CGPoint(x: (CGFloat(column) + 0.5) * cell, y: (CGFloat(row) + 0.5) * cell)
     }
 
     private func glyph(_ piece: Piece, cell: CGFloat) -> some View {
@@ -151,7 +212,15 @@ struct BoardView: View {
         }
         .frame(width: cell, height: cell)
         .contentShape(Rectangle())
-        .onTapGesture { model.tap(s) }
+        .onTapGesture {
+            if arrowMode {
+                if let from = arrowStart {
+                    if from == s { arrows.removeAll { $0.from == s } }
+                    else { arrows.append((from: from, to: s)) }
+                    arrowStart = nil
+                } else { arrowStart = s }
+            } else { model.tap(s) }
+        }
         .accessibilityElement()
         .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ""))
         .accessibilityAddTraits(.isButton)
