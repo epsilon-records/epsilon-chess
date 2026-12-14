@@ -58,6 +58,8 @@ struct EpsilonChessApp: App {
             }
         }
 
+        #endif
+        #if os(macOS)
         Settings {
             SettingsView(settings: AppSettings.shared)
         }
