@@ -2,6 +2,7 @@ import ChessCore
 import Foundation
 import Observation
 
+/// Versioned snapshot of the active game used for launch-time restoration.
 private struct SavedGame: Codable {
     let version: Int
     let humanColor: Int
