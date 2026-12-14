@@ -2,7 +2,7 @@ name: Elo gauntlet
 
 on:
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, bash scripts/run_tournament.sh, bash scripts/install-fastchess.sh, scripts/openings.epd, engine/**]
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, bash scripts/run_tournament.sh, bash scripts/install-fastchess.sh, scripts/openings.epd]
   workflow_dispatch:
     inputs:
       levels:
