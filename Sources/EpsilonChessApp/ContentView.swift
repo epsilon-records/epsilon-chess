@@ -12,6 +12,7 @@ private enum EpsilonPalette {
 struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
+    @State private var showingSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,6 +37,9 @@ struct ContentView: View {
         .background(EpsilonPalette.background.ignoresSafeArea())
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showingSettings) {
+            SettingsView(settings: AppSettings.shared)
+        }
         .confirmationDialog(
             "Promote to",
             isPresented: Binding(
@@ -74,13 +78,14 @@ struct ContentView: View {
                 Text(model.isThinking ? "ENGINE THINKING" : "ENGINE READY")
                     .font(.system(size: 9, weight: .bold)).tracking(1.1).foregroundStyle(EpsilonPalette.muted)
             }
-            SettingsLink {
+            Button { showingSettings = true } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 38, height: 38)
                     .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 11))
             }
+            .buttonStyle(.plain)
             .help("Settings")
         }
         .padding(.horizontal, 26)
