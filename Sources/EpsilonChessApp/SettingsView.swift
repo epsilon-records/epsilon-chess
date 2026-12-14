@@ -4,6 +4,7 @@ import SwiftUI
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         TabView {
@@ -14,7 +15,7 @@ struct SettingsView: View {
             computer
                 .tabItem { Label("Computer", systemImage: "cpu") }
         }
-        .frame(width: 520)
+        .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 520)
         .padding(.vertical, 8)
     }
 
