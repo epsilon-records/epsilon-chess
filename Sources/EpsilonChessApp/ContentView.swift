@@ -2,11 +2,11 @@ import ChessCore
 import SwiftUI
 
 private enum EpsilonPalette {
-    static let background = Color(red: 0.045, green: 0.052, blue: 0.065)
-    static let panel = Color(red: 0.085, green: 0.095, blue: 0.112)
-    static let elevated = Color(red: 0.12, green: 0.13, blue: 0.15)
-    static let amber = Color(red: 0.96, green: 0.68, blue: 0.22)
-    static let muted = Color(red: 0.56, green: 0.59, blue: 0.64)
+    static let background = Color.clear
+    static let panel = Color.clear
+    static let elevated = Color.primary.opacity(0.06)
+    static let amber = Color.accentColor
+    static let muted = Color.secondary
 }
 
 struct ContentView: View {
@@ -18,43 +18,38 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if horizontalSizeClass == .compact {
-                ScrollView {
-                    VStack(spacing: 14) {
-                        VStack(spacing: 12) {
-                            playerStrip
-                            openingLineBanner
-                            BoardView(model: model).frame(maxWidth: 560)
-                            boardToolbar
-                        }
-                        .padding(12)
-                        .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 18))
-                        SidePanel(model: model).frame(minHeight: 360)
-                    }
+            Divider()
+            #if os(macOS)
+            HSplitView {
+                VStack(spacing: 12) {
+                    playerStrip
+                    openingLineBanner
+                    BoardView(model: model)
+                        .frame(maxWidth: 760, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    boardToolbar
+                }
+                .padding(16)
+                .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                SidePanel(model: model)
+                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 400)
                     .padding(12)
-                }
-            } else {
-                HStack(alignment: .top, spacing: 22) {
-                    VStack(spacing: 14) {
-                        playerStrip
-                        openingLineBanner
-                        BoardView(model: model)
-                            .frame(maxWidth: 760, maxHeight: .infinity)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        boardToolbar
-                    }
-                    .padding(22)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 22))
-                    SidePanel(model: model).frame(width: 330)
-                }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 18)
             }
+            #else
+            ScrollView {
+                VStack(spacing: 14) {
+                    playerStrip
+                    openingLineBanner
+                    BoardView(model: model).frame(maxWidth: 560)
+                    boardToolbar
+                    SidePanel(model: model).frame(minHeight: 360)
+                }
+                .padding(12)
+            }
+            #endif
         }
         .background(EpsilonPalette.background.ignoresSafeArea())
-        .foregroundStyle(.white)
-        .preferredColorScheme(.dark)
+        .foregroundStyle(.primary)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
         }
@@ -65,100 +60,53 @@ struct ContentView: View {
                 set: { if !$0 { model.promotionChoices = nil } }
             )
         ) {
-            ForEach(model.promotionChoices ?? [], id: \.self) { move in
+            ForEach(model.promotionChoices ?? [], id: \\.self) { move in
                 Button(move.promotion?.name.capitalized ?? "Queen") { model.choosePromotion(move) }
             }
         }
     }
 
     private var header: some View {
-        HStack(spacing: 13) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 11).fill(EpsilonPalette.amber.opacity(0.14))
-                Image(systemName: "chess.king.fill")
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(EpsilonPalette.amber)
-            }
-            .frame(width: 42, height: 42)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("EPSILON").font(.system(size: 16, weight: .black, design: .rounded)).tracking(2.6)
-                Text("CHESS").font(.system(size: 10, weight: .semibold)).tracking(3.2).foregroundStyle(EpsilonPalette.amber)
-            }
-            Rectangle().fill(.white.opacity(0.10)).frame(width: 1, height: 30).padding(.horizontal, 8)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("PLAY  /  ANALYZE  /  IMPROVE")
-                    .font(.system(size: 10, weight: .bold)).tracking(1.7)
-                Text(model.status).font(.system(size: 12)).foregroundStyle(EpsilonPalette.muted)
-            }
+        HStack {
+            Text("Epsilon Chess")
+                .font(.title2.weight(.semibold))
             Spacer()
-            HStack(spacing: 8) {
-                Circle().fill(model.isThinking ? EpsilonPalette.amber : Color.green).frame(width: 7, height: 7)
-                Text(model.isThinking ? "ENGINE THINKING" : "ENGINE READY")
-                    .font(.system(size: 9, weight: .bold)).tracking(1.1).foregroundStyle(EpsilonPalette.muted)
-            }
-            Button { showingSettings = true } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 11))
-            }
-            .buttonStyle(.plain)
-            .help("Settings")
+            Text(model.status)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Button("Settings…") { showingSettings = true }
+                .keyboardShortcut(",", modifiers: .command)
         }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 15)
-        .background(EpsilonPalette.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private var playerStrip: some View {
-        HStack(spacing: 12) {
-            playerBadge(color: model.whiteAtBottom ? .white : .black, name: model.whiteAtBottom ? "YOU" : "EPSILON ENGINE", subtitle: model.whiteAtBottom ? "WHITE · HUMAN" : "WHITE · ENGINE")
+        HStack {
+            Label(model.whiteAtBottom ? "You · White" : "Epsilon · White", systemImage: "person")
             Spacer()
-            VStack(spacing: 2) {
-                Text("VS").font(.system(size: 9, weight: .black)).tracking(2).foregroundStyle(EpsilonPalette.amber)
-                Text(model.result == nil ? "LIVE MATCH" : "GAME OVER")
-                    .font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.muted)
-            }
+            Text("vs").foregroundStyle(.secondary)
             Spacer()
-            playerBadge(color: model.whiteAtBottom ? .black : .white, name: model.whiteAtBottom ? "EPSILON ENGINE" : "YOU", subtitle: model.whiteAtBottom ? "BLACK · ENGINE" : "BLACK · HUMAN")
+            Label(model.whiteAtBottom ? "Epsilon · Black" : "You · Black", systemImage: "cpu")
         }
-        .padding(.horizontal, 5)
+        .font(.subheadline)
     }
 
     private var openingLineBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "book.closed.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(EpsilonPalette.amber)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("OPENING LINE")
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(1.5)
-                    .foregroundStyle(EpsilonPalette.muted)
-                if let opening = model.record.opening {
-                    Text(opening.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("ECO \(opening.eco)")
-                        .font(.system(size: 8, weight: .medium, design: .monospaced))
-                        .foregroundStyle(EpsilonPalette.amber)
-                } else {
-                    Text(model.record.sanMoves.isEmpty ? "Awaiting first moves" : "Unclassified opening")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(EpsilonPalette.muted)
-                }
+        HStack(spacing: 8) {
+            Text("Opening:")
+                .foregroundStyle(.secondary)
+            if let opening = model.record.opening {
+                Text(opening.name)
+                Text("· \(opening.eco)")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(model.record.sanMoves.isEmpty ? "Awaiting first moves" : "Unclassified")
+                    .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
+            Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EpsilonPalette.elevated.opacity(0.75), in: RoundedRectangle(cornerRadius: 11))
-        .accessibilityElement(children: .combine)
+        .font(.subheadline)
     }
 
     private func playerBadge(color: PieceColor, name: String, subtitle: String) -> some View {
