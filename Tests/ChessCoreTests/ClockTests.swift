@@ -37,4 +37,26 @@ final class ClockTests: XCTestCase {
         XCTAssertLessThanOrEqual(blitz.engineBudget(remaining: 3), 0.5)
         XCTAssertGreaterThan(blitz.engineBudget(remaining: 0.1), 0)
     }
+
+    func testPGNExportIncludesMovesAndEscapedHeaders() {
+        var game = GameRecord()
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
+            let move = game.current.legalMoves().first { $0.uci == uci }
+            XCTAssertNotNil(move)
+            XCTAssertTrue(game.play(move!))
+        }
+        let pgn = game.exportPGN(headers: ["White": "Nate", "Black": "Epsilon"])
+        XCTAssertTrue(pgn.contains("[White \"Nate\"]"))
+        XCTAssertTrue(pgn.contains("1. e4 e5 2. Nf3 Nc6 *"))
+        let escaped = GameRecord().exportPGN(headers: ["White": "A \"quoted\" name"])
+        XCTAssertTrue(escaped.contains("[White \"A \\\"quoted\\\" name\"]"))
+    }
+
+    func testPGNExportUsesAdjudicatedResult() {
+        var game = GameRecord()
+        game.resign(.white)
+        XCTAssertTrue(game.exportPGN().contains("[Result \"0-1\"]"))
+        XCTAssertTrue(game.exportPGN().hasSuffix("0-1\n"))
+    }
+
 }
