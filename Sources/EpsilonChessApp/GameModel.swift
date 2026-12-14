@@ -119,8 +119,9 @@ final class GameModel {
     var explorerOpening: Opening? { explorerRecord?.opening }
 
     func beginOpeningExplorer() {
-        explorerStart = position
-        explorerRecord = GameRecord(start: position)
+        let rootPly = reviewPly ?? record.moves.count
+        explorerRecord = record.fork(atPly: rootPly)
+        explorerStart = explorerRecord?.current
     }
 
     func exploreOpeningMove(_ move: Move) {
