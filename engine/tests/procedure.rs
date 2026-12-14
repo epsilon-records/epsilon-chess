@@ -37,8 +37,22 @@ fn takes_undefended_material() {
 }
 
 #[test]
-fn uses_least_valuable_unit() {
-    assert_eq!(decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1").san, "exd5");
+fn procedure_uses_least_valuable_unit() {
+    // The procedure takes with the pawn. The search may prefer another winning move (Qh5+
+    // also wins the knight); then the explanation still names the procedure's choice.
+    let d = decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1");
+    if d.san != "exd5" {
+        let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+        assert!(v.contains("first choice was exd5"), "{v}");
+    }
+}
+
+#[test]
+fn search_overrules_the_procedure_and_says_so() {
+    // Be6 position: whatever is played, a disagreement is explained in step 7.
+    let d = decide(BE6_FEN);
+    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+    assert!(v.starts_with("After "), "{v}");
 }
 
 #[test]

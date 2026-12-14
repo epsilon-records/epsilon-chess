@@ -441,13 +441,17 @@ impl ProcedureEngine {
         }
         let find = |m: Move| candidates.iter().position(|c| c.mv == m);
 
-        // Step 7, deepened: search for forced mates, then verify the procedure's move by
-        // look-ahead. The search overrides it only for a mate or a clearly better line.
+        // Step 7, deepened: the search plays. A checks-only search looks for forced mates, then
+        // an alpha-beta search picks the move. When it disagrees with the procedure, the
+        // procedure's choice is scored at the same depth so the explanation can compare them.
+        let procedure_i = best_i;
         let mut search_source: Option<Source> = None;
         let mut line_moves: Vec<Move> = vec![];
         let mut evaluation: Option<i32> = None;
         let mut searched_depth = 0;
         let mut searched_nodes = 0u64;
+        // (procedure's move score, search's move score) when the search overruled the procedure.
+        let mut overruled: Option<(i32, i32)> = None;
         if !candidates[best_i].mates {
             let mut searcher = Searcher::new(&self.limits.search_limits());
             let mut sb = p.clone();
@@ -459,22 +463,25 @@ impl ProcedureEngine {
                     line_moves = mate;
                 }
             } else if let Some(root) = searcher.best_line(&mut sb, self.limits.max_depth, |_| {}) {
-                let mut verifier = Searcher::new(&Limits::depth(root.depth));
-                let (score, pv) = verifier.score_of(&mut sb, candidates[best_i].mv, root.depth);
-                line_moves = pv;
-                evaluation = Some(score);
                 searched_depth = root.depth;
-                searched_nodes = root.nodes + verifier.nodes;
+                searched_nodes = root.nodes;
+                line_moves = root.pv.clone();
+                evaluation = Some(root.score);
                 let root_mates = root.score >= MATE_THRESHOLD;
-                if root.mv != candidates[best_i].mv && (root_mates || root.score > score + 60) {
-                    if let Some(i) = find(root.mv) {
-                        best_i = i;
-                        search_source = Some(if root_mates { Source::Checkmate } else { Source::Combination });
-                        line_moves = root.pv.clone();
-                        evaluation = Some(root.score);
-                    }
-                } else if score >= MATE_THRESHOLD {
+                if root_mates {
                     search_source = Some(Source::Checkmate);
+                }
+                if root.mv != candidates[procedure_i].mv {
+                    if let Some(i) = find(root.mv) {
+                        let mut verifier = Searcher::new(&Limits::depth(root.depth));
+                        let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, root.depth);
+                        searched_nodes += verifier.nodes;
+                        best_i = i;
+                        overruled = Some((procedure_score, root.score));
+                        if !root_mates && root.score > procedure_score + 60 {
+                            search_source = Some(Source::Combination);
+                        }
+                    }
                 }
             }
         }
@@ -641,6 +648,17 @@ impl ProcedureEngine {
             note(Step::Verification, format!("After {best_san}, the opponent cannot win material, fork or mate in one."));
         } else {
             note(Step::Verification, format!("After {best_san}, the worst case is that {}.", best.risk_reason));
+        }
+
+        if let Some((procedure_score, search_score)) = overruled {
+            let first = san_of(candidates[procedure_i].mv);
+            if let Some(v) = notes.iter_mut().find(|n| n.step == Step::Verification) {
+                v.text.push_str(&format!(
+                    " The procedure's first choice was {first} ({}); the search prefers {best_san} ({}).",
+                    format_evaluation(procedure_score),
+                    format_evaluation(search_score)
+                ));
+            }
         }
 
         let mut summary = summary_text(best, chosen, &best_san);
