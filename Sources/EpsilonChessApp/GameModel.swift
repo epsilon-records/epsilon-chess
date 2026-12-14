@@ -17,6 +17,8 @@ private struct SavedGame: Codable {
 @Observable
 final class GameModel {
     private(set) var record = GameRecord()
+    private var explorerStart: Position?
+    private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
     private var reviewedPosition: Position?
     private var reviewedLastMove: Move?
@@ -111,6 +113,32 @@ final class GameModel {
     }
 
     var position: Position { reviewedPosition ?? record.current }
+    var explorerPosition: Position? { explorerRecord?.current }
+    var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
+    var explorerLegalMoves: [Move] { explorerRecord?.current.legalMoves() ?? [] }
+    var explorerOpening: Opening? { explorerRecord?.opening }
+
+    func beginOpeningExplorer() {
+        explorerStart = position
+        explorerRecord = GameRecord(start: position)
+    }
+
+    func exploreOpeningMove(_ move: Move) {
+        guard var game = explorerRecord else { return }
+        _ = game.play(move)
+        explorerRecord = game
+    }
+
+    func undoOpeningExplorerMove() {
+        guard var game = explorerRecord, !game.moves.isEmpty else { return }
+        game.undo()
+        explorerRecord = game
+    }
+
+    func resetOpeningExplorer() {
+        guard let explorerStart else { return }
+        explorerRecord = GameRecord(start: explorerStart)
+    }
     var result: GameResult? { record.result }
     var lastMove: Move? { isReviewing ? reviewedLastMove : record.moves.last }
     var isReviewing: Bool { reviewPly != nil }
