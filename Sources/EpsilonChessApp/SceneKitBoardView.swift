@@ -50,19 +50,22 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         view.addGestureRecognizer(click)
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
-        updatePieces(in: context.coordinator.scene.rootNode)
+        updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         return view
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
-        updatePieces(in: context.coordinator.scene.rootNode)
+        updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
     }
 
-    private func updatePieces(in root: SCNNode) {
+    private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
         SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
-        if contextPerspective != perspective { SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective); contextPerspective = perspective }
+        if coordinator.contextPerspective != perspective {
+            SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
+            coordinator.contextPerspective = perspective
+        }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -116,14 +119,14 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         view.addGestureRecognizer(tap)
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
-        updatePieces(in: context.coordinator.scene.rootNode)
+        updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
-        updatePieces(in: context.coordinator.scene.rootNode)
+        updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
     }
 
     private func updatePieces(in root: SCNNode) {
