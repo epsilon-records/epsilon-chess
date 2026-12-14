@@ -83,11 +83,11 @@ struct ContentView: View {
 
     private var playerStrip: some View {
         HStack {
-            Label(model.whiteAtBottom ? "You · White" : "Epsilon · White", systemImage: "person")
+            Label(model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"), systemImage: "person")
             Spacer()
             Text("vs").foregroundStyle(.secondary)
             Spacer()
-            Label(model.whiteAtBottom ? "Epsilon · Black" : "You · Black", systemImage: "cpu")
+            Label(model.isLocalTwoPlayer ? "Black" : (model.whiteAtBottom ? "Epsilon · Black" : "You · Black"), systemImage: model.isLocalTwoPlayer ? "person" : "cpu")
         }
         .font(.subheadline)
     }
@@ -138,6 +138,7 @@ struct ContentView: View {
             Menu {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
+                Button("Local Two-Player Game") { model.newLocalGame() }
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
