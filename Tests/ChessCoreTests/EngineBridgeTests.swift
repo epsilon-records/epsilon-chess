@@ -19,6 +19,18 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertNil(Position(fen: "not a position"))
     }
 
+    func testFENRoundTripPreservesSideRightsEnPassantAndCounters() {
+        let fen = "r3k2r/8/8/8/3pP3/8/8/R3K2R b KQkq e3 17 42"
+        let position = try! XCTUnwrap(Position(fen: fen))
+        XCTAssertEqual(position.fen, fen)
+        XCTAssertEqual(position.sideToMove, .black)
+        XCTAssertEqual(position.halfmoveClock, 17)
+        XCTAssertEqual(position.fullmoveNumber, 42)
+        XCTAssertTrue(position.legalMoves().contains { $0.uci == "d4e3" })
+        let game = GameRecord(start: position)
+        XCTAssertEqual(game.current.fen, fen)
+    }
+
     func testPlayUndoAndNotation() {
         var game = GameRecord()
         let e4 = game.current.legalMoves().first { $0.uci == "e2e4" }!

@@ -15,6 +15,9 @@ struct ContentView: View {
     @Bindable private var settings = AppSettings.shared
     @State private var showingSettings = false
     @State private var showingPGNImporter = false
+    @State private var showingFENEditor = false
+    @State private var fenInput = Position.startFEN
+    @State private var fenError: String?
     @State private var importError: String?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -55,6 +58,32 @@ struct ContentView: View {
         .foregroundStyle(.primary)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
+        }
+        .sheet(isPresented: $showingFENEditor) {
+            NavigationStack {
+                Form {
+                    TextField("FEN", text: $fenInput)
+                        .font(.system(.body, design: .monospaced))
+                    Text("Enter all six FEN fields. The engine validates the position and legal moves.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let fenError {
+                        Text(fenError).foregroundStyle(.red)
+                    }
+                }
+                .navigationTitle("Load Position (FEN)")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showingFENEditor = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Load") {
+                            if model.loadPosition(fen: fenInput) { showingFENEditor = false }
+                            else { fenError = "This FEN is invalid or describes a position the chess engine cannot load." }
+                        }
+                    }
+                }
+            }
+            .frame(minWidth: 420, minHeight: 220)
         }
         .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText], allowsMultipleSelection: false) { result in
             switch result {
@@ -159,10 +188,12 @@ struct ContentView: View {
                 Button("Play as Black") { model.newGame(as: .black) }
                 Button("Local Two-Player Game") { model.newLocalGame() }
                 Button("Import PGN…") { showingPGNImporter = true }
+                Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
             ShareLink(item: model.record.exportPGN()) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
+            ShareLink(item: model.position.fen) { toolbarButton("doc.text", title: "EXPORT FEN") }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }

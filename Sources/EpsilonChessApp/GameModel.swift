@@ -353,6 +353,34 @@ final class GameModel {
         UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
     }
 
+    func loadPosition(fen: String) -> Bool {
+        guard let start = Position(fen: fen) else { return false }
+        thinkingID += 1
+        gameID += 1
+        isThinking = false
+        isConsideringDraw = false
+        record = GameRecord(start: start)
+        humanColor = start.sideToMove
+        isLocalTwoPlayer = false
+        flipped = false
+        selected = nil
+        pendingMove = nil
+        premove = nil
+        promotionChoices = nil
+        lastDecision = nil
+        hint = nil
+        drawOfferReply = nil
+        drawOfferedAt = nil
+        timeControl = preferredTimeControl
+        remaining = timeControl.map { [.white: $0.seconds, .black: $0.seconds] } ?? [:]
+        turnStart = nil
+        now = Date()
+        if timeControl != nil { startClockTask() }
+        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        engineMoveIfNeeded()
+        return true
+    }
+
     func newGame(as color: PieceColor) { startNewGame(as: color, localTwoPlayer: false) }
 
     func newLocalGame() { startNewGame(as: .white, localTwoPlayer: true) }
