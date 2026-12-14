@@ -112,9 +112,9 @@ struct ContentView: View {
     private func playerBadge(color: PieceColor, name: String, subtitle: String) -> some View {
         HStack(spacing: 9) {
             ZStack {
-                Circle().fill(color == .white ? Color.white.opacity(0.12) : Color.black.opacity(0.55))
+                Circle().fill(color == .white ? Color.primary.opacity(0.12) : Color.black.opacity(0.55))
                     .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
-                Image(systemName: "person.fill").font(.system(size: 13)).foregroundStyle(color == .white ? .white : EpsilonPalette.amber)
+                Image(systemName: "person.fill").font(.system(size: 13)).foregroundStyle(color == .white ? .primary : EpsilonPalette.amber)
             }.frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.system(size: 10, weight: .bold)).tracking(0.7)
@@ -183,7 +183,7 @@ struct ContentView: View {
             Image(systemName: icon).font(.system(size: 11, weight: .semibold))
             Text(title).font(.system(size: 9, weight: .bold)).tracking(0.7)
         }
-        .foregroundStyle(prominent ? EpsilonPalette.background : .white.opacity(0.82))
+        .foregroundStyle(prominent ? Color.primary : Color.primary.opacity(0.82))
         .padding(.horizontal, 11).padding(.vertical, 10)
         .background(prominent ? EpsilonPalette.amber : EpsilonPalette.elevated, in: Capsule())
     }
@@ -231,7 +231,7 @@ struct SidePanel: View {
                 Text(model.timeControl == nil ? "You can take it back with Take Back." : "In a timed game a resignation cannot be taken back.")
             }
 
-            Rectangle().fill(.white.opacity(0.09)).frame(height: 1)
+            Rectangle().fill(.primary.opacity(0.09)).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let hint = model.hint { DecisionView(title: "Your best move", decision: hint) }
@@ -287,7 +287,7 @@ struct DecisionView: View {
                         Text("\(note.step.rawValue)")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .frame(width: 19, height: 19)
-                            .background(note.decisive ? EpsilonPalette.amber : Color.white.opacity(0.10), in: Circle())
+                            .background(note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle())
                             .foregroundStyle(note.decisive ? EpsilonPalette.background : .white)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(note.step.title).font(.system(size: 10, weight: .semibold))
@@ -320,7 +320,7 @@ struct MoveList: View {
                     ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
                         GridRow {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
-                            Text(sanMoves[2 * i]).foregroundStyle(.white)
+                            Text(sanMoves[2 * i]).foregroundStyle(.primary)
                             Text(2 * i + 1 < sanMoves.count ? sanMoves[2 * i + 1] : "").foregroundStyle(EpsilonPalette.muted)
                         }
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -354,7 +354,7 @@ struct ClockView: View {
         let running = model.clockRunning(color)
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
-                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
+                .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
             Text(title).font(.system(size: 10, weight: .medium))
             Spacer()
             Text(Self.format(left))
