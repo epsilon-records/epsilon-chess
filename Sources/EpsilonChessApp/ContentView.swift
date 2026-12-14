@@ -141,6 +141,7 @@ struct ContentView: View {
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
+            ShareLink(item: model.record.exportPGN()) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
