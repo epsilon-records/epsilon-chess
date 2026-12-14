@@ -54,6 +54,7 @@ struct BoardView: View {
                         pieces: model.position.board,
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
+                        perspective: settings.boardPerspective,
                         onSquareTap: { model.tap($0) }
                     )
                     .frame(width: size, height: size)
