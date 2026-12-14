@@ -262,7 +262,7 @@ struct SidePanel: View {
                         .padding(13).frame(maxWidth: .infinity, alignment: .leading)
                         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
                     }
-                    MoveList(sanMoves: model.record.sanMoves)
+                    MoveList(sanMoves: model.record.sanMoves, opening: model.record.opening)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -321,12 +321,19 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let sanMoves: [String]
+    let opening: Opening?
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("MOVE HISTORY").font(.system(size: 9, weight: .bold)).tracking(1.4).foregroundStyle(EpsilonPalette.amber)
                 Spacer()
                 Text("\(sanMoves.count) PLY").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+            }
+            if let opening {
+                Text("\(opening.eco) \(opening.name)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(EpsilonPalette.muted)
+                    .textSelection(.enabled)
             }
             if sanMoves.isEmpty {
                 Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted)
