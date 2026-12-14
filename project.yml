@@ -19,6 +19,7 @@ targets:
       - path: Sources/EpsilonChessApp
     resources:
       - path: Resources/Assets.xcassets
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - framework: Frameworks/EpsilonEngine.xcframework
         embed: false
