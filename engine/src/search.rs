@@ -55,7 +55,81 @@ pub fn mate_in(score: i32) -> Option<i32> {
     Some(if score > 0 { moves } else { -moves })
 }
 
+const EXACT: u8 = 0;
+const LOWER: u8 = 1;
+const UPPER: u8 = 2;
+
+#[derive(Clone, Copy, Default)]
+struct TtEntry {
+    key: u64,
+    best: u32,
+    score: i32,
+    depth: i16,
+    bound: u8,
+}
+
+/// Positions already searched, by Zobrist hash: depth, score bound and best move.
+pub struct TranspositionTable {
+    entries: Vec<TtEntry>,
+    mask: usize,
+}
+
+impl TranspositionTable {
+    pub const DEFAULT_MB: usize = 16;
+
+    pub fn new(megabytes: usize) -> Self {
+        let wanted = megabytes.max(1) * 1024 * 1024 / std::mem::size_of::<TtEntry>();
+        let size = wanted.next_power_of_two() / if wanted.is_power_of_two() { 1 } else { 2 };
+        TranspositionTable { entries: vec![TtEntry::default(); size.max(1024)], mask: size.max(1024) - 1 }
+    }
+
+    #[inline(always)]
+    fn probe(&self, key: u64) -> Option<TtEntry> {
+        let e = self.entries[key as usize & self.mask];
+        (e.key == key && e.depth > 0).then_some(e)
+    }
+
+    #[inline(always)]
+    fn store(&mut self, key: u64, depth: i32, score: i32, bound: u8, best: Move, ply: usize) {
+        let slot = &mut self.entries[key as usize & self.mask];
+        if slot.key == key && i32::from(slot.depth) > depth && bound != EXACT {
+            return; // keep a deeper result for the same position
+        }
+        // Mate scores are stored relative to this node, so they stay right at any ply.
+        let score = if score >= MATE_THRESHOLD {
+            score + ply as i32
+        } else if score <= -MATE_THRESHOLD {
+            score - ply as i32
+        } else {
+            score
+        };
+        *slot = TtEntry { key, best: best.0, score, depth: depth.clamp(1, i16::MAX as i32) as i16, bound };
+    }
+
+    /// Permille of a sample of slots in use, as UCI reports it.
+    pub fn hashfull(&self) -> u32 {
+        let n = self.entries.len().min(1000);
+        (self.entries[..n].iter().filter(|e| e.depth > 0).count() * 1000 / n) as u32
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.iter_mut().for_each(|e| *e = TtEntry::default());
+    }
+}
+
+#[inline(always)]
+fn score_from_tt(score: i32, ply: usize) -> i32 {
+    if score >= MATE_THRESHOLD {
+        score - ply as i32
+    } else if score <= -MATE_THRESHOLD {
+        score + ply as i32
+    } else {
+        score
+    }
+}
+
 pub struct Searcher {
+    tt: TranspositionTable,
     deadline: Option<Instant>,
     node_limit: Option<u64>,
     pub nodes: u64,
@@ -74,6 +148,7 @@ impl Searcher {
             stopped: false,
             stop: Arc::new(AtomicBool::new(false)),
             killers: [[Move::NONE; 2]; MAX_PLY],
+            tt: TranspositionTable::new(TranspositionTable::DEFAULT_MB),
         }
     }
 
@@ -140,10 +215,32 @@ impl Searcher {
             return self.quiescence(b, alpha, beta, ply);
         }
 
+        let alpha_start = alpha;
+        let key = b.hash;
+        let mut tt_move = Move::NONE;
+        if let Some(e) = self.tt.probe(key) {
+            tt_move = Move(e.best);
+            if i32::from(e.depth) >= depth {
+                let s = score_from_tt(e.score, ply);
+                let cut = match e.bound {
+                    EXACT => true,
+                    LOWER => s >= beta,
+                    _ => s <= alpha,
+                };
+                if cut {
+                    if e.bound == EXACT && tt_move != Move::NONE {
+                        pv.push(tt_move);
+                    }
+                    return s;
+                }
+            }
+        }
+
         let mut list = MoveList::new();
         b.generate(&mut list, false);
-        self.order(b, list.as_mut_slice(), ply, Move::NONE);
+        self.order(b, list.as_mut_slice(), ply, tt_move);
         let mut best = -INFINITY;
+        let mut best_move = Move::NONE;
         let mut legal = 0;
         let mut child_pv = Vec::with_capacity(32);
         for &m in list.as_slice() {
@@ -161,6 +258,7 @@ impl Searcher {
             }
             if score > best {
                 best = score;
+                best_move = m;
                 if score > alpha {
                     alpha = score;
                     pv.clear();
@@ -170,6 +268,7 @@ impl Searcher {
                         if !is_capture {
                             self.store_killer(m, ply);
                         }
+                        self.tt.store(key, depth, score, LOWER, m, ply);
                         return score;
                     }
                 }
@@ -178,7 +277,14 @@ impl Searcher {
         if legal == 0 {
             return if in_check { -(MATE - ply as i32) } else { 0 };
         }
+        let bound = if best > alpha_start { EXACT } else { UPPER };
+        self.tt.store(key, depth, best, bound, best_move, ply);
         best
+    }
+
+    /// Permille of the transposition table in use.
+    pub fn hashfull(&self) -> u32 {
+        self.tt.hashfull()
     }
 
     fn quiescence(&mut self, b: &mut Board, mut alpha: i32, beta: i32, ply: usize) -> i32 {
