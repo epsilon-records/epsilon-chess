@@ -84,8 +84,12 @@ fn state_json(g: &Game) -> String {
         None => "null".into(),
     };
     let in_check = b.in_check();
+    let opening = match g.opening() {
+        Some((eco, name)) => format!("{{\"eco\":{},\"name\":{}}}", json_string(eco), json_string(name)),
+        None => "null".into(),
+    };
     format!(
-        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{}}}",
+        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"opening\":{}}}",
         json_string(&b.to_fen()),
         color_key(b.side),
         in_check,
@@ -96,7 +100,8 @@ fn state_json(g: &Game) -> String {
         history.join(","),
         result_json,
         g.adjudication.is_some(),
-        json_string(&g.position_command())
+        json_string(&g.position_command()),
+        opening
     )
 }
 
@@ -130,8 +135,9 @@ fn decision_json(d: &Decision) -> String {
     )
 }
 
-fn limits(max_depth: u32, time_ms: u32, mate_moves: u32) -> ProcedureLimits {
+fn limits(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool) -> ProcedureLimits {
     ProcedureLimits {
+        use_book,
         max_depth: max_depth.max(1),
         time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
         mate_moves,
@@ -205,11 +211,17 @@ pub unsafe extern "C" fn ec_game_flag(game: *mut Game, color: u32) {
 
 /// Runs the procedure on a position command ("startpos moves …" or "fen … moves …") and
 /// returns the decision as JSON, or null when there is no legal move. `time_ms` 0 means no
-/// time limit. Safe to call from any thread.
+/// time limit; `use_book` plays book moves in the opening. Safe to call from any thread.
 #[no_mangle]
-pub unsafe extern "C" fn ec_decide(position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32) -> *mut c_char {
+pub unsafe extern "C" fn ec_decide(
+    position: *const c_char,
+    max_depth: u32,
+    time_ms: u32,
+    mate_moves: u32,
+    use_book: bool,
+) -> *mut c_char {
     let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
-    match ProcedureEngine::new(limits(max_depth, time_ms, mate_moves)).decide(&board) {
+    match ProcedureEngine::new(limits(max_depth, time_ms, mate_moves, use_book)).decide(&board) {
         Some(d) => give(decision_json(&d)),
         None => std::ptr::null_mut(),
     }
@@ -219,7 +231,7 @@ pub unsafe extern "C" fn ec_decide(position: *const c_char, max_depth: u32, time
 #[no_mangle]
 pub unsafe extern "C" fn ec_accepts_draw(position: *const c_char, color: u32, depth: u32, time_ms: u32) -> bool {
     let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return false };
-    ProcedureEngine::new(limits(depth, time_ms, 0)).accepts_draw(&board, (color & 1) as usize, depth)
+    ProcedureEngine::new(limits(depth, time_ms, 0, false)).accepts_draw(&board, (color & 1) as usize, depth)
 }
 
 /// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN.
