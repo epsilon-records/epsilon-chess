@@ -48,10 +48,10 @@ def main() -> int:
         print("No completed, correctly tagged games found.")
         return 1
     p = sum(scores) / n
-    variance = sum((x - p) ** 2 for x in scores) / (n - 1) if n > 1 else 0.25
-    se_p = math.sqrt(variance / n)
-    # Convert the score fraction to Elo difference. Clamp only for finite reporting.
+    # Binomial score approximation is deliberately conservative for all-draw
+    # samples, where the empirical variance of half-points alone would be zero.
     bounded = min(max(p, 1e-6), 1 - 1e-6)
+    se_p = math.sqrt(bounded * (1 - bounded) / n)
     elo = 400 * math.log10(bounded / (1 - bounded))
     se_elo = 400 / math.log(10) * se_p / (bounded * (1 - bounded))
     low, high = elo - 1.96 * se_elo, elo + 1.96 * se_elo
