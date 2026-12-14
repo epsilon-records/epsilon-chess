@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var showingSettings = false
     @State private var showingPGNImporter = false
     @State private var showingFENEditor = false
+    @State private var showingOpeningExplorer = false
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
@@ -58,6 +59,10 @@ struct ContentView: View {
         .foregroundStyle(.primary)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
+        }
+        .sheet(isPresented: $showingOpeningExplorer) {
+            OpeningExplorerView(model: model)
+                .frame(minWidth: 360, minHeight: 420)
         }
         .sheet(isPresented: $showingFENEditor) {
             NavigationStack {
@@ -195,6 +200,7 @@ struct ContentView: View {
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
+            Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
             ShareLink(item: model.record.exportPGN()) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
             ShareLink(item: model.position.fen) { toolbarButton("doc.text", title: "EXPORT FEN") }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
@@ -451,5 +457,65 @@ struct ClockView: View {
         return whole >= 3600
             ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
             : String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+}
+
+/// Offline legal-continuation browser; exploration is isolated from the active game.
+struct OpeningExplorerView: View {
+    @Bindable var model: GameModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Position") {
+                    Text(model.explorerOpening.map { "\($0.name) · \($0.eco)" } ?? "Unclassified position")
+                        .font(.headline)
+                    if let position = model.explorerPosition {
+                        Text(position.fen).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                    }
+                    Text(model.explorerMoves.isEmpty ? "No continuation selected." : model.explorerMoves.joined(separator: " "))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Section("Legal continuations") {
+                    if model.explorerLegalMoves.isEmpty {
+                        Text("No legal moves from this position.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(model.explorerLegalMoves, id: \.self) { move in
+                            Button {
+                                model.exploreOpeningMove(move)
+                            } label: {
+                                HStack {
+                                    Text(model.explorerPosition?.san(move) ?? move.uci)
+                                        .font(.system(.body, design: .monospaced))
+                                    Spacer()
+                                    Text(move.uci).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Section {
+                    Text("Move statistics are unavailable in this offline explorer. Unavailable data is not treated as zero.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Opening Explorer")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Back") { model.undoOpeningExplorerMove() }
+                        .disabled(model.explorerMoves.isEmpty)
+                    Button("Reset") { model.resetOpeningExplorer() }
+                }
+            }
+        }
     }
 }
