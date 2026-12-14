@@ -159,6 +159,17 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 #endif
 
 private extension SceneKitBoardRepresentable {
+    static func updateBoard(root: SCNNode, theme: BoardTheme) {
+        let colors = boardColors(theme)
+        for row in 0..<8 {
+            for column in 0..<8 {
+                guard let node = root.childNode(withName: "square_\\(row)_\\(column)", recursively: false),
+                      let material = node.geometry?.firstMaterial else { continue }
+                material.diffuse.contents = (row + column).isMultiple(of: 2) ? colors.0 : colors.1
+            }
+        }
+    }
+
     static func makeScene(theme: BoardTheme) -> SCNScene {
         let scene = SCNScene()
         let colors = boardColors(theme)
