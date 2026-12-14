@@ -140,6 +140,16 @@ struct ContentView: View {
     }
 
     private var boardToolbar: some View {
+        Group {
+            if horizontalSizeClass == .compact {
+                ScrollView(.horizontal, showsIndicators: false) { toolbarControls }
+            } else {
+                toolbarControls
+            }
+        }
+    }
+
+    private var toolbarControls: some View {
         HStack(spacing: 9) {
             Menu {
                 Button("Play as White") { model.newGame(as: .white) }
