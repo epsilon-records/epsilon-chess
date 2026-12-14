@@ -24,6 +24,7 @@ targets:
         PRODUCT_NAME: ChessCore
         PRODUCT_MODULE_NAME: ChessCore
         PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chesscore.macos
+        GENERATE_INFOPLIST_FILE: YES
         MACOSX_DEPLOYMENT_TARGET: "14.0"
   EpsilonChess-macOS:
     type: application
@@ -55,6 +56,7 @@ targets:
         PRODUCT_NAME: ChessCore
         PRODUCT_MODULE_NAME: ChessCore
         PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chesscore.ios
+        GENERATE_INFOPLIST_FILE: YES
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
   EpsilonChess-iOS:
     type: application
