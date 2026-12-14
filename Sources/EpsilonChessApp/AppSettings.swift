@@ -85,6 +85,19 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
+enum EngineChoice: String, CaseIterable, Identifiable, Sendable {
+    case epsilon
+    case external
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .epsilon: "Epsilon Engine"
+        case .external: "External UCI engine"
+        }
+    }
+}
+
 /// The player's preferences, kept in UserDefaults.
 @MainActor
 @Observable
@@ -111,6 +124,8 @@ final class AppSettings {
     var useOpeningBook: Bool { didSet { defaults.set(useOpeningBook, forKey: "useOpeningBook") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
+    var engineChoice: EngineChoice { didSet { defaults.set(engineChoice.rawValue, forKey: "engineChoice") } }
+    var externalEnginePath: String { didSet { defaults.set(externalEnginePath, forKey: "externalEnginePath") } }
     /// Time control for new games, as "minutes+increment", or "" for untimed.
     var timeControlCode: String { didSet { defaults.set(timeControlCode, forKey: "timeControl") } }
 
@@ -133,6 +148,8 @@ final class AppSettings {
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
+        engineChoice = EngineChoice(rawValue: d.string(forKey: "engineChoice") ?? "") ?? .epsilon
+        externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
         timeControlCode = d.string(forKey: "timeControl") ?? ""
     }
 
@@ -151,7 +168,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "engineChoice", "externalEnginePath", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -169,6 +186,8 @@ final class AppSettings {
         showExplanations = true
         useOpeningBook = true
         thinkingTime = 1.5
+        engineChoice = .epsilon
+        externalEnginePath = ""
         timeControlCode = ""
     }
 }

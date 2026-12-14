@@ -75,7 +75,7 @@ final class GameModel {
     private(set) var now = Date()
 
     /// The engine for untimed games, using the thinking time from Settings.
-    private var engine: ProcedureEngine { ProcedureEngine(limits: settings.untimedLimits) }
+    private var engine: AppChessEngine { AppChessEngine(limits: settings.untimedLimits, choice: settings.engineChoice, executablePath: settings.externalEnginePath) }
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
@@ -527,7 +527,7 @@ final class GameModel {
         analysisTotal = positions.count
         analysisError = nil
         isAnalyzing = true
-        let procedure = ProcedureEngine(limits: .fixed(depth: depth))
+        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath)
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []
@@ -603,8 +603,9 @@ final class GameModel {
         var engine = engine
         if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             // decide() can take about twice its budget (a search, then a re-score), so it gets half.
-            engine = ProcedureEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
-                                                         useBook: settings.useOpeningBook))
+            engine = AppChessEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
+                                                     useBook: settings.useOpeningBook),
+                                    choice: settings.engineChoice, executablePath: settings.externalEnginePath)
         }
         let timed = timeControl != nil
         isThinking = true

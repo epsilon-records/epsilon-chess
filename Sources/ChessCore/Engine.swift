@@ -325,6 +325,17 @@ public struct Decision: Sendable {
     public let line: String
     /// The search's evaluation for the mover, such as "+1.4" or "mate in 3"; nil when no search ran.
     public let evaluation: String?
+
+    public init(move: Move, san: String, source: DecisionSource, summary: String,
+                notes: [StepNote], line: String, evaluation: String?) {
+        self.move = move
+        self.san = san
+        self.source = source
+        self.summary = summary
+        self.notes = notes
+        self.line = line
+        self.evaluation = evaluation
+    }
 }
 
 /// A named opening from the Lichess opening database (CC0).
