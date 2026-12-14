@@ -2,7 +2,7 @@ name: Engine strength regression
 
 on:
   pull_request:
-    paths: [engine/**, scripts/compare_pgn.py, bash scripts/install-fastchess.sh, scripts/openings.epd, .github/workflows/regression.yml]
+    paths: [engine/**, scripts/compare_pgn.py, scripts/install-fastchess.sh, scripts/openings.epd, .github/workflows/regression.yml]
   workflow_dispatch:
     inputs:
       base_ref:
@@ -39,8 +39,9 @@ jobs:
           cargo build --locked --release --manifest-path /tmp/epsilon-baseline/engine/Cargo.toml
       - name: Install pinned fastchess
         run: |
-          bash scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
-          echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/bin"
+          bash scripts/install-fastchess.sh "$RUNNER_TEMP/bin/fastchess"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Play paired regression match
         run: |
           mkdir -p games
