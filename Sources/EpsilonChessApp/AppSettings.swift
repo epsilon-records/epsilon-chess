@@ -4,6 +4,15 @@ import Observation
 import SwiftUI
 
 /// How pieces are drawn. All styles are drawn in code; none copies an existing piece set.
+enum BoardPerspective: String, CaseIterable, Identifiable {
+    case flat, isometric, cinematic
+    var id: String { rawValue }
+    var name: String { switch self { case .flat: "Classic 2D"; case .isometric: "Isometric 3D"; case .cinematic: "Cinematic 3D" } }
+    var tilt: Double { switch self { case .flat: 0; case .isometric: 24; case .cinematic: 38 } }
+    var yaw: Double { switch self { case .flat: 0; case .isometric: -7; case .cinematic: -12 } }
+    var depth: CGFloat { switch self { case .flat: 0; case .isometric: 12; case .cinematic: 22 } }
+}
+
 enum PieceStyle: String, CaseIterable, Identifiable {
     case classic, diagram, epsilon, letters, tokens
 
@@ -67,6 +76,7 @@ final class AppSettings {
 
     var pieceStyle: PieceStyle { didSet { defaults.set(pieceStyle.rawValue, forKey: "pieceStyle") } }
     var boardTheme: BoardTheme { didSet { defaults.set(boardTheme.rawValue, forKey: "boardTheme") } }
+    var boardPerspective: BoardPerspective { didSet { defaults.set(boardPerspective.rawValue, forKey: "boardPerspective") } }
     var showCoordinates: Bool { didSet { defaults.set(showCoordinates, forKey: "showCoordinates") } }
     var showLegalMoves: Bool { didSet { defaults.set(showLegalMoves, forKey: "showLegalMoves") } }
     var highlightLastMove: Bool { didSet { defaults.set(highlightLastMove, forKey: "highlightLastMove") } }
@@ -83,7 +93,8 @@ final class AppSettings {
     private init() {
         let d = UserDefaults.standard
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
-        boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
+        boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .epsilon
+        boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .isometric
         showCoordinates = d.object(forKey: "showCoordinates") as? Bool ?? true
         showLegalMoves = d.object(forKey: "showLegalMoves") as? Bool ?? true
         highlightLastMove = d.object(forKey: "highlightLastMove") as? Bool ?? true
@@ -108,12 +119,13 @@ final class AppSettings {
     }
 
     func restoreDefaults() {
-        for key in ["pieceStyle", "boardTheme", "showCoordinates", "showLegalMoves", "highlightLastMove",
+        for key in ["pieceStyle", "boardTheme", "boardPerspective", "showCoordinates", "showLegalMoves", "highlightLastMove",
                     "autoQueen", "confirmResign", "showExplanations", "thinkingTime", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
-        boardTheme = .green
+        boardTheme = .epsilon
+        boardPerspective = .isometric
         showCoordinates = true
         showLegalMoves = true
         highlightLastMove = true
