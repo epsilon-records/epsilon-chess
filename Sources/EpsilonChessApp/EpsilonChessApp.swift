@@ -14,7 +14,7 @@ struct EpsilonChessApp: App {
     var body: some Scene {
         WindowGroup("Epsilon Chess") {
             ContentView(model: model)
-                .frame(minWidth: 940, minHeight: 640)
+                .frame(minWidth: 1120, minHeight: 760)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
         .commands {
