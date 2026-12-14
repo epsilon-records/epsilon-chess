@@ -124,6 +124,9 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     assert_eq!(d.source, Source::Checkmate);
     assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
+    // The procedure would not sacrifice the queen; step 7 says so.
+    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+    assert!(v.contains("The procedure's first choice was"), "{v}");
 }
 
 #[test]

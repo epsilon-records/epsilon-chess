@@ -457,9 +457,17 @@ impl ProcedureEngine {
             let mut sb = p.clone();
             if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
                 if let Some(i) = find(mate[0]) {
+                    let mate_score = MATE - mate.len() as i32;
+                    if mate[0] != candidates[procedure_i].mv {
+                        // Score the procedure's choice as deep as the mate, to compare them.
+                        let depth = mate.len() as u32;
+                        let mut verifier = Searcher::new(&Limits::depth(depth));
+                        let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, depth);
+                        overruled = Some((procedure_score, mate_score));
+                    }
                     best_i = i;
                     search_source = Some(Source::Checkmate);
-                    evaluation = Some(MATE - mate.len() as i32);
+                    evaluation = Some(mate_score);
                     line_moves = mate;
                 }
             } else if let Some(root) = searcher.best_line(&mut sb, self.limits.max_depth, |_| {}) {
