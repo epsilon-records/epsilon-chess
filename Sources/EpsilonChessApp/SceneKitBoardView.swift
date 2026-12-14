@@ -59,6 +59,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
     }
 
     private func updatePieces(in root: SCNNode) {
+        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -81,10 +82,10 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         @objc func handleClick(_ gesture: NSClickGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
             let point = gesture.location(in: view)
-            guard let hit = view.hitTest(point, options: nil).first,
-                  let name = hit.node.name, name.hasPrefix("square_") else { return }
-            let parts = name.split(separator: "_")
-            guard parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]) else { return }
+            guard let hit = view.hitTest(point, options: nil).first else { return }
+            let column = Int(floor(hit.worldCoordinates.x + 4))
+            let row = Int(floor(hit.worldCoordinates.z + 4))
+            guard (0..<8).contains(row), (0..<8).contains(column) else { return }
             let rank = whiteAtBottom ? 7 - row : row
             let file = whiteAtBottom ? column : 7 - column
             onSquareTap?(rank * 8 + file)
@@ -122,6 +123,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
     }
 
     private func updatePieces(in root: SCNNode) {
+        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -144,10 +146,10 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
             let point = gesture.location(in: view)
-            guard let hit = view.hitTest(point, options: nil).first,
-                  let name = hit.node.name, name.hasPrefix("square_") else { return }
-            let parts = name.split(separator: "_")
-            guard parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]) else { return }
+            guard let hit = view.hitTest(point, options: nil).first else { return }
+            let column = Int(floor(hit.worldCoordinates.x + 4))
+            let row = Int(floor(hit.worldCoordinates.z + 4))
+            guard (0..<8).contains(row), (0..<8).contains(column) else { return }
             let rank = whiteAtBottom ? 7 - row : row
             let file = whiteAtBottom ? column : 7 - column
             onSquareTap?(rank * 8 + file)
@@ -175,7 +177,7 @@ private extension SceneKitBoardRepresentable {
 
         let border = SCNBox(width: 8.18, height: 0.22, length: 8.18, chamferRadius: 0.04)
         let borderMaterial = SCNMaterial()
-        borderMaterial.diffuse.contents = ScenePlatformColor(calibratedWhite: 0.18, alpha: 1)
+        borderMaterial.diffuse.contents = platformGray( 0.18, alpha: 1)
         border.materials = [borderMaterial]
         let borderNode = SCNNode(geometry: border)
         borderNode.position = SCNVector3(0, -0.17, 0)
@@ -209,15 +211,15 @@ private extension SceneKitBoardRepresentable {
     static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
         switch theme {
         case .green:
-            return (ScenePlatformColor(calibratedRed: 0.93, green: 0.90, blue: 0.82, alpha: 1), ScenePlatformColor(calibratedRed: 0.44, green: 0.56, blue: 0.48, alpha: 1))
+            return (platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1), platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1))
         case .wood:
-            return (ScenePlatformColor(calibratedRed: 0.94, green: 0.85, blue: 0.71, alpha: 1), ScenePlatformColor(calibratedRed: 0.71, green: 0.53, blue: 0.39, alpha: 1))
+            return (platformColor(red: 0.94, green: 0.85, blue: 0.71, alpha: 1), platformColor(red: 0.71, green: 0.53, blue: 0.39, alpha: 1))
         case .blue:
-            return (ScenePlatformColor(calibratedRed: 0.87, green: 0.90, blue: 0.94, alpha: 1), ScenePlatformColor(calibratedRed: 0.45, green: 0.56, blue: 0.69, alpha: 1))
+            return (platformColor(red: 0.87, green: 0.90, blue: 0.94, alpha: 1), platformColor(red: 0.45, green: 0.56, blue: 0.69, alpha: 1))
         case .slate:
-            return (ScenePlatformColor(calibratedWhite: 0.86, alpha: 1), ScenePlatformColor(calibratedWhite: 0.50, alpha: 1))
+            return (platformGray( 0.86, alpha: 1), platformGray( 0.50, alpha: 1))
         case .epsilon:
-            return (ScenePlatformColor(calibratedRed: 1, green: 0.93, blue: 0.62, alpha: 1), ScenePlatformColor(calibratedRed: 0.96, green: 0.66, blue: 0.13, alpha: 1))
+            return (platformColor(red: 1, green: 0.93, blue: 0.62, alpha: 1), platformColor(red: 0.96, green: 0.66, blue: 0.13, alpha: 1))
         }
     }
 
@@ -226,9 +228,9 @@ private extension SceneKitBoardRepresentable {
         let white = piece.color == .white
         let material = SCNMaterial()
         material.diffuse.contents = white
-            ? ScenePlatformColor(calibratedWhite: 0.94, alpha: 1)
-            : ScenePlatformColor(calibratedWhite: 0.12, alpha: 1)
-        material.specular.contents = ScenePlatformColor(calibratedWhite: white ? 0.45 : 0.25, alpha: 1)
+            ? platformGray( 0.94, alpha: 1)
+            : platformGray( 0.12, alpha: 1)
+        material.specular.contents = platformGray( white ? 0.45 : 0.25, alpha: 1)
         material.shininess = 28
 
         func add(_ geometry: SCNGeometry, y: Float) {
@@ -263,4 +265,20 @@ private extension SceneKitBoardRepresentable {
         }
         return root
     }
+}
+
+private func platformColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) -> ScenePlatformColor {
+    #if os(macOS)
+    return NSColor(calibratedRed: red, green: green, blue: blue, alpha: alpha)
+    #else
+    return UIColor(red: red, green: green, blue: blue, alpha: alpha)
+    #endif
+}
+
+private func platformGray(_ white: CGFloat, alpha: CGFloat) -> ScenePlatformColor {
+    #if os(macOS)
+    return NSColor(calibratedWhite: white, alpha: alpha)
+    #else
+    return UIColor(white: white, alpha: alpha)
+    #endif
 }
