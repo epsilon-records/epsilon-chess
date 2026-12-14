@@ -2,6 +2,17 @@ import ChessCore
 import Foundation
 import Observation
 
+/// Versioned snapshot of the active game used for launch-time restoration.
+private struct SavedGame: Codable {
+    let version: Int
+    let humanColor: Int
+    let moves: [String]
+    let timeControlMinutes: Double?
+    let timeControlIncrement: Double?
+    let whiteSeconds: Double?
+    let blackSeconds: Double?
+}
+
 @MainActor
 @Observable
 final class GameModel {
@@ -45,6 +56,55 @@ final class GameModel {
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
+
+    init() {
+        restoreSavedGame()
+    }
+
+    /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
+    private func restoreSavedGame() {
+        guard let data = UserDefaults.standard.data(forKey: "savedCurrentGame"),
+              let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
+              saved.version == 1 else { return }
+        var restored = GameRecord()
+        for uci in saved.moves {
+            guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
+                  restored.play(move) else { return }
+        }
+        record = restored
+        humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
+        if let minutes = saved.timeControlMinutes, let increment = saved.timeControlIncrement {
+            timeControl = TimeControl(minutes: minutes, increment: increment)
+            remaining = [
+                .white: saved.whiteSeconds ?? minutes * 60,
+                .black: saved.blackSeconds ?? minutes * 60
+            ]
+            if record.moves.count >= 2, result == nil {
+                turnStart = Date()
+                startClockTask()
+            }
+        }
+        if result == nil { engineMoveIfNeeded() }
+    }
+
+    /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
+    private func persistGame() {
+        if record.result != nil {
+            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+            return
+        }
+        let snapshot = SavedGame(
+            version: 1,
+            humanColor: humanColor.rawValue,
+            moves: record.moves.map(\.uci),
+            timeControlMinutes: timeControl?.minutes,
+            timeControlIncrement: timeControl?.increment,
+            whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
+            blackSeconds: timeControl == nil ? nil : timeLeft(.black)
+        )
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        UserDefaults.standard.set(data, forKey: "savedCurrentGame")
+    }
 
     var position: Position { record.current }
     var result: GameResult? { record.result }
@@ -208,7 +268,9 @@ final class GameModel {
             while self.gameID == game, self.timeControl != nil, self.result == nil {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard self.gameID == game else { return }
+                let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
+                if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
                 let side = self.position.sideToMove
                 if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
                     self.flagFall(side)
