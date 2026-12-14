@@ -141,6 +141,18 @@ target/release/epsilon-engine     # uci · position startpos moves e2e4 · go mo
 Work toward feature parity with Stockfish is tracked in Linear
 (*Epsilon Chess: Stockfish parity*).
 
+### Standalone engine for other chess GUIs
+
+Every GitHub Release also publishes the Epsilon Engine as a standalone UCI executable:
+
+- `epsilon-engine-macos-universal` runs natively on Apple silicon and Intel Macs.
+- `epsilon-engine-linux-x86_64` runs on 64-bit Linux.
+
+In a UCI-compatible GUI such as En Croissant, add a custom engine and select the downloaded
+executable as its program. On macOS, make it executable if needed with
+`chmod +x epsilon-engine-macos-universal`. The release includes SHA-256 checksums.
+The executable is independent of the Epsilon Chess GUI and uses the same Rust engine core.
+
 ### Engine strength
 
 The **Elo gauntlet** workflow (Actions → Elo gauntlet → Run workflow) plays the engine
