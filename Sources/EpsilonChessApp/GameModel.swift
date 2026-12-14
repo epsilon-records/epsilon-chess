@@ -7,6 +7,7 @@ import Observation
 final class GameModel {
     private(set) var record = GameRecord()
     private(set) var humanColor: PieceColor = .white
+    /// True when both sides are controlled by people on this device.
     private(set) var isLocalTwoPlayer = false
     var flipped = false
     var selected: Int?
