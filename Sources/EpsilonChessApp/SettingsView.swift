@@ -50,6 +50,7 @@ struct SettingsView: View {
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
+            Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
             HStack {
                 Spacer()
                 Button("Restore Defaults") { settings.restoreDefaults() }

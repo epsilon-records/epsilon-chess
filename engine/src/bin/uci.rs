@@ -58,7 +58,7 @@ fn score_text(score: i32) -> String {
 
 /// Plays like the app: the seven-step procedure, verified by search. With `go infinite`
 /// or `go nodes`, a plain search answers instead (the procedure has no "stop").
-fn go(mut board: Board, limits: Limits, stop: Arc<AtomicBool>) {
+fn go(mut board: Board, limits: Limits, stop: Arc<AtomicBool>, own_book: bool) {
     let start = Instant::now();
     if limits.time.is_some() || (limits.nodes.is_none() && limits.max_depth < 64) {
         // decide() can take about twice its budget (a search, then a re-score of the
@@ -67,6 +67,7 @@ fn go(mut board: Board, limits: Limits, stop: Arc<AtomicBool>) {
             max_depth: limits.max_depth,
             time: limits.time.map(|t| t / 2),
             mate_moves: 3,
+            use_book: own_book,
         });
         match engine.decide(&board) {
             Some(d) => {
@@ -135,6 +136,7 @@ fn main() {
     });
 
     let mut board = Board::start();
+    let mut own_book = true;
     let mut worker: Option<(thread::JoinHandle<()>, Arc<AtomicBool>)> = None;
     let finish = |worker: &mut Option<(thread::JoinHandle<()>, Arc<AtomicBool>)>, stop: bool| {
         if let Some((handle, flag)) = worker.take() {
@@ -152,6 +154,7 @@ fn main() {
             "uci" => {
                 send(&format!("id name Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
                 send("id author Epsilon Records");
+                send("option name OwnBook type check default true");
                 send("uciok");
             }
             "isready" => send("readyok"),
@@ -177,9 +180,17 @@ fn main() {
                 let stop = Arc::new(AtomicBool::new(false));
                 let b = board.clone();
                 let flag = stop.clone();
-                worker = Some((thread::spawn(move || go(b, l, flag)), stop));
+                let book = own_book;
+                worker = Some((thread::spawn(move || go(b, l, flag, book)), stop));
             }
             "stop" => finish(&mut worker, true),
+            "setoption" => {
+                // setoption name OwnBook value false
+                let text = tokens.join(" ").to_lowercase();
+                if text.contains("name ownbook") {
+                    own_book = !text.ends_with("value false");
+                }
+            }
             "bench" => bench(value(&tokens, "bench").map(|d| d as u32).unwrap_or(6)),
             "d" => send(&board.to_fen()),
             "quit" => {

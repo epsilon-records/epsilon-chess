@@ -25,6 +25,8 @@ is not notarized yet: the first time, right-click **Epsilon Chess** and choose *
   resign, take back (untimed games), flip the board, and ask for a hint.
 - Game end by checkmate, stalemate, threefold repetition, the fifty-move rule,
   insufficient material, resignation, agreement or time.
+- The computer opens from a book of sound theory (can be turned off in Settings), and the
+  move list names the opening being played, with its ECO code.
 
 **Explanations**
 - After every computer move, the side panel walks through the seven steps and names the
@@ -152,3 +154,7 @@ Epsilon Chess is free software: you can redistribute it and/or modify it under t
 of the GNU General Public License as published by the Free Software Foundation, either
 version 3 of the License, or (at your option) any later version.
 It comes with no warranty; see the licence for details.
+
+The opening names and book lines come from the
+[Lichess chess-openings database](https://github.com/lichess-org/chess-openings)
+(CC0 1.0, public domain). `scripts/make-book.py` rebuilds `engine/data/` from it.

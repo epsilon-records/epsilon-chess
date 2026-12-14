@@ -109,7 +109,7 @@ struct SidePanel: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
-                    MoveList(sanMoves: model.record.sanMoves)
+                    MoveList(sanMoves: model.record.sanMoves, opening: model.record.opening)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -177,11 +177,18 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let sanMoves: [String]
+    let opening: Opening?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Moves")
                 .font(.headline)
+            if let opening {
+                Text("\(opening.eco) \(opening.name)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
             if sanMoves.isEmpty {
                 Text("No moves yet.")
                     .font(.callout)

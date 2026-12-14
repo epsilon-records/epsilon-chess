@@ -73,6 +73,8 @@ final class AppSettings {
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
     var confirmResign: Bool { didSet { defaults.set(confirmResign, forKey: "confirmResign") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
+    /// The computer plays known opening theory from its book.
+    var useOpeningBook: Bool { didSet { defaults.set(useOpeningBook, forKey: "useOpeningBook") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
     /// Time control for new games, as "minutes+increment", or "" for untimed.
@@ -90,6 +92,7 @@ final class AppSettings {
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
+        useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         timeControlCode = d.string(forKey: "timeControl") ?? ""
     }
@@ -104,12 +107,12 @@ final class AppSettings {
 
     /// Search limits for untimed games: deeper caps for longer thinking times.
     var untimedLimits: SearchLimits {
-        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime)
+        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook)
     }
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "showExplanations", "thinkingTime", "timeControl"] {
+                    "autoQueen", "confirmResign", "showExplanations", "useOpeningBook", "thinkingTime", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -120,6 +123,7 @@ final class AppSettings {
         autoQueen = false
         confirmResign = true
         showExplanations = true
+        useOpeningBook = true
         thinkingTime = 1.5
         timeControlCode = ""
     }
