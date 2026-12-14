@@ -97,8 +97,8 @@ final class AppSettings {
     private init() {
         let d = UserDefaults.standard
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
-        boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .epsilon
-        boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .isometric
+        boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
+        boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .flat
         showCoordinates = d.object(forKey: "showCoordinates") as? Bool ?? true
         showLegalMoves = d.object(forKey: "showLegalMoves") as? Bool ?? true
         highlightLastMove = d.object(forKey: "highlightLastMove") as? Bool ?? true
@@ -131,8 +131,8 @@ final class AppSettings {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
-        boardTheme = .epsilon
-        boardPerspective = .isometric
+        boardTheme = .green
+        boardPerspective = .flat
         showCoordinates = true
         showLegalMoves = true
         highlightLastMove = true
