@@ -67,6 +67,7 @@ struct SettingsView: View {
                     Text("Custom \(selected.label)").tag(TimeControl?.some(selected))
                 }
             }
+            // The custom control is validated before it can replace the selected preset.
             Section("Custom time control") {
                 TextField("Starting time (minutes)", text: $customMinutes)
                 TextField("Increment (seconds)", text: $customIncrement)
