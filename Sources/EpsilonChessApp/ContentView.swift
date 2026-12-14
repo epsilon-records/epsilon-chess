@@ -159,7 +159,10 @@ struct ContentView: View {
                     Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 9, weight: .medium))
                 }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
             } else if let move = model.premove {
-                Text("PREMOVE  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(EpsilonPalette.amber)
+                HStack(spacing: 6) {
+                    Text("PREMOVE  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(EpsilonPalette.amber)
+                    Button("×") { model.cancelPremove() }.font(.system(size: 11, weight: .bold))
+                }
             }
             Spacer(minLength: 4)
             Menu {
