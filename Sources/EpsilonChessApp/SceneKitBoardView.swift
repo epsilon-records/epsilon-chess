@@ -35,6 +35,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
+    let perspective: BoardPerspective
     let onSquareTap: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -104,6 +105,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
+    let perspective: BoardPerspective
     let onSquareTap: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -129,8 +131,12 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
     }
 
-    private func updatePieces(in root: SCNNode) {
+    private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
         SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if coordinator.contextPerspective != perspective {
+            SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
+            coordinator.contextPerspective = perspective
+        }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -149,6 +155,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
         var onSquareTap: ((Int) -> Void)?
         var whiteAtBottom = true
+        var contextPerspective: BoardPerspective = .isometric
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
