@@ -2,7 +2,7 @@ name: Elo gauntlet
 
 on:
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd, engine/**]
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, bash scripts/run_tournament.sh, bash scripts/install-fastchess.sh, scripts/openings.epd, engine/**]
   workflow_dispatch:
     inputs:
       levels:
@@ -41,7 +41,7 @@ jobs:
           command -v stockfish || test -x /usr/games/stockfish
       - name: Install pinned fastchess
         run: |
-          scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
+          bash scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
           echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
       - name: Play gauntlet
         env:
@@ -50,7 +50,7 @@ jobs:
           TC: ${{ inputs.tc || '2+0.05' }}
         run: |
           STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
-          scripts/run_tournament.sh \
+          bash scripts/run_tournament.sh \
             "$PWD/engine/target/release/epsilon-engine" \
             "$STOCKFISH" fastchess "$LEVELS" "$GAMES" "$TC" 2 16 games
       - name: Estimate Elo
