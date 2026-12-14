@@ -87,4 +87,19 @@ final class EngineBridgeTests: XCTestCase {
         let winning = Position(fen: "3qk3/8/8/8/8/8/8/4K3 w - - 0 40")!
         XCTAssertFalse(ProcedureEngine(limits: .fixed(depth: 3)).acceptsDraw(in: winning, as: .black))
     }
+
+
+    func testOpeningBookAndNames() {
+        let book = ProcedureEngine(limits: SearchLimits(maxDepth: 2, timeLimit: nil, useBook: true))
+        XCTAssertEqual(book.decide(.start)?.source, .book)
+        XCTAssertNotEqual(ProcedureEngine(limits: .fixed(depth: 2)).decide(.start)?.source, .book)
+
+        var game = GameRecord()
+        XCTAssertNil(game.opening)
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] {
+            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!, uci)
+        }
+        XCTAssertEqual(game.opening?.eco, "C50")
+        XCTAssertTrue(game.opening?.name.hasPrefix("Italian Game") ?? false)
+    }
 }
