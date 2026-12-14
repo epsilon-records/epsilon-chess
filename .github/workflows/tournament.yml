@@ -1,0 +1,81 @@
+name: Engine tournament
+
+on:
+  workflow_dispatch:
+    inputs:
+      stockfish_elo:
+        description: "Stockfish UCI_Elo opponent strength"
+        default: "1700"
+        required: true
+        type: string
+      games:
+        description: "Even number of games, with colors reversed"
+        default: "200"
+        required: true
+        type: string
+      tc:
+        description: "Time control, seconds+increment"
+        default: "10+1"
+        required: true
+        type: string
+      concurrency:
+        description: "Parallel games (keep at 2 for 4-vCPU runner)"
+        default: "2"
+        required: true
+        type: string
+      hash:
+        description: "Hash allocation per engine in MB"
+        default: "16"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tournament:
+    runs-on: runnersio-4vcpu-ubuntu-2404
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Build engine
+        run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Install Stockfish
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y stockfish
+      - name: Install pinned fastchess
+        run: |
+          scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
+          echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
+      - name: Run tournament
+        env:
+          LEVEL: ${{ inputs.stockfish_elo }}
+          GAMES: ${{ inputs.games }}
+          TC: ${{ inputs.tc }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          HASH: ${{ inputs.hash }}
+        run: |
+          [[ "$LEVEL" =~ ^[0-9]+$ ]] || { echo "Invalid Stockfish Elo"; exit 2; }
+          STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
+          scripts/run_tournament.sh \
+            "$PWD/engine/target/release/epsilon-engine" \
+            "$STOCKFISH" fastchess "$LEVEL" "$GAMES" "$TC" "$CONCURRENCY" "$HASH" games
+      - name: Report
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(games/*.pgn)
+          if (("${#files[@]}" > 0)); then
+            python3 scripts/elo_fit.py "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload tournament
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-engine-tournament
+          path: games/
+          if-no-files-found: warn
+          retention-days: 90
