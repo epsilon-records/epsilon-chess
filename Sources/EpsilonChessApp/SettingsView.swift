@@ -120,12 +120,12 @@ struct SettingsView: View {
     }
     private var computer: some View {
         Form {
+            #if os(macOS)
             Picker("Engine", selection: $settings.engineChoice) {
                 ForEach(EngineChoice.allCases) { choice in
                     Text(choice.name).tag(choice)
                 }
             }
-            #if os(macOS)
             if settings.engineChoice == .external {
                 HStack {
                     TextField("UCI executable path", text: $settings.externalEnginePath)
