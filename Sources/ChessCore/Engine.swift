@@ -37,6 +37,11 @@ private struct StateJSON: Decodable {
     let result: ResultJSON?
     let adjudicated: Bool
     let position: String
+    let opening: OpeningJSON?
+    struct OpeningJSON: Decodable {
+        let eco: String
+        let name: String
+    }
 }
 
 private struct DecisionJSON: Decodable {
@@ -174,6 +179,8 @@ public struct GameRecord: Sendable {
     public private(set) var result: GameResult?
     /// A result decided off the board: resignation, agreement or time.
     public private(set) var adjudication: GameResult?
+    /// The most specific named opening the game has reached, such as "C50 Italian Game".
+    public private(set) var opening: Opening?
 
     public init(start: Position = .start) {
         handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
@@ -191,6 +198,7 @@ public struct GameRecord: Sendable {
         sanMoves = s.history.map(\.san)
         result = s.result.map { GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text) }
         adjudication = s.adjudicated ? result : nil
+        opening = s.opening.map { Opening(eco: $0.eco, name: $0.name) }
     }
 
     /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
@@ -253,7 +261,7 @@ public enum ProcedureStep: Int, CaseIterable, Sendable, Identifiable {
 
 /// Which part of the procedure produced the chosen move.
 public enum DecisionSource: String, Sendable, Equatable {
-    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate, combination
+    case checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate, combination, book
 
     public var label: String {
         switch self {
@@ -267,6 +275,7 @@ public enum DecisionSource: String, Sendable, Equatable {
         case .damageControl: return "Damage control"
         case .stalemate: return "Draw by stalemate"
         case .combination: return "Combination"
+        case .book: return "Opening book"
         }
     }
 }
@@ -291,20 +300,29 @@ public struct Decision: Sendable {
     public let evaluation: String?
 }
 
+/// A named opening from the Lichess opening database (CC0).
+public struct Opening: Sendable, Equatable {
+    public let eco: String
+    public let name: String
+}
+
 public struct SearchLimits: Sendable {
     public var maxDepth: Int
+    /// Play moves from the opening book while the position is in it.
+    public var useBook: Bool
     /// Seconds; nil searches to `maxDepth` however long it takes.
     public var timeLimit: Double?
     public var mateSearchMoves: Int
 
-    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3) {
+    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false) {
         self.maxDepth = maxDepth
+        self.useBook = useBook
         self.timeLimit = timeLimit
         self.mateSearchMoves = mateSearchMoves
     }
 
     /// For play: deepens until the time is used, up to 8 plies.
-    public static let play = SearchLimits(maxDepth: 8, timeLimit: 1.5)
+    public static let play = SearchLimits(maxDepth: 8, timeLimit: 1.5, useBook: true)
     /// A fixed depth, so results do not depend on machine speed.
     public static func fixed(depth: Int) -> SearchLimits { SearchLimits(maxDepth: depth, timeLimit: nil) }
 
@@ -322,7 +340,7 @@ public struct ProcedureEngine: Sendable {
 
     /// The move for the side to move, with the explanation; nil when there is no legal move.
     public func decide(_ p: Position) -> Decision? {
-        let text = take(ec_decide(p.command, UInt32(limits.maxDepth), limits.milliseconds, UInt32(limits.mateSearchMoves)))
+        let text = take(ec_decide(p.command, UInt32(limits.maxDepth), limits.milliseconds, UInt32(limits.mateSearchMoves), limits.useBook))
         guard let d = decode(DecisionJSON.self, text) else { return nil }
         let played = p.legalMoves().first { $0.uci == d.uci } ?? move(uci: d.uci)
         guard let played else { return nil }
