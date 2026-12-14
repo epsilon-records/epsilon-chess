@@ -10,6 +10,9 @@ struct BoardView: View {
     @State private var arrowMode = false
     @State private var arrowStart: Int?
     @State private var arrows: [(from: Int, to: Int)] = []
+    @State private var cameraTilt: Double = 24
+    @State private var cameraYaw: Double = -7
+    @State private var cameraZoom: CGFloat = 1
 
     private let settings = AppSettings.shared
     private var light: Color { settings.boardTheme.light }
@@ -49,8 +52,10 @@ struct BoardView: View {
             .gesture(dragGesture(cell: cell))
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.16), lineWidth: 1))
-            .rotation3DEffect(.degrees(settings.boardPerspective.tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.62)
-            .rotation3DEffect(.degrees(settings.boardPerspective.yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+            .compositingGroup()
+            .rotation3DEffect(.degrees(cameraTilt), axis: (x: 1, y: 0, z: 0), perspective: 0.62)
+            .rotation3DEffect(.degrees(cameraYaw), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+            .scaleEffect(cameraZoom)
             .shadow(color: Color.black.opacity(0.58), radius: settings.boardPerspective == .cinematic ? 28 : 18, x: 0, y: settings.boardPerspective.depth)
             .overlay(alignment: .bottom) {
                 if settings.boardPerspective != .flat {
