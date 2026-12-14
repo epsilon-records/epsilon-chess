@@ -34,6 +34,9 @@ struct SettingsView: View {
 
     private var appearance: some View {
         Form {
+            Picker("Appearance", selection: $settings.appearanceMode) {
+                ForEach(AppearanceMode.allCases) { mode in Text(mode.name).tag(mode) }
+            }
             Picker("Pieces", selection: $settings.pieceStyle) {
                 ForEach(PieceStyle.allCases) { Text($0.name).tag($0) }
             }

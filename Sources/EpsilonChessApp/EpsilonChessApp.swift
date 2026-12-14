@@ -7,6 +7,7 @@ import AppKit
 @main
 struct EpsilonChessApp: App {
     @State private var model = GameModel()
+    @State private var settings = AppSettings.shared
 
     #if os(macOS)
     init() {
@@ -17,11 +18,10 @@ struct EpsilonChessApp: App {
     var body: some Scene {
         WindowGroup("Epsilon Chess") {
             ContentView(model: model)
+                .preferredColorScheme(settings.appearanceMode.colorScheme)
                 #if os(macOS)
                 .frame(minWidth: 1120, minHeight: 760)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
-                #else
-                .preferredColorScheme(.dark)
                 #endif
         }
         #if os(macOS)
@@ -62,7 +62,7 @@ struct EpsilonChessApp: App {
         #endif
         #if os(macOS)
         Settings {
-            SettingsView(settings: AppSettings.shared)
+            SettingsView(settings: settings)
         }
         #endif
     }

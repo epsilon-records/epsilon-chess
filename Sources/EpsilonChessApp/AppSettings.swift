@@ -66,6 +66,25 @@ enum BoardTheme: String, CaseIterable, Identifiable {
     }
 }
 
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 /// The player's preferences, kept in UserDefaults.
 @MainActor
 @Observable
@@ -77,6 +96,7 @@ final class AppSettings {
     var pieceStyle: PieceStyle { didSet { defaults.set(pieceStyle.rawValue, forKey: "pieceStyle") } }
     var boardTheme: BoardTheme { didSet { defaults.set(boardTheme.rawValue, forKey: "boardTheme") } }
     var boardPerspective: BoardPerspective { didSet { defaults.set(boardPerspective.rawValue, forKey: "boardPerspective") } }
+    var appearanceMode: AppearanceMode { didSet { defaults.set(appearanceMode.rawValue, forKey: "appearanceMode") } }
     var showCoordinates: Bool { didSet { defaults.set(showCoordinates, forKey: "showCoordinates") } }
     var showLegalMoves: Bool { didSet { defaults.set(showLegalMoves, forKey: "showLegalMoves") } }
     var highlightLastMove: Bool { didSet { defaults.set(highlightLastMove, forKey: "highlightLastMove") } }
@@ -99,6 +119,7 @@ final class AppSettings {
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
         boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
         boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .flat
+        appearanceMode = AppearanceMode(rawValue: d.string(forKey: "appearanceMode") ?? "") ?? .system
         showCoordinates = d.object(forKey: "showCoordinates") as? Bool ?? true
         showLegalMoves = d.object(forKey: "showLegalMoves") as? Bool ?? true
         highlightLastMove = d.object(forKey: "highlightLastMove") as? Bool ?? true
@@ -126,13 +147,14 @@ final class AppSettings {
     }
 
     func restoreDefaults() {
-        for key in ["pieceStyle", "boardTheme", "boardPerspective", "showCoordinates", "showLegalMoves", "highlightLastMove",
+        for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
                     "autoQueen", "confirmResign", "confirmMove", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
         boardTheme = .green
         boardPerspective = .flat
+        appearanceMode = .system
         showCoordinates = true
         showLegalMoves = true
         highlightLastMove = true
