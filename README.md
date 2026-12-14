@@ -2,10 +2,10 @@
 
 <img src="Resources/AppIcon.png" alt="Epsilon Chess app icon" width="128">
 
-A native macOS chess game that explains its moves. The computer picks each move with a
-seven-step procedure (threats, forks, pins, attacks, defense, least valuable unit,
-verification), checks it with a look-ahead search, and shows in the side panel which step
-decided the move and the line it expects.
+A native macOS chess game that explains its moves. The computer chooses each move with a
+look-ahead search and explains it with a seven-step procedure (threats, forks, pins,
+attacks, defense, least valuable unit, verification): the side panel shows which step
+decided the move, the line it expects, and where the search overruled the procedure.
 
 Made by [Epsilon Records](https://epsilonrecords.com). macOS 14 or later.
 
@@ -61,8 +61,10 @@ Each legal move is analysed, then the procedure runs in order:
 6. **Least valuable unit.** Cheaper pieces score higher when they do the same job; early queen moves are penalised.
 7. **Verification.** A look-ahead search checks the result: a checks-only search for forced
    mates, then an alpha-beta search (iterative deepening, quiescence, check extensions).
-   The search overrides the procedure only for a forced mate or a line at least 0.6 pawns
-   better, shown as **Combination**.
+
+The search plays the move. When it disagrees with the procedure, step 7 says so and compares
+the two: "The procedure's first choice was Bxe6 (-1.9); the search prefers f5 (-1.2)." Moves
+that win clearly more by force are labelled **Combination**.
 
 ## The engine
 

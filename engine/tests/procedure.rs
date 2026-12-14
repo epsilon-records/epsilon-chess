@@ -37,8 +37,27 @@ fn takes_undefended_material() {
 }
 
 #[test]
-fn uses_least_valuable_unit() {
-    assert_eq!(decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1").san, "exd5");
+fn procedure_uses_least_valuable_unit() {
+    // The procedure takes with the pawn. The search may prefer another winning move (Qh5+
+    // also wins the knight); then the explanation still names the procedure's choice.
+    let d = decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1");
+    if d.san != "exd5" {
+        let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+        assert!(v.contains("first choice was exd5"), "{v}");
+    }
+}
+
+#[test]
+fn search_overrules_the_procedure_and_says_so() {
+    // Smothered mate: the procedure would not sacrifice the queen, the search plays Qg8+.
+    // Step 7 names the procedure's choice and compares both evaluations.
+    let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1");
+    assert_eq!(d.san, "Qg8+");
+    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+    let compare = v.split("The procedure's first choice was ").nth(1).expect(v);
+    let (first, rest) = compare.split_once(" (").expect(v);
+    assert_ne!(first, "Qg8+", "{v}");
+    assert!(rest.contains("); the search prefers Qg8+ (mate in 2)."), "{v}");
 }
 
 #[test]
@@ -110,6 +129,9 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     assert_eq!(d.source, Source::Checkmate);
     assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
+    // The procedure would not sacrifice the queen; step 7 says so.
+    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+    assert!(v.contains("The procedure's first choice was"), "{v}");
 }
 
 #[test]

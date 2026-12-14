@@ -284,7 +284,8 @@ impl Searcher {
             if self.stopped {
                 if let (Some((m, pv)), Some(prev)) = (best, result.as_ref()) {
                     if m != prev.mv && alpha > prev.score {
-                        result = Some(SearchLine { mv: m, score: alpha, pv, depth: prev.depth, nodes: self.nodes });
+                        // The score comes from this partly searched, deeper iteration.
+                        result = Some(SearchLine { mv: m, score: alpha, pv, depth, nodes: self.nodes });
                     }
                 }
                 break;
