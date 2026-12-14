@@ -102,7 +102,7 @@ final class GameModel {
                 return
             }
         }
-        if let piece = position.board[square], piece.color == humanColor {
+        if let piece = position.board[square], piece.color == activePlayerColor {
             selected = square == selected ? nil : square
         } else {
             selected = nil
@@ -112,7 +112,7 @@ final class GameModel {
     /// Starts a drag from `square` if it holds one of the player's pieces on their turn.
     /// The piece becomes the selection, so its legal targets show while dragging.
     func beginDrag(_ square: Int) -> Bool {
-        guard isHumanTurn, let piece = position.board[square], piece.color == humanColor else { return false }
+        guard isHumanTurn, let piece = position.board[square], piece.color == activePlayerColor else { return false }
         selected = square
         return true
     }
@@ -307,7 +307,7 @@ final class GameModel {
             return
         }
         record.undo()
-        if position.sideToMove != humanColor { record.undo() }
+        if !isLocalTwoPlayer && position.sideToMove != humanColor { record.undo() }
         selected = nil
         hint = nil
         lastDecision = nil
