@@ -1,75 +1,139 @@
 name: Release
 
-# Builds, tests and publishes a macOS release with Epsilon Chess.app attached.
-# Start it by pushing a tag (git tag v1.0.0 && git push origin v1.0.0), or from the
-# Actions tab with a version number, which creates the tag on main.
+# Publish a GitHub Release first (for example, v1.6.0). This workflow then builds
+# both Apple platforms and attaches the resulting packages to that same release.
 on:
-  push:
-    tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to release, e.g. 1.0.0 (tagged as v1.0.0)"
-        required: true
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
 jobs:
-  release:
+  macos:
+    name: Build and test macOS
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
-      - name: Version
-        id: version
+      - name: Select Xcode
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${{ github.event.inputs.version }}"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          swift --version
 
-      - name: Test
+      - name: Build Rust engine
+        run: scripts/build-engine.sh
+
+      - name: Run tests
         run: |
-          scripts/build-engine.sh
           (cd engine && cargo test --release)
           swift test -c release -Xswiftc -enable-testing
 
-      - name: Build and bundle
+      - name: Bundle macOS app
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ github.event.release.tag_name }}
           BUILD: ${{ github.run_number }}
         run: |
-          scripts/bundle-app.sh
-          mv build/EpsilonChess.zip "build/EpsilonChess-${VERSION}-macOS.zip"
-          shasum -a 256 "build/EpsilonChess-${VERSION}-macOS.zip" | tee build/SHA256SUMS.txt
+          VERSION="${VERSION#v}" scripts/bundle-app.sh
+          mkdir -p release-assets
+          cp build/EpsilonChess.zip "release-assets/EpsilonChess-${GITHUB_REF_NAME}-macOS.zip"
 
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+      - name: Upload macOS release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: release-assets/EpsilonChess-${{ github.event.release.tag_name }}-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Build iOS release archive
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Select Xcode and install XcodeGen
         run: |
-          cat > build/notes.md <<EOF
-          Epsilon Chess ${VERSION} for macOS 14 (Sonoma) or later, Apple silicon.
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          xcodebuild -version
+          brew install xcodegen
 
-          ## Install
-          1. Download \`EpsilonChess-${VERSION}-macOS.zip\` below and unzip it.
-          2. Move **Epsilon Chess.app** to Applications.
-          3. The app is not notarized. The first time, right-click it and choose **Open**, then **Open** again.
-             If macOS still refuses, use **Open Anyway** in System Settings › Privacy & Security.
+      - name: Build universal Apple engine framework
+        run: scripts/build-engine.sh
 
-          The computer opponent picks every move with the seven-step procedure (threat, fork, pin, attack,
-          defense, least valuable unit, verification) and shows which step decided it.
-          EOF
-          gh release create "$TAG" \
-            --title "Epsilon Chess ${VERSION}" \
-            --target "${GITHUB_SHA}" \
-            --notes-file build/notes.md \
-            --generate-notes \
-            "build/EpsilonChess-${VERSION}-macOS.zip" \
-            build/SHA256SUMS.txt
+      - name: Prepare app icon
+        run: bash scripts/prepare-ios-assets.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild -project EpsilonChess.xcodeproj \
+            -scheme EpsilonChess-iOS \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Archive iOS app (unsigned)
+        run: |
+          xcodebuild -project EpsilonChess.xcodeproj \
+            -scheme EpsilonChess-iOS \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/EpsilonChess-iOS.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Package iOS archive
+        run: |
+          mkdir -p release-assets
+          ditto -c -k --sequesterRsrc --keepParent build/EpsilonChess-iOS.xcarchive \
+            "release-assets/EpsilonChess-${GITHUB_REF_NAME}-iOS-unsigned.xcarchive.zip"
+
+      - name: Upload iOS release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-release
+          path: release-assets/EpsilonChess-${{ github.event.release.tag_name }}-iOS-unsigned.xcarchive.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-assets:
+    name: Attach build outputs to GitHub Release
+    runs-on: ubuntu-latest
+    needs: [macos, ios]
+    steps:
+      - name: Download macOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: release-assets
+
+      - name: Download iOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-release
+          path: release-assets
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Attach packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            release-assets/*
+          fail_on_unmatched_files: true
