@@ -120,7 +120,7 @@ final class EngineBridgeTests: XCTestCase {
             XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!), uci)
         }
         let fork = try! XCTUnwrap(game.fork(atPly: 5))
-        XCTAssertEqual(fork.moves.map(\\.uci), game.moves.map(\\.uci))
+        XCTAssertEqual(fork.moves.map(\.uci), game.moves.map(\.uci))
         XCTAssertEqual(fork.opening, game.opening)
         XCTAssertTrue(fork.play(fork.current.legalMoves().first { $0.uci == "g8f6" }!))
         XCTAssertEqual(game.moves.count, 5, "exploration must not mutate the source game")
