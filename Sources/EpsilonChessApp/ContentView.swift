@@ -122,6 +122,9 @@ struct ContentView: View {
             Text(model.status)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .accessibilityLabel("Game status")
+                .accessibilityValue(model.status)
+                .accessibilityAddTraits(.updatesFrequently)
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
         }

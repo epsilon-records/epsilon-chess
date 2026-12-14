@@ -10,6 +10,8 @@ struct BoardView: View {
     @State private var arrowMode = false
     @State private var arrowStart: Int?
     @State private var arrows: [(from: Int, to: Int)] = []
+    @State private var keyboardSquare = 0
+    @FocusState private var boardFocused: Bool
 
     private let settings = AppSettings.shared
     private var light: Color { settings.boardTheme.light }
@@ -55,7 +57,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        onSquareTap: { model.tap($0) }
+                        onSquareTap: { boardFocused = true; keyboardSquare = $0; model.tap($0) }
                     )
                     .frame(width: size, height: size)
                 }
@@ -68,7 +70,41 @@ struct BoardView: View {
         .aspectRatio(1, contentMode: .fit)
         .padding(.horizontal, settings.boardPerspective == .cinematic ? 12 : 4)
         .padding(.vertical, settings.boardPerspective == .flat ? 4 : 20)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective")
+        .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to select or move.")
+        .focusable()
+        .focused($boardFocused)
+        .onKeyPress(.leftArrow) { moveKeyboardCursor(horizontal: -1, vertical: 0); return .handled }
+        .onKeyPress(.rightArrow) { moveKeyboardCursor(horizontal: 1, vertical: 0); return .handled }
+        .onKeyPress(.upArrow) { moveKeyboardCursor(horizontal: 0, vertical: 1); return .handled }
+        .onKeyPress(.downArrow) { moveKeyboardCursor(horizontal: 0, vertical: -1); return .handled }
+        .onKeyPress(.return) { model.tap(keyboardSquare); return .handled }
+        .onKeyPress(.space) { model.tap(keyboardSquare); return .handled }
+        .onKeyPress(.escape) {
+            model.selected = nil
+            model.cancelPendingMove()
+            model.promotionChoices = nil
+            return .handled
+        }
+        .overlay(alignment: .topLeading) {
+            if boardFocused && settings.boardPerspective != .flat {
+                Text("Keyboard square: \(Sq.name(keyboardSquare))")
+                    .font(.caption.weight(.semibold))
+                    .padding(7)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(8)
+            }
+        }
+    }
+
+
+    private func moveKeyboardCursor(horizontal: Int, vertical: Int) {
+        let fileDelta = model.whiteAtBottom ? horizontal : -horizontal
+        let rankDelta = model.whiteAtBottom ? vertical : -vertical
+        if let next = Sq.make(Sq.file(keyboardSquare) + fileDelta, Sq.rank(keyboardSquare) + rankDelta) {
+            keyboardSquare = next
+        }
     }
 
     /// The square under a point in board coordinates, or nil off the board.
@@ -180,6 +216,9 @@ struct BoardView: View {
         ZStack {
             Rectangle().fill(isLight ? light : dark)
             if isLastMove { Rectangle().fill(Color.yellow.opacity(0.35)) }
+            if boardFocused && settings.boardPerspective == .flat && keyboardSquare == s {
+                RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
+            }
             if isHint { Rectangle().fill(Color.blue.opacity(0.30)) }
             if isSelected { Rectangle().fill(Color.orange.opacity(0.45)) }
             if isCheckedKing {
@@ -215,6 +254,8 @@ struct BoardView: View {
         .frame(width: cell, height: cell)
         .contentShape(Rectangle())
         .onTapGesture {
+            boardFocused = true
+            keyboardSquare = s
             if arrowMode {
                 if let from = arrowStart {
                     if from == s { arrows.removeAll { $0.from == s } }
@@ -224,7 +265,10 @@ struct BoardView: View {
             } else { model.tap(s) }
         }
         .accessibilityElement()
-        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ""))
+        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty"))
+        .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : ""))))
+        .accessibilityHint(isSelected ? "Choose a highlighted legal destination." : (isTarget ? "Double-tap to move the selected piece here." : "Double-tap to select this square or its piece."))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
     }
 }
