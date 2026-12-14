@@ -7,7 +7,7 @@ look-ahead search and explains it with a seven-step procedure (threats, forks, p
 attacks, defense, least valuable unit, verification): the side panel shows which step
 decided the move, the line it expects, and where the search overruled the procedure.
 
-[epsilonchess.com](https://epsilonchess.com) · Made by [Epsilon Records](https://epsilonrecords.com). macOS 14 or later.
+[epsilonchess.org](https://epsilonchess.org) · Made by [Epsilon Records](https://epsilonrecords.com). macOS 14 or later.
 
 ## Download
 
@@ -20,12 +20,6 @@ is not notarized yet: the first time, right-click **Epsilon Chess** and choose *
 **macOS**
 
 ![Epsilon Chess on macOS](docs/screenshots/macos-main.png)
-
-**iPhone and iPad**
-
-| iPhone | iPad |
-|---|---|
-| ![Epsilon Chess on iPhone](docs/screenshots/iphone-main.png) | ![Epsilon Chess on iPad](docs/screenshots/ipad-main.png) |
 
 ## Desktop experience
 
@@ -41,10 +35,6 @@ The Settings window uses standard forms and saves changes as you make them.
 - **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
-
-## Apple platforms
-
-The shared SwiftUI interface targets macOS 14+ and iOS 17+. The Rust engine XCFramework includes macOS, iOS device, and iOS Simulator architectures. GitHub Actions builds the iOS Simulator app and an unsigned iOS device archive. App Store submission still requires Apple Developer signing, provisioning, an App Store Connect record, screenshots, and store metadata; see [iOS release preparation](docs/IOS_RELEASE.md).
 
 ## Features
 

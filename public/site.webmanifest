@@ -1,0 +1,8 @@
+{
+  "name": "Epsilon Chess",
+  "short_name": "Epsilon Chess",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff",
+  "theme_color": "#c6f432"
+}
