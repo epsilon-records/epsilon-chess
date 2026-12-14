@@ -94,6 +94,7 @@ fn go(mut board: Board, limits: Limits, stop: Arc<AtomicBool>) {
             pv.join(" ")
         ));
     });
+    send(&format!("info hashfull {}", searcher.hashfull()));
     match line {
         Some(l) => send(&format!("bestmove {}", l.mv.uci())),
         None => send("bestmove 0000"),
