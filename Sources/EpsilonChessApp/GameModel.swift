@@ -264,7 +264,9 @@ final class GameModel {
             while self.gameID == game, self.timeControl != nil, self.result == nil {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard self.gameID == game else { return }
+                let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
+                if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
                 let side = self.position.sideToMove
                 if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
                     self.flagFall(side)
