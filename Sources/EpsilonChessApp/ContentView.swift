@@ -1,5 +1,6 @@
 import ChessCore
 import SwiftUI
+import Charts
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
@@ -657,6 +658,7 @@ struct OpeningRepertoireView: View {
 
 struct GameAnalysisPanel: View {
     let model: GameModel
+    @State private var selectedPly: Int?
 
     private var counts: [(String, Int)] {
         ["Best", "Inaccuracy", "Mistake", "Blunder", "Unrated"].map { label in
@@ -703,6 +705,35 @@ struct GameAnalysisPanel: View {
                 .frame(maxWidth: .infinity)
                 .padding(9)
                 .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
+                if !model.evaluationGraph.isEmpty {
+                    Chart {
+                        RuleMark(y: .value("Equal position", 0))
+                            .foregroundStyle(.secondary.opacity(0.5))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        ForEach(model.evaluationGraph) { point in
+                            LineMark(
+                                x: .value("Ply", point.ply),
+                                y: .value("White advantage", point.whiteScore)
+                            )
+                            .interpolationMethod(.linear)
+                            PointMark(
+                                x: .value("Ply", point.ply),
+                                y: .value("White advantage", point.whiteScore)
+                            )
+                            .symbolSize(selectedPly == point.ply ? 45 : 16)
+                        }
+                    }
+                    .chartXScale(domain: 0...max(1, model.record.moves.count))
+                    .chartXAxisLabel("Ply")
+                    .chartYAxisLabel("White advantage (pawns)")
+                    .chartXSelection(value: $selectedPly)
+                    .frame(height: 150)
+                    .onChange(of: selectedPly) { _, ply in
+                        if let ply { model.reviewMove(ply) }
+                    }
+                    Text("Select a point to review that position. Mate scores are omitted from the numeric graph.")
+                        .font(.system(size: 9)).foregroundStyle(.secondary)
+                }
                 ForEach(model.moveAnalysis) { item in
                     Button { model.reviewMove(item.ply) } label: {
                         HStack(spacing: 8) {

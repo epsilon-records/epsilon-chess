@@ -13,6 +13,12 @@ private struct SavedGame: Codable {
     let blackSeconds: Double?
 }
 
+struct EvaluationPoint: Identifiable, Sendable {
+    let ply: Int
+    let whiteScore: Double
+    var id: Int { ply }
+}
+
 struct MoveAnalysis: Identifiable, Sendable {
     let ply: Int
     let san: String
@@ -52,6 +58,7 @@ final class GameModel {
     private(set) var isConsideringDraw = false
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
+    private(set) var evaluationGraph: [EvaluationPoint] = []
     private(set) var analysisProgress = 0
     private(set) var analysisTotal = 0
     private(set) var isAnalyzing = false
@@ -523,6 +530,7 @@ final class GameModel {
             return
         }
         moveAnalysis = []
+        evaluationGraph = []
         analysisProgress = 0
         analysisTotal = positions.count
         analysisError = nil
@@ -546,6 +554,11 @@ final class GameModel {
                 self.analysisProgress = index + 1
             }
             guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
+            self.evaluationGraph = evaluations.enumerated().compactMap { ply, value in
+                guard let score = Self.numericEvaluation(value) else { return nil }
+                // Engine scores are side-to-move relative. Normalize every point to White's view.
+                return EvaluationPoint(ply: ply, whiteScore: ply.isMultiple(of: 2) ? score : -score)
+            }
             self.moveAnalysis = sans.indices.map { ply in
                 let before = Self.numericEvaluation(evaluations[ply])
                 let after = Self.numericEvaluation(evaluations[ply + 1]).map { -$0 }
@@ -566,6 +579,11 @@ final class GameModel {
     func stopAnalysis() {
         analysisRunID += 1
         isAnalyzing = false
+        moveAnalysis = []
+        evaluationGraph = []
+        analysisProgress = 0
+        analysisTotal = 0
+        analysisError = nil
     }
 
     private static func numericEvaluation(_ text: String?) -> Double? {
