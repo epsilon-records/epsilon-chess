@@ -96,6 +96,22 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertEqual(d?.notes.map(\.step), ProcedureStep.allCases)
     }
 
+    func testGameAnalysisEvaluationsUseIndependentHistoricalPositions() {
+        var game = GameRecord()
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
+            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!), uci)
+        }
+        let originalMoves = game.moves.map(\.uci)
+        let historical = (0...game.moves.count).compactMap { game.position(atPly: $0) }
+        XCTAssertEqual(historical.count, game.moves.count + 1)
+        let analysisEngine = ProcedureEngine(limits: .fixed(depth: 3))
+        for position in historical where !position.legalMoves().isEmpty {
+            XCTAssertNotNil(analysisEngine.decide(position)?.evaluation)
+        }
+        XCTAssertEqual(game.moves.map(\.uci), originalMoves, "analysis must not mutate the source game")
+        XCTAssertEqual(game.current.fen, historical.last?.fen)
+    }
+
     func testDecisionUsesTheGameHistory() {
         // The engine gets the moves played, not only the current position.
         var game = GameRecord()
