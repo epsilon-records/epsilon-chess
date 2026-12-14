@@ -114,7 +114,7 @@ final class GameModel {
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
-        timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+        settings.allowTakebacks && timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
