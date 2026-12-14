@@ -59,4 +59,36 @@ final class ClockTests: XCTestCase {
         XCTAssertTrue(game.exportPGN().hasSuffix("0-1\n"))
     }
 
+    func testPGNImportReadsMainLineAndTags() throws {
+        let pgn = """
+        [Event "Friendly"]
+        [White "Nate"]
+        [Result "*"]
+
+        1. e4 {King's pawn} e5 (1... c5) 2. Nf3 $1 Nc6 *
+        """
+        let imported = try PGNImporter.importGame(pgn)
+        XCTAssertEqual(imported.headers["Event"], "Friendly")
+        XCTAssertEqual(imported.headers["White"], "Nate")
+        XCTAssertEqual(imported.game.sanMoves, ["e4", "e5", "Nf3", "Nc6"])
+        XCTAssertEqual(imported.resultToken, "*")
+    }
+
+    func testPGNImportRejectsIllegalMoves() {
+        XCTAssertThrowsError(try PGNImporter.importGame("1. e5 *")) { error in
+            XCTAssertEqual(error as? PGNImportError, .illegalMove("e5"))
+        }
+    }
+
+    func testPGNImportSupportsFENStart() throws {
+        let pgn = """
+        [FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
+        [Result "*"]
+
+        1. e4 *
+        """
+        let imported = try PGNImporter.importGame(pgn)
+        XCTAssertEqual(imported.game.sanMoves, ["e4"])
+    }
+
 }
