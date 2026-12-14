@@ -338,6 +338,7 @@ struct SidePanel: View {
                         .padding(13).frame(maxWidth: .infinity, alignment: .leading)
                         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
                     }
+                    GameAnalysisPanel(model: model)
                     MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -651,5 +652,94 @@ struct OpeningRepertoireView: View {
                 }
             }
         }
+    }
+}
+
+struct GameAnalysisPanel: View {
+    let model: GameModel
+
+    private var counts: [(String, Int)] {
+        ["Best", "Inaccuracy", "Mistake", "Blunder", "Unrated"].map { label in
+            (label, model.moveAnalysis.filter { $0.classification == label }.count)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("GAME ANALYSIS")
+                    .font(.system(size: 9, weight: .bold)).tracking(1.4)
+                    .foregroundStyle(EpsilonPalette.amber)
+                Spacer()
+                if model.isAnalyzing {
+                    Button("Stop") { model.stopAnalysis() }.font(.caption)
+                } else {
+                    Button(model.moveAnalysis.isEmpty ? "Analyze" : "Re-analyze") {
+                        model.startAnalysis()
+                    }
+                    .font(.caption)
+                    .disabled(model.record.moves.isEmpty)
+                }
+            }
+            if model.isAnalyzing {
+                ProgressView(value: Double(model.analysisProgress), total: Double(max(1, model.analysisTotal)))
+                Text("Analyzing position \(model.analysisProgress) of \(model.analysisTotal) · fixed depth 4")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            if let error = model.analysisError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.red)
+            }
+            if !model.moveAnalysis.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(["Best", "Inaccuracy", "Mistake", "Blunder", "Unrated"], id: \.self) { label in
+                        let count = model.moveAnalysis.filter { $0.classification == label }.count
+                        VStack(spacing: 2) {
+                            Text("\(count)").font(.headline.monospacedDigit())
+                            Text(label).font(.system(size: 8)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(9)
+                .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
+                ForEach(model.moveAnalysis) { item in
+                    Button { model.reviewMove(item.ply) } label: {
+                        HStack(spacing: 8) {
+                            Text(item.san).font(.system(.caption, design: .monospaced).weight(.semibold))
+                                .frame(width: 42, alignment: .leading)
+                            Text(item.classification)
+                                .font(.caption)
+                                .foregroundStyle(item.classification == "Blunder" ? .red :
+                                    (item.classification == "Mistake" ? .orange :
+                                    (item.classification == "Inaccuracy" ? .yellow : .secondary)))
+                            Spacer()
+                            if let loss = item.pawnLoss {
+                                Text(String(format: "%.2f", loss) + " pawns")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(item.evaluation ?? "—")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let best = item.bestMove, best != item.san {
+                                Text("Best: \(best)")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(EpsilonPalette.amber)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("Engine estimates at fixed depth 4. Mate scores and positions without comparable numeric evaluations are left unrated; classifications are approximate, not an accuracy score.")
+                    .font(.system(size: 9)).foregroundStyle(.secondary)
+            } else if !model.isAnalyzing {
+                Text("Analyze this game to review engine evaluations and estimated move quality. The live game and clocks are not modified.")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(13)
+        .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
     }
 }

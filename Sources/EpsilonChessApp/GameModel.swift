@@ -13,6 +13,16 @@ private struct SavedGame: Codable {
     let blackSeconds: Double?
 }
 
+struct MoveAnalysis: Identifiable, Sendable {
+    let ply: Int
+    let san: String
+    let evaluation: String?
+    let bestMove: String?
+    let classification: String
+    let pawnLoss: Double?
+    var id: Int { ply }
+}
+
 @MainActor
 @Observable
 final class GameModel {
@@ -40,6 +50,13 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private(set) var isConsideringDraw = false
+    // MARK: Post-game / position analysis
+    private(set) var moveAnalysis: [MoveAnalysis] = []
+    private(set) var analysisProgress = 0
+    private(set) var analysisTotal = 0
+    private(set) var isAnalyzing = false
+    private(set) var analysisError: String?
+    private var analysisRunID = 0
 
     // MARK: Clocks
     /// The time control for the next new game; nil plays without clocks. Kept in Settings.
@@ -277,6 +294,7 @@ final class GameModel {
     /// Plays a move and does the clock accounting: the mover is charged for the turn and gets the increment.
     /// Clocks start once both sides have made their first move.
     private func commit(_ move: Move) -> Bool {
+        stopAnalysis()
         let mover = position.sideToMove
         var left: Double?
         if let tc = timeControl {
@@ -386,6 +404,7 @@ final class GameModel {
 
     /// Replace the current game with a validated PGN main line.
     func loadImportedGame(_ imported: ImportedPGN) {
+        stopAnalysis()
         thinkingID += 1
         gameID += 1
         isThinking = false
@@ -410,6 +429,7 @@ final class GameModel {
     }
 
     func loadPosition(fen: String) -> Bool {
+        stopAnalysis()
         guard let start = Position(fen: fen) else { return false }
         thinkingID += 1
         gameID += 1
@@ -443,6 +463,7 @@ final class GameModel {
     func newLocalGame() { startNewGame(as: .white, localTwoPlayer: true) }
 
     private func startNewGame(as color: PieceColor, localTwoPlayer: Bool) {
+        stopAnalysis()
         thinkingID += 1
         gameID += 1
         isThinking = false
@@ -470,6 +491,7 @@ final class GameModel {
 
     func undo() {
         guard canUndo else { return }
+        stopAnalysis()
         drawOfferReply = nil
         if record.adjudication != nil {
             // Takes back the resignation or agreed draw only; the moves stay.
@@ -484,6 +506,73 @@ final class GameModel {
         hint = nil
         lastDecision = nil
         engineMoveIfNeeded()
+    }
+
+    /// Analyze an immutable snapshot of the main line. Results never alter the source game.
+    func startAnalysis(depth: Int = 4) {
+        guard !isAnalyzing else { return }
+        let sourceGameID = gameID
+        let runID = analysisRunID + 1
+        analysisRunID = runID
+        let source = record
+        let sans = source.sanMoves
+        let sourceMoves = source.moves.map(\.uci)
+        let positions = (0...source.moves.count).compactMap { source.position(atPly: $0) }
+        guard positions.count == source.moves.count + 1 else {
+            analysisError = "Could not reconstruct every position in this game."
+            return
+        }
+        moveAnalysis = []
+        analysisProgress = 0
+        analysisTotal = positions.count
+        analysisError = nil
+        isAnalyzing = true
+        let procedure = ProcedureEngine(limits: .fixed(depth: depth))
+        Task {
+            var evaluations: [String?] = []
+            var bestMoves: [String?] = []
+            for (index, position) in positions.enumerated() {
+                guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
+                let decision = await Task.detached(priority: .userInitiated) {
+                    procedure.decide(position)
+                }.value
+                if decision == nil && !position.legalMoves().isEmpty {
+                    self.analysisError = "The engine could not analyze ply \(index)."
+                    self.isAnalyzing = false
+                    return
+                }
+                evaluations.append(decision?.evaluation)
+                bestMoves.append(decision?.san)
+                self.analysisProgress = index + 1
+            }
+            guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
+            self.moveAnalysis = sans.indices.map { ply in
+                let before = Self.numericEvaluation(evaluations[ply])
+                let after = Self.numericEvaluation(evaluations[ply + 1]).map { -$0 }
+                let loss = before.flatMap { expected in after.map { max(0, expected - $0) } }
+                let classification: String
+                if let loss {
+                    classification = loss < 0.25 ? "Best" : (loss < 0.60 ? "Inaccuracy" : (loss < 1.50 ? "Mistake" : "Blunder"))
+                } else {
+                    classification = "Unrated"
+                }
+                return MoveAnalysis(ply: ply + 1, san: sans[ply], evaluation: evaluations[ply],
+                                    bestMove: bestMoves[ply], classification: classification, pawnLoss: loss)
+            }
+            self.isAnalyzing = false
+        }
+    }
+
+    func stopAnalysis() {
+        analysisRunID += 1
+        isAnalyzing = false
+    }
+
+    private static func numericEvaluation(_ text: String?) -> Double? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.localizedCaseInsensitiveContains("mate") else { return nil }
+        return Double(trimmed.replacingOccurrences(of: "+", with: ""))
     }
 
     func requestHint() {
