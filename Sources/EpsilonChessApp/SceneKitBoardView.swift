@@ -29,9 +29,9 @@ struct SceneKitBoardView: View {
         .accessibilityLabel("Three-dimensional chess board. Drag to rotate and scroll or pinch to zoom.")
         .accessibilityRepresentation {
             Grid {
-                ForEach(0..<8, id: \\.self) { row in
+                ForEach(0..<8, id: \.self) { row in
                     GridRow {
-                        ForEach(0..<8, id: \\.self) { column in
+                        ForEach(0..<8, id: \.self) { column in
                             let rank = whiteAtBottom ? 7 - row : row
                             let file = whiteAtBottom ? column : 7 - column
                             let square = rank * 8 + file
