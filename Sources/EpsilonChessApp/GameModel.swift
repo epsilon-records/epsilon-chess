@@ -17,7 +17,7 @@ private struct SavedGame: Codable {
 @Observable
 final class GameModel {
     private(set) var record = GameRecord()
-    private var explorerStart: Position?
+    private var explorerRoot: GameRecord?
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
     private var reviewedPosition: Position?
@@ -120,8 +120,8 @@ final class GameModel {
 
     func beginOpeningExplorer() {
         let rootPly = reviewPly ?? record.moves.count
-        explorerRecord = record.fork(atPly: rootPly)
-        explorerStart = explorerRecord?.current
+        explorerRoot = record.fork(atPly: rootPly)
+        explorerRecord = explorerRoot?.fork(atPly: explorerRoot?.moves.count ?? 0)
     }
 
     func exploreOpeningMove(_ move: Move) {
@@ -137,8 +137,8 @@ final class GameModel {
     }
 
     func resetOpeningExplorer() {
-        guard let explorerStart else { return }
-        explorerRecord = GameRecord(start: explorerStart)
+        guard let explorerRoot else { return }
+        explorerRecord = explorerRoot.fork(atPly: explorerRoot.moves.count)
     }
     var result: GameResult? { record.result }
     var lastMove: Move? { isReviewing ? reviewedLastMove : record.moves.last }
