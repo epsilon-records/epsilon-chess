@@ -31,6 +31,19 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertEqual(game.current.fen, fen)
     }
 
+    func testHistoricalPositionsPreserveCustomFENStart() {
+        let start = Position(fen: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")!
+        var game = GameRecord(start: start)
+        XCTAssertEqual(game.position(atPly: 0)?.fen, start.fen)
+        let move = game.current.legalMoves().first { $0.uci == "e2e4" }!
+        XCTAssertTrue(game.play(move))
+        XCTAssertEqual(game.position(atPly: 0)?.fen, start.fen)
+        XCTAssertEqual(game.position(atPly: 1)?.sideToMove, .black)
+        XCTAssertNil(game.position(atPly: 2))
+        XCTAssertEqual(game.start.fen, start.fen)
+        XCTAssertEqual(game.current.sideToMove, .black, "replay must not mutate the live record")
+    }
+
     func testPlayUndoAndNotation() {
         var game = GameRecord()
         let e4 = game.current.legalMoves().first { $0.uci == "e2e4" }!

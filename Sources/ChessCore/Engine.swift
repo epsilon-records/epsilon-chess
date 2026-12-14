@@ -173,6 +173,8 @@ private final class GameHandle: @unchecked Sendable {
 /// is decided by the engine.
 public struct GameRecord: Sendable {
     private let handle: GameHandle
+    /// The exact FEN position from which this record began (standard or custom).
+    public let start: Position
     public private(set) var current: Position
     public private(set) var moves: [Move] = []
     public private(set) var sanMoves: [String] = []
@@ -184,6 +186,7 @@ public struct GameRecord: Sendable {
 
     public init(start: Position = .start) {
         handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
+        self.start = start
         current = start
         refresh()
     }
@@ -199,6 +202,18 @@ public struct GameRecord: Sendable {
         result = s.result.map { GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text) }
         adjudication = s.adjudicated ? result : nil
         opening = s.opening.map { Opening(eco: $0.eco, name: $0.name) }
+    }
+
+    /// Reconstruct a historical main-line position from the original start, preserving custom FEN.
+    /// `ply` is the number of half-moves to replay; zero returns the starting position.
+    public func position(atPly ply: Int) -> Position? {
+        guard (0...moves.count).contains(ply) else { return nil }
+        var replay = GameRecord(start: start)
+        for recordedMove in moves.prefix(ply) {
+            guard let legal = replay.current.legalMoves().first(where: { $0.uci == recordedMove.uci }),
+                  replay.play(legal) else { return nil }
+        }
+        return replay.current
     }
 
     /// Plays `m` if it is legal and the game is not over. Returns whether it was played.

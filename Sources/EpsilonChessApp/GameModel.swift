@@ -17,6 +17,9 @@ private struct SavedGame: Codable {
 @Observable
 final class GameModel {
     private(set) var record = GameRecord()
+    private(set) var reviewPly: Int?
+    private var reviewedPosition: Position?
+    private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
     var flipped = false
@@ -107,14 +110,36 @@ final class GameModel {
         UserDefaults.standard.set(data, forKey: "savedCurrentGame")
     }
 
-    var position: Position { record.current }
+    var position: Position { reviewedPosition ?? record.current }
     var result: GameResult? { record.result }
-    var lastMove: Move? { record.moves.last }
-    var isHumanTurn: Bool { result == nil && !isThinking && (isLocalTwoPlayer || position.sideToMove == humanColor) }
+    var lastMove: Move? { isReviewing ? reviewedLastMove : record.moves.last }
+    var isReviewing: Bool { reviewPly != nil }
+    var isHumanTurn: Bool { !isReviewing && result == nil && !isThinking && (isLocalTwoPlayer || position.sideToMove == humanColor) }
+
+    /// Navigate the recorded main line without mutating the live game or its clocks.
+    func reviewMove(_ ply: Int?) {
+        guard let ply else {
+            reviewPly = nil
+            reviewedPosition = nil
+            reviewedLastMove = nil
+            selected = nil
+            return
+        }
+        // Do not interrupt an in-flight engine or draw-offer task; its completion is tied to the live position.
+        guard !isThinking && !isConsideringDraw else { return }
+        let target = min(max(0, ply), record.moves.count)
+        guard let historical = record.position(atPly: target) else { return }
+        reviewPly = target
+        reviewedPosition = historical
+        reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
+        selected = nil
+        pendingMove = nil
+        promotionChoices = nil
+    }
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
-        settings.allowTakebacks && timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+        !isReviewing && settings.allowTakebacks && timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
@@ -128,6 +153,7 @@ final class GameModel {
     }
 
     var status: String {
+        if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \\(reviewPly) of \\(record.moves.count)" }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
@@ -210,13 +236,13 @@ final class GameModel {
     /// Seconds left on `color`'s clock, or nil in an untimed game.
     func timeLeft(_ color: PieceColor) -> Double? {
         guard timeControl != nil, let base = remaining[color] else { return nil }
-        guard let turnStart, result == nil, position.sideToMove == color else { return base }
+        guard let turnStart, result == nil, record.current.sideToMove == color else { return base }
         return max(0, base - now.timeIntervalSince(turnStart))
     }
 
     /// Whether `color`'s clock is running now.
     func clockRunning(_ color: PieceColor) -> Bool {
-        turnStart != nil && result == nil && position.sideToMove == color
+        turnStart != nil && result == nil && record.current.sideToMove == color
     }
 
     /// Plays a move and does the clock accounting: the mover is charged for the turn and gets the increment.
@@ -258,7 +284,7 @@ final class GameModel {
     /// Stops both clocks, charging the side to move for the time used.
     private func stopClocks() {
         if let turnStart, timeControl != nil {
-            remaining[position.sideToMove, default: 0] -= Date().timeIntervalSince(turnStart)
+            remaining[record.current.sideToMove, default: 0] -= Date().timeIntervalSince(turnStart)
         }
         turnStart = nil
     }
@@ -273,7 +299,7 @@ final class GameModel {
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
-                let side = self.position.sideToMove
+                let side = self.record.current.sideToMove
                 if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
                     self.flagFall(side)
                 }
@@ -336,6 +362,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = imported.game
+        reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false
         selected = nil
@@ -360,6 +387,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = GameRecord(start: start)
+        reviewMove(nil)
         humanColor = start.sideToMove
         isLocalTwoPlayer = false
         flipped = false
@@ -390,6 +418,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         record = GameRecord()
+        reviewMove(nil)
         humanColor = color
         isLocalTwoPlayer = localTwoPlayer
         flipped = false
