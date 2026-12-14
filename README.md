@@ -209,3 +209,7 @@ version 3 of the License, or (at your option) any later version.
 It comes with no warranty; see the licence for details.
 
 The opening names and book lines come from the [Lichess chess-openings database](https://github.com/lichess-org/chess-openings) (CC0 1.0, public domain). `scripts/make-book.py` rebuilds `engine/data/` from it.
+
+## Website
+
+The Epsilon Chess website is in `public/` and is configured for Netlify. See [docs/WEBSITE.md](docs/WEBSITE.md) for local preview and deployment setup. Validate it with `node scripts/check-site.mjs`.
