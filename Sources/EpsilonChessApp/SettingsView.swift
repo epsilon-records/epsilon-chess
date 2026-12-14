@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var customMinutes = "5"
+    @State private var customIncrement = "0"
 
     var body: some View {
         TabView {
@@ -61,6 +63,28 @@ struct SettingsView: View {
                 ForEach(TimeControl.presets, id: \.self) { tc in
                     Text("\(tc.category) \(tc.label)").tag(TimeControl?.some(tc))
                 }
+                if let selected = settings.timeControl, !TimeControl.presets.contains(selected) {
+                    Text("Custom \(selected.label)").tag(TimeControl?.some(selected))
+                }
+            }
+            // The custom control is validated before it can replace the selected preset.
+            Section("Custom time control") {
+                TextField("Starting time (minutes)", text: $customMinutes)
+                TextField("Increment (seconds)", text: $customIncrement)
+                Button("Use Custom Time Control") {
+                    guard let customTimeControl else { return }
+                    settings.timeControl = customTimeControl
+                }
+                .disabled(customTimeControl == nil)
+                Text("Starting time: 0.1–180 minutes. Increment: 0–180 seconds.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .onAppear {
+                if let current = settings.timeControl {
+                    customMinutes = String(current.minutes)
+                    customIncrement = String(current.increment)
+                }
             }
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
@@ -76,6 +100,14 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private var customTimeControl: TimeControl? {
+        guard let minutes = Double(customMinutes),
+              let increment = Double(customIncrement),
+              minutes.isFinite, increment.isFinite,
+              minutes >= 0.1, minutes <= 180,
+              increment >= 0, increment <= 180 else { return nil }
+        return TimeControl(minutes: minutes, increment: increment)
+    }
     private var computer: some View {
         Form {
             Picker("Thinking time (untimed games)", selection: $settings.thinkingTime) {
