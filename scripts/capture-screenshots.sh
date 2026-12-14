@@ -35,7 +35,7 @@ xcodebuild -project EpsilonChess.xcodeproj \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$DERIVED" \
   CODE_SIGNING_ALLOWED=NO build
-APP_IOS="$DERIVED/Build/Products/Debug-iphonesimulator/EpsilonChess.app"
+APP_IOS="$DERIVED/Build/Products/Debug-iphonesimulator/Epsilon Chess.app"
 test -d "$APP_IOS"
 echo "::endgroup::"
 
