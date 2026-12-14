@@ -65,6 +65,7 @@ final class GameModel {
             return
         }
         let target = min(max(0, ply), record.moves.count)
+        if target == record.moves.count { reviewMove(nil); return }
         var replay = GameRecord()
         for move in record.moves.prefix(target) {
             guard let legal = replay.current.legalMoves().first(where: { $0.uci == move.uci }) else { return }
