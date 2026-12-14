@@ -141,7 +141,7 @@ final class GameModel {
     var canUndo: Bool {
         !isReviewing && settings.allowTakebacks && timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
-    var canResign: Bool { result == nil && !record.moves.isEmpty }
+    var canResign: Bool { !isReviewing && result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
