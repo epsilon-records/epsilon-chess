@@ -265,6 +265,28 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
+    /// Replace the current game with a validated PGN main line.
+    func loadImportedGame(_ imported: ImportedPGN) {
+        thinkingID += 1
+        gameID += 1
+        isThinking = false
+        isConsideringDraw = false
+        record = imported.game
+        humanColor = record.current.sideToMove
+        selected = nil
+        pendingMove = nil
+        premove = nil
+        promotionChoices = nil
+        lastDecision = nil
+        hint = nil
+        drawOfferReply = nil
+        drawOfferedAt = nil
+        timeControl = nil
+        remaining = [:]
+        turnStart = nil
+        now = Date()
+    }
+
     func newGame(as color: PieceColor) {
         thinkingID += 1
         gameID += 1
