@@ -141,6 +141,7 @@ final class GameModel {
     }
 
     func cancelPendingMove() { pendingMove = nil }
+    func cancelPremove() { premove = nil; selected = nil }
 
     func choosePromotion(_ move: Move) { requestPlay(move) }
 
