@@ -55,7 +55,7 @@ final class GameModel {
     var isReviewing: Bool { reviewPly != nil }
     var isHumanTurn: Bool { !isReviewing && result == nil && !isThinking && position.sideToMove == humanColor }
 
-    /// Show a historical position without changing the live game or its clocks.
+    /// Show a historical position without changing the live game or its clocks; live clock time is unaffected.
     func reviewMove(_ ply: Int?) {
         guard let ply else {
             reviewPly = nil
