@@ -48,8 +48,9 @@ jobs:
           sudo apt-get install -y stockfish
       - name: Install pinned fastchess
         run: |
-          bash scripts/install-fastchess.sh "$RUNNER_TEMP/fastchess"
-          echo "$RUNNER_TEMP/fastchess" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/bin"
+          bash scripts/install-fastchess.sh "$RUNNER_TEMP/bin/fastchess"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Run tournament
         env:
           LEVEL: ${{ inputs.stockfish_elo }}
