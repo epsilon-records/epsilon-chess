@@ -26,9 +26,9 @@ struct BoardView: View {
             Group {
                 if settings.boardPerspective == .flat {
                     VStack(spacing: 0) {
-                        ForEach(0..<8, id: \\.self) { row in
+                        ForEach(0..<8, id: \.self) { row in
                             HStack(spacing: 0) {
-                                ForEach(0..<8, id: \\.self) { column in
+                                ForEach(0..<8, id: \.self) { column in
                                     squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
                                 }
                             }
