@@ -21,7 +21,7 @@ void ec_game_resign(ECGame *game, uint32_t color);
 void ec_game_agree_draw(ECGame *game);
 void ec_game_flag(ECGame *game, uint32_t color);
 
-char *ec_decide(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves);
+char *ec_decide(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves, bool use_book);
 bool ec_accepts_draw(const char *position, uint32_t color, uint32_t depth, uint32_t time_ms);
 bool ec_has_mating_material(const char *fen, uint32_t color);
 
