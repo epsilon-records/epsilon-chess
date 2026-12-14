@@ -1,6 +1,11 @@
 import ChessCore
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 private enum EpsilonPalette {
     static let background = Color.clear
