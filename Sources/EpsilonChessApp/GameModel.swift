@@ -91,7 +91,7 @@ final class GameModel {
         let snapshot = SavedGame(
             version: 1,
             humanColor: humanColor.rawValue,
-            moves: record.moves.map(\\.uci),
+            moves: record.moves.map(\.uci),
             timeControlMinutes: timeControl?.minutes,
             timeControlIncrement: timeControl?.increment,
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
