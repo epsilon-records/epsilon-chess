@@ -44,6 +44,7 @@ struct EpsilonChessApp: App {
                     .disabled(!model.canUndo)
             }
             CommandMenu("Game") {
+                Button("New Local Two-Player Game") { model.newLocalGame() }
                 Button("Offer Draw") { model.offerDraw() }
                     .keyboardShortcut("d", modifiers: [.command, .option])
                     .disabled(!model.canOfferDraw)

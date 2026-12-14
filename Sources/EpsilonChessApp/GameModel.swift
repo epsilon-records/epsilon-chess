@@ -18,6 +18,7 @@ private struct SavedGame: Codable {
 final class GameModel {
     private(set) var record = GameRecord()
     private(set) var humanColor: PieceColor = .white
+    private(set) var isLocalTwoPlayer = false
     var flipped = false
     var selected: Int?
     private(set) var pendingMove: Move?
@@ -109,13 +110,14 @@ final class GameModel {
     var position: Position { record.current }
     var result: GameResult? { record.result }
     var lastMove: Move? { record.moves.last }
-    var isHumanTurn: Bool { result == nil && !isThinking && position.sideToMove == humanColor }
+    var isHumanTurn: Bool { result == nil && !isThinking && (isLocalTwoPlayer || position.sideToMove == humanColor) }
+    var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
         timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { result == nil && !record.moves.isEmpty }
-    var canOfferDraw: Bool { isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
+    var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
     var whiteAtBottom: Bool { (humanColor == .white) != flipped }
@@ -130,7 +132,7 @@ final class GameModel {
         if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
         if let drawOfferReply { return drawOfferReply }
-        let side = position.sideToMove == humanColor ? "Your move" : "Computer to move"
+        let side = isLocalTwoPlayer ? "\(position.sideToMove.name) to move" : (position.sideToMove == humanColor ? "Your move" : "Computer to move")
         return position.isInCheck ? "\(side): check." : "\(side)."
     }
 
@@ -139,7 +141,7 @@ final class GameModel {
             if let from = selected {
                 premove = Move(from: from, to: square)
                 selected = nil
-            } else if let piece = position.board[square], piece.color == humanColor {
+            } else if let piece = position.board[square], piece.color == activePlayerColor {
                 selected = square
             }
             return
@@ -287,7 +289,7 @@ final class GameModel {
         selected = nil
         promotionChoices = nil
         hint = nil
-        record.resign(humanColor)
+        record.resign(isLocalTwoPlayer ? position.sideToMove : humanColor)
     }
 
     /// Offers the engine a draw. It answers after a short search; one offer per move.
@@ -327,12 +329,17 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
-    func newGame(as color: PieceColor) {
+    func newGame(as color: PieceColor) { startNewGame(as: color, localTwoPlayer: false) }
+
+    func newLocalGame() { startNewGame(as: .white, localTwoPlayer: true) }
+
+    private func startNewGame(as color: PieceColor, localTwoPlayer: Bool) {
         thinkingID += 1
         gameID += 1
         isThinking = false
         record = GameRecord()
         humanColor = color
+        isLocalTwoPlayer = localTwoPlayer
         flipped = false
         selected = nil
         pendingMove = nil
@@ -362,7 +369,7 @@ final class GameModel {
             return
         }
         record.undo()
-        if position.sideToMove != humanColor { record.undo() }
+        if !isLocalTwoPlayer && position.sideToMove != humanColor { record.undo() }
         selected = nil
         hint = nil
         lastDecision = nil
@@ -390,7 +397,7 @@ final class GameModel {
     }
 
     private func engineMoveIfNeeded() {
-        guard result == nil, position.sideToMove != humanColor else { return }
+        guard !isLocalTwoPlayer, result == nil, position.sideToMove != humanColor else { return }
         thinkingID += 1
         let id = thinkingID
         let start = position
