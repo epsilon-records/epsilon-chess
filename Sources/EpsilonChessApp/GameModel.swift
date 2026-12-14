@@ -89,6 +89,10 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
+        if record.result != nil {
+            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+            return
+        }
         let snapshot = SavedGame(
             version: 1,
             humanColor: humanColor.rawValue,
