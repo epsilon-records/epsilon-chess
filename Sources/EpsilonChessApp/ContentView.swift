@@ -246,7 +246,7 @@ struct SidePanel: View {
                         .padding(13).frame(maxWidth: .infinity, alignment: .leading)
                         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
                     }
-                    MoveList(sanMoves: model.record.sanMoves)
+                    MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -305,6 +305,9 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let sanMoves: [String]
+    let currentPly: Int
+    let onSelect: (Int) -> Void
+    let onResume: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -312,16 +315,26 @@ struct MoveList: View {
                 Spacer()
                 Text("\(sanMoves.count) PLY").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
             }
+            HStack(spacing: 8) {
+                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position")
+                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move")
+                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move")
+                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position")
+                Spacer()
+                if currentPly != sanMoves.count { Button("Resume live") { onResume() }.font(.caption) }
+            }
+            .buttonStyle(.borderless)
             if sanMoves.isEmpty {
-                Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted)
-                    .padding(.vertical, 10)
+                Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
             } else {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
                     ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
                         GridRow {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
-                            Text(sanMoves[2 * i]).foregroundStyle(.primary)
-                            Text(2 * i + 1 < sanMoves.count ? sanMoves[2 * i + 1] : "").foregroundStyle(EpsilonPalette.muted)
+                            Button(sanMoves[2 * i]) { onSelect(2 * i + 1) }.foregroundStyle(currentPly == 2 * i + 1 ? EpsilonPalette.amber : .primary).buttonStyle(.plain)
+                            if 2 * i + 1 < sanMoves.count {
+                                Button(sanMoves[2 * i + 1]) { onSelect(2 * i + 2) }.foregroundStyle(currentPly == 2 * i + 2 ? EpsilonPalette.amber : .primary).buttonStyle(.plain)
+                            } else { Text("") }
                         }
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                     }
@@ -332,7 +345,6 @@ struct MoveList: View {
         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
     }
 }
-
 struct TimeControlPicker: View {
     @Bindable var model: GameModel
     var body: some View {
