@@ -97,7 +97,7 @@ final class EngineBridgeTests: XCTestCase {
         var game = GameRecord()
         XCTAssertNil(game.opening)
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] {
-            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!, uci)
+            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!), uci)
         }
         XCTAssertEqual(game.opening?.eco, "C50")
         XCTAssertTrue(game.opening?.name.hasPrefix("Italian Game") ?? false)
