@@ -29,7 +29,11 @@ is not notarized yet: the first time, right-click **Epsilon Chess** and choose *
 
 ## Desktop experience
 
-Epsilon Chess now offers a dark graphite interface with warm amber accents, a dedicated match center, move history, engine explanations, and persistent board presentation settings. Choose between three board perspectives: **Classic 2D**, **Isometric 3D**, and **Cinematic 3D**. The 3D modes use native SwiftUI perspective transforms, so the board remains lightweight and interactive without a separate 3D runtime. Board materials, piece styles, coordinates, legal-move markers, and other appearance options remain configurable.
+Epsilon Chess uses a straightforward SwiftUI interface with native macOS layout and
+standard controls. The default board is **Classic 2D**, with a green board and classic
+pieces. Optional **Isometric 3D** and **Cinematic 3D** views use SceneKit-rendered board
+squares and three-dimensional pieces. Drag to orbit the camera; scroll or pinch to zoom.
+The Settings window uses standard forms and saves changes as you make them.
 
 ## Game controls
 

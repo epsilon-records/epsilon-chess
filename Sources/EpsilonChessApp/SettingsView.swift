@@ -18,11 +18,15 @@ struct SettingsView: View {
         }
         .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 520)
         .padding(.vertical, 8)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(.bar)
         }
     }
 

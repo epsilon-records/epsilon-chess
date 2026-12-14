@@ -23,44 +23,46 @@ struct BoardView: View {
                 targets: model.legalTargets,
                 checkedKing: model.position.isInCheck ? model.position.kingSquare(of: model.position.sideToMove) : nil
             )
-            VStack(spacing: 0) {
-                ForEach(0..<8, id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(0..<8, id: \.self) { column in
-                            squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
+            Group {
+                if settings.boardPerspective == .flat {
+                    VStack(spacing: 0) {
+                        ForEach(0..<8, id: \.self) { row in
+                            HStack(spacing: 0) {
+                                ForEach(0..<8, id: \.self) { column in
+                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
+                                }
+                            }
                         }
                     }
+                    .frame(width: size, height: size)
+                    .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
+                    .overlay { arrowOverlay(size: size) }
+                    .overlay(alignment: .topTrailing) {
+                        Button { arrowMode.toggle(); arrowStart = nil } label: {
+                            Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(arrowMode ? Color.black : Color.white)
+                                .padding(8)
+                                .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
+                        }
+                        .buttonStyle(.plain).padding(8).help("Draw move arrows")
+                    }
+                    .coordinateSpace(name: "board")
+                    .gesture(dragGesture(cell: cell))
+                } else {
+                    SceneKitBoardView(
+                        pieces: model.position.board,
+                        whiteAtBottom: model.whiteAtBottom,
+                        theme: settings.boardTheme,
+                        perspective: settings.boardPerspective,
+                        onSquareTap: { model.tap($0) }
+                    )
+                    .frame(width: size, height: size)
                 }
             }
-            .frame(width: size, height: size)
-            .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
-            .overlay { arrowOverlay(size: size) }
-            .overlay(alignment: .topTrailing) {
-                Button { arrowMode.toggle(); arrowStart = nil } label: {
-                    Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(arrowMode ? Color.black : Color.white)
-                        .padding(8)
-                        .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
-                }
-                .buttonStyle(.plain).padding(8).help("Draw move arrows")
-            }
-            .coordinateSpace(name: "board")
-            .gesture(dragGesture(cell: cell))
             .clipShape(RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.16), lineWidth: 1))
-            .rotation3DEffect(.degrees(settings.boardPerspective.tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.62)
-            .rotation3DEffect(.degrees(settings.boardPerspective.yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
-            .shadow(color: Color.black.opacity(0.58), radius: settings.boardPerspective == .cinematic ? 28 : 18, x: 0, y: settings.boardPerspective.depth)
-            .overlay(alignment: .bottom) {
-                if settings.boardPerspective != .flat {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(LinearGradient(colors: [Color(red: 0.32, green: 0.22, blue: 0.12), Color(red: 0.08, green: 0.07, blue: 0.06)], startPoint: .top, endPoint: .bottom))
-                        .frame(height: settings.boardPerspective.depth)
-                        .offset(y: settings.boardPerspective.depth)
-                        .allowsHitTesting(false)
-                }
-            }
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.16), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
