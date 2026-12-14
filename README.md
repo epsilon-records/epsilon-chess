@@ -15,6 +15,24 @@ Get the latest `EpsilonChess-<version>-macOS.zip` from
 [Releases](https://github.com/epsilon-records/epsilon-chess/releases) and unzip it. The app
 is not notarized yet: the first time, right-click **Epsilon Chess** and choose **Open**.
 
+## Screenshots
+
+Screenshots are captured from the running macOS app and iOS Simulator builds on GitHub-hosted
+Apple hardware. They are real application captures, not mockups.
+
+### macOS
+
+![Epsilon Chess running on macOS](docs/screenshots/macos-main.png)
+
+### iPhone and iPad
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/iphone-main.png" alt="Epsilon Chess running on iPhone" width="100%"></td>
+    <td width="50%"><img src="docs/screenshots/ipad-main.png" alt="Epsilon Chess running on iPad" width="100%"></td>
+  </tr>
+</table>
+
 ## Desktop experience
 
 Epsilon Chess now offers a dark graphite interface with warm amber accents, a dedicated match center, move history, engine explanations, and persistent board presentation settings. Choose between three board perspectives: **Classic 2D**, **Isometric 3D**, and **Cinematic 3D**. The 3D modes use native SwiftUI perspective transforms, so the board remains lightweight and interactive without a separate 3D runtime. Board materials, piece styles, coordinates, legal-move markers, and other appearance options remain configurable.
