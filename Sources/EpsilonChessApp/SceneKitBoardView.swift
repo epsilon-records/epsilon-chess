@@ -14,6 +14,7 @@ struct SceneKitBoardView: View {
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
+    let perspective: BoardPerspective
     let onSquareTap: (Int) -> Void
 
     var body: some View {
@@ -21,6 +22,7 @@ struct SceneKitBoardView: View {
             pieces: pieces,
             whiteAtBottom: whiteAtBottom,
             theme: theme,
+            perspective: perspective,
             onSquareTap: onSquareTap
         )
         .aspectRatio(1, contentMode: .fit)
@@ -60,6 +62,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
 
     private func updatePieces(in root: SCNNode) {
         SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if contextPerspective != perspective { SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective); contextPerspective = perspective }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -78,6 +81,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
         var onSquareTap: ((Int) -> Void)?
         var whiteAtBottom = true
+        var contextPerspective: BoardPerspective = .isometric
 
         @objc func handleClick(_ gesture: NSClickGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
@@ -159,6 +163,22 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 #endif
 
 private extension SceneKitBoardRepresentable {
+    static func updateCamera(root: SCNNode, perspective: BoardPerspective) {
+        guard let camera = root.childNode(withName: "board_camera", recursively: false),
+              let projection = camera.camera else { return }
+        switch perspective {
+        case .flat:
+            break
+        case .isometric:
+            camera.position = SCNVector3(0, 10.5, 11.5)
+            projection.fieldOfView = 42
+        case .cinematic:
+            camera.position = SCNVector3(0, 8.5, 9.5)
+            projection.fieldOfView = 49
+        }
+        camera.look(at: SCNVector3(0, 0, 0))
+    }
+
     static func updateBoard(root: SCNNode, theme: BoardTheme) {
         let colors = boardColors(theme)
         for row in 0..<8 {
@@ -197,6 +217,7 @@ private extension SceneKitBoardRepresentable {
         let camera = SCNCamera()
         camera.fieldOfView = 42
         let cameraNode = SCNNode()
+        cameraNode.name = "board_camera"
         cameraNode.camera = camera
         cameraNode.position = SCNVector3(0, 10.5, 11.5)
         cameraNode.look(at: SCNVector3(0, 0, 0))
