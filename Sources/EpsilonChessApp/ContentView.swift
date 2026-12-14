@@ -460,6 +460,7 @@ struct ClockView: View {
     }
 }
 
+/// Offline legal-continuation browser; exploration is isolated from the active game.
 struct OpeningExplorerView: View {
     @Bindable var model: GameModel
     @Environment(\.dismiss) private var dismiss
