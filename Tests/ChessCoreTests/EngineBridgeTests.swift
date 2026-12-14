@@ -114,6 +114,19 @@ final class EngineBridgeTests: XCTestCase {
     }
 
 
+    func testForkPreservesHistoryAndIsIndependent() {
+        var game = GameRecord()
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] {
+            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!), uci)
+        }
+        let fork = try! XCTUnwrap(game.fork(atPly: 5))
+        XCTAssertEqual(fork.moves.map(\\.uci), game.moves.map(\\.uci))
+        XCTAssertEqual(fork.opening, game.opening)
+        XCTAssertTrue(fork.play(fork.current.legalMoves().first { $0.uci == "g8f6" }!))
+        XCTAssertEqual(game.moves.count, 5, "exploration must not mutate the source game")
+        XCTAssertNil(game.fork(atPly: 6))
+    }
+
     func testOpeningBookAndNames() {
         let book = ProcedureEngine(limits: SearchLimits(maxDepth: 2, timeLimit: nil, useBook: true))
         XCTAssertEqual(book.decide(.start)?.source, .book)
