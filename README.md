@@ -7,7 +7,7 @@ look-ahead search and explains it with a seven-step procedure (threats, forks, p
 attacks, defense, least valuable unit, verification): the side panel shows which step
 decided the move, the line it expects, and where the search overruled the procedure.
 
-Made by [Epsilon Records](https://epsilonrecords.com). macOS 14 or later.
+[epsilonchess.com](https://epsilonchess.com) · Made by [Epsilon Records](https://epsilonrecords.com). macOS 14 or later.
 
 ## Download
 
@@ -98,9 +98,9 @@ The search plays the move. When it disagrees with the procedure, step 7 says so 
 the two: "The procedure's first choice was Bxe6 (-1.9); the search prefers f5 (-1.2)." Moves
 that win clearly more by force are labelled **Combination**.
 
-## The engine
+## Epsilon Engine
 
-There is one engine, written in Rust (`engine/`): the rules, the seven-step procedure and
+The **Epsilon Engine** is the chess engine powering Epsilon Chess. It is written in Rust (`engine/`): the rules, the seven-step procedure and
 its explanations, the look-ahead search and the game record. The app is a SwiftUI
 interface that calls it through a C interface (`engine/include/epsilon_engine.h`), so the
 app, the UCI program and the Elo gauntlet all play the same code.
