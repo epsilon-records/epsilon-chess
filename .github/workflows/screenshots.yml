@@ -40,21 +40,14 @@ jobs:
           test -s docs/screenshots/ipad-main.png
           file docs/screenshots/*.png
 
-      - name: Open pull request with screenshots
-        uses: peter-evans/create-pull-request@v7
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          branch: docs/generated-app-screenshots
-          delete-branch: true
-          commit-message: "docs: add captured macOS and iOS screenshots"
-          title: "docs: add native macOS and iOS screenshots"
-          body: |
-            Automated screenshot capture from the running Epsilon Chess application.
-
-            - macOS app capture
-            - iPhone Simulator capture
-            - iPad Simulator capture
-
-            Captures were produced by the macOS GitHub Actions runner. No mockups or generated images are used.
-          add-paths: |
-            docs/screenshots/*.png
+      - name: Commit screenshots to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/*.png
+          if git diff --cached --quiet; then
+            echo "Screenshots are already current."
+            exit 0
+          fi
+          git commit -m "docs: update macOS and iOS app screenshots"
+          git push origin HEAD:main
