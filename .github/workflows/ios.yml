@@ -29,7 +29,7 @@ jobs:
         run: scripts/build-engine.sh
 
       - name: Prepare app icon
-        run: scripts/prepare-ios-assets.sh
+        run: bash scripts/prepare-ios-assets.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
