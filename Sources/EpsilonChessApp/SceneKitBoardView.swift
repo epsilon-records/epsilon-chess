@@ -200,6 +200,54 @@ private extension SceneKitBoardRepresentable {
 
     static func updateOverlays(root: SCNNode, overlays: BoardOverlayState, whiteAtBottom: Bool) {
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
+        for (index, arrow) in overlays.arrows.enumerated() {
+            let fromRank = arrow.from / 8
+            let fromFile = arrow.from % 8
+            let toRank = arrow.to / 8
+            let toFile = arrow.to % 8
+            let fromRow = whiteAtBottom ? 7 - fromRank : fromRank
+            let fromColumn = whiteAtBottom ? fromFile : 7 - fromFile
+            let toRow = whiteAtBottom ? 7 - toRank : toRank
+            let toColumn = whiteAtBottom ? toFile : 7 - toFile
+            let start = SCNVector3(Float(fromColumn) - 3.5, 0.17, Float(fromRow) - 3.5)
+            let end = SCNVector3(Float(toColumn) - 3.5, 0.17, Float(toRow) - 3.5)
+            let dx = end.x - start.x
+            let dz = end.z - start.z
+            let length = sqrt(dx * dx + dz * dz)
+            if length > 0 {
+                let ux = dx / length
+                let uz = dz / length
+                let baseX = end.x - ux * 0.28
+                let baseZ = end.z - uz * 0.28
+                let px = -uz * 0.13
+                let pz = ux * 0.13
+                let color = platformColor(red: 1.0, green: 0.48, blue: 0.05, alpha: 0.92)
+
+                let lineSource = SCNGeometrySource(vertices: [start, end])
+                let lineElement = SCNGeometryElement(indices: [0, 1], primitiveType: .line)
+                let lineGeometry = SCNGeometry(sources: [lineSource], elements: [lineElement])
+                let lineMaterial = SCNMaterial()
+                lineMaterial.diffuse.contents = color
+                lineMaterial.emission.contents = color
+                lineGeometry.materials = [lineMaterial]
+                let lineNode = SCNNode(geometry: lineGeometry)
+                lineNode.name = "overlay_arrow_line_\(index)"
+                root.addChildNode(lineNode)
+
+                let vertices = [end, SCNVector3(baseX + px, 0.17, baseZ + pz), SCNVector3(baseX - px, 0.17, baseZ - pz)]
+                let headSource = SCNGeometrySource(vertices: vertices)
+                let headElement = SCNGeometryElement(indices: [0, 1, 2], primitiveType: .triangles)
+                let headGeometry = SCNGeometry(sources: [headSource], elements: [headElement])
+                let headMaterial = SCNMaterial()
+                headMaterial.diffuse.contents = color
+                headMaterial.emission.contents = color
+                headMaterial.isDoubleSided = true
+                headGeometry.materials = [headMaterial]
+                let headNode = SCNNode(geometry: headGeometry)
+                headNode.name = "overlay_arrow_head_\(index)"
+                root.addChildNode(headNode)
+            }
+        }
         for square in 0..<64 {
             let rank = square / 8
             let file = square % 8
