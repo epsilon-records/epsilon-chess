@@ -232,7 +232,7 @@ struct ContentView: View {
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
             Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
             Button { showingRepertoire = true } label: { toolbarButton("books.vertical", title: "REPERTOIRE") }
-            ShareLink(item: model.record.exportPGN()) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
+            ShareLink(item: model.record.exportPGN(headers: ["TimeControl": model.timeControl?.pgnValue ?? "-"])) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
             ShareLink(item: model.position.fen) { toolbarButton("doc.text", title: "EXPORT FEN") }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)

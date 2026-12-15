@@ -22,6 +22,13 @@ public extension GameRecord {
             headers[key] = value
         }
         headers["Result"] = resultToken
+        if start.fen != Position.startFEN {
+            headers["SetUp"] = "1"
+            headers["FEN"] = start.fen
+        } else {
+            headers.removeValue(forKey: "SetUp")
+            headers.removeValue(forKey: "FEN")
+        }
 
         let tags = headers.keys.sorted().map { key in
             "[\(key) \"\(Self.escapePGNHeader(headers[key] ?? ""))\"]"
