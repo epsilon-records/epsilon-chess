@@ -70,6 +70,7 @@ final class GameModel {
     private var drawOfferedAt: Int?
     private(set) var isConsideringDraw = false
     private(set) var storageError: String?
+    private(set) var archivedGames: [ArchivedGame] = []
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var evaluationGraph: [EvaluationPoint] = []
@@ -102,7 +103,14 @@ final class GameModel {
     private var gameID = 0
 
     init() {
+        archivedGames = Self.readArchivedGames()
         restoreSavedGame()
+    }
+
+    private static func readArchivedGames() -> [ArchivedGame] {
+        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
+              let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
+        return entries.sorted { $0.playedAt > $1.playedAt }
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
@@ -178,13 +186,8 @@ final class GameModel {
             return
         }
         UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
-    }
-
-    var archivedGames: [ArchivedGame] {
-        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
-              let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
-        return entries.sorted { $0.playedAt > $1.playedAt }
     }
 
     func deleteArchivedGame(id: String) {
@@ -194,6 +197,7 @@ final class GameModel {
             return
         }
         UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
     }
 
