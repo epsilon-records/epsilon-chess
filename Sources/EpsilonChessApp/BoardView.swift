@@ -1,6 +1,16 @@
 import ChessCore
 import SwiftUI
 
+struct BoardOverlayState {
+    let selectedSquare: Int?
+    let legalTargets: Set<Int>
+    let showLegalMoves: Bool
+    let lastMoveSquares: Set<Int>
+    let checkedKing: Int?
+    let hintSquares: Set<Int>
+    let arrows: [(from: Int, to: Int)]
+}
+
 struct BoardView: View {
     let model: GameModel
 
@@ -57,9 +67,34 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        onSquareTap: { boardFocused = true; keyboardSquare = $0; model.tap($0) }
+                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: arrows),
+                        onSquareTap: { square in
+                            boardFocused = true
+                            keyboardSquare = square
+                            if arrowMode {
+                                if let from = arrowStart {
+                                    if from == square { arrows.removeAll { $0.from == square } }
+                                    else { arrows.append((from: from, to: square)) }
+                                    arrowStart = nil
+                                } else {
+                                    arrowStart = square
+                                }
+                            } else {
+                                model.tap(square)
+                            }
+                        }
                     )
                     .frame(width: size, height: size)
+                    .overlay(alignment: .topTrailing) {
+                        Button { arrowMode.toggle(); arrowStart = nil } label: {
+                            Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(arrowMode ? Color.black : Color.white)
+                                .padding(8)
+                                .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
+                        }
+                        .buttonStyle(.plain).padding(8).help("Draw move arrows")
+                    }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 5))
