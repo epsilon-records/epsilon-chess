@@ -12,6 +12,14 @@ public struct TimeControl: Hashable, Sendable {
 
     public var seconds: Double { minutes * 60 }
 
+    /// PGN TimeControl header value, expressed in seconds rather than minutes.
+    public var pgnValue: String {
+        func compact(_ value: Double) -> String {
+            value.rounded() == value ? String(Int(value)) : String(value)
+        }
+        return "\(compact(seconds))+\(compact(increment))"
+    }
+
     /// For example "3+2" or "½+0".
     public var label: String {
         let m = minutes == 0.5 ? "½" : (minutes == minutes.rounded() ? String(Int(minutes)) : String(minutes))
