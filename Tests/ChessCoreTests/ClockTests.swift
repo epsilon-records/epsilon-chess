@@ -42,6 +42,48 @@ final class ClockTests: XCTestCase {
         XCTAssertNil(TimeControl.validated(minutes: 5, increment: .infinity))
     }
 
+    func testLearnedOpeningBookChoosesMostFrequentLegalMove() throws {
+        let position = Position.start
+        let e4 = position.legalMoves().first { $0.uci == "e2e4" }!
+        let d4 = position.legalMoves().first { $0.uci == "d2d4" }!
+        var book = LearnedOpeningBook()
+        book.record(position: position, move: e4)
+        book.record(position: position, move: d4)
+        book.record(position: position, move: e4)
+        XCTAssertEqual(book.bestMove(in: position)?.uci, "e2e4")
+        XCTAssertEqual(book.learnedPositionCount, 1)
+        XCTAssertEqual(book.learnedMoveCount, 3)
+
+        let data = try JSONEncoder().encode(book)
+        let restored = try JSONDecoder().decode(LearnedOpeningBook.self, from: data)
+        XCTAssertEqual(restored.bestMove(in: position)?.uci, "e2e4")
+        let sameOpeningPosition = Position(fen: Position.startFEN.replacingOccurrences(of: "0 1", with: "0 7"))!
+        XCTAssertEqual(restored.bestMove(in: sameOpeningPosition)?.uci, "e2e4")
+    }
+
+    func testLearnedOpeningBookRejectsIllegalMovesAndLimitsLearningToOpening() {
+        let position = Position.start
+        var book = LearnedOpeningBook()
+        book.record(position: position, move: Move(from: Sq.parse("a1")!, to: Sq.parse("a8")!))
+        XCTAssertEqual(book.learnedMoveCount, 0)
+
+        let latePosition = Position(fen: Position.startFEN.replacingOccurrences(of: "0 1", with: "0 21"))!
+        let legalMove = latePosition.legalMoves().first!
+        book.record(position: latePosition, move: legalMove)
+        XCTAssertNil(book.bestMove(in: latePosition))
+        XCTAssertEqual(book.learnedPositionCount, 0)
+    }
+
+    func testLearnedOpeningBookCanBeReset() {
+        let position = Position.start
+        let e4 = position.legalMoves().first { $0.uci == "e2e4" }!
+        var book = LearnedOpeningBook()
+        book.record(position: position, move: e4)
+        book.reset()
+        XCTAssertEqual(book.learnedPositionCount, 0)
+        XCTAssertNil(book.bestMove(in: position))
+    }
+
     func testEngineBudgetStaysInsideTheClock() {
         let blitz = TimeControl(minutes: 3, increment: 2)
         XCTAssertEqual(blitz.engineBudget(remaining: 180), 180.0 / 30 + 1.5, accuracy: 1e-9)
