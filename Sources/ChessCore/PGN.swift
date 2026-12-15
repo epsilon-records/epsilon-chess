@@ -62,11 +62,6 @@ public extension GameRecord {
                 tokens.append("{\(Self.escapePGNComment(comment))}")
             }
         }
-        for variation in variations where variation.startingPly == moves.count {
-            if let movetext = pgnMovetext(for: variation) {
-                tokens.append("(\(movetext))")
-            }
-        }
         tokens.append(resultToken)
 
         var lines: [String] = []
@@ -96,11 +91,11 @@ public extension GameRecord {
             guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
             }
-            let moveNumber = branch.current.fullmoveNumber
-            if branch.current.sideToMove == .white {
-                tokens.append("\(moveNumber).")
+            let ply = branch.moves.count
+            if ply.isMultiple(of: 2) {
+                tokens.append("\(ply / 2 + 1).")
             } else if offset == 0 {
-                tokens.append("\(moveNumber)...")
+                tokens.append("\(ply / 2 + 1)...")
             }
             tokens.append(branch.current.san(move))
             guard branch.play(move) else { return nil }
