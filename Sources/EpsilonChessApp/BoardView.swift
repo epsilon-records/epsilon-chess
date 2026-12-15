@@ -77,10 +77,16 @@ struct BoardView: View {
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
-                            if arrowMode {
+                            if squareAnnotationMode {
+                                model.toggleAnnotationSquare(square)
+                            } else if arrowMode {
                                 if let from = arrowStart {
-                                    if from == square { arrows.removeAll { $0.from == square } }
-                                    else { arrows.append((from: from, to: square)) }
+                                    if from == square {
+                                        model.removeAnnotationArrows(from: square)
+                                        arrows.removeAll { $0.from == square }
+                                    } else {
+                                        model.addAnnotationArrow(from: from, to: square)
+                                    }
                                     arrowStart = nil
                                 } else {
                                     arrowStart = square
