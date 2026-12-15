@@ -15,6 +15,7 @@ struct SceneKitBoardView: View {
     let whiteAtBottom: Bool
     let theme: BoardTheme
     let perspective: BoardPerspective
+    let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
 
     var body: some View {
@@ -23,6 +24,7 @@ struct SceneKitBoardView: View {
             whiteAtBottom: whiteAtBottom,
             theme: theme,
             perspective: perspective,
+            overlays: overlays,
             onSquareTap: onSquareTap
         )
         .aspectRatio(1, contentMode: .fit)
@@ -52,6 +54,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
     let whiteAtBottom: Bool
     let theme: BoardTheme
     let perspective: BoardPerspective
+    let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -68,6 +71,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -75,6 +79,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
@@ -122,6 +127,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
     let whiteAtBottom: Bool
     let theme: BoardTheme
     let perspective: BoardPerspective
+    let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -138,6 +144,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -145,6 +152,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
@@ -189,6 +197,66 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 #endif
 
 private extension SceneKitBoardRepresentable {
+
+    static func updateOverlays(root: SCNNode, overlays: BoardOverlayState, whiteAtBottom: Bool) {
+        root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
+        for square in 0..<64 {
+            let rank = square / 8
+            let file = square % 8
+            let row = whiteAtBottom ? 7 - rank : rank
+            let column = whiteAtBottom ? file : 7 - file
+            let x = Float(column) - 3.5
+            let z = Float(row) - 3.5
+            let highlight: (ScenePlatformColor, String)?
+            if overlays.checkedKing == square {
+                highlight = (platformColor(red: 0.95, green: 0.12, blue: 0.10, alpha: 0.48), "check")
+            } else if overlays.selectedSquare == square {
+                highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected")
+            } else if overlays.hintSquares.contains(square) {
+                highlight = (platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint")
+            } else if overlays.lastMoveSquares.contains(square) {
+                highlight = (platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last")
+            } else {
+                highlight = nil
+            }
+            if let (color, kind) = highlight {
+                let geometry = SCNBox(width: 0.96, height: 0.012, length: 0.96, chamferRadius: 0)
+                let material = SCNMaterial()
+                material.diffuse.contents = color
+                material.lightingModel = .constant
+                material.blendMode = .alpha
+                material.writesToDepthBuffer = false
+                geometry.materials = [material]
+                let node = SCNNode(geometry: geometry)
+                node.name = "overlay_\(kind)_\(square)"
+                node.position = SCNVector3(x, 0.068, z)
+                root.addChildNode(node)
+            }
+            if overlays.showLegalMoves && overlays.legalTargets.contains(square) {
+                if root.childNode(withName: "piece_\(rank)_\(file)", recursively: false) == nil {
+                    let geometry = SCNSphere(radius: 0.13)
+                    let material = SCNMaterial()
+                    material.diffuse.contents = platformGray(0.08, alpha: 0.32)
+                    material.lightingModel = .constant
+                    geometry.materials = [material]
+                    let node = SCNNode(geometry: geometry)
+                    node.name = "overlay_target_\(square)"
+                    node.position = SCNVector3(x, 0.11, z)
+                    root.addChildNode(node)
+                } else {
+                    let geometry = SCNTorus(ringRadius: 0.31, pipeRadius: 0.035)
+                    geometry.firstMaterial?.diffuse.contents = platformGray(0.08, alpha: 0.55)
+                    geometry.firstMaterial?.lightingModel = .constant
+                    let node = SCNNode(geometry: geometry)
+                    node.name = "overlay_target_\(square)"
+                    node.position = SCNVector3(x, 0.105, z)
+                    node.eulerAngles.x = Float.pi / 2
+                    root.addChildNode(node)
+                }
+            }
+        }
+    }
+
     static func updateCamera(root: SCNNode, perspective: BoardPerspective) {
         guard let camera = root.childNode(withName: "board_camera", recursively: false),
               let projection = camera.camera else { return }
