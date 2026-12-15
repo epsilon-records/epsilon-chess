@@ -182,7 +182,8 @@ final class EngineBridgeTests: XCTestCase {
         ])
         XCTAssertTrue(pgn.contains("[SetUp \"1\"]"), pgn)
         XCTAssertTrue(pgn.contains("[FEN \"\(start.fen)\"]"), pgn)
-        XCTAssertTrue(pgn.contains("(7... \\(start.san(blackMove)))"), pgn)
+        let expectedVariation = "(7... " + start.san(blackMove) + ")"
+        XCTAssertTrue(pgn.contains(expectedVariation), pgn)
     }
 
 }
