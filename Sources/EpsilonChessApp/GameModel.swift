@@ -143,8 +143,7 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        if record.result != nil {
-            archiveCompletedGame()
+        if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
         }
@@ -167,11 +166,11 @@ final class GameModel {
         storageError = nil
     }
 
-    private func archiveCompletedGame() {
-        guard let result else { return }
+    private func archiveCompletedGame() -> Bool {
+        guard let result else { return false }
         let id = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
         var entries = archivedGames
-        guard !entries.contains(where: { $0.id == id }) else { return }
+        guard !entries.contains(where: { $0.id == id }) else { return true }
         let entry = ArchivedGame(
             id: id,
             playedAt: Date(),
@@ -183,11 +182,12 @@ final class GameModel {
         if entries.count > 200 { entries = Array(entries.prefix(200)) }
         guard let data = try? JSONEncoder().encode(entries) else {
             storageError = "Completed game could not be encoded for storage."
-            return
+            return false
         }
         UserDefaults.standard.set(data, forKey: "archivedGames.v1")
         archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
+        return true
     }
 
     func deleteArchivedGame(id: String) {
