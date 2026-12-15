@@ -258,6 +258,8 @@ private extension SceneKitBoardRepresentable {
             let highlight: (ScenePlatformColor, String)?
             if overlays.checkedKing == square {
                 highlight = (platformColor(red: 0.95, green: 0.12, blue: 0.10, alpha: 0.48), "check")
+            } else if overlays.annotationSquares.contains(square) {
+                highlight = (platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation")
             } else if overlays.selectedSquare == square {
                 highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected")
             } else if overlays.hintSquares.contains(square) {
