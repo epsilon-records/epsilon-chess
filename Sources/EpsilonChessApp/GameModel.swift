@@ -437,6 +437,7 @@ final class GameModel {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
             now = Date()
         }
+        persistGame()
         return true
     }
 
@@ -450,6 +451,7 @@ final class GameModel {
         turnStart = nil
         remaining[side] = 0
         record.flagFell(side)
+        persistGame()
     }
 
     /// Stops both clocks, charging the side to move for the time used.
@@ -487,6 +489,7 @@ final class GameModel {
         promotionChoices = nil
         hint = nil
         record.resign(isLocalTwoPlayer ? position.sideToMove : humanColor)
+        persistGame()
     }
 
     /// Offers the engine a draw. It answers after a short search; one offer per move.
@@ -510,6 +513,7 @@ final class GameModel {
                 self.selected = nil
                 self.hint = nil
                 self.record.agreeDraw()
+                self.persistGame()
             } else {
                 self.drawOfferReply = "Draw declined. Your move."
             }
@@ -549,7 +553,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        persistGame()
     }
 
     func loadPosition(fen: String) -> Bool {
@@ -577,7 +581,7 @@ final class GameModel {
         turnStart = nil
         now = Date()
         if timeControl != nil { startClockTask() }
-        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        persistGame()
         engineMoveIfNeeded()
         return true
     }
@@ -610,6 +614,7 @@ final class GameModel {
         turnStart = nil
         now = Date()
         if timeControl != nil { startClockTask() }
+        persistGame()
         engineMoveIfNeeded()
     }
 
@@ -621,6 +626,7 @@ final class GameModel {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
             selected = nil
+            persistGame()
             engineMoveIfNeeded()
             return
         }
@@ -629,6 +635,7 @@ final class GameModel {
         selected = nil
         hint = nil
         lastDecision = nil
+        persistGame()
         engineMoveIfNeeded()
     }
 
