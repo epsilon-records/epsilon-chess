@@ -172,7 +172,7 @@ final class GameModel {
             guard let move = root.current.legalMoves().first(where: { $0.uci == uci }),
                   root.play(move) else { return false }
         }
-        var line = root
+        guard var line = root.fork(atPly: root.moves.count) else { return false }
         for uci in continuationMoves {
             guard let move = line.current.legalMoves().first(where: { $0.uci == uci }),
                   line.play(move) else { return false }
