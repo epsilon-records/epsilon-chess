@@ -135,8 +135,10 @@ final class AppSettings {
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
-    /// The computer plays known opening theory from its book.
+    /// The computer plays known opening theory from its built-in book.
     var useOpeningBook: Bool { didSet { defaults.set(useOpeningBook, forKey: "useOpeningBook") } }
+    /// Learn and reuse opening moves from games played locally on this device.
+    var learnOpeningMoves: Bool { didSet { defaults.set(learnOpeningMoves, forKey: "learnOpeningMoves") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
     var engineChoice: EngineChoice { didSet { defaults.set(engineChoice.rawValue, forKey: "engineChoice") } }
@@ -164,6 +166,7 @@ final class AppSettings {
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
+        learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         engineChoice = EngineChoice(rawValue: d.string(forKey: "engineChoice") ?? "") ?? .epsilon
         externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
@@ -186,7 +189,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "thinkingTime", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -204,10 +207,50 @@ final class AppSettings {
         showExplanations = true
         analysisSensitivity = .standard
         useOpeningBook = true
+        learnOpeningMoves = false
         thinkingTime = 1.5
         engineChoice = .epsilon
         externalEnginePath = ""
         multiPVLines = 3
         timeControlCode = ""
+    }
+}
+
+/// Device-local persistence for the optional learned opening book.
+@MainActor
+@Observable
+final class LearnedOpeningBookStore {
+    static let shared = LearnedOpeningBookStore()
+    private(set) var book: LearnedOpeningBook
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: "learnedOpeningBook.v1"),
+           let decoded = try? JSONDecoder().decode(LearnedOpeningBook.self, from: data) {
+            book = decoded
+        } else {
+            book = LearnedOpeningBook()
+        }
+    }
+
+    var learnedPositionCount: Int { book.learnedPositionCount }
+    var learnedMoveCount: Int { book.learnedMoveCount }
+
+    func record(position: Position, move: Move) {
+        book.record(position: position, move: move)
+        persist()
+    }
+
+    func bestMove(in position: Position) -> Move? {
+        book.bestMove(in: position)
+    }
+
+    func reset() {
+        book.reset()
+        persist()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(book) else { return }
+        UserDefaults.standard.set(data, forKey: "learnedOpeningBook.v1")
     }
 }
