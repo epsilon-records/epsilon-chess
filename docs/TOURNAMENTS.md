@@ -12,13 +12,15 @@ Runs Rust tests, a UCI smoke test, a perft assertion and a release build. It pub
 
 ### Elo gauntlet
 
-Run **Actions → Elo gauntlet → Run workflow**. Inputs:
+Run **Actions → Elo gauntlet → Run workflow**. The defaults are:
 
-- `levels`: space-separated Stockfish `UCI_Elo` levels.
-- `games`: even number of games per level; colors are reversed.
-- `tc`: fastchess time control, in seconds plus increment.
+- `levels`: `1700 1900 2100 2300` Stockfish `UCI_Elo` anchors.
+- `games`: 200 games per level, evenly split between colors.
+- `tc`: `10+0.1` (seconds plus increment).
 
-The workflow stores PGN games and metadata as a 90-day artifact. The fitted estimate is on Stockfish's approximate `UCI_Elo` scale and must not be presented as a CCRL or TCEC rating.
+The inputs remain configurable. The workflow stores PGN games and metadata as a 90-day artifact. The fitted estimate is on Stockfish's approximate `UCI_Elo` scale and must not be presented as a CCRL or TCEC rating. If Epsilon scores 95% or more against the strongest anchor, add stronger opponents and rerun; the estimate is not well bracketed at the top.
+
+The fitter's likelihood-ratio interval assumes independent games. Paired games sharing openings can be correlated, so treat the interval as approximate and potentially optimistic.
 
 ### One-off tournament
 
