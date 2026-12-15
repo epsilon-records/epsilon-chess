@@ -411,6 +411,7 @@ final class GameModel {
             reviewPly = nil
             reviewedPosition = nil
             reviewedLastMove = nil
+            loadPositionAnnotations()
             selected = nil
             return
         }
@@ -421,6 +422,7 @@ final class GameModel {
         reviewPly = target
         reviewedPosition = historical
         reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
+        loadPositionAnnotations()
         selected = nil
         pendingMove = nil
         promotionChoices = nil
@@ -551,6 +553,7 @@ final class GameModel {
             left = t + (record.moves.count >= 2 ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        loadPositionAnnotations()
         if let left { remaining[mover] = left }
         if timeControl != nil {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
