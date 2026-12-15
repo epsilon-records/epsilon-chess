@@ -315,6 +315,18 @@ public struct StepNote: Sendable, Identifiable {
     public var id: Int { step.rawValue }
 }
 
+public struct AnalysisVariation: Sendable, Identifiable {
+    public let rank: Int
+    public let evaluation: String?
+    public let line: String
+    public var id: Int { rank }
+    public init(rank: Int, evaluation: String?, line: String) {
+        self.rank = rank
+        self.evaluation = evaluation
+        self.line = line
+    }
+}
+
 public struct Decision: Sendable {
     public let move: Move
     public let san: String
@@ -325,9 +337,10 @@ public struct Decision: Sendable {
     public let line: String
     /// The search's evaluation for the mover, such as "+1.4" or "mate in 3"; nil when no search ran.
     public let evaluation: String?
+    public let variations: [AnalysisVariation]
 
     public init(move: Move, san: String, source: DecisionSource, summary: String,
-                notes: [StepNote], line: String, evaluation: String?) {
+                notes: [StepNote], line: String, evaluation: String?, variations: [AnalysisVariation] = []) {
         self.move = move
         self.san = san
         self.source = source
@@ -335,6 +348,7 @@ public struct Decision: Sendable {
         self.notes = notes
         self.line = line
         self.evaluation = evaluation
+        self.variations = variations
     }
 }
 
