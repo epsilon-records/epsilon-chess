@@ -141,6 +141,7 @@ final class AppSettings {
     var learnOpeningMoves: Bool { didSet { defaults.set(learnOpeningMoves, forKey: "learnOpeningMoves") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
+    var playingStyle: EnginePlayingStyle { didSet { defaults.set(playingStyle.rawValue, forKey: "playingStyle") } }
     var engineChoice: EngineChoice { didSet { defaults.set(engineChoice.rawValue, forKey: "engineChoice") } }
     var externalEnginePath: String { didSet { defaults.set(externalEnginePath, forKey: "externalEnginePath") } }
     var multiPVLines: Int { didSet { defaults.set(multiPVLines, forKey: "multiPVLines") } }
@@ -168,6 +169,7 @@ final class AppSettings {
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
         learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
+        playingStyle = EnginePlayingStyle(rawValue: d.object(forKey: "playingStyle") as? Int ?? 0) ?? .balanced
         engineChoice = EngineChoice(rawValue: d.string(forKey: "engineChoice") ?? "") ?? .epsilon
         externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
         multiPVLines = min(5, max(1, d.object(forKey: "multiPVLines") as? Int ?? 3))
@@ -184,12 +186,12 @@ final class AppSettings {
 
     /// Search limits for untimed games: deeper caps for longer thinking times.
     var untimedLimits: SearchLimits {
-        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook)
+        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook, playingStyle: playingStyle)
     }
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -209,6 +211,7 @@ final class AppSettings {
         useOpeningBook = true
         learnOpeningMoves = false
         thinkingTime = 1.5
+        playingStyle = .balanced
         engineChoice = .epsilon
         externalEnginePath = ""
         multiPVLines = 3

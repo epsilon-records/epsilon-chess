@@ -140,6 +140,9 @@ struct SettingsView: View {
                     Text(choice.name).tag(choice)
                 }
             }
+            if settings.engineChoice == .epsilon {
+                playingStylePicker
+            }
             if settings.engineChoice == .external {
                 HStack {
                     TextField("UCI executable path", text: $settings.externalEnginePath)
@@ -164,6 +167,7 @@ struct SettingsView: View {
                 }
             }
             #else
+            playingStylePicker
             Text("Epsilon Engine is used on iPhone and iPad. External executable engines are supported on macOS.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -178,6 +182,19 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+    }
+
+    private var playingStylePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Playing style", selection: $settings.playingStyle) {
+                ForEach(EnginePlayingStyle.allCases) { style in
+                    Text(style.name).tag(style)
+                }
+            }
+            Text(settings.playingStyle.explanation + " Profiles are qualitative; no Elo guarantee is implied.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     #if os(macOS)

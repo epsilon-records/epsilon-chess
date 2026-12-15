@@ -186,4 +186,10 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertTrue(pgn.contains(expectedVariation), pgn)
     }
 
+    func testPlayingStyleProfilesAreExplicitAndBalancedByDefault() {
+        XCTAssertEqual(SearchLimits.fixed(depth: 4).playingStyle, .balanced)
+        XCTAssertEqual(EnginePlayingStyle.allCases.count, 4)
+        XCTAssertTrue(EnginePlayingStyle.beginnerFriendly.explanation.contains("not a calibrated rating"))
+    }
+
 }
