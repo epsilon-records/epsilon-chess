@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pull requests get a fast paired smoke regression; manual runs retain the full sample.
+  REGRESSION_ROUNDS: ${{ github.event_name == 'pull_request' && '10' || '50' }}
+
 jobs:
   compare:
     runs-on: ubuntu-24.04
@@ -50,7 +54,7 @@ jobs:
             -engine cmd="/tmp/epsilon-baseline/engine/target/release/epsilon-engine" name=Baseline \
             -each tc=2+1 \
             -openings file=scripts/openings.epd format=epd order=random \
-            -rounds 50 -games 2 -repeat \
+            -rounds "$REGRESSION_ROUNDS" -games 2 -repeat \
             -concurrency 2 -recover \
             -pgnout file=games/regression.pgn
       - name: Analyze regression
