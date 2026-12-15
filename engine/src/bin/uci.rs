@@ -534,3 +534,66 @@ fn perft(board: &mut Board, depth: u32) {
     }
     send(&format!("perft {depth}: {total} nodes in {} ms", start.elapsed().as_millis()));
 }
+
+
+#[cfg(test)]
+mod time_management_tests {
+    use super::*;
+
+    fn durations(g: &Go) -> (u64, u64) {
+        let (soft, hard) = g.times.expect("clock limits should be set");
+        (soft.as_millis() as u64, hard.as_millis() as u64)
+    }
+
+    #[test]
+    fn fixed_movetime_reserves_move_overhead() {
+        let mut board = Board::from_fen(START_FEN).unwrap();
+        let mut options = Options::default();
+        options.move_overhead = 50;
+        let g = parse_go(&["movetime", "1000"], &mut board, &options);
+        assert_eq!(durations(&g), (950, 950));
+    }
+
+    #[test]
+    fn clock_allocation_respects_increment_and_hard_cap() {
+        let mut board = Board::from_fen(START_FEN).unwrap();
+        let options = Options::default();
+        let g = parse_go(&["wtime", "60000", "winc", "2000", "movestogo", "30"], &mut board, &options);
+        let (soft, hard) = durations(&g);
+        assert!(soft > 0);
+        assert!(hard >= soft);
+        assert!(hard <= 24_000);
+    }
+
+    #[test]
+    fn low_clock_never_allocates_more_than_available_after_overhead() {
+        let mut board = Board::from_fen(START_FEN).unwrap();
+        let mut options = Options::default();
+        options.move_overhead = 100;
+        let g = parse_go(&["wtime", "150", "winc", "0", "movestogo", "10"], &mut board, &options);
+        let (soft, hard) = durations(&g);
+        assert!(soft >= 1);
+        assert!(hard >= soft);
+        assert!(hard <= 50);
+    }
+
+    #[test]
+    fn black_clock_is_used_when_black_is_to_move() {
+        let mut board = Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1").unwrap();
+        let options = Options::default();
+        let g = parse_go(&["wtime", "50000", "btime", "12000", "binc", "500"], &mut board, &options);
+        let (soft, hard) = durations(&g);
+        assert!(soft > 0 && hard >= soft);
+        assert!(hard <= 4_800);
+    }
+
+    #[test]
+    fn node_time_mode_uses_deterministic_node_budget() {
+        let mut board = Board::from_fen(START_FEN).unwrap();
+        let mut options = Options::default();
+        options.nodestime = 100;
+        let g = parse_go(&["wtime", "30000", "winc", "0", "movestogo", "30"], &mut board, &options);
+        assert!(g.times.is_none());
+        assert!(g.limits.nodes.unwrap() > 0);
+    }
+}
