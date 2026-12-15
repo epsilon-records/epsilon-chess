@@ -156,4 +156,30 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertEqual(game.opening?.eco, "C50")
         XCTAssertTrue(game.opening?.name.hasPrefix("Italian Game") ?? false)
     }
+
+    func testPGNExportsValidatedAlternativeVariations() {
+        var game = GameRecord()
+        for uci in ["e2e4", "e7e5"] {
+            XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!))
+        }
+        let pgn = game.exportPGN(variations: [
+            PGNVariation(startingPly: 0, moves: ["d2d4", "d7d5"]),
+            PGNVariation(startingPly: 1, moves: ["c7c5"]),
+            PGNVariation(startingPly: 0, moves: ["e2e5"])
+        ])
+        XCTAssertTrue(pgn.contains("1. e4 (1. d4 d5) (1... c5) e5 *"), pgn)
+        XCTAssertFalse(pgn.contains("e2e5"), pgn)
+    }
+
+    func testPGNVariationUsesCustomFENAndBlackToMove() {
+        let start = Position(fen: "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7")!
+        let game = GameRecord(start: start)
+        let pgn = game.exportPGN(variations: [
+            PGNVariation(startingPly: 0, moves: ["e8e7"])
+        ])
+        XCTAssertTrue(pgn.contains("[SetUp \"1\"]"), pgn)
+        XCTAssertTrue(pgn.contains("[FEN \"\(start.fen)\"]"), pgn)
+        XCTAssertTrue(pgn.contains("7... Ke7"), pgn)
+    }
+
 }

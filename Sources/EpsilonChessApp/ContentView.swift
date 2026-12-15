@@ -658,6 +658,11 @@ struct OpeningExplorerView: View {
                     Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
+                    if let pgn = model.explorerPGN {
+                        ShareLink(item: pgn) {
+                            Label("Share PGN with variation", systemImage: "square.and.arrow.up")
+                        }
+                    }
                 }
                 Section("Legal continuations") {
                     if model.explorerLegalMoves.isEmpty {

@@ -1,8 +1,20 @@
 import Foundation
 
+/// A legal alternative line that branches from a ply in the exported main game.
+/// Moves use UCI notation so the exporter can validate them and produce canonical SAN.
+public struct PGNVariation: Sendable, Equatable {
+    public let startingPly: Int
+    public let moves: [String]
+
+    public init(startingPly: Int, moves: [String]) {
+        self.startingPly = startingPly
+        self.moves = moves
+    }
+}
+
 public extension GameRecord {
     /// Export this game as a PGN tag section and movetext.
-    func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:]) -> String {
+    func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:], variations: [PGNVariation] = []) -> String {
         let resultToken: String
         if result == nil { resultToken = "*" }
         else if result?.winner == .white { resultToken = "1-0" }
@@ -41,6 +53,11 @@ public extension GameRecord {
         for (index, san) in sanMoves.enumerated() {
             if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
             tokens.append(san)
+            for variation in variations where variation.startingPly == index {
+                if let movetext = pgnMovetext(for: variation) {
+                    tokens.append("(\(movetext))")
+                }
+            }
             if let comment = commentsByPly[index + 1], !comment.isEmpty {
                 tokens.append("{\(Self.escapePGNComment(comment))}")
             }
@@ -60,6 +77,30 @@ public extension GameRecord {
         }
         if !line.isEmpty { lines.append(line) }
         return tags + "\n\n" + lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Replays an alternative from the exact branch point. Invalid or empty branches are omitted.
+    private func pgnMovetext(for variation: PGNVariation) -> String? {
+        guard variation.startingPly >= 0,
+              variation.startingPly <= moves.count,
+              !variation.moves.isEmpty,
+              var branch = fork(atPly: variation.startingPly) else { return nil }
+
+        var tokens: [String] = []
+        for (offset, uci) in variation.moves.enumerated() {
+            guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
+                return nil
+            }
+            let ply = branch.moves.count
+            if ply.isMultiple(of: 2) {
+                tokens.append("\(ply / 2 + 1).")
+            } else if offset == 0 {
+                tokens.append("\(ply / 2 + 1)...")
+            }
+            tokens.append(branch.current.san(move))
+            guard branch.play(move) else { return nil }
+        }
+        return tokens.joined(separator: " ")
     }
 
     private static var pgnDateFormatter: DateFormatter {
