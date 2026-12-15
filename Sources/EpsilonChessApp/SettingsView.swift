@@ -132,6 +132,14 @@ struct SettingsView: View {
                         .textFieldStyle(.roundedBorder)
                     Button("Choose…", action: chooseExternalEngine)
                 }
+                Picker("Principal variations", selection: $settings.multiPVLines) {
+                    ForEach(1...5, id: \.self) { count in
+                        Text(count == 1 ? "1 line" : "\(count) lines").tag(count)
+                    }
+                }
+                Text("Requests up to five ranked analysis lines from UCI engines that support MultiPV. Engines without support continue with one line.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Text("Choose a UCI-compatible engine executable. The selected engine is used for play, hints and game analysis. Epsilon Engine remains available as the default.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
