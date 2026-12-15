@@ -230,25 +230,23 @@ final class GameModel {
     }
 
     var annotatedPGN: String {
-        let base = record.exportPGN(headers: ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"])
-        let cleanNote = annotationNote
-            .replacingOccurrences(of: "{", with: "(")
-            .replacingOccurrences(of: "}", with: ")")
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let squareTag = annotationSquares.sorted().map { "G\(Sq.name($0))" }.joined(separator: ",")
-        let arrowTag = annotationArrows.map { "G\(Sq.name($0.from))\(Sq.name($0.to))" }.joined(separator: ",")
-        let tags = [squareTag.isEmpty ? nil : "[%csl \(squareTag)]",
-                    arrowTag.isEmpty ? nil : "[%cal \(arrowTag)]"].compactMap { $0 }
-        guard !cleanNote.isEmpty || !tags.isEmpty else { return base }
-        let comment = "{\(([cleanNote] + tags).joined(separator: " "))}"
-        let resultToken: String
-        if record.result == nil { resultToken = "*" }
-        else if record.result?.winner == .white { resultToken = "1-0" }
-        else if record.result?.winner == .black { resultToken = "0-1" }
-        else { resultToken = "1/2-1/2" }
-        guard base.hasSuffix(resultToken) else { return base }
-        return String(base.dropLast(resultToken.count)) + comment + " " + resultToken
+        var comments: [Int: String] = [:]
+        for ply in 0...record.moves.count {
+            let prefix = record.moves.prefix(ply).map(\.uci).joined(separator: " ")
+            let key = [record.start.fen, prefix].joined(separator: "|")
+            guard let annotation = annotationsByPosition[key] else { continue }
+            let squareTag = annotation.squares.sorted().map { "G\(Sq.name($0))" }.joined(separator: ",")
+            let arrowTag = annotation.arrows.map { "G\(Sq.name($0.from))\(Sq.name($0.to))" }.joined(separator: ",")
+            let tags = [squareTag.isEmpty ? nil : "[%csl \(squareTag)]",
+                        arrowTag.isEmpty ? nil : "[%cal \(arrowTag)]"].compactMap { $0 }
+            let note = annotation.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let comment = ([note] + tags).filter { !$0.isEmpty }.joined(separator: " ")
+            if !comment.isEmpty { comments[ply] = comment }
+        }
+        return record.exportPGN(
+            headers: ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"],
+            commentsByPly: comments
+        )
     }
 
     private var annotationPositionKey: String {
