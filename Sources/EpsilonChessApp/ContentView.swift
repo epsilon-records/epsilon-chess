@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var showingFENEditor = false
     @State private var showingRepertoire = false
     @State private var showingOpeningExplorer = false
+    @State private var showingGameLibrary = false
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
@@ -93,6 +94,10 @@ struct ContentView: View {
         .sheet(isPresented: $showingOpeningExplorer) {
             OpeningExplorerView(model: model)
                 .frame(minWidth: 360, minHeight: 420)
+        }
+        .sheet(isPresented: $showingGameLibrary) {
+            GameLibraryView(model: model)
+                .frame(minWidth: 420, minHeight: 420)
         }
         .sheet(isPresented: $showingFENEditor) {
             NavigationStack {
@@ -227,6 +232,7 @@ struct ContentView: View {
                 Button("Local Two-Player Game") { model.newLocalGame() }
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
+                Button("Game Library…") { showingGameLibrary = true }
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
