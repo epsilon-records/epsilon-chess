@@ -7,12 +7,13 @@ struct AppChessEngine: Sendable {
     let limits: SearchLimits
     let choice: EngineChoice
     let executablePath: String
+    let multiPV: Int
 
     func decide(_ position: Position) -> Decision? {
         if choice == .external {
             #if os(macOS)
             if !executablePath.isEmpty,
-               let decision = UCIProcessEngine(path: executablePath, limits: limits).decide(position) {
+               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV).decide(position) {
                 return decision
             }
             let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
@@ -78,6 +79,7 @@ private final class UCIOutputBuffer: @unchecked Sendable {
 private struct UCIProcessEngine {
     let path: String
     let limits: SearchLimits
+    let multiPV: Int
 
     func decide(_ position: Position) -> Decision? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
@@ -119,6 +121,7 @@ private struct UCIProcessEngine {
             }
             guard handshakeComplete else { return nil }
 
+            try send("setoption name MultiPV value \(min(5, max(1, multiPV)))")
             try send("isready")
             let readyDeadline = Date().addingTimeInterval(8)
             var ready = false
@@ -137,6 +140,7 @@ private struct UCIProcessEngine {
 
             var evaluation: String?
             var pv: [String] = []
+            var rankedLines: [Int: (evaluation: String?, pv: [String])] = [:]
             let searchTimeout = max(30, (limits.timeLimit ?? 0) + 15)
             let searchDeadline = Date().addingTimeInterval(searchTimeout)
             var bestMove: String?
@@ -145,15 +149,19 @@ private struct UCIProcessEngine {
                 let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
                 guard let first = tokens.first else { continue }
                 if first == "info" {
+                    let rank = tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil } ?? 1
+                    var lineEvaluation: String?
                     if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
-                            evaluation = String(format: "%.2f", cp / 100)
+                            lineEvaluation = String(format: "%.2f", cp / 100)
                         } else if tokens[score + 1] == "mate" {
-                            evaluation = "mate in \(tokens[score + 2])"
+                            lineEvaluation = "mate in \(tokens[score + 2])"
                         }
                     }
                     if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {
-                        pv = Array(tokens[(pvIndex + 1)...])
+                        let linePV = Array(tokens[(pvIndex + 1)...])
+                        rankedLines[rank] = (lineEvaluation, linePV)
+                        if rank == 1 { evaluation = lineEvaluation; pv = linePV }
                     }
                 } else if first == "bestmove", tokens.count > 1 {
                     bestMove = tokens[1]
@@ -169,9 +177,21 @@ private struct UCIProcessEngine {
                 guard let next = pvGame.current.legalMoves().first(where: { $0.uci == token }),
                       pvGame.play(next) else { break }
             }
+            let variations = rankedLines.keys.sorted().compactMap { rank -> AnalysisVariation? in
+                guard let entry = rankedLines[rank] else { return nil }
+                var lineGame = GameRecord(start: position)
+                for token in entry.pv {
+                    guard let next = lineGame.current.legalMoves().first(where: { $0.uci == token }),
+                          lineGame.play(next) else { break }
+                }
+                let sanLine = lineGame.sanMoves.joined(separator: " ")
+                guard !sanLine.isEmpty else { return nil }
+                return AnalysisVariation(rank: rank, evaluation: entry.evaluation, line: sanLine)
+            }
             return Decision(move: move, san: position.san(move), source: .quiet,
                             summary: "Selected by \(engineName).", notes: [],
-                            line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation)
+                            line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation,
+                            variations: variations)
         } catch {
             return nil
         }
