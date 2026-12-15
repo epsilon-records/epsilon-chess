@@ -666,6 +666,23 @@ struct GameAnalysisPanel: View {
         }
     }
 
+    private var ratedMoves: [MoveAnalysis] {
+        model.moveAnalysis.filter { $0.classification != "Unrated" }
+    }
+
+    private var bestMoveRate: Int? {
+        guard !ratedMoves.isEmpty else { return nil }
+        let best = ratedMoves.filter { $0.classification == "Best" }.count
+        return Int((Double(best) / Double(ratedMoves.count) * 100).rounded())
+    }
+
+    private var criticalMoments: [MoveAnalysis] {
+        model.moveAnalysis
+            .filter { $0.classification == "Mistake" || $0.classification == "Blunder" }
+            .sorted { ($0.pawnLoss ?? 0) > ($1.pawnLoss ?? 0) }
+            .prefix(3).map { $0 }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -693,6 +710,46 @@ struct GameAnalysisPanel: View {
                     .font(.caption).foregroundStyle(.red)
             }
             if !model.moveAnalysis.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(model.result?.description ?? "Game reviewed")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("\\(model.moveAnalysis.count) moves analyzed")
+                                .font(.system(size: 9)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if let rate = bestMoveRate {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("\\(rate)%").font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                                Text("Best-move rate").font(.system(size: 8)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if !criticalMoments.isEmpty {
+                        Text("KEY MOMENTS").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.amber)
+                        ForEach(criticalMoments) { moment in
+                            Button { model.reviewMove(moment.ply) } label: {
+                                HStack(spacing: 7) {
+                                    Text("Move \\(moment.ply)").font(.system(size: 9, design: .monospaced))
+                                    Text(moment.san).font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    Text(moment.classification).font(.system(size: 9))
+                                    Spacer()
+                                    if let loss = moment.pawnLoss {
+                                        Text(String(format: "-%.2f", loss)).font(.system(size: 9, design: .monospaced))
+                                    }
+                                    Image(systemName: "arrow.up.right").font(.system(size: 8))
+                                }
+                                .foregroundStyle(.primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text("Best-move rate is a rough share of numerically rated moves classified Best, not a standardized chess accuracy score.")
+                        .font(.system(size: 8)).foregroundStyle(.secondary)
+                }
+                .padding(10)
+                .background(EpsilonPalette.background, in: RoundedRectangle(cornerRadius: 9))
                 HStack(spacing: 10) {
                     ForEach(["Best", "Inaccuracy", "Mistake", "Blunder", "Unrated"], id: \.self) { label in
                         let count = model.moveAnalysis.filter { $0.classification == label }.count
