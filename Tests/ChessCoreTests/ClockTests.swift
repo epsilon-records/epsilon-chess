@@ -52,6 +52,26 @@ final class ClockTests: XCTestCase {
         XCTAssertTrue(escaped.contains("[White \"A \\\"quoted\\\" name\"]"))
     }
 
+    func testPGNExportIncludesTimeControlInStandardSeconds() {
+        XCTAssertEqual(TimeControl(minutes: 5, increment: 3).pgnValue, "300+3")
+        XCTAssertEqual(TimeControl(minutes: 0.5, increment: 0.5).pgnValue, "30+0.5")
+    }
+
+    func testPGNExportPreservesCustomFENStart() {
+        let fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+        let game = GameRecord(start: Position(fen: fen)!)
+        let pgn = game.exportPGN()
+        XCTAssertTrue(pgn.contains("[SetUp \"1\"]"))
+        XCTAssertTrue(pgn.contains("[FEN \"\(fen)\"]"))
+        XCTAssertEqual(try? PGNImporter.importGame(pgn).game.start.fen, fen)
+    }
+
+    func testPGNExportOmitsSetupForStandardStart() {
+        let pgn = GameRecord().exportPGN()
+        XCTAssertFalse(pgn.contains("[SetUp "))
+        XCTAssertFalse(pgn.contains("[FEN "))
+    }
+
     func testPGNExportUsesAdjudicatedResult() {
         var game = GameRecord()
         game.resign(.white)
