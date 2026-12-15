@@ -553,6 +553,9 @@ final class GameModel {
         }
         guard record.play(move) else { return false }
         loadPositionAnnotations()
+        if learnMove && settings.learnOpeningMoves {
+            LearnedOpeningBookStore.shared.record(position: positionBefore, move: move)
+        }
         if let left { remaining[mover] = left }
         if timeControl != nil {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
