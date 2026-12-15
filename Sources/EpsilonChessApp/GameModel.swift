@@ -307,6 +307,23 @@ final class GameModel {
 
     var position: Position { reviewedPosition ?? record.current }
     var explorerPosition: Position? { explorerRecord?.current }
+    /// PGN for the current isolated exploration, with its continuation exported as an
+    /// alternative branch from the saved main-line prefix. The active game is never mutated.
+    var explorerPGN: String? {
+        guard !explorerContinuationUCI.isEmpty,
+              let start = Position(fen: explorerStartFEN) else { return nil }
+        var prefix = GameRecord(start: start)
+        for uci in explorerPrefixMoves {
+            guard let move = prefix.current.legalMoves().first(where: { $0.uci == uci }),
+                  prefix.play(move) else { return nil }
+        }
+        let branch = PGNVariation(startingPly: prefix.moves.count, moves: explorerContinuationUCI)
+        return prefix.exportPGN(
+            headers: ["Annotator": "Epsilon Chess"],
+            variations: [branch]
+        )
+    }
+
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
     var explorerContinuationSAN: [String] {
         guard let root = explorerRoot, let line = explorerRecord else { return [] }
