@@ -173,9 +173,9 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 |---|---|---|
 | Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
 | Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (GitHub-hosted Ubuntu) |
-| Elo gauntlet | manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (runners.io) |
-| Engine tournament | manual | configurable Stockfish head-to-head tournament (runners.io) |
-| Strength regression | engine pull requests | paired candidate-versus-baseline match (runners.io) |
+| Elo gauntlet | manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (GitHub-hosted Ubuntu runner) |
+| Engine tournament | manual | configurable Stockfish head-to-head tournament (GitHub-hosted Ubuntu runner) |
+| Strength regression | engine pull requests | paired candidate-versus-baseline match (GitHub-hosted Ubuntu runner) |
 | Release | tag `v*` or manually | macOS application package, checksums and GitHub release |
 
 Linux engine CI and tournament workflows use GitHub-hosted `ubuntu-24.04` runners. The SwiftUI build uses GitHub-hosted macOS.
