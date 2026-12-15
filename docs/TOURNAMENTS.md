@@ -2,12 +2,7 @@
 
 ## Runners
 
-Linux engine CI and tournament jobs use runners.io's GitHub Actions labels:
-
-- `runnersio-4vcpu-ubuntu-2404` for Rust tests, UCI builds, Elo gauntlets and paired regression matches.
-- GitHub-hosted `macos-15` remains in `build.yml` for SwiftUI app builds. runners.io does not offer macOS runners.
-
-Before enabling these jobs, connect the GitHub account or organization to runners.io and grant the GitHub App access to this repository. The workflow runner labels alone do not install or authorize the service. Setup: https://www.runners.io/setup
+Linux engine CI and tournament jobs use GitHub-hosted `ubuntu-24.04` runners. The SwiftUI app build continues to use GitHub-hosted `macos-15` runners in `build.yml`. No external runner service or GitHub App installation is required.
 
 ## Workflows
 
