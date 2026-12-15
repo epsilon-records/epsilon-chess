@@ -535,7 +535,7 @@ final class GameModel {
         analysisTotal = positions.count
         analysisError = nil
         isAnalyzing = true
-        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath)
+        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []
@@ -623,7 +623,7 @@ final class GameModel {
             // decide() can take about twice its budget (a search, then a re-score), so it gets half.
             engine = AppChessEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
                                                      useBook: settings.useOpeningBook),
-                                    choice: settings.engineChoice, executablePath: settings.externalEnginePath)
+                                    choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         }
         let timed = timeControl != nil
         isThinking = true
