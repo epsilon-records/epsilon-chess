@@ -7,12 +7,12 @@ on:
     inputs:
       levels:
         description: "Stockfish UCI_Elo levels, space-separated"
-        default: "1320 1500 1700"
+        default: "1700 1900 2100 2300"
         required: true
         type: string
       games:
         description: "Games per level (even; both colors)"
-        default: "100"
+        default: "200"
         required: true
         type: string
       tc:
@@ -46,9 +46,9 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || '1320 1500 1700' }}
-          GAMES: ${{ inputs.games || '4' }}
-          TC: ${{ inputs.tc || '2+0.05' }}
+          LEVELS: ${{ inputs.levels || '1700 1900 2100 2300' }}
+          GAMES: ${{ inputs.games || '200' }}
+          TC: ${{ inputs.tc || '10+0.1' }}
         run: |
           STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
           bash scripts/run_tournament.sh \
