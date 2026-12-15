@@ -747,15 +747,28 @@ struct GameAnalysisPanel: View {
                         Text("KEY MOMENTS").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.amber)
                         ForEach(criticalMoments) { moment in
                             Button { model.reviewMove(moment.ply) } label: {
-                                HStack(spacing: 7) {
-                                    Text("Move \\(moment.ply)").font(.system(size: 9, design: .monospaced))
-                                    Text(moment.san).font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                    Text(moment.classification).font(.system(size: 9))
-                                    Spacer()
-                                    if let loss = moment.pawnLoss {
-                                        Text(String(format: "-%.2f", loss)).font(.system(size: 9, design: .monospaced))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 7) {
+                                        Text("Move \(moment.ply)").font(.system(size: 9, design: .monospaced))
+                                        Text(moment.san).font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                        Text(moment.classification).font(.system(size: 9))
+                                        Spacer()
+                                        if let loss = moment.pawnLoss {
+                                            Text(String(format: "-%.2f", loss)).font(.system(size: 9, design: .monospaced))
+                                        }
+                                        Image(systemName: "arrow.up.right").font(.system(size: 8))
                                     }
-                                    Image(systemName: "arrow.up.right").font(.system(size: 8))
+                                    if let best = moment.bestMove, best != moment.san {
+                                        Text("Engine preferred \(best).")
+                                            .font(.system(size: 9, weight: .medium))
+                                            .foregroundStyle(EpsilonPalette.amber)
+                                    }
+                                    if let lesson = moment.lesson {
+                                        Text(lesson)
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                                 .foregroundStyle(.primary)
                             }
