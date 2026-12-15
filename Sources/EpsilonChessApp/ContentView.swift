@@ -570,7 +570,7 @@ struct OpeningExplorerView: View {
                     if let position = model.explorerPosition {
                         Text(position.fen).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
-                    Text(model.explorerMoves.isEmpty ? "No continuation selected." : model.explorerMoves.joined(separator: " "))
+                    Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
@@ -624,7 +624,12 @@ struct OpeningExplorerView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
-                                        if model.promoteExplorerVariation() { dismiss() }
+                                        let loaded = model.loadExplorerVariation(
+                                            startFEN: variation.gameStartFEN,
+                                            prefixMoves: variation.prefixMoves,
+                                            continuationMoves: variation.continuationMoves
+                                        )
+                                        if loaded && model.promoteExplorerVariation() { dismiss() }
                                     }
                                     .buttonStyle(.borderedProminent)
                                 }
