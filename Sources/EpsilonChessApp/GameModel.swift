@@ -23,6 +23,17 @@ struct ArchivedGame: Codable, Identifiable, Sendable {
     let pgn: String
 }
 
+struct BoardAnnotationArrow: Codable, Equatable, Sendable {
+    let from: Int
+    let to: Int
+}
+
+private struct BoardPositionAnnotation: Codable, Sendable {
+    var squares: Set<Int> = []
+    var arrows: [BoardAnnotationArrow] = []
+    var note: String = ""
+}
+
 struct EvaluationPoint: Identifiable, Sendable {
     let ply: Int
     let whiteScore: Double
@@ -71,6 +82,10 @@ final class GameModel {
     private(set) var isConsideringDraw = false
     private(set) var storageError: String?
     private(set) var archivedGames: [ArchivedGame] = []
+    private(set) var annotationSquares: Set<Int> = []
+    private(set) var annotationArrows: [BoardAnnotationArrow] = []
+    private(set) var annotationNote = ""
+    private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var evaluationGraph: [EvaluationPoint] = []
@@ -104,7 +119,12 @@ final class GameModel {
 
     init() {
         archivedGames = Self.readArchivedGames()
+        if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
+           let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
+            annotationsByPosition = saved
+        }
         restoreSavedGame()
+        loadPositionAnnotations()
     }
 
     private static func readArchivedGames() -> [ArchivedGame] {
@@ -209,6 +229,62 @@ final class GameModel {
         loadImportedGame(imported)
     }
 
+    private var annotationPositionKey: String {
+        [record.start.fen, record.moves.prefix(reviewPly ?? record.moves.count).map(\.uci).joined(separator: " ")].joined(separator: "|")
+    }
+
+    private func loadPositionAnnotations() {
+        let annotation = annotationsByPosition[annotationPositionKey] ?? BoardPositionAnnotation()
+        annotationSquares = annotation.squares
+        annotationArrows = annotation.arrows
+        annotationNote = annotation.note
+    }
+
+    private func savePositionAnnotations() {
+        annotationsByPosition[annotationPositionKey] = BoardPositionAnnotation(
+            squares: annotationSquares,
+            arrows: annotationArrows,
+            note: annotationNote
+        )
+        guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
+        UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
+    }
+
+    func toggleAnnotationSquare(_ square: Int) {
+        guard (0..<64).contains(square) else { return }
+        if annotationSquares.contains(square) { annotationSquares.remove(square) }
+        else { annotationSquares.insert(square) }
+        savePositionAnnotations()
+    }
+
+    func addAnnotationArrow(from: Int, to: Int) {
+        guard (0..<64).contains(from), (0..<64).contains(to), from != to else { return }
+        let arrow = BoardAnnotationArrow(from: from, to: to)
+        if annotationArrows.contains(arrow) {
+            annotationArrows.removeAll { $0 == arrow }
+        } else {
+            annotationArrows.append(arrow)
+        }
+        savePositionAnnotations()
+    }
+
+    func removeAnnotationArrows(from square: Int) {
+        annotationArrows.removeAll { $0.from == square }
+        savePositionAnnotations()
+    }
+
+    func setAnnotationNote(_ note: String) {
+        annotationNote = String(note.prefix(1000))
+        savePositionAnnotations()
+    }
+
+    func clearPositionAnnotations() {
+        annotationSquares.removeAll()
+        annotationArrows.removeAll()
+        annotationNote = ""
+        savePositionAnnotations()
+    }
+
     var position: Position { reviewedPosition ?? record.current }
     var explorerPosition: Position? { explorerRecord?.current }
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
@@ -267,6 +343,7 @@ final class GameModel {
         isConsideringDraw = false
         record = line
         reviewMove(nil)
+        loadPositionAnnotations()
         selected = nil
         pendingMove = nil
         premove = nil
