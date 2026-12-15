@@ -1,8 +1,13 @@
 name: Release
 
 # Publish a GitHub Release first (for example, v1.6.0). This workflow then builds
-# both Apple platforms and attaches the resulting packages to that same release.
+# both Apple platforms and standalone UCI engines for other chess GUIs.
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/build-uci-release.sh'
+      - 'engine/**'
   release:
     types: [published]
   push:
@@ -19,7 +24,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'pull_request' && 'pr-validation' || github.ref_name) }}
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
@@ -34,7 +39,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
 
       - name: Select Xcode
         run: |
@@ -44,6 +49,17 @@ jobs:
       - name: Build Rust engine
         run: scripts/build-engine.sh
 
+      - name: Build standalone universal macOS UCI engine
+        run: bash scripts/build-uci-release.sh macos
+
+      - name: Upload standalone macOS engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-engine-macos-universal
+          path: dist/epsilon-engine-macos-universal
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run tests
         run: |
           (cd engine && cargo test --release)
@@ -51,7 +67,7 @@ jobs:
 
       - name: Bundle macOS app
         env:
-          VERSION: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+          VERSION: ${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'pull_request' && '0.0.0' || github.ref_name) }}
           BUILD: ${{ github.run_number }}
         run: |
           VERSION="${VERSION#v}" scripts/bundle-app.sh
@@ -62,11 +78,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-release
-          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}-macOS.zip
+          path: release-assets/EpsilonChess-*-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-engine:
+    name: Build standalone Linux UCI engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Build and smoke-test Linux UCI engine
+        run: bash scripts/build-uci-release.sh linux
+
+      - name: Upload standalone Linux engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-engine-linux-x86_64
+          path: dist/epsilon-engine-linux-x86_64
           if-no-files-found: error
           retention-days: 14
 
   ios:
+    if: github.event_name != 'pull_request'
     name: Build iOS release archive
     runs-on: macos-15
     timeout-minutes: 50
@@ -74,7 +115,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
 
       - name: Select Xcode and install XcodeGen
         run: |
@@ -122,9 +163,10 @@ jobs:
           retention-days: 14
 
   publish-assets:
+    if: github.event_name != 'pull_request'
     name: Attach build outputs to GitHub Release
     runs-on: ubuntu-latest
-    needs: [macos, ios]
+    needs: [macos, ios, linux-engine]
     steps:
       - name: Download macOS package
         uses: actions/download-artifact@v4
@@ -136,6 +178,18 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ios-release
+          path: release-assets
+
+      - name: Download macOS UCI engine
+        uses: actions/download-artifact@v4
+        with:
+          name: epsilon-engine-macos-universal
+          path: release-assets
+
+      - name: Download Linux UCI engine
+        uses: actions/download-artifact@v4
+        with:
+          name: epsilon-engine-linux-x86_64
           path: release-assets
 
       - name: Generate SHA-256 checksums
