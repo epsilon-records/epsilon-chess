@@ -57,6 +57,8 @@ final class ClockTests: XCTestCase {
         let data = try JSONEncoder().encode(book)
         let restored = try JSONDecoder().decode(LearnedOpeningBook.self, from: data)
         XCTAssertEqual(restored.bestMove(in: position)?.uci, "e2e4")
+        let sameOpeningPosition = Position(fen: Position.startFEN.replacingOccurrences(of: "0 1", with: "0 7"))!
+        XCTAssertEqual(restored.bestMove(in: sameOpeningPosition)?.uci, "e2e4")
     }
 
     func testLearnedOpeningBookRejectsIllegalMovesAndLimitsLearningToOpening() {
