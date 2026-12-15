@@ -112,19 +112,25 @@ private struct UCIProcessEngine {
 
             try send("uci")
             var engineName = "External UCI engine"
-            var supportsMultiPV = false
+            var multiPVMaximum = 1
             let handshakeDeadline = Date().addingTimeInterval(8)
             var handshakeComplete = false
             while Date() < handshakeDeadline,
                   let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow)) {
                 if line.hasPrefix("id name ") { engineName = String(line.dropFirst(8)) }
-                if line.lowercased().hasPrefix("option name multipv ") { supportsMultiPV = true }
+                let optionTokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+                if line.lowercased().hasPrefix("option name multipv "),
+                   let maxIndex = optionTokens.firstIndex(of: "max"),
+                   maxIndex + 1 < optionTokens.count {
+                    multiPVMaximum = max(1, Int(optionTokens[maxIndex + 1]) ?? 1)
+                }
                 if line == "uciok" { handshakeComplete = true; break }
             }
             guard handshakeComplete else { return nil }
 
-            if supportsMultiPV && multiPV > 1 {
-                try send("setoption name MultiPV value \(min(5, max(1, multiPV)))")
+            let requestedMultiPV = min(5, max(1, multiPV))
+            if multiPVMaximum > 1 && requestedMultiPV > 1 {
+                try send("setoption name MultiPV value \(min(requestedMultiPV, multiPVMaximum))")
             }
             try send("isready")
             let readyDeadline = Date().addingTimeInterval(8)
