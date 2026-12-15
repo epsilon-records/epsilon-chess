@@ -198,6 +198,8 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
     let perspective: BoardPerspective
     let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
+    let onBeginDrag: (Int) -> Bool
+    let onDrop: (Int, Int?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -226,6 +228,8 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 
     func updateUIView(_ view: SCNView, context: Context) {
         context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.onBeginDrag = onBeginDrag
+        context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
