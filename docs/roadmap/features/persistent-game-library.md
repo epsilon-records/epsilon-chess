@@ -1,19 +1,19 @@
 # Persistent game library
 
-## Goal
-Automatically save completed and in-progress games locally; restore the active game after relaunch; provide search, sorting, deletion and safe migration.
+## Implemented behavior
+- Active games are saved after every move, including untimed games.
+- Timed games also persist clock values during play.
+- Version 2 snapshots preserve custom starting FEN, time control, both clocks, player color and local two-player mode.
+- Version 1 active-game snapshots remain readable and migrate on the next save.
+- Completed games are archived locally with PGN, result, date and time-control metadata.
+- The library supports newest-first sorting, search, review/reopen, PGN sharing and deletion.
+- The archive is capped at 200 completed games.
+- Encoding and archived-PGN reopen errors are surfaced in the game-library UI.
 
-## Acceptance criteria
-- Game state survives app relaunch;
-- interrupted games resume accurately;
-- games can be browsed and deleted;
-- storage failures are surfaced without data loss.
+## Privacy and storage
+- Game snapshots and the archive remain in local app preferences; no game data is uploaded.
+- UserDefaults does not expose a synchronous write-failure result, so low-level disk-full durability cannot be guaranteed by this implementation.
 
-## Implementation notes
-- Keep the existing native SwiftUI macOS/iOS experience and Rust chess engine architecture.
-- Preserve chess-rule correctness and platform parity where applicable.
-- Add automated unit/integration tests and update user documentation.
-- Do not claim completion until the feature is implemented and its acceptance criteria are verified.
-
-## Status
-This draft PR establishes the feature scope and acceptance criteria. Implementation and tests are the follow-up work for this feature PR.
+## Validation
+- macOS and iOS CI validate compilation and core engine tests.
+- Manual relaunch, timed-clock recovery, local two-player recovery and library interaction should be checked on installed macOS/iOS builds before release.
