@@ -101,6 +101,13 @@ struct SettingsView: View {
             Toggle("Enable premoves", isOn: $settings.enablePremoves)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
+            Picker("Analysis sensitivity", selection: $settings.analysisSensitivity) {
+                ForEach(AnalysisSensitivity.allCases) { level in
+                    Text(level.name).tag(level)
+                }
+            }
+            Text("Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated.")
+                .font(.footnote).foregroundStyle(.secondary)
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
             HStack {
                 Spacer()

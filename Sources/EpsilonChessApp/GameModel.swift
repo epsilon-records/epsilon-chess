@@ -559,13 +559,14 @@ final class GameModel {
                 // Engine scores are side-to-move relative. Normalize every point to White's view.
                 return EvaluationPoint(ply: ply, whiteScore: ply.isMultiple(of: 2) ? score : -score)
             }
+            let thresholds = self.settings.analysisSensitivity.thresholds
             self.moveAnalysis = sans.indices.map { ply in
                 let before = Self.numericEvaluation(evaluations[ply])
                 let after = Self.numericEvaluation(evaluations[ply + 1]).map { -$0 }
                 let loss = before.flatMap { expected in after.map { max(0, expected - $0) } }
                 let classification: String
                 if let loss {
-                    classification = loss < 0.25 ? "Best" : (loss < 0.60 ? "Inaccuracy" : (loss < 1.50 ? "Mistake" : "Blunder"))
+                    classification = loss < thresholds.inaccuracy ? "Best" : (loss < thresholds.mistake ? "Inaccuracy" : (loss < thresholds.blunder ? "Mistake" : "Blunder"))
                 } else {
                     classification = "Unrated"
                 }
