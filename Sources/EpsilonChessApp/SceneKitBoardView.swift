@@ -250,7 +250,7 @@ private extension SceneKitBoardRepresentable {
                     let node = SCNNode(geometry: geometry)
                     node.name = "overlay_target_\(square)"
                     node.position = SCNVector3(x, 0.105, z)
-                    node.eulerAngles.x = CGFloat.pi / 2
+                    node.eulerAngles.x = .pi / 2
                     root.addChildNode(node)
                 }
             }
