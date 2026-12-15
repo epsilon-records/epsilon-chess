@@ -543,6 +543,8 @@ struct GameLibraryView: View {
                         systemImage: "books.vertical",
                         description: Text("Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess.")
                     )
+                } else if visibleGames.isEmpty {
+                    ContentUnavailableView("No matching games", systemImage: "magnifyingglass")
                 } else {
                     ForEach(visibleGames) { game in
                         VStack(alignment: .leading, spacing: 7) {
