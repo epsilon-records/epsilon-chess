@@ -9,6 +9,7 @@ struct BoardOverlayState {
     let checkedKing: Int?
     let hintSquares: Set<Int>
     let arrows: [(from: Int, to: Int)]
+    let annotationSquares: Set<Int>
 }
 
 struct BoardView: View {
@@ -18,6 +19,9 @@ struct BoardView: View {
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
     @State private var arrowMode = false
+    @State private var squareAnnotationMode = false
+    @State private var showingNoteEditor = false
+    @State private var noteDraft = ""
     @State private var arrowStart: Int?
     @State private var arrows: [(from: Int, to: Int)] = []
     @State private var keyboardSquare = 0
@@ -26,6 +30,7 @@ struct BoardView: View {
     private let settings = AppSettings.shared
     private var light: Color { settings.boardTheme.light }
     private var dark: Color { settings.boardTheme.dark }
+    private var displayArrows: [(from: Int, to: Int)] { model.annotationArrows.map { (from: $0.from, to: $0.to) } + arrows }
 
     var body: some View {
         GeometryReader { geo in
@@ -49,8 +54,9 @@ struct BoardView: View {
                     .frame(width: size, height: size)
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
+                    .overlay(alignment: .topLeading) { annotationControls }
                     .overlay(alignment: .topTrailing) {
-                        Button { arrowMode.toggle(); arrowStart = nil } label: {
+                        Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
                             Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(arrowMode ? Color.black : Color.white)
@@ -67,14 +73,20 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: arrows),
+                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
-                            if arrowMode {
+                            if squareAnnotationMode {
+                                model.toggleAnnotationSquare(square)
+                            } else if arrowMode {
                                 if let from = arrowStart {
-                                    if from == square { arrows.removeAll { $0.from == square } }
-                                    else { arrows.append((from: from, to: square)) }
+                                    if from == square {
+                                        model.removeAnnotationArrows(from: square)
+                                        arrows.removeAll { $0.from == square }
+                                    } else {
+                                        model.addAnnotationArrow(from: from, to: square)
+                                    }
                                     arrowStart = nil
                                 } else {
                                     arrowStart = square
@@ -86,7 +98,7 @@ struct BoardView: View {
                     )
                     .frame(width: size, height: size)
                     .overlay(alignment: .topTrailing) {
-                        Button { arrowMode.toggle(); arrowStart = nil } label: {
+                        Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
                             Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(arrowMode ? Color.black : Color.white)
@@ -95,9 +107,15 @@ struct BoardView: View {
                         }
                         .buttonStyle(.plain).padding(8).help("Draw move arrows")
                     }
+                    .overlay(alignment: .topLeading) { annotationControls }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 5))
+            .alert("Position note", isPresented: $showingNoteEditor) {
+                TextField("Add a note", text: $noteDraft)
+                Button("Save") { model.setAnnotationNote(noteDraft) }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Notes are saved with this position on this device.") }
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.16), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -133,6 +151,24 @@ struct BoardView: View {
         }
     }
 
+
+    private var annotationControls: some View {
+        HStack(spacing: 5) {
+            Button { squareAnnotationMode.toggle(); arrowMode = false; arrowStart = nil } label: {
+                Image(systemName: squareAnnotationMode ? "square.fill" : "square.dashed")
+                    .foregroundStyle(squareAnnotationMode ? Color.white : Color.primary)
+                    .padding(7).background(squareAnnotationMode ? Color.purple : Color.primary.opacity(0.12), in: Circle())
+            }.buttonStyle(.plain).help("Highlight squares")
+            Button { noteDraft = model.annotationNote; showingNoteEditor = true } label: {
+                Image(systemName: "note.text").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
+            }.buttonStyle(.plain).help("Edit position note")
+            if !model.annotationSquares.isEmpty || !model.annotationArrows.isEmpty || !model.annotationNote.isEmpty {
+                Button { model.clearPositionAnnotations(); arrows.removeAll() } label: {
+                    Image(systemName: "eraser").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
+                }.buttonStyle(.plain).help("Clear position annotations")
+            }
+        }.padding(8)
+    }
 
     private func moveKeyboardCursor(horizontal: Int, vertical: Int) {
         let fileDelta = model.whiteAtBottom ? horizontal : -horizontal
@@ -192,7 +228,7 @@ struct BoardView: View {
     private func arrowOverlay(size: CGFloat) -> some View {
         Canvas { context, canvasSize in
             let cell = size / 8
-            for arrow in arrows {
+            for arrow in displayArrows {
                 let start = center(of: arrow.from, cell: cell)
                 let end = center(of: arrow.to, cell: cell)
                 var path = Path()
@@ -251,6 +287,7 @@ struct BoardView: View {
         ZStack {
             Rectangle().fill(isLight ? light : dark)
             if isLastMove { Rectangle().fill(Color.yellow.opacity(0.35)) }
+            if model.annotationSquares.contains(s) { Rectangle().fill(Color.purple.opacity(0.32)) }
             if boardFocused && settings.boardPerspective == .flat && keyboardSquare == s {
                 RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
             }
@@ -291,10 +328,11 @@ struct BoardView: View {
         .onTapGesture {
             boardFocused = true
             keyboardSquare = s
-            if arrowMode {
+            if squareAnnotationMode { model.toggleAnnotationSquare(s) }
+            else if arrowMode {
                 if let from = arrowStart {
-                    if from == s { arrows.removeAll { $0.from == s } }
-                    else { arrows.append((from: from, to: s)) }
+                    if from == s { model.removeAnnotationArrows(from: s); arrows.removeAll { $0.from == s } }
+                    else { model.addAnnotationArrow(from: from, to: s) }
                     arrowStart = nil
                 } else { arrowStart = s }
             } else { model.tap(s) }

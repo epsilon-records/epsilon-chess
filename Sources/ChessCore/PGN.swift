@@ -2,7 +2,7 @@ import Foundation
 
 public extension GameRecord {
     /// Export this game as a PGN tag section and movetext.
-    func exportPGN(headers additionalHeaders: [String: String] = [:]) -> String {
+    func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:]) -> String {
         let resultToken: String
         if result == nil { resultToken = "*" }
         else if result?.winner == .white { resultToken = "1-0" }
@@ -35,9 +35,15 @@ public extension GameRecord {
         }.joined(separator: "\n")
 
         var tokens: [String] = []
+        if let openingComment = commentsByPly[0], !openingComment.isEmpty {
+            tokens.append("{\(Self.escapePGNComment(openingComment))}")
+        }
         for (index, san) in sanMoves.enumerated() {
             if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
             tokens.append(san)
+            if let comment = commentsByPly[index + 1], !comment.isEmpty {
+                tokens.append("{\(Self.escapePGNComment(comment))}")
+            }
         }
         tokens.append(resultToken)
 
@@ -62,6 +68,13 @@ public extension GameRecord {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy.MM.dd"
         return formatter
+    }
+
+    private static func escapePGNComment(_ value: String) -> String {
+        value.replacingOccurrences(of: "}", with: ")")
+            .replacingOccurrences(of: "{", with: "(")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
     }
 
     private static func escapePGNHeader(_ value: String) -> String {

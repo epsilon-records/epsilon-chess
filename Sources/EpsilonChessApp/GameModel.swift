@@ -23,6 +23,17 @@ struct ArchivedGame: Codable, Identifiable, Sendable {
     let pgn: String
 }
 
+struct BoardAnnotationArrow: Codable, Equatable, Sendable {
+    let from: Int
+    let to: Int
+}
+
+private struct BoardPositionAnnotation: Codable, Sendable {
+    var squares: Set<Int> = []
+    var arrows: [BoardAnnotationArrow] = []
+    var note: String = ""
+}
+
 struct EvaluationPoint: Identifiable, Sendable {
     let ply: Int
     let whiteScore: Double
@@ -71,6 +82,10 @@ final class GameModel {
     private(set) var isConsideringDraw = false
     private(set) var storageError: String?
     private(set) var archivedGames: [ArchivedGame] = []
+    private(set) var annotationSquares: Set<Int> = []
+    private(set) var annotationArrows: [BoardAnnotationArrow] = []
+    private(set) var annotationNote = ""
+    private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var evaluationGraph: [EvaluationPoint] = []
@@ -104,7 +119,12 @@ final class GameModel {
 
     init() {
         archivedGames = Self.readArchivedGames()
+        if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
+           let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
+            annotationsByPosition = saved
+        }
         restoreSavedGame()
+        loadPositionAnnotations()
     }
 
     private static func readArchivedGames() -> [ArchivedGame] {
@@ -176,7 +196,7 @@ final class GameModel {
             playedAt: Date(),
             result: result.description,
             timeControl: timeControl?.label,
-            pgn: record.exportPGN(headers: ["TimeControl": timeControl?.pgnValue ?? "-"])
+            pgn: annotatedPGN
         )
         entries.insert(entry, at: 0)
         if entries.count > 200 { entries = Array(entries.prefix(200)) }
@@ -207,6 +227,82 @@ final class GameModel {
             return
         }
         loadImportedGame(imported)
+    }
+
+    var annotatedPGN: String {
+        var comments: [Int: String] = [:]
+        for ply in 0...record.moves.count {
+            let prefix = record.moves.prefix(ply).map(\.uci).joined(separator: " ")
+            let key = [record.start.fen, prefix].joined(separator: "|")
+            guard let annotation = annotationsByPosition[key] else { continue }
+            let squareTag = annotation.squares.sorted().map { "G\(Sq.name($0))" }.joined(separator: ",")
+            let arrowTag = annotation.arrows.map { "G\(Sq.name($0.from))\(Sq.name($0.to))" }.joined(separator: ",")
+            let tags = [squareTag.isEmpty ? nil : "[%csl \(squareTag)]",
+                        arrowTag.isEmpty ? nil : "[%cal \(arrowTag)]"].compactMap { $0 }
+            let note = annotation.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let comment = ([note] + tags).filter { !$0.isEmpty }.joined(separator: " ")
+            if !comment.isEmpty { comments[ply] = comment }
+        }
+        return record.exportPGN(
+            headers: ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"],
+            commentsByPly: comments
+        )
+    }
+
+    private var annotationPositionKey: String {
+        [record.start.fen, record.moves.prefix(reviewPly ?? record.moves.count).map(\.uci).joined(separator: " ")].joined(separator: "|")
+    }
+
+    private func loadPositionAnnotations() {
+        let annotation = annotationsByPosition[annotationPositionKey] ?? BoardPositionAnnotation()
+        annotationSquares = annotation.squares
+        annotationArrows = annotation.arrows
+        annotationNote = annotation.note
+    }
+
+    private func savePositionAnnotations() {
+        annotationsByPosition[annotationPositionKey] = BoardPositionAnnotation(
+            squares: annotationSquares,
+            arrows: annotationArrows,
+            note: annotationNote
+        )
+        guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
+        UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
+    }
+
+    func toggleAnnotationSquare(_ square: Int) {
+        guard (0..<64).contains(square) else { return }
+        if annotationSquares.contains(square) { annotationSquares.remove(square) }
+        else { annotationSquares.insert(square) }
+        savePositionAnnotations()
+    }
+
+    func addAnnotationArrow(from: Int, to: Int) {
+        guard (0..<64).contains(from), (0..<64).contains(to), from != to else { return }
+        let arrow = BoardAnnotationArrow(from: from, to: to)
+        if annotationArrows.contains(arrow) {
+            annotationArrows.removeAll { $0 == arrow }
+        } else {
+            annotationArrows.append(arrow)
+        }
+        savePositionAnnotations()
+    }
+
+    func removeAnnotationArrows(from square: Int) {
+        annotationArrows.removeAll { $0.from == square }
+        savePositionAnnotations()
+    }
+
+    func setAnnotationNote(_ note: String) {
+        annotationNote = String(note.prefix(1000))
+        savePositionAnnotations()
+    }
+
+    func clearPositionAnnotations() {
+        annotationSquares.removeAll()
+        annotationArrows.removeAll()
+        annotationNote = ""
+        savePositionAnnotations()
     }
 
     var position: Position { reviewedPosition ?? record.current }
@@ -267,6 +363,7 @@ final class GameModel {
         isConsideringDraw = false
         record = line
         reviewMove(nil)
+        loadPositionAnnotations()
         selected = nil
         pendingMove = nil
         premove = nil
@@ -312,6 +409,7 @@ final class GameModel {
             reviewPly = nil
             reviewedPosition = nil
             reviewedLastMove = nil
+            loadPositionAnnotations()
             selected = nil
             return
         }
@@ -322,6 +420,7 @@ final class GameModel {
         reviewPly = target
         reviewedPosition = historical
         reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
+        loadPositionAnnotations()
         selected = nil
         pendingMove = nil
         promotionChoices = nil
@@ -452,6 +551,7 @@ final class GameModel {
             left = t + (record.moves.count >= 2 ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        loadPositionAnnotations()
         if let left { remaining[mover] = left }
         if timeControl != nil {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
@@ -645,13 +745,16 @@ final class GameModel {
         if record.adjudication != nil {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
+            loadPositionAnnotations()
             selected = nil
             persistGame()
             engineMoveIfNeeded()
             return
         }
         record.undo()
+        loadPositionAnnotations()
         if !isLocalTwoPlayer && position.sideToMove != humanColor { record.undo() }
+        loadPositionAnnotations()
         selected = nil
         hint = nil
         lastDecision = nil

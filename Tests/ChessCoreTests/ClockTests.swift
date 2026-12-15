@@ -94,6 +94,12 @@ final class ClockTests: XCTestCase {
         let pgn = game.exportPGN(headers: ["White": "Nate", "Black": "Epsilon"])
         XCTAssertTrue(pgn.contains("[White \"Nate\"]"))
         XCTAssertTrue(pgn.contains("1. e4 e5 2. Nf3 Nc6 *"))
+        let annotated = game.exportPGN(commentsByPly: [
+            0: "Opening setup",
+            2: "[%csl Ge4] [%cal Ge2e4]"
+        ])
+        XCTAssertTrue(annotated.contains("{Opening setup}"))
+        XCTAssertTrue(annotated.contains("1. e4 e5 {[%csl Ge4] [%cal Ge2e4]} 2. Nf3 Nc6 *"))
         let escaped = GameRecord().exportPGN(headers: ["White": "A \"quoted\" name"])
         XCTAssertTrue(escaped.contains("[White \"A \\\"quoted\\\" name\"]"))
     }
