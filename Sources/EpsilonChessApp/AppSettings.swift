@@ -99,6 +99,20 @@ enum EngineChoice: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The player's preferences, kept in UserDefaults.
+enum AnalysisSensitivity: String, CaseIterable, Identifiable {
+    case lenient, standard, strict
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+    var thresholds: (inaccuracy: Double, mistake: Double, blunder: Double) {
+        switch self {
+        case .lenient: (0.40, 0.80, 2.00)
+        case .standard: (0.25, 0.60, 1.50)
+        case .strict: (0.15, 0.40, 1.00)
+        }
+    }
+}
+
+
 @MainActor
 @Observable
 final class AppSettings {
@@ -120,6 +134,7 @@ final class AppSettings {
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
+    var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
     /// The computer plays known opening theory from its book.
     var useOpeningBook: Bool { didSet { defaults.set(useOpeningBook, forKey: "useOpeningBook") } }
     /// Seconds the computer thinks per move in untimed games.
@@ -146,6 +161,7 @@ final class AppSettings {
         allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
+        analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         engineChoice = EngineChoice(rawValue: d.string(forKey: "engineChoice") ?? "") ?? .epsilon
@@ -168,7 +184,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "useOpeningBook", "thinkingTime", "engineChoice", "externalEnginePath", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "thinkingTime", "engineChoice", "externalEnginePath", "timeControl"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -184,6 +200,7 @@ final class AppSettings {
         allowTakebacks = false
         enablePremoves = true
         showExplanations = true
+        analysisSensitivity = .standard
         useOpeningBook = true
         thinkingTime = 1.5
         engineChoice = .epsilon
