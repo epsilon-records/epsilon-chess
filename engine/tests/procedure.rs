@@ -201,7 +201,7 @@ fn playing_style_profiles_are_bounded_and_repeatable() {
     assert_eq!(PlayingStyle::Balanced.skill_level(), 20);
     assert!(PlayingStyle::BeginnerFriendly.skill_level() < PlayingStyle::Balanced.skill_level());
     assert_eq!(PlayingStyle::from_code(99), PlayingStyle::Balanced);
-    let board = Board::start();
+    let mut board = Board::start();
     for style in PlayingStyle::ALL {
         let mut limits = ProcedureLimits::fixed(4);
         limits.style = style;
