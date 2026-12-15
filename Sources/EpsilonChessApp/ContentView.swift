@@ -518,10 +518,25 @@ struct ClockView: View {
 struct GameLibraryView: View {
     @Bindable var model: GameModel
     @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+
+    private var visibleGames: [ArchivedGame] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return model.archivedGames }
+        return model.archivedGames.filter {
+            $0.result.localizedCaseInsensitiveContains(query) ||
+            ($0.timeControl?.localizedCaseInsensitiveContains(query) ?? false) ||
+            $0.pgn.localizedCaseInsensitiveContains(query)
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                if let error = model.storageError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.red)
+                }
                 if model.archivedGames.isEmpty {
                     ContentUnavailableView(
                         "No completed games yet",
@@ -529,7 +544,7 @@ struct GameLibraryView: View {
                         description: Text("Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess.")
                     )
                 } else {
-                    ForEach(model.archivedGames) { game in
+                    ForEach(visibleGames) { game in
                         VStack(alignment: .leading, spacing: 7) {
                             Text(game.result)
                                 .font(.headline)
@@ -565,6 +580,7 @@ struct GameLibraryView: View {
                 }
             }
             .navigationTitle("Game Library")
+            .searchable(text: $searchText, prompt: "Search games")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
