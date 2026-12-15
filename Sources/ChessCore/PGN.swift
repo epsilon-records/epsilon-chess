@@ -62,6 +62,11 @@ public extension GameRecord {
                 tokens.append("{\(Self.escapePGNComment(comment))}")
             }
         }
+        for variation in variations where variation.startingPly == moves.count {
+            if let movetext = pgnMovetext(for: variation) {
+                tokens.append("(\\(movetext))")
+            }
+        }
         tokens.append(resultToken)
 
         var lines: [String] = []
