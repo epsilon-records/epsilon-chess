@@ -74,14 +74,14 @@ final class ClockTests: XCTestCase {
             XCTAssertTrue(original.play(move))
         }
         let originalMoves = original.sanMoves
-        var branch = original.fork(atPly: 2)!
+        var branch = original.fork(atPly: 1)!
         guard let continuation = branch.current.legalMoves().first(where: { $0.uci == "c7c5" }) else {
             XCTFail("Expected Sicilian continuation")
             return
         }
         XCTAssertTrue(branch.play(continuation))
         XCTAssertEqual(original.sanMoves, originalMoves)
-        XCTAssertEqual(branch.sanMoves, ["e4", "e5", "c5"])
+        XCTAssertEqual(branch.sanMoves, ["e4", "c5"])
     }
 
     func testPGNExportIncludesMovesAndEscapedHeaders() {
