@@ -19,7 +19,7 @@ The pull-request regression match is a screening test, not a merge gate based on
 
 ## Operational defaults
 
-- Linux x86-64, runners.io 4-vCPU Ubuntu 24.04.
+- Linux x86-64, GitHub-hosted Ubuntu 24.04.
 - One thread and 16 MB hash per engine for the Stockfish gauntlet.
 - Two concurrent games.
 - Paired openings with both colors.
