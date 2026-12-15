@@ -883,6 +883,13 @@ struct GameAnalysisPanel: View {
             .prefix(3).map { $0 }
     }
 
+    /// Repeated engine procedure explanations across the most consequential mistakes.
+    private var keyLessons: [(text: String, count: Int)] {
+        let grouped = Dictionary(grouping: criticalMoments.compactMap(\.lesson).filter { !$0.isEmpty }, by: { $0 })
+        return grouped.map { (text: $0.key, count: $0.value.count) }
+            .sorted { $0.count == $1.count ? $0.text < $1.text : $0.count > $1.count }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -956,6 +963,21 @@ struct GameAnalysisPanel: View {
                                 .foregroundStyle(.primary)
                             }
                             .buttonStyle(.plain)
+                        }
+                    }
+                    if !keyLessons.isEmpty {
+                        Text("RECURRING ENGINE LESSONS")
+                            .font(.system(size: 8, weight: .bold)).tracking(1.2)
+                            .foregroundStyle(EpsilonPalette.amber)
+                        ForEach(Array(keyLessons.enumerated()), id: \.offset) { _, lesson in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text("\(lesson.count)×")
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                Text(lesson.text)
+                                    .font(.system(size: 9))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                     Text("Best-move rate is a rough share of numerically rated moves classified Best, not a standardized chess accuracy score.")
