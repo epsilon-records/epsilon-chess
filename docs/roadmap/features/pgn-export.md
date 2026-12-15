@@ -1,18 +1,16 @@
 # PGN export
 
-## Goal
-Export games as standards-compliant PGN, including headers, result, time control, starting position and optional comments/annotations.
+## Implemented behavior
+- Export games through the native SwiftUI share/save interface.
+- Export SAN movetext and the final result with escaped standard tag pairs.
+- Include `SetUp` and `FEN` tags when a game starts from a custom position.
+- Include the standard `TimeControl` header in seconds plus increment; untimed games use `-`.
+- Preserve custom-position metadata so another PGN reader can reconstruct the initial position.
 
-## Acceptance criteria
-- Exported files parse in independent chess software;
-- SAN, promotions, castling, results and custom FEN starts are preserved;
-- share/save uses native platform APIs.
+## Automated validation
+- Tests cover escaped headers, result tags, custom-FEN setup tags, import round-trip and time-control conversion.
+- macOS and iOS CI validate the app integration.
 
-## Implementation notes
-- Keep the existing native SwiftUI macOS/iOS experience and Rust chess engine architecture.
-- Preserve chess-rule correctness and platform parity where applicable.
-- Add automated unit/integration tests and update user documentation.
-- Do not claim completion until the feature is implemented and its acceptance criteria are verified.
-
-## Status
-This draft PR establishes the feature scope and acceptance criteria. Implementation and tests are the follow-up work for this feature PR.
+## Remaining
+- Optional user comments and board annotations are not included in exported PGN yet.
+- Independent third-party reader validation remains a release checklist item.
