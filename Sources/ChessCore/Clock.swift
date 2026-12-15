@@ -10,6 +10,14 @@ public struct TimeControl: Hashable, Sendable {
         self.increment = increment
     }
 
+    /// Returns nil for values outside the supported custom-control range.
+    /// Starting time is 0.1–180 minutes; increment is 0–180 seconds.
+    public static func validated(minutes: Double, increment: Double) -> TimeControl? {
+        guard minutes.isFinite, increment.isFinite,
+              (0.1...180).contains(minutes), (0...180).contains(increment) else { return nil }
+        return TimeControl(minutes: minutes, increment: increment)
+    }
+
     public var seconds: Double { minutes * 60 }
 
     /// For example "3+2" or "½+0".

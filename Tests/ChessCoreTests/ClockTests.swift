@@ -31,6 +31,17 @@ final class ClockTests: XCTestCase {
         XCTAssertEqual(TimeControl(minutes: 30, increment: 20).category, "Classical")
     }
 
+    func testCustomTimeControlValidationBoundaries() {
+        XCTAssertEqual(TimeControl.validated(minutes: 0.1, increment: 0)?.minutes, 0.1)
+        XCTAssertEqual(TimeControl.validated(minutes: 180, increment: 180)?.increment, 180)
+        XCTAssertNil(TimeControl.validated(minutes: 0.099, increment: 0))
+        XCTAssertNil(TimeControl.validated(minutes: 180.001, increment: 0))
+        XCTAssertNil(TimeControl.validated(minutes: 5, increment: -0.001))
+        XCTAssertNil(TimeControl.validated(minutes: 5, increment: 180.001))
+        XCTAssertNil(TimeControl.validated(minutes: .nan, increment: 0))
+        XCTAssertNil(TimeControl.validated(minutes: 5, increment: .infinity))
+    }
+
     func testEngineBudgetStaysInsideTheClock() {
         let blitz = TimeControl(minutes: 3, increment: 2)
         XCTAssertEqual(blitz.engineBudget(remaining: 180), 180.0 / 30 + 1.5, accuracy: 1e-9)
