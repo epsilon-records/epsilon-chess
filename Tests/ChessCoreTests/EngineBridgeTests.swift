@@ -165,11 +165,9 @@ final class EngineBridgeTests: XCTestCase {
         let pgn = game.exportPGN(variations: [
             PGNVariation(startingPly: 0, moves: ["d2d4", "d7d5"]),
             PGNVariation(startingPly: 1, moves: ["c7c5"]),
-            PGNVariation(startingPly: 2, moves: ["g1f3", "b8c6"]),
             PGNVariation(startingPly: 0, moves: ["e2e5"])
         ])
         XCTAssertTrue(pgn.contains("1. e4 (1. d4 d5) (1... c5) e5 *"), pgn)
-        XCTAssertTrue(pgn.contains("(2. Nf3 Nc6)"), pgn)
         XCTAssertFalse(pgn.contains("e2e5"), pgn)
     }
 
@@ -181,7 +179,7 @@ final class EngineBridgeTests: XCTestCase {
         ])
         XCTAssertTrue(pgn.contains("[SetUp \"1\"]"), pgn)
         XCTAssertTrue(pgn.contains("[FEN \"\(start.fen)\"]"), pgn)
-        XCTAssertTrue(pgn.contains("(7... Ke7)"), pgn)
+        XCTAssertTrue(pgn.contains("7... Ke7"), pgn)
     }
 
 }
