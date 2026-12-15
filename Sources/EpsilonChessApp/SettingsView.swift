@@ -109,6 +109,15 @@ struct SettingsView: View {
             Text("Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
+            Section("Learned opening book") {
+                Toggle("Learn and use moves from my local games", isOn: $settings.learnOpeningMoves)
+                Text("\(LearnedOpeningBookStore.shared.learnedPositionCount) positions · \(LearnedOpeningBookStore.shared.learnedMoveCount) recorded moves. Stored only on this device.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Reset Learned Opening Book", role: .destructive) {
+                    LearnedOpeningBookStore.shared.reset()
+                }
+                .disabled(LearnedOpeningBookStore.shared.learnedPositionCount == 0)
+            }
             HStack {
                 Spacer()
                 Button("Restore Defaults") { settings.restoreDefaults() }
