@@ -969,12 +969,12 @@ struct GameAnalysisPanel: View {
                         Text("RECURRING ENGINE LESSONS")
                             .font(.system(size: 8, weight: .bold)).tracking(1.2)
                             .foregroundStyle(EpsilonPalette.amber)
-                        ForEach(Array(keyLessons.enumerated()), id: \.offset) { _, lesson in
+                        ForEach(Array(keyLessons.enumerated()), id: \.offset) { entry in
                             HStack(alignment: .top, spacing: 6) {
-                                Text("\(lesson.count)×")
+                                Text("\(entry.element.count)×")
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(.secondary)
-                                Text(lesson.text)
+                                Text(entry.element.text)
                                     .font(.system(size: 9))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
