@@ -509,10 +509,57 @@ struct ClockView: View {
     }
 }
 
-/// Offline legal-continuation browser; exploration is isolated from the active game.
+private struct SavedAnalysisVariation: Codable, Identifiable {
+    let id: UUID
+    var name: String
+    let gameStartFEN: String
+    let prefixMoves: [String]
+    let continuationMoves: [String]
+    let savedAt: Date
+}
+
+/// Offline variation explorer. Saved branches never change the active game until promoted.
 struct OpeningExplorerView: View {
     @Bindable var model: GameModel
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("analysisVariations.v1") private var storedVariations = "[]"
+    @State private var variationName = ""
+
+    private var variations: [SavedAnalysisVariation] {
+        guard let data = storedVariations.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([SavedAnalysisVariation].self, from: data) else { return [] }
+        return decoded.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    private func persist(_ updated: [SavedAnalysisVariation]) {
+        guard let data = try? JSONEncoder().encode(updated),
+              let encoded = String(data: data, encoding: .utf8) else { return }
+        storedVariations = encoded
+    }
+
+    private func saveVariation() {
+        let name = variationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let continuation = model.explorerContinuationUCI
+        guard !name.isEmpty, !continuation.isEmpty else { return }
+        var updated = variations
+        updated.append(SavedAnalysisVariation(
+            id: UUID(),
+            name: name,
+            gameStartFEN: model.explorerVariationStartFEN,
+            prefixMoves: model.explorerVariationPrefixMoves,
+            continuationMoves: continuation,
+            savedAt: Date()
+        ))
+        persist(updated)
+        variationName = ""
+    }
+
+    private func rename(_ id: UUID, to name: String) {
+        var updated = variations
+        guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
+        updated[index].name = name
+        persist(updated)
+    }
 
     var body: some View {
         NavigationStack {
@@ -523,7 +570,7 @@ struct OpeningExplorerView: View {
                     if let position = model.explorerPosition {
                         Text(position.fen).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
-                    Text(model.explorerMoves.isEmpty ? "No continuation selected." : model.explorerMoves.joined(separator: " "))
+                    Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
@@ -547,13 +594,64 @@ struct OpeningExplorerView: View {
                         }
                     }
                 }
+                Section("Save variation") {
+                    TextField("Variation name", text: $variationName)
+                    Button("Save Current Line") { saveVariation() }
+                        .disabled(variationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  model.explorerContinuationUCI.isEmpty)
+                }
+                Section("Saved variations") {
+                    if variations.isEmpty {
+                        Text("Saved branches will appear here. They remain separate from the main game until promoted.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(variations) { variation in
+                            VStack(alignment: .leading, spacing: 7) {
+                                TextField("Variation name", text: Binding(
+                                    get: { variation.name },
+                                    set: { rename(variation.id, to: $0) }
+                                ))
+                                Text(variation.continuationMoves.joined(separator: " "))
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Button("Load Branch") {
+                                        _ = model.loadExplorerVariation(
+                                            startFEN: variation.gameStartFEN,
+                                            prefixMoves: variation.prefixMoves,
+                                            continuationMoves: variation.continuationMoves
+                                        )
+                                    }
+                                    .buttonStyle(.bordered)
+                                    Button("Promote to Main Line") {
+                                        let loaded = model.loadExplorerVariation(
+                                            startFEN: variation.gameStartFEN,
+                                            prefixMoves: variation.prefixMoves,
+                                            continuationMoves: variation.continuationMoves
+                                        )
+                                        if loaded && model.promoteExplorerVariation() { dismiss() }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    persist(variations.filter { $0.id != variation.id })
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
                 Section {
-                    Text("Move statistics are unavailable in this offline explorer. Unavailable data is not treated as zero.")
+                    Text("Exploration is isolated from the active game. Promoting a branch replaces the main line; timed games restart both clocks from the configured starting time.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Opening Explorer")
+            .navigationTitle("Analysis Variations")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
@@ -561,7 +659,7 @@ struct OpeningExplorerView: View {
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Back") { model.undoOpeningExplorerMove() }
-                        .disabled(model.explorerMoves.isEmpty)
+                        .disabled(model.explorerContinuationUCI.isEmpty)
                     Button("Reset") { model.resetOpeningExplorer() }
                 }
             }

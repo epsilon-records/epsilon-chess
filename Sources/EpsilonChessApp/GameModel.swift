@@ -35,6 +35,8 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     private(set) var record = GameRecord()
     private var explorerRoot: GameRecord?
+    private var explorerStartFEN = Position.startFEN
+    private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
     private var reviewedPosition: Position?
@@ -140,13 +142,76 @@ final class GameModel {
     var position: Position { reviewedPosition ?? record.current }
     var explorerPosition: Position? { explorerRecord?.current }
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
+    var explorerContinuationSAN: [String] {
+        guard let root = explorerRoot, let line = explorerRecord else { return [] }
+        return line.sanMoves.dropFirst(root.moves.count).map { $0 }
+    }
+    var explorerRootFEN: String? { explorerRoot?.current.fen }
+    var explorerContinuationUCI: [String] {
+        guard let root = explorerRoot, let line = explorerRecord else { return [] }
+        return line.moves.dropFirst(root.moves.count).map(\.uci)
+    }
+    var explorerVariationStartFEN: String { explorerStartFEN }
+    var explorerVariationPrefixMoves: [String] { explorerPrefixMoves }
     var explorerLegalMoves: [Move] { explorerRecord?.current.legalMoves() ?? [] }
     var explorerOpening: Opening? { explorerRecord?.opening }
 
     func beginOpeningExplorer() {
         let rootPly = reviewPly ?? record.moves.count
+        explorerStartFEN = record.start.fen
+        explorerPrefixMoves = record.moves.prefix(rootPly).map(\.uci)
         explorerRoot = record.fork(atPly: rootPly)
         explorerRecord = explorerRoot?.fork(atPly: explorerRoot?.moves.count ?? 0)
+    }
+
+    /// Restore a saved branch from its original game start, prefix and continuation.
+    @discardableResult
+    func loadExplorerVariation(startFEN: String, prefixMoves: [String], continuationMoves: [String]) -> Bool {
+        guard let start = Position(fen: startFEN) else { return false }
+        var root = GameRecord(start: start)
+        for uci in prefixMoves {
+            guard let move = root.current.legalMoves().first(where: { $0.uci == uci }),
+                  root.play(move) else { return false }
+        }
+        guard var line = root.fork(atPly: root.moves.count) else { return false }
+        for uci in continuationMoves {
+            guard let move = line.current.legalMoves().first(where: { $0.uci == uci }),
+                  line.play(move) else { return false }
+        }
+        explorerStartFEN = startFEN
+        explorerPrefixMoves = prefixMoves
+        explorerRoot = root
+        explorerRecord = line
+        return true
+    }
+
+    /// Deliberately replace the main line with the explored variation.
+    /// A timed game's clocks restart from the configured control after promotion.
+    @discardableResult
+    func promoteExplorerVariation() -> Bool {
+        guard let line = explorerRecord else { return false }
+        stopAnalysis()
+        thinkingID += 1
+        gameID += 1
+        isThinking = false
+        isConsideringDraw = false
+        record = line
+        reviewMove(nil)
+        selected = nil
+        pendingMove = nil
+        premove = nil
+        promotionChoices = nil
+        lastDecision = nil
+        hint = nil
+        drawOfferReply = nil
+        drawOfferedAt = nil
+        remaining = timeControl.map { [.white: $0.seconds, .black: $0.seconds] } ?? [:]
+        turnStart = timeControl != nil && record.moves.count >= 2 && result == nil ? Date() : nil
+        now = Date()
+        persistGame()
+        if timeControl != nil { startClockTask() }
+        engineMoveIfNeeded()
+        return true
     }
 
     func exploreOpeningMove(_ move: Move) {
@@ -156,7 +221,8 @@ final class GameModel {
     }
 
     func undoOpeningExplorerMove() {
-        guard var game = explorerRecord, !game.moves.isEmpty else { return }
+        guard var game = explorerRecord, let root = explorerRoot,
+              game.moves.count > root.moves.count else { return }
         game.undo()
         explorerRecord = game
     }
