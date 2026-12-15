@@ -69,6 +69,7 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private(set) var isConsideringDraw = false
+    private(set) var storageError: String?
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var evaluationGraph: [EvaluationPoint] = []
@@ -150,8 +151,12 @@ final class GameModel {
             startFEN: record.start.fen,
             isLocalTwoPlayer: isLocalTwoPlayer
         )
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        guard let data = try? JSONEncoder().encode(snapshot) else {
+            storageError = "The active game could not be encoded for storage."
+            return
+        }
         UserDefaults.standard.set(data, forKey: "savedCurrentGame")
+        storageError = nil
     }
 
     private func archiveCompletedGame() {
@@ -168,8 +173,12 @@ final class GameModel {
         )
         entries.insert(entry, at: 0)
         if entries.count > 200 { entries = Array(entries.prefix(200)) }
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+        guard let data = try? JSONEncoder().encode(entries) else {
+            storageError = "Completed game could not be encoded for storage."
+            return
+        }
         UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        storageError = nil
     }
 
     var archivedGames: [ArchivedGame] {
@@ -180,12 +189,19 @@ final class GameModel {
 
     func deleteArchivedGame(id: String) {
         let remaining = archivedGames.filter { $0.id != id }
-        guard let data = try? JSONEncoder().encode(remaining) else { return }
+        guard let data = try? JSONEncoder().encode(remaining) else {
+            storageError = "The game library could not be updated."
+            return
+        }
         UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        storageError = nil
     }
 
     func loadArchivedGame(_ entry: ArchivedGame) {
-        guard let imported = try? PGNImporter.importGame(entry.pgn) else { return }
+        guard let imported = try? PGNImporter.importGame(entry.pgn) else {
+            storageError = "This archived PGN could not be reopened."
+            return
+        }
         loadImportedGame(imported)
     }
 
