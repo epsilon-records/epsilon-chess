@@ -12,7 +12,10 @@ public struct LearnedOpeningBook: Codable, Sendable {
     public mutating func record(position: Position, move: Move) {
         guard position.fullmoveNumber <= 20,
               position.legalMoves().contains(where: { $0.uci == move.uci }) else { return }
-        moveCounts[key(for: position), default: [:]][move.uci, default: 0] += 1
+        let positionKey = key(for: position)
+        var counts = moveCounts[positionKey] ?? [:]
+        counts[move.uci, default: 0] += 1
+        moveCounts[positionKey] = counts
     }
 
     /// Return the most frequently played legal move for this exact position.
