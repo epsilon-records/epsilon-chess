@@ -375,6 +375,23 @@ struct DecisionView: View {
                     }
                 }
             }
+            if decision.variations.count > 1 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("TOP LINES").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.muted)
+                    ForEach(decision.variations) { variation in
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text("\(variation.rank)").font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(EpsilonPalette.amber).frame(width: 12, alignment: .leading)
+                            Text(variation.line).font(.system(size: 9, design: .monospaced))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 2)
+                            if let score = variation.evaluation {
+                                Text(score).font(.system(size: 9, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                            }
+                        }
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(decision.notes) { note in
                     HStack(alignment: .top, spacing: 8) {
