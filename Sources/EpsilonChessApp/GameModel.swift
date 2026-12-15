@@ -163,7 +163,7 @@ final class GameModel {
             return
         }
         UserDefaults.standard.set(data, forKey: "savedCurrentGame")
-        storageError = nil
+        if record.result == nil { storageError = nil }
     }
 
     private func archiveCompletedGame() -> Bool {
