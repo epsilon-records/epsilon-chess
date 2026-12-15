@@ -1,6 +1,15 @@
 import ChessCore
 import SwiftUI
 
+struct BoardOverlayState {
+    let selectedSquare: Int?
+    let legalTargets: Set<Int>
+    let showLegalMoves: Bool
+    let lastMoveSquares: Set<Int>
+    let checkedKing: Int?
+    let hintSquares: Set<Int>
+}
+
 struct BoardView: View {
     let model: GameModel
 
@@ -57,6 +66,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
+                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? []),
                         onSquareTap: { boardFocused = true; keyboardSquare = $0; model.tap($0) }
                     )
                     .frame(width: size, height: size)
