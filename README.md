@@ -172,13 +172,13 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 | Workflow | When | What |
 |---|---|---|
 | Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
-| Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (runners.io) |
+| Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (GitHub-hosted Ubuntu) |
 | Elo gauntlet | manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (runners.io) |
 | Engine tournament | manual | configurable Stockfish head-to-head tournament (runners.io) |
 | Strength regression | engine pull requests | paired candidate-versus-baseline match (runners.io) |
 | Release | tag `v*` or manually | macOS application package, checksums and GitHub release |
 
-Linux CI uses [runners.io](https://www.runners.io/) managed GitHub Actions runners. Connect the GitHub App to this repository before enabling these jobs. runners.io does not provide macOS runners, so the SwiftUI build remains on GitHub-hosted macOS.
+Linux engine CI and tournament workflows use GitHub-hosted `ubuntu-24.04` runners. The SwiftUI build uses GitHub-hosted macOS.
 
 See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, artifacts and tournament operations, and [docs/BENCHMARKING.md](docs/BENCHMARKING.md) for rating interpretation and regression policy.
 
