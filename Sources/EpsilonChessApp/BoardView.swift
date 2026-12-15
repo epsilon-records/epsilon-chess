@@ -94,6 +94,15 @@ struct BoardView: View {
                             } else {
                                 model.tap(square)
                             }
+                        },
+                        onBeginDrag: { square in
+                            guard !arrowMode && !squareAnnotationMode else { return false }
+                            boardFocused = true
+                            keyboardSquare = square
+                            return model.beginDrag(square)
+                        },
+                        onDrop: { from, to in
+                            model.drop(from: from, to: to)
                         }
                     )
                     .frame(width: size, height: size)

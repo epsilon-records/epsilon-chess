@@ -17,6 +17,8 @@ struct SceneKitBoardView: View {
     let perspective: BoardPerspective
     let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
+    let onBeginDrag: (Int) -> Bool
+    let onDrop: (Int, Int?) -> Void
 
     var body: some View {
         SceneKitBoardRepresentable(
@@ -25,10 +27,12 @@ struct SceneKitBoardView: View {
             theme: theme,
             perspective: perspective,
             overlays: overlays,
-            onSquareTap: onSquareTap
+            onSquareTap: onSquareTap,
+            onBeginDrag: onBeginDrag,
+            onDrop: onDrop
         )
         .aspectRatio(1, contentMode: .fit)
-        .accessibilityLabel("Three-dimensional chess board. Drag to rotate and scroll or pinch to zoom.")
+        .accessibilityLabel("Three-dimensional chess board. Tap to select, drag pieces to move, drag the board to rotate, and scroll or pinch to zoom.")
         .accessibilityRepresentation {
             Grid {
                 ForEach(0..<8, id: \.self) { row in
@@ -48,6 +52,36 @@ struct SceneKitBoardView: View {
     }
 }
 
+private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
+    for hit in view.hitTest(point, options: nil) {
+        var node: SCNNode? = hit.node
+        while let current = node {
+            if let name = current.name, name.hasPrefix("piece_") {
+                let parts = name.split(separator: "_")
+                if parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]),
+                   (0..<8).contains(row), (0..<8).contains(column) {
+                    return row * 8 + column
+                }
+            }
+            node = current.parent
+        }
+    }
+    return nil
+}
+
+private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
+    guard let hit = view.hitTest(point, options: nil).first(where: {
+        (-4.0...4.0).contains($0.worldCoordinates.x) &&
+        (-4.0...4.0).contains($0.worldCoordinates.z)
+    }) else { return nil }
+    let column = Int(floor(hit.worldCoordinates.x + 4))
+    let row = Int(floor(hit.worldCoordinates.z + 4))
+    guard (0..<8).contains(row), (0..<8).contains(column) else { return nil }
+    let rank = whiteAtBottom ? 7 - row : row
+    let file = whiteAtBottom ? column : 7 - column
+    return rank * 8 + file
+}
+
 #if os(macOS)
 private struct SceneKitBoardRepresentable: NSViewRepresentable {
     let pieces: [Piece?]
@@ -56,6 +90,8 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
     let perspective: BoardPerspective
     let overlays: BoardOverlayState
     let onSquareTap: (Int) -> Void
+    let onBeginDrag: (Int) -> Bool
+    let onDrop: (Int, Int?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -68,7 +104,12 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         view.cameraControlConfiguration.allowsTranslation = false
         let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleClick(_:)))
         view.addGestureRecognizer(click)
+        let drag = NSPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDrag(_:)))
+        drag.delegate = context.coordinator
+        view.addGestureRecognizer(drag)
         context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.onBeginDrag = onBeginDrag
+        context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
@@ -77,6 +118,8 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
 
     func updateNSView(_ view: SCNView, context: Context) {
         context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.onBeginDrag = onBeginDrag
+        context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
@@ -102,22 +145,48 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, NSGestureRecognizerDelegate {
         let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
         var onSquareTap: ((Int) -> Void)?
+        var onBeginDrag: ((Int) -> Bool)?
+        var onDrop: ((Int, Int?) -> Void)?
+        var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? NSPanGestureRecognizer,
+                  let view = pan.view as? SCNView else { return true }
+            let point = pan.location(in: view)
+            let translation = pan.translation(in: view)
+            let origin = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
+            guard let from = scenePieceSquare(at: origin, in: view),
+                  onBeginDrag?(from) == true else { return false }
+            dragFromSquare = from
+            return true
+        }
+
+        @objc func handleDrag(_ gesture: NSPanGestureRecognizer) {
+            guard let view = gesture.view as? SCNView else { return }
+            switch gesture.state {
+            case .ended:
+                if let from = dragFromSquare {
+                    onDrop?(from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
+                }
+                dragFromSquare = nil
+            case .cancelled, .failed:
+                dragFromSquare = nil
+            default:
+                break
+            }
+        }
 
         @objc func handleClick(_ gesture: NSClickGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
             let point = gesture.location(in: view)
-            guard let hit = view.hitTest(point, options: nil).first else { return }
-            let column = Int(floor(hit.worldCoordinates.x + 4))
-            let row = Int(floor(hit.worldCoordinates.z + 4))
-            guard (0..<8).contains(row), (0..<8).contains(column) else { return }
-            let rank = whiteAtBottom ? 7 - row : row
-            let file = whiteAtBottom ? column : 7 - column
-            onSquareTap?(rank * 8 + file)
+            if let square = sceneBoardSquare(at: point, in: view, whiteAtBottom: whiteAtBottom) {
+                onSquareTap?(square)
+            }
         }
     }
 }
@@ -141,7 +210,14 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         view.cameraControlConfiguration.allowsTranslation = false
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         view.addGestureRecognizer(tap)
+        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDrag(_:)))
+        drag.minimumNumberOfTouches = 1
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = context.coordinator
+        view.addGestureRecognizer(drag)
         context.coordinator.onSquareTap = onSquareTap
+        context.coordinator.onBeginDrag = onBeginDrag
+        context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
@@ -175,22 +251,48 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
         var onSquareTap: ((Int) -> Void)?
+        var onBeginDrag: ((Int) -> Bool)?
+        var onDrop: ((Int, Int?) -> Void)?
+        var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  let view = pan.view as? SCNView else { return true }
+            let point = pan.location(in: view)
+            let translation = pan.translation(in: view)
+            let origin = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
+            guard let from = scenePieceSquare(at: origin, in: view),
+                  onBeginDrag?(from) == true else { return false }
+            dragFromSquare = from
+            return true
+        }
+
+        @objc func handleDrag(_ gesture: UIPanGestureRecognizer) {
+            guard let view = gesture.view as? SCNView else { return }
+            switch gesture.state {
+            case .ended:
+                if let from = dragFromSquare {
+                    onDrop?(from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
+                }
+                dragFromSquare = nil
+            case .cancelled, .failed:
+                dragFromSquare = nil
+            default:
+                break
+            }
+        }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
             let point = gesture.location(in: view)
-            guard let hit = view.hitTest(point, options: nil).first else { return }
-            let column = Int(floor(hit.worldCoordinates.x + 4))
-            let row = Int(floor(hit.worldCoordinates.z + 4))
-            guard (0..<8).contains(row), (0..<8).contains(column) else { return }
-            let rank = whiteAtBottom ? 7 - row : row
-            let file = whiteAtBottom ? column : 7 - column
-            onSquareTap?(rank * 8 + file)
+            if let square = sceneBoardSquare(at: point, in: view, whiteAtBottom: whiteAtBottom) {
+                onSquareTap?(square)
+            }
         }
     }
 }
