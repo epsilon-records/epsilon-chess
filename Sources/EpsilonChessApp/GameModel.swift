@@ -11,6 +11,16 @@ private struct SavedGame: Codable {
     let timeControlIncrement: Double?
     let whiteSeconds: Double?
     let blackSeconds: Double?
+    let startFEN: String?
+    let isLocalTwoPlayer: Bool?
+}
+
+struct ArchivedGame: Codable, Identifiable, Sendable {
+    let id: String
+    let playedAt: Date
+    let result: String
+    let timeControl: String?
+    let pgn: String
 }
 
 struct EvaluationPoint: Identifiable, Sendable {
@@ -59,6 +69,8 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private(set) var isConsideringDraw = false
+    private(set) var storageError: String?
+    private(set) var archivedGames: [ArchivedGame] = []
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var evaluationGraph: [EvaluationPoint] = []
@@ -91,21 +103,30 @@ final class GameModel {
     private var gameID = 0
 
     init() {
+        archivedGames = Self.readArchivedGames()
         restoreSavedGame()
+    }
+
+    private static func readArchivedGames() -> [ArchivedGame] {
+        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
+              let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
+        return entries.sorted { $0.playedAt > $1.playedAt }
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
     private func restoreSavedGame() {
         guard let data = UserDefaults.standard.data(forKey: "savedCurrentGame"),
               let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
-              saved.version == 1 else { return }
-        var restored = GameRecord()
+              (saved.version == 1 || saved.version == 2),
+              let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return }
+        var restored = GameRecord(start: start)
         for uci in saved.moves {
             guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
                   restored.play(move) else { return }
         }
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
+        isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
         if let minutes = saved.timeControlMinutes, let increment = saved.timeControlIncrement {
             timeControl = TimeControl(minutes: minutes, increment: increment)
             remaining = [
@@ -122,21 +143,70 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        if record.result != nil {
+        if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
         }
         let snapshot = SavedGame(
-            version: 1,
+            version: 2,
             humanColor: humanColor.rawValue,
             moves: record.moves.map(\.uci),
             timeControlMinutes: timeControl?.minutes,
             timeControlIncrement: timeControl?.increment,
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
-            blackSeconds: timeControl == nil ? nil : timeLeft(.black)
+            blackSeconds: timeControl == nil ? nil : timeLeft(.black),
+            startFEN: record.start.fen,
+            isLocalTwoPlayer: isLocalTwoPlayer
         )
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        guard let data = try? JSONEncoder().encode(snapshot) else {
+            storageError = "The active game could not be encoded for storage."
+            return
+        }
         UserDefaults.standard.set(data, forKey: "savedCurrentGame")
+        if record.result == nil { storageError = nil }
+    }
+
+    private func archiveCompletedGame() -> Bool {
+        guard let result else { return false }
+        let id = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
+        var entries = archivedGames
+        guard !entries.contains(where: { $0.id == id }) else { return true }
+        let entry = ArchivedGame(
+            id: id,
+            playedAt: Date(),
+            result: result.description,
+            timeControl: timeControl?.label,
+            pgn: record.exportPGN(headers: ["TimeControl": timeControl?.pgnValue ?? "-"])
+        )
+        entries.insert(entry, at: 0)
+        if entries.count > 200 { entries = Array(entries.prefix(200)) }
+        guard let data = try? JSONEncoder().encode(entries) else {
+            storageError = "Completed game could not be encoded for storage."
+            return false
+        }
+        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
+        storageError = nil
+        return true
+    }
+
+    func deleteArchivedGame(id: String) {
+        let remaining = archivedGames.filter { $0.id != id }
+        guard let data = try? JSONEncoder().encode(remaining) else {
+            storageError = "The game library could not be updated."
+            return
+        }
+        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
+        storageError = nil
+    }
+
+    func loadArchivedGame(_ entry: ArchivedGame) {
+        guard let imported = try? PGNImporter.importGame(entry.pgn) else {
+            storageError = "This archived PGN could not be reopened."
+            return
+        }
+        loadImportedGame(imported)
     }
 
     var position: Position { reviewedPosition ?? record.current }
@@ -387,6 +457,7 @@ final class GameModel {
             turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
             now = Date()
         }
+        persistGame()
         return true
     }
 
@@ -400,6 +471,7 @@ final class GameModel {
         turnStart = nil
         remaining[side] = 0
         record.flagFell(side)
+        persistGame()
     }
 
     /// Stops both clocks, charging the side to move for the time used.
@@ -437,6 +509,7 @@ final class GameModel {
         promotionChoices = nil
         hint = nil
         record.resign(isLocalTwoPlayer ? position.sideToMove : humanColor)
+        persistGame()
     }
 
     /// Offers the engine a draw. It answers after a short search; one offer per move.
@@ -460,6 +533,7 @@ final class GameModel {
                 self.selected = nil
                 self.hint = nil
                 self.record.agreeDraw()
+                self.persistGame()
             } else {
                 self.drawOfferReply = "Draw declined. Your move."
             }
@@ -499,7 +573,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        persistGame()
     }
 
     func loadPosition(fen: String) -> Bool {
@@ -527,7 +601,7 @@ final class GameModel {
         turnStart = nil
         now = Date()
         if timeControl != nil { startClockTask() }
-        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        persistGame()
         engineMoveIfNeeded()
         return true
     }
@@ -560,6 +634,7 @@ final class GameModel {
         turnStart = nil
         now = Date()
         if timeControl != nil { startClockTask() }
+        persistGame()
         engineMoveIfNeeded()
     }
 
@@ -571,6 +646,7 @@ final class GameModel {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
             selected = nil
+            persistGame()
             engineMoveIfNeeded()
             return
         }
@@ -579,6 +655,7 @@ final class GameModel {
         selected = nil
         hint = nil
         lastDecision = nil
+        persistGame()
         engineMoveIfNeeded()
     }
 

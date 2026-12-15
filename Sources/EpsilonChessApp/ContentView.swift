@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var showingFENEditor = false
     @State private var showingRepertoire = false
     @State private var showingOpeningExplorer = false
+    @State private var showingGameLibrary = false
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
@@ -93,6 +94,10 @@ struct ContentView: View {
         .sheet(isPresented: $showingOpeningExplorer) {
             OpeningExplorerView(model: model)
                 .frame(minWidth: 360, minHeight: 420)
+        }
+        .sheet(isPresented: $showingGameLibrary) {
+            GameLibraryView(model: model)
+                .frame(minWidth: 420, minHeight: 420)
         }
         .sheet(isPresented: $showingFENEditor) {
             NavigationStack {
@@ -227,6 +232,7 @@ struct ContentView: View {
                 Button("Local Two-Player Game") { model.newLocalGame() }
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
+                Button("Game Library…") { showingGameLibrary = true }
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
@@ -508,6 +514,85 @@ struct ClockView: View {
             : String(format: "%d:%02d", whole / 60, whole % 60)
     }
 }
+
+struct GameLibraryView: View {
+    @Bindable var model: GameModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+
+    private var visibleGames: [ArchivedGame] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return model.archivedGames }
+        return model.archivedGames.filter {
+            $0.result.localizedCaseInsensitiveContains(query) ||
+            ($0.timeControl?.localizedCaseInsensitiveContains(query) ?? false) ||
+            $0.pgn.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error = model.storageError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.red)
+                }
+                if model.archivedGames.isEmpty {
+                    ContentUnavailableView(
+                        "No completed games yet",
+                        systemImage: "books.vertical",
+                        description: Text("Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess.")
+                    )
+                } else if visibleGames.isEmpty {
+                    ContentUnavailableView("No matching games", systemImage: "magnifyingglass")
+                } else {
+                    ForEach(visibleGames) { game in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(game.result)
+                                .font(.headline)
+                            HStack(spacing: 8) {
+                                Text(game.playedAt.formatted(date: .abbreviated, time: .shortened))
+                                if let control = game.timeControl {
+                                    Text("· \(control)")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            HStack {
+                                Button("Review Game") {
+                                    model.loadArchivedGame(game)
+                                    dismiss()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                ShareLink(item: game.pgn) {
+                                    Label("Share PGN", systemImage: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                model.deleteArchivedGame(id: game.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Game Library")
+            .searchable(text: $searchText, prompt: "Search games")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            }
+        }
+    }
+}
+
 
 private struct SavedAnalysisVariation: Codable, Identifiable {
     let id: UUID
