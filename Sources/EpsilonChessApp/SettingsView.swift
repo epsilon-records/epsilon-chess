@@ -7,6 +7,7 @@ import AppKit
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @Bindable private var learnedBook = LearnedOpeningBookStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var customMinutes = "5"
@@ -111,10 +112,10 @@ struct SettingsView: View {
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
             Section("Learned opening book") {
                 Toggle("Learn and use moves from my local games", isOn: $settings.learnOpeningMoves)
-                Text("\(LearnedOpeningBookStore.shared.learnedPositionCount) positions · \(LearnedOpeningBookStore.shared.learnedMoveCount) recorded moves. Stored only on this device.")
+                Text("\(learnedBook.learnedPositionCount) positions · \(learnedBook.learnedMoveCount) recorded moves. Stored only on this device.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Reset Learned Opening Book", role: .destructive) {
-                    LearnedOpeningBookStore.shared.reset()
+                    learnedBook.reset()
                 }
                 .disabled(LearnedOpeningBookStore.shared.learnedPositionCount == 0)
             }
