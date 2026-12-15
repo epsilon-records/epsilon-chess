@@ -119,11 +119,8 @@ struct SettingsView: View {
 
     private var customTimeControl: TimeControl? {
         guard let minutes = Double(customMinutes),
-              let increment = Double(customIncrement),
-              minutes.isFinite, increment.isFinite,
-              minutes >= 0.1, minutes <= 180,
-              increment >= 0, increment <= 180 else { return nil }
-        return TimeControl(minutes: minutes, increment: increment)
+              let increment = Double(customIncrement) else { return nil }
+        return TimeControl.validated(minutes: minutes, increment: increment)
     }
     private var computer: some View {
         Form {
