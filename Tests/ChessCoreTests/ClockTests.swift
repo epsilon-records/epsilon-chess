@@ -38,6 +38,21 @@ final class ClockTests: XCTestCase {
         XCTAssertGreaterThan(blitz.engineBudget(remaining: 0.1), 0)
     }
 
+    func testCustomFENPreservesAllSixFields() {
+        let fen = "r3k2r/8/8/8/3pP3/8/8/R3K2R b KQkq e3 17 42"
+        let position = Position(fen: fen)
+        XCTAssertNotNil(position)
+        XCTAssertEqual(position?.fen, fen)
+        XCTAssertEqual(position?.sideToMove, .black)
+        XCTAssertEqual(position?.halfmoveClock, 17)
+        XCTAssertEqual(position?.fullmoveNumber, 42)
+    }
+
+    func testInvalidFENIsRejected() {
+        XCTAssertNil(Position(fen: "not a FEN"))
+        XCTAssertNil(Position(fen: "8/8/8/8/8/8/8/8 w - - 0 1"))
+    }
+
     func testPGNExportIncludesMovesAndEscapedHeaders() {
         var game = GameRecord()
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
