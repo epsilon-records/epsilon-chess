@@ -536,9 +536,10 @@ final class GameModel {
 
     /// Plays a move and does the clock accounting: the mover is charged for the turn and gets the increment.
     /// Clocks start once both sides have made their first move.
-    private func commit(_ move: Move) -> Bool {
+    private func commit(_ move: Move, learnMove: Bool = true) -> Bool {
         stopAnalysis()
-        let mover = position.sideToMove
+        let positionBefore = record.current
+        let mover = positionBefore.sideToMove
         var left: Double?
         if let tc = timeControl {
             var t = remaining[mover, default: tc.seconds]
@@ -868,6 +869,24 @@ final class GameModel {
         thinkingID += 1
         let id = thinkingID
         let start = position
+        if settings.learnOpeningMoves,
+           let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
+            let san = start.san(bookMove)
+            let decision = Decision(
+                move: bookMove,
+                san: san,
+                source: .book,
+                summary: "Played from your locally learned opening book.",
+                notes: [],
+                line: san,
+                evaluation: nil
+            )
+            guard commit(bookMove, learnMove: false) else { return }
+            lastDecision = decision
+            hint = nil
+            executePremoveIfPossible()
+            return
+        }
         var engine = engine
         if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             // decide() can take about twice its budget (a search, then a re-score), so it gets half.
