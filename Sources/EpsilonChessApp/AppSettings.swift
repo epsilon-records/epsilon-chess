@@ -207,6 +207,7 @@ final class AppSettings {
         showExplanations = true
         analysisSensitivity = .standard
         useOpeningBook = true
+        learnOpeningMoves = false
         thinkingTime = 1.5
         engineChoice = .epsilon
         externalEnginePath = ""
