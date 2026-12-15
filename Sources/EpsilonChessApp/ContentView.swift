@@ -515,6 +515,67 @@ struct ClockView: View {
     }
 }
 
+struct GameLibraryView: View {
+    @Bindable var model: GameModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.archivedGames.isEmpty {
+                    ContentUnavailableView(
+                        "No completed games yet",
+                        systemImage: "books.vertical",
+                        description: Text("Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess.")
+                    )
+                } else {
+                    ForEach(model.archivedGames) { game in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(game.result)
+                                .font(.headline)
+                            HStack(spacing: 8) {
+                                Text(game.playedAt.formatted(date: .abbreviated, time: .shortened))
+                                if let control = game.timeControl {
+                                    Text("· \(control)")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            HStack {
+                                Button("Review Game") {
+                                    model.loadArchivedGame(game)
+                                    dismiss()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                ShareLink(item: game.pgn) {
+                                    Label("Share PGN", systemImage: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                model.deleteArchivedGame(id: game.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Game Library")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            }
+        }
+    }
+}
+
+
 private struct SavedAnalysisVariation: Codable, Identifiable {
     let id: UUID
     var name: String
