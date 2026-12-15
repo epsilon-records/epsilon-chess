@@ -26,6 +26,7 @@ struct MoveAnalysis: Identifiable, Sendable {
     let bestMove: String?
     let classification: String
     let pawnLoss: Double?
+    let lesson: String?
     var id: Int { ply }
 }
 
@@ -539,6 +540,7 @@ final class GameModel {
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []
+            var bestLessons: [String?] = []
             for (index, position) in positions.enumerated() {
                 guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
                 let decision = await Task.detached(priority: .userInitiated) {
@@ -551,6 +553,7 @@ final class GameModel {
                 }
                 evaluations.append(decision?.evaluation)
                 bestMoves.append(decision?.san)
+                bestLessons.append(decision?.notes.first(where: { $0.decisive })?.text)
                 self.analysisProgress = index + 1
             }
             guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
@@ -571,7 +574,7 @@ final class GameModel {
                     classification = "Unrated"
                 }
                 return MoveAnalysis(ply: ply + 1, san: sans[ply], evaluation: evaluations[ply],
-                                    bestMove: bestMoves[ply], classification: classification, pawnLoss: loss)
+                                    bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
             self.isAnalyzing = false
         }
