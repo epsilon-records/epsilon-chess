@@ -745,13 +745,16 @@ final class GameModel {
         if record.adjudication != nil {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
+            loadPositionAnnotations()
             selected = nil
             persistGame()
             engineMoveIfNeeded()
             return
         }
         record.undo()
+        loadPositionAnnotations()
         if !isLocalTwoPlayer && position.sideToMove != humanColor { record.undo() }
+        loadPositionAnnotations()
         selected = nil
         hint = nil
         lastDecision = nil
