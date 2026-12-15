@@ -141,6 +141,10 @@ final class GameModel {
     var position: Position { reviewedPosition ?? record.current }
     var explorerPosition: Position? { explorerRecord?.current }
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
+    var explorerContinuationSAN: [String] {
+        guard let root = explorerRoot, let line = explorerRecord else { return [] }
+        return line.sanMoves.dropFirst(root.moves.count).map { $0 }
+    }
     var explorerRootFEN: String? { explorerRoot?.current.fen }
     var explorerContinuationUCI: [String] {
         guard let root = explorerRoot, let line = explorerRecord else { return [] }
@@ -216,7 +220,8 @@ final class GameModel {
     }
 
     func undoOpeningExplorerMove() {
-        guard var game = explorerRecord, !game.moves.isEmpty else { return }
+        guard var game = explorerRecord, let root = explorerRoot,
+              game.moves.count > root.moves.count else { return }
         game.undo()
         explorerRecord = game
     }
