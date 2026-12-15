@@ -64,6 +64,26 @@ final class ClockTests: XCTestCase {
         XCTAssertNil(Position(fen: "8/8/8/8/8/8/8/8 w - - 0 1"))
     }
 
+    func testForkedAnalysisLineDoesNotChangeOriginalGame() {
+        var original = GameRecord()
+        for uci in ["e2e4", "e7e5", "g1f3"] {
+            guard let move = original.current.legalMoves().first(where: { $0.uci == uci }) else {
+                XCTFail("Expected legal move \(uci)")
+                return
+            }
+            XCTAssertTrue(original.play(move))
+        }
+        let originalMoves = original.sanMoves
+        var branch = original.fork(atPly: 2)!
+        guard let continuation = branch.current.legalMoves().first(where: { $0.uci == "c7c5" }) else {
+            XCTFail("Expected Sicilian continuation")
+            return
+        }
+        XCTAssertTrue(branch.play(continuation))
+        XCTAssertEqual(original.sanMoves, originalMoves)
+        XCTAssertEqual(branch.sanMoves, ["e4", "e5", "c5"])
+    }
+
     func testPGNExportIncludesMovesAndEscapedHeaders() {
         var game = GameRecord()
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
