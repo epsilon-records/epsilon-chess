@@ -34,8 +34,6 @@ jobs:
         run: swift build -c release --product EpsilonChess
 
       - name: Bundle Epsilon Chess.app
-        env:
-          EPSILON_ENGINE_SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: scripts/bundle-app.sh
 
       - name: Upload app
