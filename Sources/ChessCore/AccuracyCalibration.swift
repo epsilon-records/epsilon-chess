@@ -32,14 +32,25 @@ public struct AccuracyCalibration: Decodable, Sendable {
     /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
     public static let current: AccuracyCalibration? = {
         let frameworkBundle = Bundle(for: AccuracyCalibrationBundleToken.self)
-        let mainResourceBundle = Bundle.main.resourceURL?
-            .appendingPathComponent("EpsilonChess_ChessCore.bundle", isDirectory: true)
-            .flatMap(Bundle.init(url:))
-        let resourceURL = frameworkBundle.url(forResource: "accuracy-calibration", withExtension: "json")
-            ?? mainResourceBundle?.url(forResource: "accuracy-calibration", withExtension: "json")
-            #if SWIFT_PACKAGE
-            ?? Bundle.module.url(forResource: "accuracy-calibration", withExtension: "json")
-            #endif
+        let mainResourceURL = Bundle.main.resourceURL?.appendingPathComponent(
+            "EpsilonChess_ChessCore.bundle", isDirectory: true
+        )
+        let mainResourceBundle = mainResourceURL.flatMap { Bundle(url: $0) }
+        var resourceURL = frameworkBundle.url(
+            forResource: "accuracy-calibration", withExtension: "json"
+        )
+        if resourceURL == nil {
+            resourceURL = mainResourceBundle?.url(
+                forResource: "accuracy-calibration", withExtension: "json"
+            )
+        }
+        #if SWIFT_PACKAGE
+        if resourceURL == nil {
+            resourceURL = Bundle.module.url(
+                forResource: "accuracy-calibration", withExtension: "json"
+            )
+        }
+        #endif
         guard let resourceURL,
               let data = try? Data(contentsOf: resourceURL) else { return nil }
         return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)
