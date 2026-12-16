@@ -61,9 +61,6 @@ targets:
   EpsilonChess-iOS:
     type: application
     platform: iOS
-    info:
-      properties:
-        EpsilonEngineSourceRevision: "$(EPSILON_ENGINE_SOURCE_REVISION)"
     sources:
       - path: Sources/EpsilonChessApp
     resources:
