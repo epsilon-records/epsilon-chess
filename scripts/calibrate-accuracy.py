@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Iterable
+from typing import Optional
 
 
 
@@ -39,7 +39,7 @@ def move_accuracy(k: float, before_cp: int, after_cp_for_opponent: int) -> float
     return max(0.0, min(100.0, 100.0 * min(1.0, after_for_mover / before)))
 
 
-def game_accuracy(move_scores: list[float]) -> float | None:
+def game_accuracy(move_scores: list[float]) -> Optional[float]:
     """Harmonic mean; no score is returned when there are no rated moves."""
     valid = [score for score in move_scores if math.isfinite(score) and score > 0.0]
     if not valid:
@@ -144,7 +144,7 @@ class UCIEngine:
     def evaluate(self, fen: str) -> int:
         self.send("position fen " + fen)
         self.send(f"go depth {self.depth}")
-        score: int | None = None
+        score: Optional[int] = None
         assert self.proc.stdout
         for line in self.proc.stdout:
             if line.startswith("info ") and " score " in line:
