@@ -54,15 +54,18 @@ public extension GameRecord {
         if let openingComment = commentsByPly[0], !openingComment.isEmpty {
             tokens.append("{\(Self.escapePGNComment(openingComment))}")
         }
-        for variation in variations where variation.startingPly == 0 {
-            if let movetext = pgnMovetext(for: variation) {
-                tokens.append("(\(movetext))")
+        if sanMoves.isEmpty {
+            for variation in variations where variation.startingPly == 0 {
+                if let movetext = pgnMovetext(for: variation) {
+                    tokens.append("(\(movetext))")
+                }
             }
         }
         for (index, san) in sanMoves.enumerated() {
             if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
             tokens.append(san)
-            for variation in variations where variation.startingPly == index + 1 {
+            for variation in variations where variation.startingPly == index ||
+                (variation.startingPly == sanMoves.count && index == sanMoves.count - 1) {
                 if let movetext = pgnMovetext(for: variation) {
                     tokens.append("(\(movetext))")
                 }
@@ -100,13 +103,9 @@ public extension GameRecord {
     /// Renders a line and recursively renders child alternatives from their exact positions.
     private func pgnMovetext(moves line: [String], variations: [PGNVariation]) -> String? {
         guard !line.isEmpty else { return nil }
-        var branch = self
+        guard var branch = fork(atPly: moves.count) else { return nil }
+        let lineStart = branch.fork(atPly: branch.moves.count)
         var tokens: [String] = []
-        for child in variations where child.startingPly == 0 {
-            if let childText = branch.pgnMovetext(moves: child.moves, variations: child.variations) {
-                tokens.append("(\(childText))")
-            }
-        }
         for (offset, uci) in line.enumerated() {
             guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
@@ -119,8 +118,11 @@ public extension GameRecord {
             }
             tokens.append(branch.current.san(move))
             guard branch.play(move) else { return nil }
-            for child in variations where child.startingPly == offset + 1 {
-                guard let childText = branch.pgnMovetext(moves: child.moves, variations: child.variations) else { continue }
+            for child in variations where child.startingPly == offset + 1 ||
+                (child.startingPly == 0 && offset == 0) {
+                let childRoot = child.startingPly == 0 ? lineStart : branch.fork(atPly: branch.moves.count)
+                guard let childRoot,
+                      let childText = childRoot.pgnMovetext(moves: child.moves, variations: child.variations) else { continue }
                 tokens.append("(\(childText))")
             }
         }
