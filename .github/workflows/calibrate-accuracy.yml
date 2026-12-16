@@ -70,7 +70,7 @@ jobs:
         run: |
           python3 scripts/calibrate-accuracy.py \
             --pgn-zst /tmp/lichess-games.pgn.zst \
-            --engine engine/target/release/epsilon-engine \
+            --engine engine/target/release/epsilon-calibration \
             --dataset-url "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
             --output artifacts/accuracy-calibration.json \
             --sample-games "$SAMPLE_GAMES" \
