@@ -9,7 +9,7 @@ on:
       month:
         description: Lichess database month (YYYY-MM)
         required: true
-        default: "2016-01"
+        default: "2026-10"
       sample_games:
         description: Number of eligible rapid games to sample
         required: true
@@ -35,7 +35,7 @@ jobs:
 
       - name: Validate inputs
         env:
-          MONTH: ${{ inputs.month || '2016-01' }}
+          MONTH: ${{ inputs.month || '2026-10' }}
         run: |
           [[ "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]
 
@@ -50,11 +50,12 @@ jobs:
 
       - name: Download public Lichess rapid-game sample source
         env:
-          MONTH: ${{ inputs.month || '2016-01' }}
+          MONTH: ${{ inputs.month || '2026-10' }}
         run: |
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 3 --range 0-1073741823 --max-filesize 1073741824 \
             "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
             --output /tmp/lichess-games.pgn.zst
+          test "$(stat -c%s /tmp/lichess-games.pgn.zst)" -eq 1073741824
 
       - name: Fit and validate calibration
         env:
