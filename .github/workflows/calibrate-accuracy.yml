@@ -1,6 +1,9 @@
 name: Calibrate Epsilon accuracy
 
 on:
+  push:
+    branches:
+      - feat/epsilon-accuracy-calibration
   workflow_dispatch:
     inputs:
       month:
@@ -32,7 +35,7 @@ jobs:
 
       - name: Validate inputs
         env:
-          MONTH: ${{ inputs.month }}
+          MONTH: ${{ inputs.month || '2026-10' }}
         run: |
           [[ "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]
 
@@ -47,7 +50,7 @@ jobs:
 
       - name: Download public Lichess rapid-game sample source
         env:
-          MONTH: ${{ inputs.month }}
+          MONTH: ${{ inputs.month || '2026-10' }}
         run: |
           curl --fail --location --retry 3 \
             "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
@@ -55,9 +58,9 @@ jobs:
 
       - name: Fit and validate calibration
         env:
-          SAMPLE_GAMES: ${{ inputs.sample_games }}
-          POSITIONS_PER_GAME: ${{ inputs.positions_per_game }}
-          DEPTH: ${{ inputs.depth }}
+          SAMPLE_GAMES: ${{ inputs.sample_games || '250' }}
+          POSITIONS_PER_GAME: ${{ inputs.positions_per_game || '6' }}
+          DEPTH: ${{ inputs.depth || '4' }}
         run: |
           python3 scripts/calibrate-accuracy.py \
             --pgn-zst /tmp/lichess-games.pgn.zst \
