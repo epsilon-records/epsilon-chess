@@ -816,7 +816,8 @@ final class GameModel {
         analysisTotal = positions.count
         analysisError = nil
         isAnalyzing = true
-        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
+        let analysisEngineChoice = settings.engineChoice
+        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: analysisEngineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []
@@ -857,7 +858,7 @@ final class GameModel {
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
             let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
-            self.estimatedAccuracy = self.settings.engineChoice == .epsilon && depth == 4
+            self.estimatedAccuracy = analysisEngineChoice == .epsilon && depth == 4
                 ? AccuracyCalibration.current?.gameAccuracy(positionEvaluations: centipawnEvaluations)
                 : nil
             self.isAnalyzing = false
