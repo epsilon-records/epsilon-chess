@@ -88,6 +88,7 @@ final class GameModel {
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
+    private(set) var estimatedAccuracy: Int?
     private(set) var evaluationGraph: [EvaluationPoint] = []
     private(set) var analysisProgress = 0
     private(set) var analysisTotal = 0
@@ -797,6 +798,7 @@ final class GameModel {
     /// Analyze an immutable snapshot of the main line. Results never alter the source game.
     func startAnalysis(depth: Int = 4) {
         guard !isAnalyzing else { return }
+        estimatedAccuracy = nil
         let sourceGameID = gameID
         let runID = analysisRunID + 1
         analysisRunID = runID
@@ -814,7 +816,8 @@ final class GameModel {
         analysisTotal = positions.count
         analysisError = nil
         isAnalyzing = true
-        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
+        let analysisEngineChoice = settings.engineChoice
+        let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: analysisEngineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         Task {
             var evaluations: [String?] = []
             var bestMoves: [String?] = []
@@ -854,6 +857,10 @@ final class GameModel {
                 return MoveAnalysis(ply: ply + 1, san: sans[ply], evaluation: evaluations[ply],
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
+            let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
+            self.estimatedAccuracy = analysisEngineChoice == .epsilon && depth == 4
+                ? AccuracyCalibration.current?.gameAccuracy(positionEvaluations: centipawnEvaluations)
+                : nil
             self.isAnalyzing = false
         }
     }
@@ -862,6 +869,7 @@ final class GameModel {
         analysisRunID += 1
         isAnalyzing = false
         moveAnalysis = []
+        estimatedAccuracy = nil
         evaluationGraph = []
         analysisProgress = 0
         analysisTotal = 0

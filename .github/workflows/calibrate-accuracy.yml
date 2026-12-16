@@ -1,0 +1,83 @@
+name: Calibrate Epsilon accuracy
+
+concurrency:
+  group: accuracy-calibration-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Lichess database month (YYYY-MM)
+        required: true
+        default: "2026-10"
+      sample_games:
+        description: Number of eligible rapid games to sample
+        required: true
+        default: "250"
+      positions_per_game:
+        description: Positions sampled per game
+        required: true
+        default: "6"
+      depth:
+        description: Epsilon Engine fixed search depth
+        required: true
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate inputs
+        env:
+          MONTH: ${{ inputs.month || '2026-10' }}
+        run: |
+          [[ "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd
+          python3 -m pip install --break-system-packages python-chess zstandard
+
+      - name: Build Epsilon Engine
+        run: cargo build --release --manifest-path engine/Cargo.toml
+
+      - name: Download public Lichess rapid-game sample source
+        env:
+          MONTH: ${{ inputs.month || '2026-10' }}
+        run: |
+          curl --fail --location --retry 3 --range 0-268435455 --max-filesize 268435456 \
+            "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
+            --output /tmp/lichess-games.pgn.zst
+          test "$(stat -c%s /tmp/lichess-games.pgn.zst)" -eq 268435456
+
+      - name: Fit and validate calibration
+        env:
+          SAMPLE_GAMES: ${{ inputs.sample_games || '250' }}
+          POSITIONS_PER_GAME: ${{ inputs.positions_per_game || '6' }}
+          DEPTH: ${{ inputs.depth || '4' }}
+          MONTH: ${{ inputs.month || '2026-10' }}
+        run: |
+          python3 scripts/calibrate-accuracy.py \
+            --pgn-zst /tmp/lichess-games.pgn.zst \
+            --engine engine/target/release/epsilon-calibration \
+            --dataset-url "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
+            --output artifacts/accuracy-calibration.json \
+            --sample-games "$SAMPLE_GAMES" \
+            --positions-per-game "$POSITIONS_PER_GAME" \
+            --depth "$DEPTH"
+
+      - name: Upload calibration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-accuracy-calibration
+          path: artifacts/accuracy-calibration.json
+          if-no-files-found: error
+          retention-days: 90
