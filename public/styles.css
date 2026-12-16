@@ -6,3 +6,31 @@
 @media(max-width:760px){.nav{flex-wrap:wrap}.nav-toggle{display:block;min-height:42px;padding:0 14px;border:2px solid var(--line);background:var(--surface);color:var(--text)}.nav-links{display:none;flex-basis:100%;flex-direction:column;align-items:stretch;gap:0;padding:8px 0}.nav-links.is-open{display:flex}.nav-links a:not(.btn){padding:12px 0;border-bottom:1px solid var(--line)}.nav-links .btn{align-self:flex-start;margin-top:8px}}
 @media(max-width:640px){.wrap{padding-inline:20px}.hero{padding-block:48px}.display{font-size:clamp(42px,12vw,64px)}.lede{font-size:18px}.section{padding-block:52px}.cards,.platform-grid{grid-template-columns:1fr}.card{min-height:0}.engine-band{padding-block:52px}.engine-facts>div{align-items:flex-start;flex-direction:column;gap:4px}.footer{grid-template-columns:1fr;gap:22px}.copyright{grid-column:auto}.mobile-shots{max-height:250px}.mobile-shots img{height:240px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Real product image and readable, separated caption for the board feature */
+.specimen { overflow: hidden; }
+.specimen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.18;
+  object-fit: cover;
+  object-position: 28% center;
+  border: 1px solid var(--line);
+  background: #17191d;
+}
+.specimen figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px 4px 3px;
+  font: 11px var(--mono);
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.specimen figcaption span:last-child {
+  color: var(--muted);
+  text-align: right;
+}

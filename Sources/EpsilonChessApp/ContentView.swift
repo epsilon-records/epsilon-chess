@@ -256,13 +256,16 @@ struct ContentView: View {
     }
 
     private var boardToolbar: some View {
-        Group {
-            if horizontalSizeClass == .compact {
-                ScrollView(.horizontal, showsIndicators: false) { toolbarControls }
-            } else {
-                toolbarControls
-            }
+        ScrollView(.horizontal, showsIndicators: true) {
+            toolbarControls
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 2)
+                .padding(.vertical, 3)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
+        .scrollClipDisabled()
+        #endif
     }
 
     private var toolbarControls: some View {
@@ -316,7 +319,6 @@ struct ContentView: View {
                     Button("×") { model.cancelPremove() }.font(.system(size: 13, weight: .semibold))
                 }
             }
-            Spacer(minLength: 4)
             Menu {
                 Picker("Board perspective", selection: $settings.boardPerspective) {
                     ForEach(BoardPerspective.allCases) { mode in
