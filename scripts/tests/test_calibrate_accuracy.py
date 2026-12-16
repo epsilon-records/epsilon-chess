@@ -51,6 +51,15 @@ class CalibrationMathTests(unittest.TestCase):
         self.assertIsNone(MODULE.game_accuracy([]))
         self.assertAlmostEqual(MODULE.game_accuracy([100.0, float("nan")]), 100.0)
 
+    def test_app_evaluation_matches_tenths_of_a_pawn(self):
+        self.assertEqual(MODULE.app_evaluation_centipawns("+1.4"), 140)
+        self.assertEqual(MODULE.app_evaluation_centipawns("-0.3"), -30)
+
+    def test_app_mate_and_missing_evaluations_are_omitted(self):
+        self.assertIsNone(MODULE.app_evaluation_centipawns("mate in 3"))
+        self.assertIsNone(MODULE.app_evaluation_centipawns("mated in 2"))
+        self.assertIsNone(MODULE.app_evaluation_centipawns(None))
+
     def test_log_loss_prefers_correct_slope(self):
         samples = [
             (cp, MODULE.sigmoid(0.0035, cp))
