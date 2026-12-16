@@ -45,6 +45,23 @@ The slope `k` is fitted by minimizing binary cross-entropy with the fractional
 draw target. Split by game ID (80% training / 20% validation), so positions
 from one game cannot leak across both sets.
 
+## Validated calibration run
+
+The 2026-10 archive prefix run scanned 829,534 games and found 22,233
+eligible rapid games. The deterministic reservoir selected 250 games and
+1,500 positions; 1,486 positions had numeric evaluations and 14 were omitted
+as mate or missing evaluations. The game-ID split produced 1,188 training
+positions and 298 held-out validation positions.
+
+The fitted slope is **0.004130963353182826 per centipawn**. Held-out Brier
+score was **0.1887**, versus **0.2361** for the constant training-set
+baseline (lower is better). Held-out log loss was 0.5895. The model passed
+the predefined baseline comparison.
+
+These metrics validate this bounded sample and this app-compatible depth-4
+score stream; they do not establish calibration for other rating bands, time
+controls, engine revisions, or depths.
+
 ## Game-level accuracy definition
 
 For a move, let `before` be the calibrated expected score for the mover before
