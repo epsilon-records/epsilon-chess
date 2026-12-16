@@ -1,5 +1,9 @@
 name: Calibrate Epsilon accuracy
 
+concurrency:
+  group: accuracy-calibration-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -24,7 +28,6 @@ on:
         default: "4"
 
 permissions:
-  actions: write
   contents: read
 
 jobs:
@@ -33,18 +36,6 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-
-      - name: Cancel superseded calibration runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-        run: |
-          gh run list --workflow calibrate-accuracy.yml --branch "$GITHUB_REF_NAME" --status in_progress --json databaseId --jq '.[].databaseId' |
-            while read -r run_id; do
-              if [ "$run_id" != "$CURRENT_RUN_ID" ]; then
-                gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY"
-              fi
-            done
 
       - name: Validate inputs
         env:
@@ -78,7 +69,8 @@ jobs:
         run: |
           python3 scripts/calibrate-accuracy.py \
             --pgn-zst /tmp/lichess-games.pgn.zst \
-            --engine target/release/epsilon-engine \
+            --engine engine/target/release/epsilon-engine \
+            --dataset-url "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" \
             --output artifacts/accuracy-calibration.json \
             --sample-games "$SAMPLE_GAMES" \
             --positions-per-game "$POSITIONS_PER_GAME" \
