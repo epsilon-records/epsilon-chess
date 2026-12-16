@@ -2,67 +2,78 @@
 
 ## Purpose
 
-This calibration estimates expected game score from Epsilon Engine's centipawn
-evaluation. It is not intended to reproduce Chess.com or Lichess percentages.
-The model is fitted to actual outcomes in public rated rapid games and validated
+This model estimates expected game score from Epsilon Engine centipawn
+evaluations. It does not reproduce Chess.com or Lichess accuracy percentages.
+The model is fitted to real outcomes from public rated rapid games and checked
 on held-out games.
 
-## Reproducible dataset and split
+## Dataset and sampling
 
-The workflow downloads the complete January 2016 standard rated-game PGN
-export from the [Lichess Open Database](https://database.lichess.org/), which
-is published under CC0. The archive is much smaller than recent monthly exports, which are tens of
-gigabytes compressed. The script scans a deterministic prefix of up to
-1,000,000 games, then uses reservoir sampling among eligible rapid games in
-that prefix; this bounded scan is recorded as a limitation of the calibration. It filters to standard rapid games with both player ratings in the
-configured range. A deterministic reservoir sample is selected using a fixed
-seed. A fixed number of positions is sampled from each game.
+The workflow reads a 1 GiB byte-range prefix of the October 2026 standard rated
+PGN export from the [Lichess Open Database](https://database.lichess.org/),
+published under CC0. Recent monthly archives are about 31 GB compressed, so the
+workflow deliberately avoids downloading the full archive.
 
-Each sampled position is evaluated by the release build of Epsilon Engine at a
-fixed search depth. The target is the eventual game score (win = 1, draw = 0.5,
-loss = 0) from the position's side-to-move perspective. A one-parameter
-logistic curve is fitted:
+The parser scans up to the first 1,000,000 games in that chronological prefix.
+It filters to standard rapid games (base time 600–1,800 seconds) with both
+players rated 1,800–2,500. A deterministic reservoir sample selects 250
+eligible games, then six evenly spaced positions per game. The seed and byte
+prefix SHA-256 are stored in the output artifact.
+
+This is a bounded sample from one month, not a random sample of all Lichess
+games. The chronological prefix and selected rating/time-control population
+are limitations and must be considered when interpreting the fitted model.
+
+## Evaluation and fitting
+
+Each sampled position is evaluated by the release build of Epsilon Engine at
+fixed depth 4, with one search thread, the opening book disabled, and the
+transposition table cleared between positions. This matches the app's fixed
+game-review depth and avoids cross-position search-state leakage.
+
+The target is the eventual game score (win = 1, draw = 0.5, loss = 0) from the
+position's side-to-move perspective. Fit a one-parameter logistic curve:
 
 `expectedScore(cp) = 1 / (1 + exp(-k * clamp(cp, -1000, 1000)))`
 
 The slope `k` is fitted by minimizing binary cross-entropy with the fractional
-draw target. The split is by game ID (80% training / 20% validation), so
-positions from one game cannot leak across both sets.
+draw target. Split by game ID (80% training / 20% validation), so positions
+from one game cannot leak across both sets.
 
 ## Game-level accuracy definition
 
-For a move, let `before` be the calibrated expected score for the mover at
-the position before the move, and let `after` be the mover's calibrated
-expected score after the move (the complement of the opponent-to-move
-expected score in the resulting position):
+For a move, let `before` be the calibrated expected score for the mover before
+the move. Let `after` be the mover's calibrated expected score after the move,
+using the complement of the opponent-to-move score:
+
+`expectedBeforeForMover = sigmoid(k * cpBefore)`
+
+`expectedAfterForMover = sigmoid(-k * cpAfterForOpponent)`
 
 `moveRetention = 100 * min(1, expectedAfterForMover / expectedBeforeForMover)`
 
-where `expectedBeforeForMover = sigmoid(k * cpBefore)` and
-`expectedAfterForMover = sigmoid(-k * cpAfterForOpponent)`. Evaluations are
-in centipawns and from the side-to-move perspective. The game estimate is the harmonic mean of rated move-retention values. Missing
-or non-numeric evaluations are omitted; if no moves can be rated, no accuracy
-score is shown. Improvements are capped at 100. This is an Epsilon-specific
-expected-score-retention metric; it must not be described as a Lichess or
-Chess.com score.
+The game estimate is the harmonic mean of rated move-retention values. Missing
+or non-numeric evaluations are omitted; if no moves can be rated, no score is
+shown. Improvements are capped at 100. This is an Epsilon-specific
+expected-score-retention metric, not a Lichess or Chess.com score.
 
 ## Acceptance checks
 
-- Calibration depth must match the app's game-review depth (currently 4).
+- Calibration depth must match the app's review depth (currently 4).
 - At least 500 training positions and 100 validation positions.
 - Validation Brier score must beat a constant predictor fitted to the training
   set.
-- The artifact records the source archive name and SHA-256, engine depth,
-  sample sizes, seed, rating range, time-control filter, fitted parameter,
-  train log loss, validation log loss, and validation Brier score.
-- Do not display a game accuracy percentage unless a reviewed calibration
-  artifact is bundled with the app. Missing or stale calibration must leave the
-  score unavailable, never fall back silently to a third-party constant.
+- The artifact records source archive, prefix byte count and SHA-256, engine
+  source revision and depth, sample sizes, seed, rating range, time-control
+  filter, fitted parameter, train log loss, validation log loss, and validation
+  Brier score.
+- Do not display a percentage unless a reviewed calibration artifact is
+  bundled with the app. A missing, stale, or rejected model leaves accuracy
+  unavailable; never silently fall back to a third-party constant.
 
 ## Limitations
 
 This is an expected-score calibration, not an objective measure of human skill.
-Its reliability depends on the selected rating/time-control population, engine
-version, search depth, and evaluation stability. Recalibrate when those change.
-The game-level accuracy aggregation must be documented separately and tested
-against the calibrated expected-score outputs before it is exposed in the UI.
+Its reliability depends on the selected rating/time-control population, the
+bounded chronological sample, engine version, search depth, and evaluation
+stability. Recalibrate when those change.
