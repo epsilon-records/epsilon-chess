@@ -11,8 +11,10 @@ on held-out games.
 
 The workflow downloads the complete January 2016 standard rated-game PGN
 export from the [Lichess Open Database](https://database.lichess.org/), which
-is published under CC0. The archive is small enough to process in full, unlike
-recent monthly exports which are tens of gigabytes compressed. It filters to standard rapid games with both player ratings in the
+is published under CC0. The archive is much smaller than recent monthly exports, which are tens of
+gigabytes compressed. The script scans a deterministic prefix of up to
+1,000,000 games, then uses reservoir sampling among eligible rapid games in
+that prefix; this bounded scan is recorded as a limitation of the calibration. It filters to standard rapid games with both player ratings in the
 configured range. A deterministic reservoir sample is selected using a fixed
 seed. A fixed number of positions is sampled from each game.
 
