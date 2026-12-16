@@ -798,6 +798,7 @@ final class GameModel {
     /// Analyze an immutable snapshot of the main line. Results never alter the source game.
     func startAnalysis(depth: Int = 4) {
         guard !isAnalyzing else { return }
+        estimatedAccuracy = nil
         let sourceGameID = gameID
         let runID = analysisRunID + 1
         analysisRunID = runID
