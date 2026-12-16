@@ -15,7 +15,24 @@ final class PGNVariationTests: XCTestCase {
         let sicilian = PGNVariation(startingPly: 1, moves: ["c7c5"], variations: [nested])
         let pgn = game.exportPGN(variations: [sicilian])
 
-        XCTAssertTrue(pgn.contains("1. e4 (1... c5 (2. Nf3)) e5"), pgn)
+        XCTAssertTrue(pgn.contains("1. e4 e5 (1... c5 (2. Nf3))"), pgn)
+    }
+
+    func testSiblingNestedVariationsReplayIndependently() {
+        var game = GameRecord()
+        let e4 = game.current.legalMoves().first { $0.uci == "e2e4" }!
+        XCTAssertTrue(game.play(e4))
+
+        let knight = PGNVariation(startingPly: 1, moves: ["g1f3"])
+        let bishop = PGNVariation(startingPly: 1, moves: ["f1c4"])
+        let sicilian = PGNVariation(
+            startingPly: 1,
+            moves: ["c7c5"],
+            variations: [knight, bishop]
+        )
+        let pgn = game.exportPGN(variations: [sicilian])
+
+        XCTAssertTrue(pgn.contains("(1... c5 (2. Nf3) (2. Bc4))"), pgn)
     }
 
     func testExportsVariationFromInitialPosition() {
