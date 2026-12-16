@@ -11,7 +11,7 @@ import UIKit
 private enum EpsilonPalette {
     static let background = Color.clear
     static let panel = Color.clear
-    static let elevated = Color.primary.opacity(0.06)
+    static let elevated = Color.primary.opacity(0.045)
     static let amber = Color.accentColor
     static let muted = Color.secondary
 }
@@ -44,11 +44,12 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     boardToolbar
                 }
-                .padding(16)
-                .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                .padding(20)
+                .frame(minWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
                 SidePanel(model: model)
-                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 400)
-                    .padding(12)
+                    .frame(minWidth: 320, idealWidth: 360, maxWidth: 440)
+                    .padding(.vertical, 12)
+                    .padding(.trailing, 12)
             }
             #else
             if horizontalSizeClass == .regular {
@@ -208,7 +209,7 @@ struct ContentView: View {
                 Image(systemName: "person.fill").font(.system(size: 13)).foregroundStyle(color == .white ? .primary : EpsilonPalette.amber)
             }.frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.system(size: 10, weight: .bold)).tracking(0.7)
+                Text(name).font(.system(size: 13, weight: .semibold))
                 Text(subtitle).font(.system(size: 8, weight: .medium)).tracking(1).foregroundStyle(EpsilonPalette.muted)
             }
         }
@@ -248,13 +249,13 @@ struct ContentView: View {
             if let move = model.pendingMove {
                 HStack(spacing: 6) {
                     Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 9, weight: .semibold))
-                    Button("Play") { model.confirmPendingMove() }.font(.system(size: 9, weight: .bold))
-                    Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 9, weight: .medium))
+                    Button("Play") { model.confirmPendingMove() }.font(.system(size: 13, weight: .semibold))
+                    Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 13, weight: .regular))
                 }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
             } else if let move = model.premove {
                 HStack(spacing: 6) {
-                    Text("PREMOVE  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(EpsilonPalette.amber)
-                    Button("×") { model.cancelPremove() }.font(.system(size: 11, weight: .bold))
+                    Text("PREMOVE  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.amber)
+                    Button("×") { model.cancelPremove() }.font(.system(size: 13, weight: .semibold))
                 }
             }
             Spacer(minLength: 4)
@@ -279,7 +280,7 @@ struct ContentView: View {
 
     private func toolbarButton(_ icon: String, title: String, prominent: Bool = false) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
             Text(title).font(.system(size: 9, weight: .bold)).tracking(0.7)
         }
         .foregroundStyle(prominent ? Color.primary : Color.primary.opacity(0.82))
@@ -293,67 +294,71 @@ struct SidePanel: View {
     @State private var confirmingResign = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MATCH CENTER").font(.system(size: 9, weight: .bold)).tracking(1.8).foregroundStyle(EpsilonPalette.amber)
-                    Text("Game analysis").font(.system(size: 20, weight: .semibold, design: .rounded))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Game")
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Image(systemName: "waveform.path.ecg").foregroundStyle(EpsilonPalette.amber).font(.system(size: 18))
-            }
 
-            if model.timeControl != nil {
-                VStack(spacing: 8) {
-                    let top: PieceColor = model.whiteAtBottom ? .black : .white
-                    ClockView(model: model, color: top, title: top == model.humanColor ? "You" : "Epsilon")
-                    ClockView(model: model, color: top.opposite, title: top.opposite == model.humanColor ? "You" : "Epsilon")
-                    Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                        .font(.system(size: 9, weight: .medium)).foregroundStyle(EpsilonPalette.muted)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                if model.timeControl != nil {
+                    VStack(spacing: 10) {
+                        let top: PieceColor = model.whiteAtBottom ? .black : .white
+                        ClockView(model: model, color: top, title: top == model.humanColor ? "You" : "Epsilon")
+                        ClockView(model: model, color: top.opposite, title: top.opposite == model.humanColor ? "You" : "Epsilon")
+                        Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-            }
 
-            HStack(spacing: 8) {
-                Button("Offer Draw") { model.offerDraw() }
-                    .disabled(!model.canOfferDraw)
-                Button(role: .destructive) {
-                    if AppSettings.shared.confirmResign { confirmingResign = true } else { model.resign() }
-                } label: { Text("Resign") }
-                .disabled(!model.canResign)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
-                Button("Resign", role: .destructive) { model.resign() }
-            } message: {
-                Text(model.timeControl == nil ? "You can take it back with Take Back." : "In a timed game a resignation cannot be taken back.")
-            }
+                HStack(spacing: 10) {
+                    Button("Offer Draw") { model.offerDraw() }
+                        .disabled(!model.canOfferDraw)
+                    Button(role: .destructive) {
+                        if AppSettings.shared.confirmResign { confirmingResign = true } else { model.resign() }
+                    } label: { Text("Resign") }
+                    .disabled(!model.canResign)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
+                    Button("Resign", role: .destructive) { model.resign() }
+                } message: {
+                    Text(model.timeControl == nil ? "You can take it back with Take Back." : "In a timed game a resignation cannot be taken back.")
+                }
 
-            Rectangle().fill(.primary.opacity(0.09)).frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 20) {
                     if let hint = model.hint { DecisionView(title: "Your best move", decision: hint) }
                     if let decision = model.lastDecision, AppSettings.shared.showExplanations {
                         DecisionView(title: "Engine decision · \(decision.san)", decision: decision)
                     } else if model.hint == nil, AppSettings.shared.showExplanations {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("ENGINE INSIGHT").font(.system(size: 9, weight: .bold)).tracking(1.4).foregroundStyle(EpsilonPalette.amber)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Engine insight")
+                                .font(.headline)
                             Text("The engine's reasoning and principal variation will appear here after it moves. Request a hint to explore your position.")
-                                .font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(13).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
                     }
                     GameAnalysisPanel(model: model)
                     MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(20)
         }
-        .padding(18)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(EpsilonPalette.panel, in: RoundedRectangle(cornerRadius: 22))
+        .scrollIndicators(.visible)
+        .frame(maxHeight: .infinity)
+        .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -363,7 +368,7 @@ struct DecisionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 12, weight: .semibold))
+            Text(title).font(.system(size: 15, weight: .semibold))
             HStack(spacing: 8) {
                 Text(decision.source.label)
                     .font(.system(size: 9, weight: .bold))
@@ -374,10 +379,10 @@ struct DecisionView: View {
             }
             if !decision.line.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("LINE").font(.system(size: 8, weight: .bold)).foregroundStyle(EpsilonPalette.muted)
-                    Text(decision.line).font(.system(size: 10, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
+                    Text("LINE").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
+                    Text(decision.line).font(.system(size: 13, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
                     if let evaluation = decision.evaluation {
-                        Text(evaluation).font(.system(size: 9, design: .monospaced)).foregroundStyle(EpsilonPalette.amber)
+                        Text(evaluation).font(.system(size: 13, design: .monospaced)).foregroundStyle(EpsilonPalette.amber)
                     }
                 }
             }
@@ -408,7 +413,7 @@ struct DecisionView: View {
                             .foregroundStyle(note.decisive ? EpsilonPalette.background : .white)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(note.step.title).font(.system(size: 10, weight: .semibold))
-                            Text(note.text).font(.system(size: 10)).foregroundStyle(EpsilonPalette.muted)
+                            Text(note.text).font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
