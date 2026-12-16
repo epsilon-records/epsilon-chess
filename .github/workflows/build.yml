@@ -21,6 +21,9 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app || true
           swift --version
 
+      - name: Test accuracy calibration math
+        run: python3 -m unittest discover -s scripts/tests -v
+
       - name: Build the Rust engine library
         run: scripts/build-engine.sh
 
