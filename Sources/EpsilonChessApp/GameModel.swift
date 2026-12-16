@@ -361,11 +361,13 @@ final class GameModel {
             guard let move = line.current.legalMoves().first(where: { $0.uci == uci }),
                   line.play(move) else { return false }
         }
+        // Loading a saved line positions the explorer at its end. New analysis is
+        // therefore saved as a child whose prefix includes the loaded parent's moves.
         explorerStartFEN = startFEN
-        explorerPrefixMoves = prefixMoves
-        explorerRoot = root
+        explorerPrefixMoves = prefixMoves + continuationMoves
+        explorerRoot = line.fork(atPly: line.moves.count)
         explorerRecord = line
-        return true
+        return explorerRoot != nil
     }
 
     /// Deliberately replace the main line with the explored variation.
