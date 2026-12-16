@@ -265,6 +265,8 @@ def main() -> int:
         "dataset_url": f"https://database.lichess.org/standard/{args.pgn_zst.name}",
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
         "dataset_file": args.pgn_zst.name,
+        "dataset_prefix_bytes": args.pgn_zst.stat().st_size,
+        "dataset_scan_limit_games": args.max_games_scanned,
         "dataset_sha256": sha256_file(args.pgn_zst),
         "seed": args.seed,
         "sample_games": len(games),
