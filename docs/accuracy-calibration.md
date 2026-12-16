@@ -26,13 +26,18 @@ are limitations and must be considered when interpreting the fitted model.
 
 ## Evaluation and fitting
 
-Each sampled position is evaluated by the release build of Epsilon Engine at
-fixed depth 4, with one search thread, the opening book disabled, and the
-transposition table cleared between positions. This matches the app's fixed
-game-review depth and avoids cross-position search-state leakage.
+Each sampled position is evaluated by a small Rust calibration runner that calls
+the same `ProcedureEngine::decide` path and `ProcedureLimits::fixed(depth)` as
+Game Analysis. It receives the complete `startpos moves ...` command, so the
+position history is preserved. The procedure creates a fresh searcher for each
+position, uses the same mate-search path, and emits the same one-decimal pawn
+string consumed by the app. The calibration parser mirrors the app's numeric
+filter: mate and missing evaluations are omitted, and numeric values are
+converted back to centipawns in ten-centipawn increments.
 
 The target is the eventual game score (win = 1, draw = 0.5, loss = 0) from the
-position's side-to-move perspective. Fit a one-parameter logistic curve:
+position's side-to-move perspective. Positions for which Game Analysis would
+omit a mate or missing evaluation are excluded from fitting and validation. Fit a one-parameter logistic curve:
 
 `expectedScore(cp) = 1 / (1 + exp(-k * clamp(cp, -1000, 1000)))`
 
