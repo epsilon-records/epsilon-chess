@@ -302,6 +302,24 @@ struct ContentView: View {
             } label: {
                 toolbarButton("doc.text", title: "EXPORT FEN")
             }
+            Menu {
+                Button("Copy Read-only Replay Link", systemImage: "link") {
+                    if let link = shareLink(content: model.annotatedPGN, key: "pgn") {
+                        copyToClipboard(link)
+                    } else {
+                        exportError = "Could not create the replay link."
+                    }
+                }
+                Button("Copy Position Link", systemImage: "link") {
+                    if let link = shareLink(content: model.position.fen, key: "fen") {
+                        copyToClipboard(link)
+                    } else {
+                        exportError = "Could not create the position link."
+                    }
+                }
+            } label: {
+                toolbarButton("link", title: "SHARE")
+            }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
@@ -336,6 +354,18 @@ struct ContentView: View {
                 .background(EpsilonPalette.amber.opacity(0.10), in: Capsule())
             }
         }
+    }
+
+    private func shareLink(content: String, key: String) -> String? {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "play.epsilonchess.org"
+        components.path = "/share"
+
+        var fragment = URLComponents()
+        fragment.queryItems = [URLQueryItem(name: key, value: content)]
+        components.percentEncodedFragment = fragment.percentEncodedQuery
+        return components.url?.absoluteString
     }
 
     private func prepareExport(_ text: String, filename: String) {
