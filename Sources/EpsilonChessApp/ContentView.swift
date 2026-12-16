@@ -530,18 +530,6 @@ struct GameLibraryView: View {
         }
     }
 
-    private func variationDepth(_ variation: SavedAnalysisVariation, in items: [SavedAnalysisVariation]) -> Int {
-        var depth = 0
-        var parent = variation.parentID
-        var visited = Set<UUID>()
-        while let id = parent, visited.insert(id).inserted,
-              let ancestor = items.first(where: { $0.id == id }) {
-            depth += 1
-            parent = ancestor.parentID
-        }
-        return depth
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -610,7 +598,7 @@ private struct SavedAnalysisVariation: Codable, Identifiable {
     let id: UUID
     var name: String
     var parentID: UUID? = nil
-    let gameStartFEN
+    let gameStartFEN: String
     let prefixMoves: [String]
     let continuationMoves: [String]
     let savedAt: Date
@@ -662,6 +650,18 @@ struct OpeningExplorerView: View {
             for child in children where result.insert(child).inserted { frontier.append(child) }
         }
         return result
+    }
+
+    private func variationDepth(_ variation: SavedAnalysisVariation, in items: [SavedAnalysisVariation]) -> Int {
+        var depth = 0
+        var parent = variation.parentID
+        var visited = Set<UUID>()
+        while let id = parent, visited.insert(id).inserted,
+              let ancestor = items.first(where: { $0.id == id }) {
+            depth += 1
+            parent = ancestor.parentID
+        }
+        return depth
     }
 
     private func rename(_ id: UUID, to name: String) {
