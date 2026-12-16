@@ -618,6 +618,23 @@ struct OpeningExplorerView: View {
         return decoded.sorted { $0.savedAt > $1.savedAt }
     }
 
+    private var hierarchicalVariations: [SavedAnalysisVariation] {
+        let items = variations
+        var ordered: [SavedAnalysisVariation] = []
+        var visited = Set<UUID>()
+        func append(_ item: SavedAnalysisVariation) {
+            guard visited.insert(item.id).inserted else { return }
+            ordered.append(item)
+            for child in items.filter({ $0.parentID == item.id }) {
+                append(child)
+            }
+        }
+        for root in items where root.parentID == nil { append(root) }
+        // Keep any orphaned legacy/corrupt entries visible rather than hiding them.
+        for item in items { append(item) }
+        return ordered
+    }
+
     private func persist(_ updated: [SavedAnalysisVariation]) {
         guard let data = try? JSONEncoder().encode(updated),
               let encoded = String(data: data, encoding: .utf8) else { return }
@@ -745,7 +762,7 @@ struct OpeningExplorerView: View {
                         Text("Saved branches will appear here. They remain separate from the main game until promoted.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        ForEach(variations) { variation in
+                        ForEach(hierarchicalVariations) { variation in
                             VStack(alignment: .leading, spacing: 7) {
                                 TextField("Variation name", text: Binding(
                                     get: { variation.name },
