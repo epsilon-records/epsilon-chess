@@ -664,6 +664,31 @@ struct OpeningExplorerView: View {
         return depth
     }
 
+    private func pgnVariation(_ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation], relativeTo parent: SavedAnalysisVariation? = nil) -> PGNVariation {
+        let children = items.filter { $0.parentID == item.id }
+        let nested = children.map { child in
+            pgnVariation(child, in: items, relativeTo: item)
+        }
+        let ply = parent.map { max(0, item.prefixMoves.count - $0.prefixMoves.count) } ?? item.prefixMoves.count
+        return PGNVariation(startingPly: ply, moves: item.continuationMoves, variations: nested)
+    }
+
+    private var pgnVariations: [PGNVariation] {
+        var items = variations
+        if !model.explorerContinuationUCI.isEmpty {
+            items.append(SavedAnalysisVariation(
+                id: UUID(),
+                name: "Current analysis",
+                parentID: activeParentID,
+                gameStartFEN: model.explorerVariationStartFEN,
+                prefixMoves: model.explorerVariationPrefixMoves,
+                continuationMoves: model.explorerContinuationUCI,
+                savedAt: Date()
+            ))
+        }
+        return items.filter { $0.parentID == nil }.map { pgnVariation($0, in: items) }
+    }
+
     private func rename(_ id: UUID, to name: String) {
         var updated = variations
         guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
@@ -683,9 +708,9 @@ struct OpeningExplorerView: View {
                     Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    if let pgn = model.explorerPGN {
-                        ShareLink(item: pgn) {
-                            Label("Share PGN with variation", systemImage: "square.and.arrow.up")
+                    if !pgnVariations.isEmpty {
+                        ShareLink(item: model.analysisPGN(variations: pgnVariations)) {
+                            Label("Share PGN with variations", systemImage: "square.and.arrow.up")
                         }
                     }
                 }
