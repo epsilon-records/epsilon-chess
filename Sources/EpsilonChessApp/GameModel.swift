@@ -811,7 +811,6 @@ final class GameModel {
             return
         }
         moveAnalysis = []
-        estimatedAccuracy = nil
         evaluationGraph = []
         analysisProgress = 0
         analysisTotal = positions.count
@@ -858,7 +857,7 @@ final class GameModel {
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
             let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
-            self.estimatedAccuracy = self.settings.engineChoice == .epsilon
+            self.estimatedAccuracy = self.settings.engineChoice == .epsilon && depth == 4
                 ? AccuracyCalibration.current?.gameAccuracy(positionEvaluations: centipawnEvaluations)
                 : nil
             self.isAnalyzing = false
