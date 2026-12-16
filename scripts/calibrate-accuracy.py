@@ -21,9 +21,6 @@ import time
 from pathlib import Path
 from typing import Iterable
 
-import chess
-import chess.pgn
-import zstandard
 
 
 def sigmoid(k: float, cp: int) -> float:
@@ -79,6 +76,7 @@ def rapid_game(game: chess.pgn.Game, min_rating: int, max_rating: int) -> bool:
 
 
 def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
+    import chess
     moves = list(game.mainline_moves())
     if len(moves) < 20:
         return []
@@ -152,6 +150,8 @@ class UCIEngine:
 
 
 def read_games(path: Path, args: argparse.Namespace) -> list[tuple[str, list[tuple[str, float]]]]:
+    import chess.pgn
+    import zstandard
     rng = random.Random(args.seed)
     reservoir: list[tuple[str, list[tuple[str, float]]]] = []
     scanned = accepted = 0
