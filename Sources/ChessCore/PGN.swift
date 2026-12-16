@@ -102,6 +102,11 @@ public extension GameRecord {
         guard !line.isEmpty else { return nil }
         var branch = self
         var tokens: [String] = []
+        for child in variations where child.startingPly == 0 {
+            if let childText = branch.pgnMovetext(moves: child.moves, variations: child.variations) {
+                tokens.append("(\(childText))")
+            }
+        }
         for (offset, uci) in line.enumerated() {
             guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
