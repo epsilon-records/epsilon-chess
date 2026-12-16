@@ -10,7 +10,7 @@ let package = Package(
     ],
     targets: [
         .binaryTarget(name: "EpsilonEngineFFI", path: "Frameworks/EpsilonEngine.xcframework"),
-        .target(name: "ChessCore", dependencies: ["EpsilonEngineFFI"]),
+        .target(name: "ChessCore", dependencies: ["EpsilonEngineFFI"], resources: [.process("Resources")]),
         .executableTarget(name: "EpsilonChessApp", dependencies: ["ChessCore"]),
         .testTarget(name: "ChessCoreTests", dependencies: ["ChessCore"]),
     ]
