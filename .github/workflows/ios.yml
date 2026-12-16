@@ -43,7 +43,7 @@ jobs:
             -scheme EpsilonChess-iOS \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            INFOPLIST_KEY_EpsilonEngineSourceRevision="${{ github.event.pull_request.head.sha || github.sha }}" \
+            INFOPLIST_KEY_EpsilonEngineSourceRevision="$(git rev-parse HEAD:engine)" \
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Archive iOS app (unsigned release validation)
