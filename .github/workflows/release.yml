@@ -138,7 +138,7 @@ jobs:
             -scheme EpsilonChess-iOS \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            INFOPLIST_KEY_EpsilonEngineSourceRevision="$(git rev-parse HEAD:engine)" \
+            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Archive iOS app (unsigned)
@@ -147,7 +147,7 @@ jobs:
             -scheme EpsilonChess-iOS \
             -destination 'generic/platform=iOS' \
             -archivePath build/EpsilonChess-iOS.xcarchive \
-            INFOPLIST_KEY_EpsilonEngineSourceRevision="$(git rev-parse HEAD:engine)" \
+            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
             CODE_SIGNING_ALLOWED=NO archive
 
       - name: Package iOS archive
