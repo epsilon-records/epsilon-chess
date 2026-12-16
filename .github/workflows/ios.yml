@@ -55,6 +55,15 @@ jobs:
             INFOPLIST_KEY_EpsilonEngineSourceRevision="$(git rev-parse HEAD)" \
             CODE_SIGNING_ALLOWED=NO archive
 
+      - name: Verify iOS calibration and engine revision metadata
+        run: |
+          ENGINE_REVISION="$(git rev-parse HEAD:engine)"
+          APP_INFO="build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Info.plist"
+          APP_REVISION="$(/usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO")"
+          test "$APP_REVISION" = "$ENGINE_REVISION"
+          grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" \
+            "build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Frameworks/ChessCore.framework/accuracy-calibration.json"
+
       - name: Upload iOS archive
         uses: actions/upload-artifact@v4
         with:
