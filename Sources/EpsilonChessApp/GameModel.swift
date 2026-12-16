@@ -324,6 +324,11 @@ final class GameModel {
         )
     }
 
+    /// Exports the untouched active game with every saved analysis branch attached.
+    func analysisPGN(variations: [PGNVariation]) -> String {
+        record.exportPGN(headers: ["Annotator": "Epsilon Chess"], variations: variations)
+    }
+
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
     var explorerContinuationSAN: [String] {
         guard let root = explorerRoot, let line = explorerRecord else { return [] }
