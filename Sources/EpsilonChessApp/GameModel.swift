@@ -857,9 +857,9 @@ final class GameModel {
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
             let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
-            self.estimatedAccuracy = AccuracyCalibration.current?.gameAccuracy(
-                positionEvaluations: centipawnEvaluations
-            )
+            self.estimatedAccuracy = self.settings.engineChoice == .epsilon
+                ? AccuracyCalibration.current?.gameAccuracy(positionEvaluations: centipawnEvaluations)
+                : nil
             self.isAnalyzing = false
         }
     }
