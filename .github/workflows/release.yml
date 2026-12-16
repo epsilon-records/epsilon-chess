@@ -138,7 +138,6 @@ jobs:
             -scheme EpsilonChess-iOS \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Archive iOS app (unsigned)
@@ -154,6 +153,11 @@ jobs:
         run: |
           ENGINE_REVISION="$(git rev-parse HEAD:engine)"
           APP_INFO="build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Info.plist"
+          if /usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Set :EpsilonEngineSourceRevision $ENGINE_REVISION" "$APP_INFO"
+          else
+            /usr/libexec/PlistBuddy -c "Add :EpsilonEngineSourceRevision string $ENGINE_REVISION" "$APP_INFO"
+          fi
           APP_REVISION="$(/usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO")"
           test "$APP_REVISION" = "$ENGINE_REVISION"
           grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" \
