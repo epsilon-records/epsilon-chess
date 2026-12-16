@@ -33,9 +33,11 @@ the position before the move, and let `after` be the mover's calibrated
 expected score after the move (the complement of the opponent-to-move
 expected score in the resulting position):
 
-`moveRetention = 100 * min(1, after / before)`
+`moveRetention = 100 * min(1, expectedAfterForMover / expectedBeforeForMover)`
 
-The game estimate is the harmonic mean of rated move-retention values. Missing
+where `expectedBeforeForMover = sigmoid(k * cpBefore)` and
+`expectedAfterForMover = sigmoid(-k * cpAfterForOpponent)`. Evaluations are
+in centipawns and from the side-to-move perspective. The game estimate is the harmonic mean of rated move-retention values. Missing
 or non-numeric evaluations are omitted; if no moves can be rated, no accuracy
 score is shown. Improvements are capped at 100. This is an Epsilon-specific
 expected-score-retention metric; it must not be described as a Lichess or
