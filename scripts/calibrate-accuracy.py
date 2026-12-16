@@ -142,6 +142,9 @@ class UCIEngine:
         raise RuntimeError(f"UCI engine exited before {marker}")
 
     def evaluate(self, fen: str) -> int:
+        # Match the app's per-position Searcher lifecycle; do not leak TT state
+        # from a previous calibration position into this independent evaluation.
+        self.send("setoption name Clear Hash")
         self.send("position fen " + fen)
         self.send(f"go depth {self.depth}")
         score: Optional[int] = None
