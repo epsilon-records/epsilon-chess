@@ -245,7 +245,7 @@ def main() -> int:
         "expected_score_slope_per_cp": k,
         "centipawn_clamp": 1000,
         "engine": "Epsilon Engine",
-        "engine_source_revision": os.environ.get("GITHUB_SHA", "local-build"),
+        "engine_source_revision": subprocess.check_output(["git", "rev-parse", "HEAD:engine"], text=True).strip(),
         "engine_depth": args.depth,
         "dataset_url": args.dataset_url or f"https://database.lichess.org/standard/{args.pgn_zst.name}",
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
