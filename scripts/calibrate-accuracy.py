@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import random
 import re
 import subprocess
@@ -29,6 +30,21 @@ def sigmoid(k: float, cp: int) -> float:
         return 1.0 / (1.0 + math.exp(-x))
     ex = math.exp(x)
     return ex / (1.0 + ex)
+
+
+def move_accuracy(k: float, before_cp: int, after_cp_for_opponent: int) -> float:
+    """Expected-score retention for the mover, using consecutive side-to-move evals."""
+    before = sigmoid(k, before_cp)
+    after_for_mover = 1.0 - sigmoid(k, after_cp_for_opponent)
+    return max(0.0, min(100.0, 100.0 * min(1.0, after_for_mover / before)))
+
+
+def game_accuracy(move_scores: list[float]) -> float | None:
+    """Harmonic mean; no score is returned when there are no rated moves."""
+    valid = [score for score in move_scores if math.isfinite(score) and score > 0.0]
+    if not valid:
+        return None
+    return len(valid) / sum(1.0 / score for score in valid)
 
 
 def log_loss(k: float, samples: list[tuple[int, float]]) -> float:
@@ -240,7 +256,9 @@ def main() -> int:
         "expected_score_slope_per_cp": k,
         "centipawn_clamp": 1000,
         "engine": "Epsilon Engine",
+        "engine_source_revision": os.environ.get("GITHUB_SHA", "local-build"),
         "engine_depth": args.depth,
+        "dataset_url": f"https://database.lichess.org/standard/{args.pgn_zst.name}",
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
         "dataset_file": args.pgn_zst.name,
         "dataset_sha256": sha256_file(args.pgn_zst),
