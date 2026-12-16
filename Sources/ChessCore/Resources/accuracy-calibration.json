@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "status": "pending",
+  "expected_score_slope_per_cp": null,
+  "centipawn_clamp": 1000
+}
