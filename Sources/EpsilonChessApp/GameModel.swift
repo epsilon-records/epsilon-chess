@@ -88,6 +88,7 @@ final class GameModel {
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
+    private(set) var estimatedAccuracy: Int?
     private(set) var evaluationGraph: [EvaluationPoint] = []
     private(set) var analysisProgress = 0
     private(set) var analysisTotal = 0
@@ -809,6 +810,7 @@ final class GameModel {
             return
         }
         moveAnalysis = []
+        estimatedAccuracy = nil
         evaluationGraph = []
         analysisProgress = 0
         analysisTotal = positions.count
@@ -854,6 +856,10 @@ final class GameModel {
                 return MoveAnalysis(ply: ply + 1, san: sans[ply], evaluation: evaluations[ply],
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
+            let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
+            self.estimatedAccuracy = AccuracyCalibration.current?.gameAccuracy(
+                positionEvaluations: centipawnEvaluations
+            )
             self.isAnalyzing = false
         }
     }
@@ -862,6 +868,7 @@ final class GameModel {
         analysisRunID += 1
         isAnalyzing = false
         moveAnalysis = []
+        estimatedAccuracy = nil
         evaluationGraph = []
         analysisProgress = 0
         analysisTotal = 0
