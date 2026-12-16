@@ -109,63 +109,47 @@ def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
     for ply in range(high + 1):
         if ply in wanted:
             target = white_score if board.turn == chess.WHITE else 1.0 - white_score
-            rows.append((board.fen(), target))
+            prefix = " ".join(move.uci() for move in moves[:ply])
+            position_command = "startpos" + (f" moves {prefix}" if prefix else "")
+            rows.append((position_command, target))
         if ply < len(moves):
             board.push(moves[ply])
     return rows
 
 
-class UCIEngine:
+class ProcedureEngine:
+    """Persistent wrapper around the exact ProcedureEngine path used by Game Analysis."""
+
     def __init__(self, path: str, depth: int):
-        self.depth = depth
         self.proc = subprocess.Popen(
-            [path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [path, str(depth)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1
         )
-        self.send("uci")
-        self.wait_for("uciok")
-        self.send("setoption name OwnBook value false")
-        self.send("setoption name Threads value 1")
-        self.send("isready")
-        self.wait_for("readyok")
 
-    def send(self, command: str) -> None:
-        assert self.proc.stdin
-        self.proc.stdin.write(command + "\n")
+    def evaluate(self, position_command: str) -> Optional[int]:
+        assert self.proc.stdin and self.proc.stdout
+        self.proc.stdin.write(position_command + "\n")
         self.proc.stdin.flush()
-
-    def wait_for(self, marker: str) -> None:
-        assert self.proc.stdout
-        for line in self.proc.stdout:
-            if line.strip() == marker:
-                return
-        raise RuntimeError(f"UCI engine exited before {marker}")
-
-    def evaluate(self, fen: str) -> int:
-        # Match the app's per-position Searcher lifecycle; do not leak TT state
-        # from a previous calibration position into this independent evaluation.
-        self.send("setoption name Clear Hash")
-        self.send("position fen " + fen)
-        self.send(f"go depth {self.depth}")
-        score: Optional[int] = None
-        assert self.proc.stdout
-        for line in self.proc.stdout:
-            if line.startswith("info ") and " score " in line:
-                match = re.search(r" score (cp|mate) (-?\d+)", line)
-                if match:
-                    value = int(match.group(2))
-                    score = max(-1000, min(1000, value if match.group(1) == "cp"
-                                           else (1000 if value > 0 else -1000)))
-            if line.startswith("bestmove "):
-                break
-        if score is None:
-            raise RuntimeError(f"No numeric score returned for FEN: {fen}")
-        return score
+        result = self.proc.stdout.readline().strip()
+        if not result:
+            raise RuntimeError("Calibration evaluator exited before returning a position score.")
+        return app_evaluation_centipawns(result)
 
     def close(self) -> None:
         if self.proc.poll() is None:
-            self.send("quit")
+            if self.proc.stdin:
+                self.proc.stdin.close()
             self.proc.wait(timeout=10)
+
+
+def app_evaluation_centipawns(evaluation: Optional[str]) -> Optional[int]:
+    """Mirror GameModel.numericEvaluation and its one-decimal pawn formatting."""
+    if evaluation is None or "mate" in evaluation.lower():
+        return None
+    try:
+        return int(round(float(evaluation.strip().replace("+", "")) * 100))
+    except ValueError:
+        return None
 
 
 def read_games(path: Path, args: argparse.Namespace) -> list[tuple[str, list[tuple[str, float]]]]:
@@ -232,8 +216,8 @@ def main() -> int:
     args = parser.parse_args()
 
     games = read_games(args.pgn_zst, args)
-    engine = UCIEngine(args.engine, args.depth)
-    samples: list[tuple[str, int, float]] = []
+    engine = ProcedureEngine(args.engine, args.depth)
+    samples: list[tuple[str, Optional[int], float]] = []
     try:
         total = sum(len(positions) for _, positions in games)
         for index, (gid, positions) in enumerate(games, 1):
@@ -245,10 +229,10 @@ def main() -> int:
     finally:
         engine.close()
 
-    train = [(cp, target) for gid, cp, target in samples
-             if int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 != 0]
-    test = [(cp, target) for gid, cp, target in samples
-            if int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 == 0]
+    train = [(cp, target) for gid, cp, target in samples if cp is not None
+             and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 != 0]
+    test = [(cp, target) for gid, cp, target in samples if cp is not None
+            and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 == 0]
     if len(train) < 500 or len(test) < 100:
         raise RuntimeError("Insufficient independent train/validation positions.")
     k = fit_slope(train)
@@ -272,6 +256,9 @@ def main() -> int:
         "seed": args.seed,
         "sample_games": len(games),
         "sample_positions": len(samples),
+        "numeric_positions": sum(cp is not None for _, cp, _ in samples),
+        "mate_or_unrated_positions": sum(cp is None for _, cp, _ in samples),
+        "evaluation_source": "ProcedureEngine::decide via epsilon-calibration; same fixed-depth path and numeric filtering as Game Analysis",
         "train_positions": len(train),
         "validation_positions": len(test),
         "train_log_loss": log_loss(k, train),
