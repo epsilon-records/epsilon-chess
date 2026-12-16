@@ -24,6 +24,7 @@ on:
         default: "4"
 
 permissions:
+  actions: write
   contents: read
 
 jobs:
@@ -32,6 +33,18 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cancel superseded calibration runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          gh run list --workflow calibrate-accuracy.yml --branch "$GITHUB_REF_NAME" --status in_progress --json databaseId --jq '.[].databaseId' |
+            while read -r run_id; do
+              if [ "$run_id" != "$CURRENT_RUN_ID" ]; then
+                gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
 
       - name: Validate inputs
         env:
