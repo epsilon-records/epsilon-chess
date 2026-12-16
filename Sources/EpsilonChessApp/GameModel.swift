@@ -911,7 +911,7 @@ final class GameModel {
         if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             // decide() can take about twice its budget (a search, then a re-score), so it gets half.
             engine = AppChessEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
-                                                     useBook: settings.useOpeningBook),
+                                                     useBook: settings.useOpeningBook, playingStyle: settings.playingStyle),
                                     choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         }
         let timed = timeControl != nil

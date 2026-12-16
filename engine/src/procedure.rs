@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use crate::board::Board;
 use crate::rules::*;
-use crate::search::{self, Limits, Searcher, MATE, MATE_THRESHOLD};
+use crate::search::{self, Limits, RootOptions, SearchLine, Searcher, MATE, MATE_THRESHOLD};
+use crate::strength::{Skill, MAX_SKILL};
 use crate::types::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -117,6 +118,47 @@ pub struct Decision {
     pub evaluation: Option<String>,
 }
 
+
+/// Qualitative playing profiles. These are behavior presets, not calibrated Elo ratings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum PlayingStyle {
+    #[default]
+    Balanced = 0,
+    Tactical = 1,
+    Positional = 2,
+    BeginnerFriendly = 3,
+}
+impl PlayingStyle {
+    pub const ALL: [PlayingStyle; 4] = [PlayingStyle::Balanced, PlayingStyle::Tactical, PlayingStyle::Positional, PlayingStyle::BeginnerFriendly];
+    pub fn from_code(code: u32) -> Self {
+        match code { 1 => Self::Tactical, 2 => Self::Positional, 3 => Self::BeginnerFriendly, _ => Self::Balanced }
+    }
+    pub fn search_multipv(self) -> usize { if self == Self::Balanced { 1 } else { 4 } }
+    pub fn skill_level(self) -> u32 { if self == Self::BeginnerFriendly { 7 } else { MAX_SKILL } }
+    fn skill(self) -> Skill { Skill { level: self.skill_level() } }
+    fn bias(self, c: &Candidate) -> i32 {
+        match self {
+            Self::Balanced | Self::BeginnerFriendly => 0,
+            Self::Tactical => (c.capture_gain / 12 + c.fork_gain / 12 + c.attack_value() / 2 + if c.gives_check { 12 } else { 0 }).clamp(0, 30),
+            Self::Positional => (c.quiet / 8 + c.pin_value / 12 + c.skewer_gain / 12 - c.loose_pieces * 4).clamp(-25, 25),
+        }
+    }
+    fn choose_line(self, lines: &[SearchLine], candidates: &[Candidate], seed: u64) -> usize {
+        if lines.len() < 2 || self == Self::Balanced { return 0; }
+        if self == Self::BeginnerFriendly { return self.skill().pick(lines, seed); }
+        lines.iter().enumerate().max_by_key(|(_, line)| {
+            let bias = candidates.iter().find(|c| c.mv == line.mv).map(|c| self.bias(c)).unwrap_or(0);
+            line.score + bias
+        }).map(|(index, _)| index).unwrap_or(0)
+    }
+}
+fn position_seed(board: &Board) -> u64 {
+    board.to_fen().bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+        (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01B3)
+    })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ProcedureLimits {
     pub max_depth: u32,
@@ -124,19 +166,21 @@ pub struct ProcedureLimits {
     pub mate_moves: u32,
     /// Play from the opening book while the position is in it.
     pub use_book: bool,
+    pub style: PlayingStyle,
 }
 
 impl ProcedureLimits {
     /// For play: deepens until the time is used, up to 8 plies.
     pub fn play() -> Self {
-        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), mate_moves: 3, use_book: true }
+        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), mate_moves: 3, use_book: true, style: PlayingStyle::Balanced }
     }
     /// For tests and analysis: a fixed depth, so results do not depend on machine speed.
     pub fn fixed(depth: u32) -> Self {
-        ProcedureLimits { max_depth: depth, time: None, mate_moves: 3, use_book: false }
+        ProcedureLimits { max_depth: depth, time: None, mate_moves: 3, use_book: false, style: PlayingStyle::Balanced }
     }
     fn search_limits(&self) -> Limits {
-        Limits { max_depth: self.max_depth, time: self.time, nodes: None }
+        let skill = self.style.skill();
+        Limits { max_depth: self.max_depth.min(skill.max_depth()), time: self.time, nodes: skill.max_nodes() }
     }
 }
 
@@ -468,13 +512,13 @@ impl ProcedureEngine {
         // (procedure's move score, search's move score) when the search overruled the procedure.
         let mut overruled: Option<(i32, i32)> = None;
         if book_i.is_none() && !candidates[best_i].mates {
-            let mut searcher = Searcher::new(&self.limits.search_limits());
+            let search_limits = self.limits.search_limits();
+            let mut searcher = Searcher::new(&search_limits);
             let mut sb = p.clone();
             if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
                 if let Some(i) = find(mate[0]) {
                     let mate_score = MATE - mate.len() as i32;
                     if mate[0] != candidates[procedure_i].mv {
-                        // Score the procedure's choice as deep as the mate, to compare them.
                         let depth = mate.len() as u32;
                         let mut verifier = Searcher::new(&Limits::depth(depth));
                         let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, depth);
@@ -485,24 +529,27 @@ impl ProcedureEngine {
                     evaluation = Some(mate_score);
                     line_moves = mate;
                 }
-            } else if let Some(root) = searcher.best_line(&mut sb, self.limits.max_depth, |_| {}) {
-                searched_depth = root.depth;
-                searched_nodes = root.nodes;
-                line_moves = root.pv.clone();
-                evaluation = Some(root.score);
-                let root_mates = root.score >= MATE_THRESHOLD;
-                if root_mates {
-                    search_source = Some(Source::Checkmate);
-                }
-                if root.mv != candidates[procedure_i].mv {
-                    if let Some(i) = find(root.mv) {
-                        let mut verifier = Searcher::new(&Limits::depth(root.depth));
-                        let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, root.depth);
-                        searched_nodes += verifier.nodes;
-                        best_i = i;
-                        overruled = Some((procedure_score, root.score));
-                        if !root_mates && root.score > procedure_score + 60 {
-                            search_source = Some(Source::Combination);
+            } else {
+                let options = RootOptions { multipv: self.limits.style.search_multipv(), ..RootOptions::default() };
+                let lines = searcher.search_root(&mut sb, search_limits.max_depth, &options, &mut |_| {});
+                let root_index = self.limits.style.choose_line(&lines, &candidates, position_seed(&p));
+                if let Some(root) = lines.get(root_index) {
+                    searched_depth = root.depth;
+                    searched_nodes = root.nodes;
+                    line_moves = root.pv.clone();
+                    evaluation = Some(root.score);
+                    let root_mates = root.score >= MATE_THRESHOLD;
+                    if root_mates { search_source = Some(Source::Checkmate); }
+                    if root.mv != candidates[procedure_i].mv {
+                        if let Some(i) = find(root.mv) {
+                            let mut verifier = Searcher::new(&Limits::depth(root.depth));
+                            let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, root.depth);
+                            searched_nodes += verifier.nodes;
+                            best_i = i;
+                            overruled = Some((procedure_score, root.score));
+                            if !root_mates && root.score > procedure_score + 60 {
+                                search_source = Some(Source::Combination);
+                            }
                         }
                     }
                 }

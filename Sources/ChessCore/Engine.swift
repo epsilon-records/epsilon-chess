@@ -358,6 +358,28 @@ public struct Opening: Sendable, Equatable {
     public let name: String
 }
 
+/// Qualitative behavior presets for the built-in Epsilon Engine. They are not Elo ratings.
+public enum EnginePlayingStyle: Int, CaseIterable, Identifiable, Sendable {
+    case balanced = 0, tactical = 1, positional = 2, beginnerFriendly = 3
+    public var id: Int { rawValue }
+    public var name: String {
+        switch self {
+        case .balanced: "Balanced"
+        case .tactical: "Tactical"
+        case .positional: "Positional"
+        case .beginnerFriendly: "Beginner-friendly"
+        }
+    }
+    public var explanation: String {
+        switch self {
+        case .balanced: "Uses Epsilon Engine's normal search with no style bias."
+        case .tactical: "Among close alternatives, favors forcing moves, checks, and tactical opportunities."
+        case .positional: "Among close alternatives, favors quiet improvements and safer piece placement."
+        case .beginnerFriendly: "Uses a deliberately reduced, repeatable search profile. It is not a calibrated rating."
+        }
+    }
+}
+
 public struct SearchLimits: Sendable {
     public var maxDepth: Int
     /// Play moves from the opening book while the position is in it.
@@ -365,12 +387,15 @@ public struct SearchLimits: Sendable {
     /// Seconds; nil searches to `maxDepth` however long it takes.
     public var timeLimit: Double?
     public var mateSearchMoves: Int
+    public var playingStyle: EnginePlayingStyle
 
-    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false) {
+    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false,
+                playingStyle: EnginePlayingStyle = .balanced) {
         self.maxDepth = maxDepth
         self.useBook = useBook
         self.timeLimit = timeLimit
         self.mateSearchMoves = mateSearchMoves
+        self.playingStyle = playingStyle
     }
 
     /// For play: deepens until the time is used, up to 8 plies.
@@ -392,7 +417,9 @@ public struct ProcedureEngine: Sendable {
 
     /// The move for the side to move, with the explanation; nil when there is no legal move.
     public func decide(_ p: Position) -> Decision? {
-        let text = take(ec_decide(p.command, UInt32(limits.maxDepth), limits.milliseconds, UInt32(limits.mateSearchMoves), limits.useBook))
+        let text = take(ec_decide_with_style(p.command, UInt32(limits.maxDepth), limits.milliseconds,
+                                             UInt32(limits.mateSearchMoves), limits.useBook,
+                                             UInt32(limits.playingStyle.rawValue)))
         guard let d = decode(DecisionJSON.self, text) else { return nil }
         let played = p.legalMoves().first { $0.uci == d.uci } ?? move(uci: d.uci)
         guard let played else { return nil }

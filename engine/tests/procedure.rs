@@ -189,3 +189,25 @@ fn draw_offers() {
     b.make(m);
     assert!(!e.accepts_draw(&b, 0, 5));
 }
+
+
+#[test]
+fn playing_style_profiles_are_bounded_and_repeatable() {
+    use epsilon_engine::procedure::PlayingStyle;
+    assert_eq!(PlayingStyle::Balanced.search_multipv(), 1);
+    assert_eq!(PlayingStyle::Tactical.search_multipv(), 4);
+    assert_eq!(PlayingStyle::Positional.search_multipv(), 4);
+    assert_eq!(PlayingStyle::BeginnerFriendly.search_multipv(), 4);
+    assert_eq!(PlayingStyle::Balanced.skill_level(), 20);
+    assert!(PlayingStyle::BeginnerFriendly.skill_level() < PlayingStyle::Balanced.skill_level());
+    assert_eq!(PlayingStyle::from_code(99), PlayingStyle::Balanced);
+    let mut board = Board::start();
+    for style in PlayingStyle::ALL {
+        let mut limits = ProcedureLimits::fixed(4);
+        limits.style = style;
+        let first = ProcedureEngine::new(limits).decide(&board).expect("first decision");
+        let second = ProcedureEngine::new(limits).decide(&board).expect("repeat decision");
+        assert!(board.legal_moves().contains(&first.mv), "{style:?} returned an illegal move");
+        assert_eq!(first.mv, second.mv, "{style:?} must be deterministic for the same position");
+    }
+}

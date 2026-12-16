@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::board::{Board, START_FEN};
 use crate::game::Game;
-use crate::procedure::{Decision, ProcedureEngine, ProcedureLimits};
+use crate::procedure::{Decision, PlayingStyle, ProcedureEngine, ProcedureLimits};
 use crate::rules::PIECE_NAMES;
 use crate::types::*;
 
@@ -136,11 +136,13 @@ fn decision_json(d: &Decision) -> String {
 }
 
 fn limits(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool) -> ProcedureLimits {
+    limits_with_style(max_depth, time_ms, mate_moves, use_book, 0)
+}
+fn limits_with_style(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32) -> ProcedureLimits {
     ProcedureLimits {
-        use_book,
-        max_depth: max_depth.max(1),
+        use_book, max_depth: max_depth.max(1),
         time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
-        mate_moves,
+        mate_moves, style: PlayingStyle::from_code(style),
     }
 }
 
@@ -222,6 +224,19 @@ pub unsafe extern "C" fn ec_decide(
 ) -> *mut c_char {
     let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
     match ProcedureEngine::new(limits(max_depth, time_ms, mate_moves, use_book)).decide(&board) {
+        Some(d) => give(decision_json(&d)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+
+/// Qualitative playing style: 0 balanced, 1 tactical, 2 positional, 3 beginner-friendly.
+#[no_mangle]
+pub unsafe extern "C" fn ec_decide_with_style(
+    position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32,
+) -> *mut c_char {
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
+    match ProcedureEngine::new(limits_with_style(max_depth, time_ms, mate_moves, use_book, style)).decide(&board) {
         Some(d) => give(decision_json(&d)),
         None => std::ptr::null_mut(),
     }
