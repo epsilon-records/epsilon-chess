@@ -1,0 +1,76 @@
+import Foundation
+
+/// A versioned, empirically fitted mapping from Epsilon Engine centipawns to expected score.
+public struct AccuracyCalibration: Decodable, Sendable {
+    public let schema_version: Int
+    public let status: String
+    public let expected_score_slope_per_cp: Double?
+    public let centipawn_clamp: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case schema_version
+        case status
+        case expected_score_slope_per_cp
+        case centipawn_clamp
+    }
+
+    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000) {
+        schema_version = 1
+        self.status = status
+        expected_score_slope_per_cp = expectedScoreSlopePerCP
+        centipawn_clamp = centipawnClamp
+    }
+
+    /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
+    public static let current: AccuracyCalibration? = {
+        guard let url = Bundle.module.url(forResource: "accuracy-calibration", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)
+    }()
+
+    public var isUsable: Bool {
+        schema_version == 1 &&
+        status == "calibrated" &&
+        (expected_score_slope_per_cp ?? 0) > 0 &&
+        (expected_score_slope_per_cp ?? 0).isFinite &&
+        (centipawn_clamp ?? 0) > 0
+    }
+
+    /// Expected game score for the side to move, in [0, 1].
+    public func expectedScore(centipawns: Double) -> Double? {
+        guard isUsable, let slope = expected_score_slope_per_cp,
+              let clamp = centipawn_clamp else { return nil }
+        let exponent = -slope * max(-Double(clamp), min(Double(clamp), centipawns))
+        if exponent >= 0 {
+            let e = exp(-exponent)
+            return e / (1 + e)
+        }
+        return 1 / (1 + exp(exponent))
+    }
+
+    /// Percentage of the mover's calibrated expected score retained after one move.
+    /// The after score is from the opponent-to-move perspective.
+    public func moveRetention(beforeCentipawns: Double, afterCentipawns: Double) -> Double? {
+        guard let before = expectedScore(centipawns: beforeCentipawns),
+              let afterForMover = expectedScore(centipawns: -afterCentipawns),
+              before > 0 else { return nil }
+        return max(0, min(100, 100 * min(1, afterForMover / before)))
+    }
+
+    /// Harmonic mean of rated move-retention values. Missing/mate evaluations are omitted.
+    public func gameAccuracy(positionEvaluations: [Double?]) -> Int? {
+        guard isUsable, positionEvaluations.count >= 2 else { return nil }
+        var reciprocalTotal = 0.0
+        var ratedCount = 0
+        for index in 0..<(positionEvaluations.count - 1) {
+            guard let before = positionEvaluations[index],
+                  let after = positionEvaluations[index + 1],
+                  let retention = moveRetention(beforeCentipawns: before, afterCentipawns: after),
+                  retention > 0 else { continue }
+            reciprocalTotal += 1 / retention
+            ratedCount += 1
+        }
+        guard ratedCount > 0, reciprocalTotal > 0 else { return nil }
+        return Int((Double(ratedCount) / reciprocalTotal).rounded())
+    }
+}
