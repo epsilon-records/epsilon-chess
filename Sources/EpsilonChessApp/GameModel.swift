@@ -324,7 +324,11 @@ final class GameModel {
         )
     }
 
-    /// Exports the untouched active game with every saved analysis branch attached.
+    /// Original position and moves used to validate saved analysis branch ancestry.
+    var analysisStartFEN: String { record.start.fen }
+    var analysisMainlineMoves: [String] { record.moves.map(\.uci) }
+
+    /// Exports the untouched active game with every compatible saved analysis branch attached.
     func analysisPGN(variations: [PGNVariation]) -> String {
         record.exportPGN(headers: ["Annotator": "Epsilon Chess"], variations: variations)
     }
