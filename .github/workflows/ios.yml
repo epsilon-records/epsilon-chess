@@ -52,7 +52,7 @@ jobs:
             -scheme EpsilonChess-iOS \
             -destination 'generic/platform=iOS' \
             -archivePath build/EpsilonChess-iOS.xcarchive \
-            INFOPLIST_KEY_EpsilonEngineSourceRevision="$(git rev-parse HEAD)" \
+            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
             CODE_SIGNING_ALLOWED=NO archive
 
       - name: Verify iOS calibration and engine revision metadata
