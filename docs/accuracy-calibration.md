@@ -9,7 +9,7 @@ on held-out games.
 
 ## Dataset and sampling
 
-The workflow reads a 1 GiB byte-range prefix of the October 2026 standard rated
+The workflow reads a 256 MiB byte-range prefix of the October 2026 standard rated
 PGN export from the [Lichess Open Database](https://database.lichess.org/),
 published under CC0. Recent monthly archives are about 31 GB compressed, so the
 workflow deliberately avoids downloading the full archive.
