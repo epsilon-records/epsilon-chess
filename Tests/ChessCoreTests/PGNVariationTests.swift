@@ -18,21 +18,26 @@ final class PGNVariationTests: XCTestCase {
         XCTAssertTrue(pgn.contains("1. e4 e5 (1... c5 (2. Nf3))"), pgn)
     }
 
-    func testSiblingNestedVariationsReplayIndependently() {
+    func testNestedVariationsUseExactPositionsAndReplaySiblingsIndependently() {
         var game = GameRecord()
         let e4 = game.current.legalMoves().first { $0.uci == "e2e4" }!
         XCTAssertTrue(game.play(e4))
 
-        let knight = PGNVariation(startingPly: 1, moves: ["g1f3"])
+        let alternativeToC5 = PGNVariation(startingPly: 0, moves: ["e7e6"])
         let bishop = PGNVariation(startingPly: 1, moves: ["f1c4"])
+        let pawn = PGNVariation(startingPly: 1, moves: ["d2d4"])
+        let continuation = PGNVariation(startingPly: 2, moves: ["b8c6"])
         let sicilian = PGNVariation(
             startingPly: 1,
-            moves: ["c7c5"],
-            variations: [knight, bishop]
+            moves: ["c7c5", "g1f3"],
+            variations: [alternativeToC5, bishop, pawn, continuation]
         )
         let pgn = game.exportPGN(variations: [sicilian])
 
-        XCTAssertTrue(pgn.contains("(1... c5 (2. Nf3) (2. Bc4))"), pgn)
+        XCTAssertTrue(
+            pgn.contains("(1... c5 (1... e6) 2. Nf3 (2. Bc4) (2. d4) (2... Nc6))"),
+            pgn
+        )
     }
 
     func testExportsVariationFromInitialPosition() {
