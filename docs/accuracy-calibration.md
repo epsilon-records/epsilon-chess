@@ -9,9 +9,10 @@ on held-out games.
 
 ## Reproducible dataset and split
 
-The workflow downloads a monthly standard rated-game PGN export from the
-[Lichess Open Database](https://database.lichess.org/), which is published under
-CC0. It filters to standard rapid games with both player ratings in the
+The workflow downloads the complete January 2016 standard rated-game PGN
+export from the [Lichess Open Database](https://database.lichess.org/), which
+is published under CC0. The archive is small enough to process in full, unlike
+recent monthly exports which are tens of gigabytes compressed. It filters to standard rapid games with both player ratings in the
 configured range. A deterministic reservoir sample is selected using a fixed
 seed. A fixed number of positions is sampled from each game.
 
