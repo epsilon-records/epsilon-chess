@@ -5,7 +5,7 @@
   "expected_score_slope_per_cp": 0.004130963353182826,
   "centipawn_clamp": 1000,
   "engine": "Epsilon Engine",
-  "engine_source_revision": "e05e908ee0f9193ef70a2cab47a93c9e3e455720",
+  "engine_source_revision": "bdba54586c7b9e792b73b50f63abcb2a1e11bf44",
   "engine_depth": 4,
   "dataset_url": "https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst",
   "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
@@ -25,7 +25,10 @@
   "validation_log_loss": 0.5895429754599832,
   "validation_brier": 0.18871283149534376,
   "validation_baseline_brier": 0.2360644850800885,
-  "rating_range": [1800, 2500],
+  "rating_range": [
+    1800,
+    2500
+  ],
   "time_control": "rapid, base 600-1800 seconds",
   "method": "Fit expected score from side-to-move Epsilon Engine cp evaluations to game outcomes; split by game ID."
 }
