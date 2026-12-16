@@ -731,7 +731,7 @@ struct OpeningExplorerView: View {
                                     .foregroundStyle(.secondary)
                                 HStack {
                                     Button("Load Branch") {
-                                        _ = model.loadExplorerVariation(
+                                        let loaded = model.loadExplorerVariation(
                                             startFEN: variation.gameStartFEN,
                                             prefixMoves: variation.prefixMoves,
                                             continuationMoves: variation.continuationMoves
