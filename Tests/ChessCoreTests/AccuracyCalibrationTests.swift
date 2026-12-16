@@ -8,7 +8,7 @@ final class AccuracyCalibrationTests: XCTestCase {
     )
 
     func testExpectedScoreIsSymmetricAroundEquality() {
-        XCTAssertEqual(calibration.expectedScore(centipawns: 0), 0.5, accuracy: 1e-12)
+        XCTAssertEqual(calibration.expectedScore(centipawns: 0)!, 0.5, accuracy: 1e-12)
         let white = calibration.expectedScore(centipawns: 250)!
         let black = calibration.expectedScore(centipawns: -250)!
         XCTAssertEqual(white + black, 1.0, accuracy: 1e-12)
@@ -26,7 +26,7 @@ final class AccuracyCalibrationTests: XCTestCase {
 
     func testImprovingMoveRetainsFullExpectedScore() {
         let retention = calibration.moveRetention(beforeCentipawns: 100, afterCentipawns: -100)
-        XCTAssertEqual(retention, 100, accuracy: 1e-10)
+        XCTAssertEqual(retention!, 100, accuracy: 1e-10)
     }
 
     func testMoveRetentionPenalizesExpectedScoreLoss() {
