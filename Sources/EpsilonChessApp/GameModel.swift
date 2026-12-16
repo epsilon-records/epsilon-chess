@@ -457,7 +457,7 @@ final class GameModel {
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
-        !isReviewing && settings.allowTakebacks && timeControl == nil && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+        !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { !isReviewing && result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
@@ -774,23 +774,28 @@ final class GameModel {
     func undo() {
         guard canUndo else { return }
         stopAnalysis()
+        // Charge elapsed time before rewinding. A takeback never refunds clock time
+        // or increment, so timed games remain fair.
+        stopClocks()
         drawOfferReply = nil
         if record.adjudication != nil {
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
             loadPositionAnnotations()
             selected = nil
-            persistGame()
-            engineMoveIfNeeded()
-            return
+        } else {
+            record.undo()
+            loadPositionAnnotations()
+            if !isLocalTwoPlayer && position.sideToMove != humanColor {
+                record.undo()
+                loadPositionAnnotations()
+            }
+            selected = nil
+            hint = nil
+            lastDecision = nil
         }
-        record.undo()
-        loadPositionAnnotations()
-        if !isLocalTwoPlayer && position.sideToMove != humanColor { record.undo() }
-        loadPositionAnnotations()
-        selected = nil
-        hint = nil
-        lastDecision = nil
+        now = Date()
+        turnStart = timeControl != nil && record.moves.count >= 2 && result == nil ? now : nil
         persistGame()
         engineMoveIfNeeded()
     }
