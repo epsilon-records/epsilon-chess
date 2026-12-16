@@ -43,6 +43,7 @@ Chess.com score.
 
 ## Acceptance checks
 
+- Calibration depth must match the app's game-review depth (currently 4).
 - At least 500 training positions and 100 validation positions.
 - Validation Brier score must beat a constant predictor fitted to the training
   set.
