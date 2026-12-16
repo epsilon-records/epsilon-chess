@@ -681,19 +681,26 @@ struct OpeningExplorerView: View {
         return depth
     }
 
-    private func pgnVariation(_ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation], relativeTo parent: SavedAnalysisVariation? = nil) -> PGNVariation {
-        let children = items.filter { $0.parentID == item.id }
-        let nested = children.map { child in
-            pgnVariation(child, in: items, relativeTo: item)
+    private func pgnVariation(_ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation], relativeTo parent: SavedAnalysisVariation? = nil) -> PGNVariation? {
+        guard item.gameStartFEN == model.analysisStartFEN else { return nil }
+        if let parent {
+            let expectedPrefix = parent.prefixMoves + parent.continuationMoves
+            guard item.prefixMoves == expectedPrefix else { return nil }
+        } else {
+            guard model.analysisMainlineMoves.starts(with: item.prefixMoves) else { return nil }
         }
-        let ply = parent.map { max(0, item.prefixMoves.count - $0.prefixMoves.count) } ?? item.prefixMoves.count
+
+        let nested = items
+            .filter { $0.parentID == item.id }
+            .compactMap { pgnVariation($0, in: items, relativeTo: item) }
+        let ply = parent.map { item.prefixMoves.count - $0.prefixMoves.count } ?? item.prefixMoves.count
         return PGNVariation(startingPly: ply, moves: item.continuationMoves, variations: nested)
     }
 
     private var pgnVariations: [PGNVariation] {
         var items = variations
         if !model.explorerContinuationUCI.isEmpty {
-            items.append(SavedAnalysisVariation(
+            let current = SavedAnalysisVariation(
                 id: UUID(),
                 name: "Current analysis",
                 parentID: activeParentID,
@@ -701,9 +708,18 @@ struct OpeningExplorerView: View {
                 prefixMoves: model.explorerVariationPrefixMoves,
                 continuationMoves: model.explorerContinuationUCI,
                 savedAt: Date()
-            ))
+            )
+            let alreadySaved = items.contains {
+                $0.parentID == current.parentID &&
+                $0.gameStartFEN == current.gameStartFEN &&
+                $0.prefixMoves == current.prefixMoves &&
+                $0.continuationMoves == current.continuationMoves
+            }
+            if !alreadySaved { items.append(current) }
         }
-        return items.filter { $0.parentID == nil }.map { pgnVariation($0, in: items) }
+        return items
+            .filter { $0.parentID == nil }
+            .compactMap { pgnVariation($0, in: items) }
     }
 
     private func rename(_ id: UUID, to name: String) {
