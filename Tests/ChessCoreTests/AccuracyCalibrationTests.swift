@@ -51,6 +51,16 @@ final class AccuracyCalibrationTests: XCTestCase {
         XCTAssertNil(pending.gameAccuracy(positionEvaluations: [0, 0]))
     }
 
+    func testCalibrationFromAnotherEngineRevisionIsRejected() {
+        let stale = AccuracyCalibration(
+            status: "calibrated",
+            expectedScoreSlopePerCP: 0.004,
+            engineSourceRevision: "different-engine-revision"
+        )
+        XCTAssertFalse(stale.isUsable)
+        XCTAssertNil(stale.gameAccuracy(positionEvaluations: [0, 0]))
+    }
+
     func testCalibrationFromAnotherDepthIsRejected() {
         let stale = AccuracyCalibration(
             status: "calibrated",
