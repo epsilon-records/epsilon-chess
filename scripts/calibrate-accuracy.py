@@ -252,6 +252,7 @@ def main() -> int:
     baseline_test_brier = sum((baseline - target) ** 2 for _, target in test) / len(test)
     result = {
         "schema_version": 1,
+        "status": "calibrated",
         "model": "logistic_expected_score",
         "expected_score_slope_per_cp": k,
         "centipawn_clamp": 1000,
