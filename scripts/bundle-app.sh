@@ -55,4 +55,6 @@ plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --sign - "$APP"
 ditto -c -k --keepParent "$APP" build/EpsilonChess.zip
-echo "Built $APP"
+unzip -l build/EpsilonChess.zip | grep -q "EpsilonChess_ChessCore.bundle"
+unzip -l build/EpsilonChess.zip | grep -q "accuracy-calibration.json"
+echo "Built $APP with ChessCore resources verified in ZIP"
