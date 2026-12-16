@@ -1082,7 +1082,7 @@ struct GameAnalysisPanel: View {
                         Text("Epsilon estimated accuracy is the harmonic mean of calibrated expected-score retention per rated move. It is an Epsilon-specific estimate, not a Chess.com or Lichess score.")
                             .font(.system(size: 8)).foregroundStyle(.secondary)
                     } else {
-                        Text("Accuracy estimate unavailable: no validated Epsilon calibration model is bundled. Best-move rate is only the share of numerically rated moves classified Best.")
+                        Text("Accuracy estimate requires calibrated Epsilon analysis at depth 4 and comparable numeric evaluations. Best-move rate is only the share of numerically rated moves classified Best.")
                             .font(.system(size: 8)).foregroundStyle(.secondary)
                     }
                 }
