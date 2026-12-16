@@ -20,8 +20,8 @@ final class PGNSharingTests: XCTestCase {
     }
 
     func testSharedCustomPositionRetainsFENInPGN() throws {
-        let start = Position(fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
-        let game = try XCTUnwrap(start).let { GameRecord(start: $0) }
+        let start = try XCTUnwrap(Position(fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"))
+        let game = GameRecord(start: start)
         let pgn = game.exportPGN()
         let imported = try PGNImporter.importGame(pgn)
 
