@@ -161,11 +161,6 @@ struct ContentView: View {
                 exportError = error.localizedDescription
             }
         }
-        .alert("Could Not Export File", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
-            Button("OK", role: .cancel) { exportError = nil }
-        } message: {
-            Text(exportError ?? "The file could not be saved.")
-        }
         .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
@@ -179,9 +174,14 @@ struct ContentView: View {
             case .failure(let error): importError = error.localizedDescription
             }
         }
-        .alert("Could Not Import PGN", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
-            Button("OK", role: .cancel) { importError = nil }
-        } message: { Text(importError ?? "The PGN file could not be read.") }
+        .alert("Could Not Complete Operation", isPresented: Binding(
+            get: { importError != nil || exportError != nil },
+            set: { if !$0 { importError = nil; exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { importError = nil; exportError = nil }
+        } message: {
+            Text(importError ?? exportError ?? "The operation could not be completed.")
+        }
         .confirmationDialog(
             "Promote to",
             isPresented: Binding(
