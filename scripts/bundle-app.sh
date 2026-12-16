@@ -57,4 +57,8 @@ codesign --force --deep --sign - "$APP"
 ditto -c -k --keepParent "$APP" build/EpsilonChess.zip
 unzip -l build/EpsilonChess.zip | grep -q "EpsilonChess_ChessCore.bundle"
 unzip -l build/EpsilonChess.zip | grep -q "accuracy-calibration.json"
+ENGINE_REVISION="$(git rev-parse HEAD:engine)"
+APP_REVISION="$(/usr/libexec/PlistBuddy -c "Print :EpsilonEngineSourceRevision" "$APP/Contents/Info.plist")"
+test "$APP_REVISION" = "$ENGINE_REVISION"
+grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" "$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
 echo "Built $APP with ChessCore resources verified in ZIP"
