@@ -26,6 +26,21 @@ The slope `k` is fitted by minimizing binary cross-entropy with the fractional
 draw target. The split is by game ID (80% training / 20% validation), so
 positions from one game cannot leak across both sets.
 
+## Game-level accuracy definition
+
+For a move, let `before` be the calibrated expected score for the mover at
+the position before the move, and let `after` be the mover's calibrated
+expected score after the move (the complement of the opponent-to-move
+expected score in the resulting position):
+
+`moveRetention = 100 * min(1, after / before)`
+
+The game estimate is the harmonic mean of rated move-retention values. Missing
+or non-numeric evaluations are omitted; if no moves can be rated, no accuracy
+score is shown. Improvements are capped at 100. This is an Epsilon-specific
+expected-score-retention metric; it must not be described as a Lichess or
+Chess.com score.
+
 ## Acceptance checks
 
 - At least 500 training positions and 100 validation positions.
