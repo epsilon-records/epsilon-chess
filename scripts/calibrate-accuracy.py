@@ -91,9 +91,6 @@ def rapid_game(game: chess.pgn.Game, min_rating: int, max_rating: int) -> bool:
             and 600 <= base <= 1800 and base + increment * 40 <= 3600)
 
 
-STANDARD_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-
-
 def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
     import chess
     moves = list(game.mainline_moves())
@@ -107,13 +104,14 @@ def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
     plies = sorted(set(round(low + i * (high - low) / max(1, count - 1))
                        for i in range(count)))
     board = game.board()
+    start_fen = board.fen()
     wanted = set(plies)
     rows: list[tuple[str, float]] = []
     for ply in range(high + 1):
         if ply in wanted:
             target = white_score if board.turn == chess.WHITE else 1.0 - white_score
             prefix = " ".join(move.uci() for move in moves[:ply])
-            position_command = f"fen {STANDARD_START_FEN}" + (f" moves {prefix}" if prefix else "")
+            position_command = f"fen {start_fen}" + (f" moves {prefix}" if prefix else "")
             rows.append((position_command, target))
         if ply < len(moves):
             board.push(moves[ply])
