@@ -54,6 +54,11 @@ public extension GameRecord {
         if let openingComment = commentsByPly[0], !openingComment.isEmpty {
             tokens.append("{\(Self.escapePGNComment(openingComment))}")
         }
+        for variation in variations where variation.startingPly == 0 {
+            if let movetext = pgnMovetext(for: variation) {
+                tokens.append("(\(movetext))")
+            }
+        }
         for (index, san) in sanMoves.enumerated() {
             if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
             tokens.append(san)
