@@ -8,6 +8,27 @@ import AppKit
 import UIKit
 #endif
 
+private struct TextExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text: String
+
+    init(text: String) {
+        self.text = text
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents,
+              let text = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.text = text
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
 private enum EpsilonPalette {
     static let background = Color.clear
     static let panel = Color.clear
@@ -28,6 +49,10 @@ struct ContentView: View {
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
+    @State private var exportError: String?
+    @State private var showingFileExporter = false
+    @State private var exportDocument = TextExportDocument(text: "")
+    @State private var exportFilename = "game.pgn"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -125,6 +150,21 @@ struct ContentView: View {
                 }
             }
             .frame(minWidth: 420, minHeight: 220)
+        }
+        .fileExporter(
+            isPresented: $showingFileExporter,
+            document: exportDocument,
+            contentType: .plainText,
+            defaultFilename: exportFilename
+        ) { result in
+            if case .failure(let error) = result {
+                exportError = error.localizedDescription
+            }
+        }
+        .alert("Could Not Export File", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "The file could not be saved.")
         }
         .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText], allowsMultipleSelection: false) { result in
             switch result {
@@ -239,8 +279,26 @@ struct ContentView: View {
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
             Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
             Button { showingRepertoire = true } label: { toolbarButton("books.vertical", title: "REPERTOIRE") }
-            ShareLink(item: model.annotatedPGN) { toolbarButton("square.and.arrow.up", title: "EXPORT PGN") }
-            ShareLink(item: model.position.fen) { toolbarButton("doc.text", title: "EXPORT FEN") }
+            Menu {
+                Button("Copy to Clipboard", systemImage: "doc.on.doc") {
+                    copyToClipboard(model.annotatedPGN)
+                }
+                Button("Save as File…", systemImage: "square.and.arrow.down") {
+                    prepareExport(model.annotatedPGN, filename: "epsilon-chess-game.pgn")
+                }
+            } label: {
+                toolbarButton("square.and.arrow.up", title: "EXPORT PGN")
+            }
+            Menu {
+                Button("Copy to Clipboard", systemImage: "doc.on.doc") {
+                    copyToClipboard(model.position.fen)
+                }
+                Button("Save as File…", systemImage: "square.and.arrow.down") {
+                    prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
+                }
+            } label: {
+                toolbarButton("doc.text", title: "EXPORT FEN")
+            }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
@@ -276,6 +334,21 @@ struct ContentView: View {
                 .background(EpsilonPalette.amber.opacity(0.10), in: Capsule())
             }
         }
+    }
+
+    private func prepareExport(_ text: String, filename: String) {
+        exportDocument = TextExportDocument(text: text)
+        exportFilename = filename
+        showingFileExporter = true
+    }
+
+    private func copyToClipboard(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
     }
 
     private func toolbarButton(_ icon: String, title: String, prominent: Bool = false) -> some View {
