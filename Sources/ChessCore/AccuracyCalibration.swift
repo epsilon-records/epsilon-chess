@@ -9,6 +9,7 @@ public struct AccuracyCalibration: Decodable, Sendable {
     public let expected_score_slope_per_cp: Double?
     public let centipawn_clamp: Int?
     public let engine_depth: Int?
+    public let engine_source_revision: String?
 
     enum CodingKeys: String, CodingKey {
         case schema_version
@@ -16,14 +17,16 @@ public struct AccuracyCalibration: Decodable, Sendable {
         case expected_score_slope_per_cp
         case centipawn_clamp
         case engine_depth
+        case engine_source_revision
     }
 
-    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000, engineDepth: Int = 4) {
+    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000, engineDepth: Int = 4, engineSourceRevision: String = "test-build") {
         schema_version = 1
         self.status = status
         expected_score_slope_per_cp = expectedScoreSlopePerCP
         centipawn_clamp = centipawnClamp
         engine_depth = engineDepth
+        engine_source_revision = engineSourceRevision
     }
 
     /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
@@ -38,13 +41,18 @@ public struct AccuracyCalibration: Decodable, Sendable {
         return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)
     }()
 
+    private static var buildSourceRevision: String {
+        Bundle.main.infoDictionary?["EpsilonEngineSourceRevision"] as? String ?? "test-build"
+    }
+
     public var isUsable: Bool {
         schema_version == 1 &&
         status == "calibrated" &&
         (expected_score_slope_per_cp ?? 0) > 0 &&
         (expected_score_slope_per_cp ?? 0).isFinite &&
         (centipawn_clamp ?? 0) > 0 &&
-        engine_depth == 4
+        engine_depth == 4 &&
+        engine_source_revision == Self.buildSourceRevision
     }
 
     /// Expected game score for the side to move, in [0, 1].
