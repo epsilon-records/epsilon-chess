@@ -18,6 +18,14 @@ final class PGNVariationTests: XCTestCase {
         XCTAssertTrue(pgn.contains("1. e4 (1... c5 (2. Nf3)) e5"), pgn)
     }
 
+    func testExportsVariationFromInitialPosition() {
+        let game = GameRecord()
+        let openingAlternative = PGNVariation(startingPly: 0, moves: ["d2d4"])
+        let pgn = game.exportPGN(variations: [openingAlternative])
+
+        XCTAssertTrue(pgn.contains("(1. d4)"), pgn)
+    }
+
     func testInvalidNestedVariationIsOmittedWithoutDroppingParentLine() {
         var game = GameRecord()
         let e4 = game.current.legalMoves().first { $0.uci == "e2e4" }!
