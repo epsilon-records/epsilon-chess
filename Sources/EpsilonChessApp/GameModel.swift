@@ -324,6 +324,15 @@ final class GameModel {
         )
     }
 
+    /// Original position and moves used to validate saved analysis branch ancestry.
+    var analysisStartFEN: String { record.start.fen }
+    var analysisMainlineMoves: [String] { record.moves.map(\.uci) }
+
+    /// Exports the untouched active game with every compatible saved analysis branch attached.
+    func analysisPGN(variations: [PGNVariation]) -> String {
+        record.exportPGN(headers: ["Annotator": "Epsilon Chess"], variations: variations)
+    }
+
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
     var explorerContinuationSAN: [String] {
         guard let root = explorerRoot, let line = explorerRecord else { return [] }
@@ -361,11 +370,13 @@ final class GameModel {
             guard let move = line.current.legalMoves().first(where: { $0.uci == uci }),
                   line.play(move) else { return false }
         }
+        // Loading a saved line positions the explorer at its end. New analysis is
+        // therefore saved as a child whose prefix includes the loaded parent's moves.
         explorerStartFEN = startFEN
-        explorerPrefixMoves = prefixMoves
-        explorerRoot = root
+        explorerPrefixMoves = prefixMoves + continuationMoves
+        explorerRoot = line.fork(atPly: line.moves.count)
         explorerRecord = line
-        return true
+        return explorerRoot != nil
     }
 
     /// Deliberately replace the main line with the explored variation.

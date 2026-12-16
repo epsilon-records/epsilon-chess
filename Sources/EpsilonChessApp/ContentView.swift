@@ -597,6 +597,7 @@ struct GameLibraryView: View {
 private struct SavedAnalysisVariation: Codable, Identifiable {
     let id: UUID
     var name: String
+    var parentID: UUID? = nil
     let gameStartFEN: String
     let prefixMoves: [String]
     let continuationMoves: [String]
@@ -609,11 +610,29 @@ struct OpeningExplorerView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("analysisVariations.v1") private var storedVariations = "[]"
     @State private var variationName = ""
+    @State private var activeParentID: UUID?
 
     private var variations: [SavedAnalysisVariation] {
         guard let data = storedVariations.data(using: .utf8),
               let decoded = try? JSONDecoder().decode([SavedAnalysisVariation].self, from: data) else { return [] }
         return decoded.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    private var hierarchicalVariations: [SavedAnalysisVariation] {
+        let items = variations
+        var ordered: [SavedAnalysisVariation] = []
+        var visited = Set<UUID>()
+        func append(_ item: SavedAnalysisVariation) {
+            guard visited.insert(item.id).inserted else { return }
+            ordered.append(item)
+            for child in items.filter({ $0.parentID == item.id }) {
+                append(child)
+            }
+        }
+        for root in items where root.parentID == nil { append(root) }
+        // Keep any orphaned legacy/corrupt entries visible rather than hiding them.
+        for item in items { append(item) }
+        return ordered
     }
 
     private func persist(_ updated: [SavedAnalysisVariation]) {
@@ -630,6 +649,7 @@ struct OpeningExplorerView: View {
         updated.append(SavedAnalysisVariation(
             id: UUID(),
             name: name,
+            parentID: activeParentID,
             gameStartFEN: model.explorerVariationStartFEN,
             prefixMoves: model.explorerVariationPrefixMoves,
             continuationMoves: continuation,
@@ -637,6 +657,69 @@ struct OpeningExplorerView: View {
         ))
         persist(updated)
         variationName = ""
+    }
+
+    private func descendantIDs(of parentID: UUID, in items: [SavedAnalysisVariation]) -> Set<UUID> {
+        var result = Set<UUID>()
+        var frontier = [parentID]
+        while let current = frontier.popLast() {
+            let children = items.filter { $0.parentID == current }.map(\.id)
+            for child in children where result.insert(child).inserted { frontier.append(child) }
+        }
+        return result
+    }
+
+    private func variationDepth(_ variation: SavedAnalysisVariation, in items: [SavedAnalysisVariation]) -> Int {
+        var depth = 0
+        var parent = variation.parentID
+        var visited = Set<UUID>()
+        while let id = parent, visited.insert(id).inserted,
+              let ancestor = items.first(where: { $0.id == id }) {
+            depth += 1
+            parent = ancestor.parentID
+        }
+        return depth
+    }
+
+    private func pgnVariation(_ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation], relativeTo parent: SavedAnalysisVariation? = nil) -> PGNVariation? {
+        guard item.gameStartFEN == model.analysisStartFEN else { return nil }
+        if let parent {
+            let expectedPrefix = parent.prefixMoves + parent.continuationMoves
+            guard item.prefixMoves == expectedPrefix else { return nil }
+        } else {
+            guard model.analysisMainlineMoves.starts(with: item.prefixMoves) else { return nil }
+        }
+
+        let nested = items
+            .filter { $0.parentID == item.id }
+            .compactMap { pgnVariation($0, in: items, relativeTo: item) }
+        let ply = parent.map { item.prefixMoves.count - $0.prefixMoves.count } ?? item.prefixMoves.count
+        return PGNVariation(startingPly: ply, moves: item.continuationMoves, variations: nested)
+    }
+
+    private var pgnVariations: [PGNVariation] {
+        var items = variations
+        if !model.explorerContinuationUCI.isEmpty {
+            let current = SavedAnalysisVariation(
+                id: UUID(),
+                name: "Current analysis",
+                parentID: activeParentID,
+                gameStartFEN: model.explorerVariationStartFEN,
+                prefixMoves: model.explorerVariationPrefixMoves,
+                continuationMoves: model.explorerContinuationUCI,
+                savedAt: Date()
+            )
+            let alreadySaved = items.contains {
+                $0.parentID == current.parentID &&
+                $0.gameStartFEN == current.gameStartFEN &&
+                $0.prefixMoves == current.prefixMoves &&
+                $0.continuationMoves == current.continuationMoves
+            }
+            if !alreadySaved { items.append(current) }
+        }
+        return items
+            .filter { $0.parentID == nil }
+            .compactMap { pgnVariation($0, in: items) }
     }
 
     private func rename(_ id: UUID, to name: String) {
@@ -658,9 +741,9 @@ struct OpeningExplorerView: View {
                     Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    if let pgn = model.explorerPGN {
-                        ShareLink(item: pgn) {
-                            Label("Share PGN with variation", systemImage: "square.and.arrow.up")
+                    if !pgnVariations.isEmpty {
+                        ShareLink(item: model.analysisPGN(variations: pgnVariations)) {
+                            Label("Share PGN with variations", systemImage: "square.and.arrow.up")
                         }
                     }
                 }
@@ -695,7 +778,7 @@ struct OpeningExplorerView: View {
                         Text("Saved branches will appear here. They remain separate from the main game until promoted.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        ForEach(variations) { variation in
+                        ForEach(hierarchicalVariations) { variation in
                             VStack(alignment: .leading, spacing: 7) {
                                 TextField("Variation name", text: Binding(
                                     get: { variation.name },
@@ -706,11 +789,12 @@ struct OpeningExplorerView: View {
                                     .foregroundStyle(.secondary)
                                 HStack {
                                     Button("Load Branch") {
-                                        _ = model.loadExplorerVariation(
+                                        let loaded = model.loadExplorerVariation(
                                             startFEN: variation.gameStartFEN,
                                             prefixMoves: variation.prefixMoves,
                                             continuationMoves: variation.continuationMoves
                                         )
+                                        if loaded { activeParentID = variation.id }
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
@@ -724,10 +808,13 @@ struct OpeningExplorerView: View {
                                     .buttonStyle(.borderedProminent)
                                 }
                             }
+                            .padding(.leading, CGFloat(variationDepth(variation, in: variations)) * 16)
                             .padding(.vertical, 4)
                             .swipeActions {
                                 Button(role: .destructive) {
-                                    persist(variations.filter { $0.id != variation.id })
+                                    let removed = Set(descendantIDs(of: variation.id, in: variations).union([variation.id]))
+                                    persist(variations.filter { !removed.contains($0.id) })
+                                    if let activeParentID, removed.contains(activeParentID) { self.activeParentID = nil }
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
