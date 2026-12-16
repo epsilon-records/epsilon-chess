@@ -530,6 +530,18 @@ struct GameLibraryView: View {
         }
     }
 
+    private func variationDepth(_ variation: SavedAnalysisVariation, in items: [SavedAnalysisVariation]) -> Int {
+        var depth = 0
+        var parent = variation.parentID
+        var visited = Set<UUID>()
+        while let id = parent, visited.insert(id).inserted,
+              let ancestor = items.first(where: { $0.id == id }) {
+            depth += 1
+            parent = ancestor.parentID
+        }
+        return depth
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -597,7 +609,8 @@ struct GameLibraryView: View {
 private struct SavedAnalysisVariation: Codable, Identifiable {
     let id: UUID
     var name: String
-    let gameStartFEN: String
+    var parentID: UUID? = nil
+    let gameStartFEN
     let prefixMoves: [String]
     let continuationMoves: [String]
     let savedAt: Date
@@ -609,6 +622,7 @@ struct OpeningExplorerView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("analysisVariations.v1") private var storedVariations = "[]"
     @State private var variationName = ""
+    @State private var activeParentID: UUID?
 
     private var variations: [SavedAnalysisVariation] {
         guard let data = storedVariations.data(using: .utf8),
@@ -630,6 +644,7 @@ struct OpeningExplorerView: View {
         updated.append(SavedAnalysisVariation(
             id: UUID(),
             name: name,
+            parentID: activeParentID,
             gameStartFEN: model.explorerVariationStartFEN,
             prefixMoves: model.explorerVariationPrefixMoves,
             continuationMoves: continuation,
@@ -637,6 +652,16 @@ struct OpeningExplorerView: View {
         ))
         persist(updated)
         variationName = ""
+    }
+
+    private func descendantIDs(of parentID: UUID, in items: [SavedAnalysisVariation]) -> Set<UUID> {
+        var result = Set<UUID>()
+        var frontier = [parentID]
+        while let current = frontier.popLast() {
+            let children = items.filter { $0.parentID == current }.map(\.id)
+            for child in children where result.insert(child).inserted { frontier.append(child) }
+        }
+        return result
     }
 
     private func rename(_ id: UUID, to name: String) {
@@ -711,6 +736,7 @@ struct OpeningExplorerView: View {
                                             prefixMoves: variation.prefixMoves,
                                             continuationMoves: variation.continuationMoves
                                         )
+                                        if loaded { activeParentID = variation.id }
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
@@ -724,10 +750,13 @@ struct OpeningExplorerView: View {
                                     .buttonStyle(.borderedProminent)
                                 }
                             }
+                            .padding(.leading, CGFloat(variationDepth(variation, in: variations)) * 16)
                             .padding(.vertical, 4)
                             .swipeActions {
                                 Button(role: .destructive) {
-                                    persist(variations.filter { $0.id != variation.id })
+                                    let removed = Set(descendantIDs(of: variation.id, in: variations).union([variation.id]))
+                                    persist(variations.filter { !removed.contains($0.id) })
+                                    if let activeParentID, removed.contains(activeParentID) { self.activeParentID = nil }
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
