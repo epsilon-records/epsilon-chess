@@ -7,6 +7,11 @@ final class AccuracyCalibrationTests: XCTestCase {
         expectedScoreSlopePerCP: 0.004
     )
 
+    func testBundledCalibrationResourceIsLoadable() {
+        XCTAssertNotNil(AccuracyCalibration.current)
+        XCTAssertEqual(AccuracyCalibration.current?.schema_version, 1)
+    }
+
     func testExpectedScoreIsSymmetricAroundEquality() {
         XCTAssertEqual(calibration.expectedScore(centipawns: 0)!, 0.5, accuracy: 1e-12)
         let white = calibration.expectedScore(centipawns: 250)!
