@@ -6,19 +6,22 @@ public struct AccuracyCalibration: Decodable, Sendable {
     public let status: String
     public let expected_score_slope_per_cp: Double?
     public let centipawn_clamp: Int?
+    public let engine_depth: Int?
 
     enum CodingKeys: String, CodingKey {
         case schema_version
         case status
         case expected_score_slope_per_cp
         case centipawn_clamp
+        case engine_depth
     }
 
-    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000) {
+    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000, engineDepth: Int = 4) {
         schema_version = 1
         self.status = status
         expected_score_slope_per_cp = expectedScoreSlopePerCP
         centipawn_clamp = centipawnClamp
+        engine_depth = engineDepth
     }
 
     /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
@@ -33,7 +36,8 @@ public struct AccuracyCalibration: Decodable, Sendable {
         status == "calibrated" &&
         (expected_score_slope_per_cp ?? 0) > 0 &&
         (expected_score_slope_per_cp ?? 0).isFinite &&
-        (centipawn_clamp ?? 0) > 0
+        (centipawn_clamp ?? 0) > 0 &&
+        engine_depth == 4
     }
 
     /// Expected game score for the side to move, in [0, 1].
