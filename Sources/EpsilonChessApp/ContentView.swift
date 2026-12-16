@@ -1018,9 +1018,15 @@ struct GameAnalysisPanel: View {
                                 .font(.system(size: 9)).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if let accuracy = model.estimatedAccuracy {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("\(accuracy)%").font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                                Text("Epsilon estimated accuracy").font(.system(size: 8)).foregroundStyle(.secondary)
+                            }
+                        }
                         if let rate = bestMoveRate {
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("\\(rate)%").font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                                Text("\(rate)%").font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                                 Text("Best-move rate").font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
@@ -1072,8 +1078,13 @@ struct GameAnalysisPanel: View {
                             }
                         }
                     }
-                    Text("Best-move rate is a rough share of numerically rated moves classified Best, not a standardized chess accuracy score.")
-                        .font(.system(size: 8)).foregroundStyle(.secondary)
+                    if model.estimatedAccuracy != nil {
+                        Text("Epsilon estimated accuracy is the harmonic mean of calibrated expected-score retention per rated move. It is an Epsilon-specific estimate, not a Chess.com or Lichess score.")
+                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                    } else {
+                        Text("Accuracy estimate unavailable: no validated Epsilon calibration model is bundled. Best-move rate is only the share of numerically rated moves classified Best.")
+                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(10)
                 .background(EpsilonPalette.background, in: RoundedRectangle(cornerRadius: 9))
