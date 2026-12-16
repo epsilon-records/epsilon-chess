@@ -22,8 +22,9 @@ struct SettingsView: View {
             computer
                 .tabItem { Label("Computer", systemImage: "cpu") }
         }
-        .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 520)
-        .padding(.vertical, 8)
+        .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 640)
+        .frame(minHeight: 560)
+        .padding(.vertical, 12)
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Spacer()
@@ -84,7 +85,7 @@ struct SettingsView: View {
                 }
                 .disabled(customTimeControl == nil)
                 Text("Starting time: 0.1–180 minutes. Increment: 0–180 seconds.")
-                    .font(.footnote)
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
             .onAppear {
