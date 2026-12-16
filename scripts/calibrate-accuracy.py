@@ -220,6 +220,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pgn-zst", required=True, type=Path)
     parser.add_argument("--engine", required=True)
+    parser.add_argument("--dataset-url", default=None)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--sample-games", type=int, default=500)
     parser.add_argument("--positions-per-game", type=int, default=8)
@@ -262,7 +263,7 @@ def main() -> int:
         "engine": "Epsilon Engine",
         "engine_source_revision": os.environ.get("GITHUB_SHA", "local-build"),
         "engine_depth": args.depth,
-        "dataset_url": f"https://database.lichess.org/standard/{args.pgn_zst.name}",
+        "dataset_url": args.dataset_url or f"https://database.lichess.org/standard/{args.pgn_zst.name}",
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
         "dataset_file": args.pgn_zst.name,
         "dataset_prefix_bytes": args.pgn_zst.stat().st_size,
