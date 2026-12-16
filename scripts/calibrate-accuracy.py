@@ -189,6 +189,14 @@ def brier(k: float, samples: list[tuple[int, float]]) -> float:
     return sum((sigmoid(k, cp) - target) ** 2 for cp, target in samples) / max(1, len(samples))
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pgn-zst", required=True, type=Path)
@@ -235,7 +243,7 @@ def main() -> int:
         "engine_depth": args.depth,
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
         "dataset_file": args.pgn_zst.name,
-        "dataset_sha256": hashlib.sha256(args.pgn_zst.read_bytes()).hexdigest(),
+        "dataset_sha256": sha256_file(args.pgn_zst),
         "seed": args.seed,
         "sample_games": len(games),
         "sample_positions": len(samples),
