@@ -28,7 +28,7 @@ are limitations and must be considered when interpreting the fitted model.
 
 Each sampled position is evaluated by a small Rust calibration runner that calls
 the same `ProcedureEngine::decide` path and `ProcedureLimits::fixed(depth)` as
-Game Analysis. It receives the same complete `fen <standard-start-fen> moves ...` position
+Game Analysis. It receives the same complete `fen <starting-fen> moves ...` position
 command emitted by `GameRecord`, so the position history is preserved. The procedure creates a fresh searcher for each
 position, uses the same mate-search path, and emits the same one-decimal pawn
 string consumed by the app. The calibration parser mirrors the app's numeric
