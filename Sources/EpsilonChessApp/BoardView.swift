@@ -119,14 +119,14 @@ struct BoardView: View {
                     .overlay(alignment: .topLeading) { annotationControls }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
                 Button("Cancel", role: .cancel) { }
             } message: { Text("Notes are saved with this position on this device.") }
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.16), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 4)
+            .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
