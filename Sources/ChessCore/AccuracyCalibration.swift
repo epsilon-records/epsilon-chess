@@ -1,5 +1,7 @@
 import Foundation
 
+private final class AccuracyCalibrationBundleToken {}
+
 /// A versioned, empirically fitted mapping from Epsilon Engine centipawns to expected score.
 public struct AccuracyCalibration: Decodable, Sendable {
     public let schema_version: Int
@@ -26,7 +28,12 @@ public struct AccuracyCalibration: Decodable, Sendable {
 
     /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
     public static let current: AccuracyCalibration? = {
-        guard let url = Bundle.module.url(forResource: "accuracy-calibration", withExtension: "json"),
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle(for: AccuracyCalibrationBundleToken.self)
+        #endif
+        guard let url = bundle.url(forResource: "accuracy-calibration", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)
     }()
