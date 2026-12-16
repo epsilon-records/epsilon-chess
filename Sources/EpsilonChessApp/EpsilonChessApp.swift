@@ -20,7 +20,7 @@ struct EpsilonChessApp: App {
             ContentView(model: model)
                 .preferredColorScheme(settings.appearanceMode.colorScheme)
                 #if os(macOS)
-                .frame(minWidth: 1120, minHeight: 760)
+                .frame(minWidth: 1240, minHeight: 820)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
                 #endif
         }
