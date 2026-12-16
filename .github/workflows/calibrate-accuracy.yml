@@ -66,6 +66,7 @@ jobs:
           SAMPLE_GAMES: ${{ inputs.sample_games || '250' }}
           POSITIONS_PER_GAME: ${{ inputs.positions_per_game || '6' }}
           DEPTH: ${{ inputs.depth || '4' }}
+          MONTH: ${{ inputs.month || '2026-10' }}
         run: |
           python3 scripts/calibrate-accuracy.py \
             --pgn-zst /tmp/lichess-games.pgn.zst \
