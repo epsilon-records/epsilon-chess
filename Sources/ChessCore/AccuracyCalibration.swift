@@ -45,7 +45,9 @@ public struct AccuracyCalibration: Decodable, Sendable {
             )
         }
         #if SWIFT_PACKAGE
-        if resourceURL == nil {
+        // Bundle.module is generated with build-machine paths. Never touch it from
+        // an installed .app: a missing packaged resource must fail closed, not trap.
+        if resourceURL == nil && Bundle.main.bundleURL.pathExtension != "app" {
             resourceURL = Bundle.module.url(
                 forResource: "accuracy-calibration", withExtension: "json"
             )
