@@ -36,6 +36,21 @@ class CalibrationMathTests(unittest.TestCase):
         fitted = MODULE.fit_slope(samples)
         self.assertAlmostEqual(fitted, expected_k, delta=0.00002)
 
+    def test_move_accuracy_is_100_for_improving_move(self):
+        self.assertEqual(MODULE.move_accuracy(0.004, 100, -100), 100.0)
+
+    def test_move_accuracy_penalizes_expected_score_loss(self):
+        self.assertLess(MODULE.move_accuracy(0.004, 100, 300), 100.0)
+        self.assertGreaterEqual(MODULE.move_accuracy(0.004, 100, 300), 0.0)
+
+    def test_game_accuracy_uses_harmonic_mean(self):
+        score = MODULE.game_accuracy([100.0, 50.0])
+        self.assertAlmostEqual(score, 66.6666666667, places=6)
+
+    def test_game_accuracy_omits_empty_and_invalid_scores(self):
+        self.assertIsNone(MODULE.game_accuracy([]))
+        self.assertAlmostEqual(MODULE.game_accuracy([100.0, float("nan")]), 100.0)
+
     def test_log_loss_prefers_correct_slope(self):
         samples = [
             (cp, MODULE.sigmoid(0.0035, cp))
