@@ -75,6 +75,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Epsilon Chess
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_EpsilonEngineSourceRevision: "$(EPSILON_ENGINE_SOURCE_REVISION)"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
