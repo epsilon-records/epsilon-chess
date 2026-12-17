@@ -2,6 +2,8 @@ import ChessCore
 import SwiftUI
 
 struct BoardOverlayState {
+    let badgeSquare: Int?
+    let badge: MoveQuality?
     let selectedSquare: Int?
     let keyboardSquare: Int?
     let legalTargets: Set<Int>
@@ -68,6 +70,26 @@ struct BoardView: View {
                         }
                         .buttonStyle(.plain).padding(8).help("Draw move arrows")
                     }
+                    .overlay {
+                        if let move = model.lastMove, let quality = model.displayedQuality {
+                            let point = center(of: move.to, cell: cell)
+                            let diameter = MoveQuality.diameter(cell: cell)
+                            let offset = (cell - diameter) / 2
+                            Text(quality.symbol)
+                                .font(.system(size: diameter * 0.48, weight: .heavy))
+                                .minimumScaleFactor(0.7)
+                                .lineLimit(1)
+                                .foregroundStyle(.white)
+                                .frame(width: diameter, height: diameter)
+                                .background(Color.black, in: Circle())
+                                .overlay(Circle().stroke(.white, lineWidth: 1))
+                                .accessibilityLabel(quality.explanation)
+                                .position(x: point.x + offset, y: point.y - offset)
+                                .allowsHitTesting(false)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.16), value: model.displayedQuality)
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
@@ -76,7 +98,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
+                        overlays: BoardOverlayState(badgeSquare: model.lastMove?.to, badge: model.displayedQuality, selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
@@ -138,6 +160,7 @@ struct BoardView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 3))
+        .task(id: settings.liveQuality) { model.requestDisplayedQuality() }
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }

@@ -503,7 +503,7 @@ struct SidePanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count,
+                MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                          isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
                 if let hint = model.hint, !model.isReviewing {
                     DecisionView(title: "Your best move", decision: hint)
@@ -583,7 +583,7 @@ private struct AnalysisScreen: View {
 
     private var analysisDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count,
+            MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                      isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
             GameAnalysisPanel(model: model)
         }
@@ -656,6 +656,15 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let sanMoves: [String]
+    let qualities: [Int: MoveQuality]
+
+    private func moveButton(_ ply: Int) -> some View {
+        let quality = qualities[ply]
+        let san = sanMoves[ply - 1]
+        return Button(san + (quality.map { " " + $0.symbol } ?? "")) { onSelect(ply) }
+            .help(quality?.explanation ?? san)
+            .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
+    }
     let currentPly: Int
     let isReviewing: Bool
     let onSelect: (Int) -> Void
@@ -694,11 +703,11 @@ struct MoveList: View {
                     ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
                         GridRow {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
-                            Button(sanMoves[2 * i]) { onSelect(2 * i + 1) }
+                            moveButton(2 * i + 1)
                                 .foregroundStyle(currentPly == 2 * i + 1 ? EpsilonPalette.amber : .primary)
                                 .buttonStyle(.plain)
                             if 2 * i + 1 < sanMoves.count {
-                                Button(sanMoves[2 * i + 1]) { onSelect(2 * i + 2) }
+                                moveButton(2 * i + 2)
                                     .foregroundStyle(currentPly == 2 * i + 2 ? EpsilonPalette.amber : .primary)
                                     .buttonStyle(.plain)
                             } else { Text("") }

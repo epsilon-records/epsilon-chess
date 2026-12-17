@@ -118,9 +118,51 @@ final class GameModel {
     private var engine: AppChessEngine { AppChessEngine(limits: settings.untimedLimits, choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines) }
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
-    private var gameID = 0
+    private var gameID = 0 {
+        didSet { rewindQuality(to: 0) }
+    }
+    private var qualityHistory = QualityHistory()
+    @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
 
-    init() {
+    // GameModel runs local games only. Online sessions must supply competitive
+    // context before requesting or displaying any analysis.
+    private var permitsQuality: Bool {
+        QualityHistory.permitted(enabled: settings.liveQuality, competitive: competitive,
+                                 postGameReview: isReviewing && result != nil)
+    }
+
+    var qualities: [Int: MoveQuality] { permitsQuality ? qualityHistory.results : [:] }
+    var displayedQuality: MoveQuality? { qualities[reviewPly ?? record.moves.count] }
+
+    private func rewindQuality(to ply: Int) {
+        for key in qualityTasks.keys.filter({ $0 > ply }) {
+            qualityTasks.removeValue(forKey: key)?.cancel()
+        }
+        qualityHistory.rewind(to: ply)
+    }
+
+    func requestDisplayedQuality() {
+        let ply = reviewPly ?? record.moves.count
+        guard ply > 0, permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil,
+              let before = record.position(atPly: ply - 1) else { return }
+        requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
+    }
+
+    private func requestQuality(before: Position, move: Move, ply: Int) {
+        guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
+        let ticket = qualityHistory.begin(ply)
+        qualityTasks[ply] = Task(priority: .utility) { [weak self] in
+            let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
+            guard let self, !Task.isCancelled else { return }
+            self.qualityTasks[ply] = nil
+            self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
+        }
+    }
+
+    private let competitive: Bool
+
+    init(competitive: Bool) {
+        self.competitive = competitive
         archivedGames = Self.readArchivedGames()
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
            let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
@@ -440,6 +482,7 @@ final class GameModel {
             reviewPly = nil
             reviewedPosition = nil
             reviewedLastMove = nil
+            requestDisplayedQuality()
             loadPositionAnnotations()
             selected = nil
             return
@@ -455,6 +498,7 @@ final class GameModel {
         premove = nil
         reviewPly = target
         reviewedPosition = historical
+        requestDisplayedQuality()
         reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
         loadPositionAnnotations()
         selected = nil
@@ -615,6 +659,7 @@ final class GameModel {
             left = t + (record.moves.count >= 2 ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
@@ -859,6 +904,7 @@ final class GameModel {
             hint = nil
             lastDecision = nil
         }
+        rewindQuality(to: record.moves.count)
         now = Date()
         turnStart = timeControl != nil && record.moves.count >= 2 && result == nil ? now : nil
         persistGame()

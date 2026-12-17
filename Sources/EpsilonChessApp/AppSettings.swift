@@ -125,6 +125,7 @@ final class AppSettings {
     var boardPerspective: BoardPerspective { didSet { defaults.set(boardPerspective.rawValue, forKey: "boardPerspective") } }
     var appearanceMode: AppearanceMode { didSet { defaults.set(appearanceMode.rawValue, forKey: "appearanceMode") } }
     var showCoordinates: Bool { didSet { defaults.set(showCoordinates, forKey: "showCoordinates") } }
+    var liveQuality: Bool { didSet { defaults.set(liveQuality, forKey: "liveQuality") } }
     var showLegalMoves: Bool { didSet { defaults.set(showLegalMoves, forKey: "showLegalMoves") } }
     var highlightLastMove: Bool { didSet { defaults.set(highlightLastMove, forKey: "highlightLastMove") } }
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
@@ -159,6 +160,7 @@ final class AppSettings {
         boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .flat
         appearanceMode = AppearanceMode(rawValue: d.string(forKey: "appearanceMode") ?? "") ?? .system
         showCoordinates = d.object(forKey: "showCoordinates") as? Bool ?? true
+        liveQuality = d.object(forKey: "liveQuality") as? Bool ?? true
         showLegalMoves = d.object(forKey: "showLegalMoves") as? Bool ?? true
         highlightLastMove = d.object(forKey: "highlightLastMove") as? Bool ?? true
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
@@ -193,7 +195,7 @@ final class AppSettings {
     }
 
     func restoreDefaults() {
-        for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
+        for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
                     "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
@@ -202,6 +204,7 @@ final class AppSettings {
         boardPerspective = .flat
         appearanceMode = .system
         showCoordinates = true
+        liveQuality = true
         showLegalMoves = true
         highlightLastMove = true
         autoQueen = false
