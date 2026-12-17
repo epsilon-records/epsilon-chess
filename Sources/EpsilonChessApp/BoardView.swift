@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BoardOverlayState {
     let selectedSquare: Int?
+    let keyboardSquare: Int?
     let legalTargets: Set<Int>
     let showLegalMoves: Bool
     let lastMoveSquares: Set<Int>
@@ -75,7 +76,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
+                        overlays: BoardOverlayState(selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
@@ -289,9 +290,7 @@ struct BoardView: View {
     }
 
     private func square(row: Int, column: Int) -> Int {
-        let rank = model.whiteAtBottom ? 7 - row : row
-        let file = model.whiteAtBottom ? column : 7 - column
-        return rank * 8 + file
+        BoardCoordinates.square(row: row, column: column, whiteAtBottom: model.whiteAtBottom) ?? 0
     }
 
     /// Board-wide highlights, computed once per render rather than once per square.

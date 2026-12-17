@@ -38,9 +38,7 @@ struct SceneKitBoardView: View {
                 ForEach(0..<8, id: \.self) { row in
                     GridRow {
                         ForEach(0..<8, id: \.self) { column in
-                            let rank = whiteAtBottom ? 7 - row : row
-                            let file = whiteAtBottom ? column : 7 - column
-                            let square = rank * 8 + file
+                            let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
                                 .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty"))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
@@ -77,9 +75,7 @@ private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom
     let column = Int(floor(hit.worldCoordinates.x + 4))
     let row = Int(floor(hit.worldCoordinates.z + 4))
     guard (0..<8).contains(row), (0..<8).contains(column) else { return nil }
-    let rank = whiteAtBottom ? 7 - row : row
-    let file = whiteAtBottom ? column : 7 - column
-    return rank * 8 + file
+    return BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom)
 }
 
 #if os(macOS)
@@ -112,7 +108,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -122,27 +118,32 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
-        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if coordinator.lastThemeRawValue != theme.rawValue {
+            SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+            coordinator.lastThemeRawValue = theme.rawValue
+        }
         if coordinator.contextPerspective != perspective {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
+        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        guard coordinator.lastPieceSignature != pieceSignature else { return }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            let visualRow = whiteAtBottom ? 7 - (index / 8) : index / 8
-            let visualColumn = whiteAtBottom ? index % 8 : 7 - (index % 8)
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
             let node = SceneKitBoardRepresentable.makePiece(piece)
             node.name = "piece_\(row)_\(column)"
-            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
         }
+        coordinator.lastPieceSignature = pieceSignature
     }
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
@@ -153,6 +154,9 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+        var lastThemeRawValue: String?
+        var lastPieceSignature: String?
+        var lastOverlaySignature: String?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? NSPanGestureRecognizer,
@@ -222,7 +226,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -232,27 +236,32 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
-        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if coordinator.lastThemeRawValue != theme.rawValue {
+            SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+            coordinator.lastThemeRawValue = theme.rawValue
+        }
         if coordinator.contextPerspective != perspective {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
+        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        guard coordinator.lastPieceSignature != pieceSignature else { return }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            let visualRow = whiteAtBottom ? 7 - row : row
-            let visualColumn = whiteAtBottom ? column : 7 - column
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
             let node = SceneKitBoardRepresentable.makePiece(piece)
             node.name = "piece_\(row)_\(column)"
-            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
         }
+        coordinator.lastPieceSignature = pieceSignature
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
@@ -263,6 +272,9 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+        var lastThemeRawValue: String?
+        var lastPieceSignature: String?
+        var lastOverlaySignature: String?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
@@ -304,19 +316,35 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 
 private extension SceneKitBoardRepresentable {
 
-    static func updateOverlays(root: SCNNode, overlays: BoardOverlayState, whiteAtBottom: Bool) {
+    static func updateOverlays(
+        root: SCNNode,
+        coordinator: Coordinator,
+        overlays: BoardOverlayState,
+        whiteAtBottom: Bool
+    ) {
+        var signatureParts: [String] = []
+        signatureParts.append(String(overlays.selectedSquare ?? -1))
+        signatureParts.append(String(overlays.keyboardSquare ?? -1))
+        signatureParts.append(overlays.showLegalMoves ? "1" : "0")
+        signatureParts.append(overlays.legalTargets.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(overlays.lastMoveSquares.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(String(overlays.checkedKing ?? -1))
+        signatureParts.append(String(overlays.checkmateKing ?? -1))
+        signatureParts.append(overlays.hintSquares.sorted().map { String($0) }.joined(separator: ","))
+        let arrowSignature = overlays.arrows.map { String($0.from) + "-" + String($0.to) }.joined(separator: ",")
+        signatureParts.append(arrowSignature)
+        signatureParts.append(overlays.annotationSquares.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(coordinator.lastPieceSignature ?? "")
+        signatureParts.append(whiteAtBottom ? "white" : "black")
+        let signature = signatureParts.joined(separator: "|")
+        guard coordinator.lastOverlaySignature != signature else { return }
+        coordinator.lastOverlaySignature = signature
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
         for (index, arrow) in overlays.arrows.enumerated() {
-            let fromRank = arrow.from / 8
-            let fromFile = arrow.from % 8
-            let toRank = arrow.to / 8
-            let toFile = arrow.to % 8
-            let fromRow = whiteAtBottom ? 7 - fromRank : fromRank
-            let fromColumn = whiteAtBottom ? fromFile : 7 - fromFile
-            let toRow = whiteAtBottom ? 7 - toRank : toRank
-            let toColumn = whiteAtBottom ? toFile : 7 - toFile
-            let start = SCNVector3(Float(fromColumn) - 3.5, 0.17, Float(fromRow) - 3.5)
-            let end = SCNVector3(Float(toColumn) - 3.5, 0.17, Float(toRow) - 3.5)
+            guard let from = BoardCoordinates.displayPosition(for: arrow.from, whiteAtBottom: whiteAtBottom),
+                  let to = BoardCoordinates.displayPosition(for: arrow.to, whiteAtBottom: whiteAtBottom) else { continue }
+            let start = SCNVector3(Float(from.column) - 3.5, 0.17, Float(from.row) - 3.5)
+            let end = SCNVector3(Float(to.column) - 3.5, 0.17, Float(to.row) - 3.5)
             let dx = end.x - start.x
             let dz = end.z - start.z
             let length = sqrt(dx * dx + dz * dz)
@@ -357,38 +385,50 @@ private extension SceneKitBoardRepresentable {
         for square in 0..<64 {
             let rank = square / 8
             let file = square % 8
-            let row = whiteAtBottom ? 7 - rank : rank
-            let column = whiteAtBottom ? file : 7 - file
-            let x = Float(column) - 3.5
-            let z = Float(row) - 3.5
-            let highlight: (ScenePlatformColor, String)?
-            if overlays.checkmateKing == square {
-                highlight = (platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
-            } else if overlays.checkedKing == square {
-                highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check")
-            } else if overlays.annotationSquares.contains(square) {
-                highlight = (platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation")
-            } else if overlays.selectedSquare == square {
-                highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected")
-            } else if overlays.hintSquares.contains(square) {
-                highlight = (platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint")
-            } else if overlays.lastMoveSquares.contains(square) {
-                highlight = (platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last")
-            } else {
-                highlight = nil
-            }
-            if let (color, kind) = highlight {
-                let geometry = SCNBox(width: 0.96, height: 0.012, length: 0.96, chamferRadius: 0)
+            guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else { continue }
+            let x = Float(display.column) - 3.5
+            let z = Float(display.row) - 3.5
+            // Layer in the same order as the 2D board so independent overlays can coexist.
+            let highlights: [(Bool, ScenePlatformColor, String)] = [
+                (overlays.lastMoveSquares.contains(square), platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last"),
+                (overlays.annotationSquares.contains(square), platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation"),
+                (overlays.hintSquares.contains(square), platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint"),
+                (overlays.selectedSquare == square, platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected"),
+                (overlays.checkedKing == square, platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check"),
+                (overlays.checkmateKing == square, platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
+            ]
+            for (layer, highlight) in highlights.enumerated() where highlight.0 {
+                let geometry = SCNBox(width: 0.96, height: 0.001, length: 0.96, chamferRadius: 0)
                 let material = SCNMaterial()
-                material.diffuse.contents = color
+                material.diffuse.contents = highlight.1
                 material.lightingModel = .constant
                 material.blendMode = .alpha
                 material.writesToDepthBuffer = false
                 geometry.materials = [material]
                 let node = SCNNode(geometry: geometry)
-                node.name = "overlay_\(kind)_\(square)"
-                node.position = SCNVector3(x, 0.068, z)
+                node.name = "overlay_\(highlight.2)_\(square)"
+                node.position = SCNVector3(x, 0.066 + Float(layer) * 0.0015, z)
                 root.addChildNode(node)
+            }
+            if overlays.keyboardSquare == square {
+                let material = SCNMaterial()
+                material.diffuse.contents = platformColor(red: 0.24, green: 0.66, blue: 1.0, alpha: 0.96)
+                material.emission.contents = material.diffuse.contents
+                material.lightingModel = .constant
+                let edgeSpecs: [(CGFloat, CGFloat, Float, Float)] = [
+                    (0.96, 0.035, x, z - 0.462),
+                    (0.96, 0.035, x, z + 0.462),
+                    (0.035, 0.96, x - 0.462, z),
+                    (0.035, 0.96, x + 0.462, z)
+                ]
+                for (edge, spec) in edgeSpecs.enumerated() {
+                    let geometry = SCNBox(width: spec.0, height: 0.004, length: spec.1, chamferRadius: 0)
+                    geometry.materials = [material]
+                    let node = SCNNode(geometry: geometry)
+                    node.name = "overlay_keyboard_\(square)_\(edge)"
+                    node.position = SCNVector3(spec.2, 0.064, spec.3)
+                    root.addChildNode(node)
+                }
             }
             if overlays.showLegalMoves && overlays.legalTargets.contains(square) {
                 if root.childNode(withName: "piece_\(rank)_\(file)", recursively: false) == nil {
