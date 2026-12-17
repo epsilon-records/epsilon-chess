@@ -742,7 +742,7 @@ final class GameModel {
         Task {
             while self.gameID == game, self.timeControl != nil, self.result == nil {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard self.gameID == game else { return }
+                guard self.gameID == game, self.result == nil else { return }
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
@@ -800,6 +800,7 @@ final class GameModel {
 
     func play(_ move: Move) {
         guard !isEngineMatchRunning else { return }
+        engineMatchError = nil
         drawOfferReply = nil
         selected = nil
         promotionChoices = nil
@@ -926,6 +927,12 @@ final class GameModel {
         isLocalTwoPlayer = true
         humanColor = .white
         engineMatchError = message
+        // The match clock task belongs to the previous gameID. Resume as a timed local game.
+        now = Date()
+        if timeControl != nil, result == nil {
+            turnStart = record.moves.count >= 2 ? now : nil
+            startClockTask()
+        }
         persistGame()
     }
 

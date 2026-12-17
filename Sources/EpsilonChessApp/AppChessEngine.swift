@@ -62,7 +62,7 @@ struct AppChessEngine: Sendable {
                let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation).decide(position) {
                 return decision
             }
-            guard fallbackOnExternalFailure else { return nil }
+            guard fallbackOnExternalFailure, cancellation?.isCancelled != true else { return nil }
             let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
             if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
                 return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
@@ -152,7 +152,9 @@ private struct UCIProcessEngine {
             defer {
                 cancellation?.detach(process)
                 output.fileHandleForReading.readabilityHandler = nil
-                try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
+                if cancellation?.isCancelled != true, process.isRunning {
+                    try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
+                }
                 if process.isRunning { process.terminate() }
                 process.waitUntilExit()
                 buffer.finish()
