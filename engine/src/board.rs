@@ -320,6 +320,12 @@ impl Board {
 
     /// Appends pseudo-legal moves. With `tactical_only`, only captures and queen promotions.
     pub fn generate(&self, list: &mut MoveList, tactical_only: bool) {
+        self.generate_into(|m| list.push(m), tactical_only);
+    }
+
+    // Variant positions can exceed the standard fixed-capacity move list.
+    // The callback is monomorphized, keeping the standard search allocation-free.
+    pub(crate) fn generate_into(&self, mut push: impl FnMut(Move), tactical_only: bool) {
         let us = self.side;
         let them = 1 - us;
         let own = self.by_color[us];
@@ -337,17 +343,17 @@ impl Board {
             let one = (s as isize + forward) as usize;
             if self.mailbox[one] == NO_PIECE {
                 if one >> 3 == last_rank {
-                    list.push(Move::new(s, one, Some(QUEEN), 0));
+                    push(Move::new(s, one, Some(QUEEN), 0));
                     if !tactical_only {
                         for k in [KNIGHT, BISHOP, ROOK] {
-                            list.push(Move::new(s, one, Some(k), 0));
+                            push(Move::new(s, one, Some(k), 0));
                         }
                     }
                 } else if !tactical_only {
-                    list.push(Move::new(s, one, None, 0));
+                    push(Move::new(s, one, None, 0));
                     let two = (one as isize + forward) as usize;
                     if s >> 3 == start_rank && self.mailbox[two] == NO_PIECE {
-                        list.push(Move::new(s, two, None, Move::DOUBLE_PUSH));
+                        push(Move::new(s, two, None, Move::DOUBLE_PUSH));
                     }
                 }
             }
@@ -357,10 +363,10 @@ impl Board {
                 caps &= caps - 1;
                 if t >> 3 == last_rank {
                     for k in [QUEEN, ROOK, BISHOP, KNIGHT] {
-                        list.push(Move::new(s, t, Some(k), 0));
+                        push(Move::new(s, t, Some(k), 0));
                     }
                 } else {
-                    list.push(Move::new(s, t, None, 0));
+                    push(Move::new(s, t, None, 0));
                 }
             }
             if self.en_passant >= 0 {
@@ -370,7 +376,7 @@ impl Board {
                     && ep >> 3 == ep_rank
                     && self.mailbox[(ep as isize - forward) as usize] == (them * 6 + PAWN) as u8
                 {
-                    list.push(Move::new(s, ep, None, Move::EN_PASSANT));
+                    push(Move::new(s, ep, None, Move::EN_PASSANT));
                 }
             }
         }
@@ -391,7 +397,7 @@ impl Board {
                 while a != 0 {
                     let t = a.trailing_zeros() as usize;
                     a &= a - 1;
-                    list.push(Move::new(s, t, None, 0));
+                    push(Move::new(s, t, None, 0));
                 }
             }
         }
@@ -409,7 +415,7 @@ impl Board {
                 && !self.is_attacked(home + 5, them)
                 && !self.is_attacked(home + 6, them)
             {
-                list.push(Move::new(home + 4, home + 6, None, Move::CASTLE));
+                push(Move::new(home + 4, home + 6, None, Move::CASTLE));
             }
             if self.castling & queenside != 0
                 && self.mailbox[home] == rook
@@ -419,7 +425,7 @@ impl Board {
                 && !self.is_attacked(home + 3, them)
                 && !self.is_attacked(home + 2, them)
             {
-                list.push(Move::new(home + 4, home + 2, None, Move::CASTLE));
+                push(Move::new(home + 4, home + 2, None, Move::CASTLE));
             }
         }
     }

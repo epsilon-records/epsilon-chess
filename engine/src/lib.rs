@@ -7,6 +7,7 @@
 pub mod attacks;
 pub mod board;
 pub mod book;
+pub mod bughouse;
 pub mod eval;
 pub mod ffi;
 pub mod game;
