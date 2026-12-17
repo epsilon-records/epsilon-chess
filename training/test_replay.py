@@ -1,5 +1,8 @@
 import sqlite3
+import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 
 import chess
 
@@ -48,3 +51,28 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(card[2], "e2e4")
         review(self.db, card, "f2f3", 102)
         self.assertEqual(next_card(self.db, 102)[2], "e7e5")
+
+    def test_reopened_deck_rejects_stale_answer_even_when_due_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "deck.sqlite3"
+            with closing(sqlite3.connect(path)) as first:
+                initialize(first)
+                add(first, chess.STARTING_FEN, "f2f3", "e2e4", 100)
+                stale = next_card(first, 100)
+                with closing(sqlite3.connect(path)) as second:
+                    review(second, next_card(second, 200), "e2e4", 200)
+                due = 200 + 86400
+                with self.assertRaises(ValueError):
+                    review(first, stale, "f2f3", due)
+
+            with closing(sqlite3.connect(path)) as reopened:
+                initialize(reopened)
+                self.assertIsNone(next_card(reopened, due - 1))
+                card = next_card(reopened, due)
+                self.assertEqual(review(reopened, card, "e2e4", due), (True, 3 * 86400))
+
+    def test_early_review_cannot_change_schedule(self):
+        card = next_card(self.db, 100)
+        with self.assertRaises(ValueError):
+            review(self.db, card, "e2e4", 99)
+        self.assertEqual(next_card(self.db, 100), card)
