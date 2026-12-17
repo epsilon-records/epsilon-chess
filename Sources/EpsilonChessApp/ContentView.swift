@@ -41,6 +41,9 @@ struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     @State private var showingSettings = false
+    #if os(macOS)
+    @State private var showingEngineMatches = false
+    #endif
     @State private var showingPGNImporter = false
     @State private var showingFENEditor = false
     @State private var showingRepertoire = false
@@ -121,6 +124,11 @@ struct ContentView: View {
         }
         .background(EpsilonPalette.background.ignoresSafeArea())
         .foregroundStyle(.primary)
+        #if os(macOS)
+        .sheet(isPresented: $showingEngineMatches) {
+            EngineMatchView()
+        }
+        #endif
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
         }
@@ -285,6 +293,9 @@ struct ContentView: View {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
                 Button("Local Two-Player Game") { model.newLocalGame() }
+                #if os(macOS)
+                Button("Engine vs. Engine…") { showingEngineMatches = true }
+                #endif
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
