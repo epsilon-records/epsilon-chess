@@ -38,9 +38,7 @@ struct SceneKitBoardView: View {
                 ForEach(0..<8, id: \.self) { row in
                     GridRow {
                         ForEach(0..<8, id: \.self) { column in
-                            let rank = whiteAtBottom ? 7 - row : row
-                            let file = whiteAtBottom ? column : 7 - column
-                            let square = rank * 8 + file
+                            let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
                                 .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty"))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
@@ -346,6 +344,8 @@ private extension SceneKitBoardRepresentable {
             }
         }
         for square in 0..<64 {
+            let rank = square / 8
+            let file = square % 8
             guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else { continue }
             let x = Float(display.column) - 3.5
             let z = Float(display.row) - 3.5
