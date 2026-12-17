@@ -7,19 +7,35 @@ import SwiftUI
 @MainActor
 @Observable
 final class EngineMatchController {
-    var epsilonPath = ""
-    var opponentPath = ""
-    var cuteChessPath = "/opt/homebrew/bin/cutechess-cli"
-    var pairs = 10
-    var secondsPerGame = 60
-    var incrementSeconds = 1
-    var outputDirectory = ""
+    var epsilonPath = UserDefaults.standard.string(forKey: "match.epsilonPath") ?? "" { didSet { UserDefaults.standard.set(epsilonPath, forKey: "match.epsilonPath") } }
+    var opponentPath = UserDefaults.standard.string(forKey: "match.opponentPath") ?? "" { didSet { UserDefaults.standard.set(opponentPath, forKey: "match.opponentPath") } }
+    var cuteChessPath = UserDefaults.standard.string(forKey: "match.cuteChessPath") ?? "/opt/homebrew/bin/cutechess-cli" { didSet { UserDefaults.standard.set(cuteChessPath, forKey: "match.cuteChessPath") } }
+    var pairs = max(1, UserDefaults.standard.object(forKey: "match.pairs") as? Int ?? 10) { didSet { UserDefaults.standard.set(pairs, forKey: "match.pairs") } }
+    var secondsPerGame = max(1, UserDefaults.standard.object(forKey: "match.secondsPerGame") as? Int ?? 60) { didSet { UserDefaults.standard.set(secondsPerGame, forKey: "match.secondsPerGame") } }
+    var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) { didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") } }
+    var outputDirectory = UserDefaults.standard.string(forKey: "match.outputDirectory") ?? "" { didSet { UserDefaults.standard.set(outputDirectory, forKey: "match.outputDirectory") } }
     private(set) var log = ""
     private(set) var isRunning = false
     private(set) var error: String?
     private(set) var lastPGN: URL?
     private var process: Process?
     private var outputPipe: Pipe?
+
+    func selectExecutable(_ target: ExecutableTarget) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose Executable"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switch target {
+        case .epsilon: epsilonPath = url.path
+        case .opponent: opponentPath = url.path
+        case .cuteChess: cuteChessPath = url.path
+        }
+    }
+
+    enum ExecutableTarget { case epsilon, opponent, cuteChess }
 
     func start() {
         guard !isRunning else { return }
@@ -115,9 +131,24 @@ struct EngineMatchView: View {
             Text("Run Epsilon against Stockfish or any UCI engine using Cute Chess.")
                 .foregroundStyle(.secondary)
             Form {
-                TextField("Epsilon executable", text: $match.epsilonPath)
-                TextField("Opponent executable", text: $match.opponentPath)
-                TextField("Cute Chess CLI", text: $match.cuteChessPath)
+                LabeledContent("Epsilon executable") {
+                    HStack {
+                        TextField("Path", text: $match.epsilonPath)
+                        Button("Browse…") { match.selectExecutable(.epsilon) }
+                    }
+                }
+                LabeledContent("Opponent executable") {
+                    HStack {
+                        TextField("Path", text: $match.opponentPath)
+                        Button("Browse…") { match.selectExecutable(.opponent) }
+                    }
+                }
+                LabeledContent("Cute Chess CLI") {
+                    HStack {
+                        TextField("Path", text: $match.cuteChessPath)
+                        Button("Browse…") { match.selectExecutable(.cuteChess) }
+                    }
+                }
                 Stepper("Paired rounds: \(match.pairs) (\(match.pairs * 2) games)", value: $match.pairs, in: 1...500)
                 Stepper("Seconds per game: \(match.secondsPerGame)", value: $match.secondsPerGame, in: 1...86400)
                 Stepper("Increment: \(match.incrementSeconds) seconds", value: $match.incrementSeconds, in: 0...3600)
@@ -148,6 +179,7 @@ struct EngineMatchView: View {
             .padding(8)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
+        .interactiveDismissDisabled(match.isRunning)
         .padding(20)
         .frame(minWidth: 620, minHeight: 620)
     }
