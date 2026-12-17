@@ -272,6 +272,9 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+        var lastThemeRawValue: String?
+        var lastPieceSignature: String?
+        var lastOverlaySignature: String?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
