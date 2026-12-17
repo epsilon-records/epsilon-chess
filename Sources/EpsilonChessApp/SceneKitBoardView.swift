@@ -108,7 +108,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -118,15 +118,20 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
-        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if coordinator.lastThemeRawValue != theme.rawValue {
+            SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+            coordinator.lastThemeRawValue = theme.rawValue
+        }
         if coordinator.contextPerspective != perspective {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
+        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        guard coordinator.lastPieceSignature != pieceSignature else { return }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
@@ -138,6 +143,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
             node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
         }
+        coordinator.lastPieceSignature = pieceSignature
     }
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
@@ -148,6 +154,9 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         var dragFromSquare: Int?
         var whiteAtBottom = true
         var contextPerspective: BoardPerspective = .isometric
+        var lastThemeRawValue: String?
+        var lastPieceSignature: String?
+        var lastOverlaySignature: String?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? NSPanGestureRecognizer,
@@ -217,7 +226,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -227,27 +236,32 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
-        SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+        if coordinator.lastThemeRawValue != theme.rawValue {
+            SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
+            coordinator.lastThemeRawValue = theme.rawValue
+        }
         if coordinator.contextPerspective != perspective {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
+        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        guard coordinator.lastPieceSignature != pieceSignature else { return }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            let visualRow = whiteAtBottom ? 7 - row : row
-            let visualColumn = whiteAtBottom ? column : 7 - column
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
             let node = SceneKitBoardRepresentable.makePiece(piece)
             node.name = "piece_\(row)_\(column)"
-            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
         }
+        coordinator.lastPieceSignature = pieceSignature
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
@@ -299,7 +313,28 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 
 private extension SceneKitBoardRepresentable {
 
-    static func updateOverlays(root: SCNNode, overlays: BoardOverlayState, whiteAtBottom: Bool) {
+    static func updateOverlays(
+        root: SCNNode,
+        coordinator: Coordinator,
+        overlays: BoardOverlayState,
+        whiteAtBottom: Bool
+    ) {
+        let signature = [
+            String(overlays.selectedSquare ?? -1),
+            String(overlays.keyboardSquare ?? -1),
+            overlays.showLegalMoves ? "1" : "0",
+            overlays.legalTargets.sorted().map(String.init).joined(separator: ","),
+            overlays.lastMoveSquares.sorted().map(String.init).joined(separator: ","),
+            String(overlays.checkedKing ?? -1),
+            String(overlays.checkmateKing ?? -1),
+            overlays.hintSquares.sorted().map(String.init).joined(separator: ","),
+            overlays.arrows.map { "\($0.from)-\($0.to)" }.joined(separator: ","),
+            overlays.annotationSquares.sorted().map(String.init).joined(separator: ","),
+            coordinator.lastPieceSignature ?? "",
+            whiteAtBottom ? "white" : "black"
+        ].joined(separator: "|")
+        guard coordinator.lastOverlaySignature != signature else { return }
+        coordinator.lastOverlaySignature = signature
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
         for (index, arrow) in overlays.arrows.enumerated() {
             guard let from = BoardCoordinates.displayPosition(for: arrow.from, whiteAtBottom: whiteAtBottom),
