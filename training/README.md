@@ -23,7 +23,33 @@ schedule unchanged. The trainer checks legality and exact recall only.
 It cannot verify that the correction is best or recognize equivalent moves.
 
 The local deck defaults to `~/.epsilon-replay.sqlite3`. Pass `--db PATH`
-before either command to select another deck. Re-adding a position keeps
+before the command to select another deck. Re-adding a position keeps
 the original mistake and schedule. A conflicting correction is rejected.
 Positions ignore move counters and repetition history, so avoid exercises
 that depend on draw claims.
+
+## Import annotated mistakes
+
+Save reviewed games as a local UTF-8 PGN file, with a blank line between
+games. Run `python3 training/replay.py import-pgn reviewed.pgn`. For example,
+the following game creates a card for Black before Nc6.
+
+```pgn
+1. f3 e5 2. g4 Nc6?? {[%correct d8h4]} *
+```
+
+Mark a mainline move for either side with `?` or `??` (or `$2` or `$4`).
+The entire move comment must be one trainer-specific `[%correct MOVE]`
+directive with a different legal UCI move from the pre-move position.
+Missing, repeated or malformed directives are skipped. The importer never
+infers answers from prose, variations or evaluations.
+
+Only standard chess (Variant absent or Standard) is supported. Games with
+reported parser errors, invalid starting boards or null mainline moves are
+rejected. python-chess tolerates some malformed text and may ignore unknown
+tokens. Review the input first. Use modest files because the importer keeps
+candidate positions in memory until it can check for conflicting answers.
+
+Added and unchanged count distinct positions. Skipped counts unusable
+marked moves and positions with conflicting corrections in the file or
+deck. Existing cards always keep their original schedule and answer.

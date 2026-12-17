@@ -1,11 +1,13 @@
 """Practice corrections from game review in a local SQLite deck."""
 
 import argparse
+import re
 import sqlite3
 import time
 from pathlib import Path
 
 import chess
+import chess.pgn
 
 DAYS = (1, 3, 7, 14, 30)
 RETRY_SECONDS = 600
@@ -45,6 +47,63 @@ def add(db, fen, played, answer, now):
             if saved[0] != answer:
                 raise ValueError("Position already has a different correction")
     return bool(inserted)
+
+
+class ReplayBuilder(chess.pgn.GameBuilder):
+    def handle_error(self, error):
+        # Reject the game without logging private game data.
+        self.game.errors.append(error)
+
+
+def correction(board, node):
+    match = re.fullmatch(r"\s*\[%correct\s+(\S+)\]\s*", node.comment)
+    if match:
+        try:
+            answer = legal_move(board, match[1])
+        except ValueError:
+            return None
+        if answer == match[1] and answer != node.move.uci():
+            return answer
+    return None
+
+
+def import_pgn(db, source, now):
+    candidates = {}
+    ambiguous = set()
+    rejected_games = skipped = added = unchanged = 0
+    while game := chess.pgn.read_game(source, Visitor=ReplayBuilder):
+        if game.errors or game.headers.get("Variant", "Standard") != "Standard":
+            rejected_games += 1
+            continue
+        board = game.board()
+        if board.chess960 or not board.is_valid() or any(not move for move in game.mainline_moves()):
+            rejected_games += 1
+            continue
+        for node in game.mainline():
+            if node.nags & {chess.pgn.NAG_MISTAKE, chess.pgn.NAG_BLUNDER}:
+                answer = correction(board, node)
+                if not answer:
+                    skipped += 1
+                else:
+                    position = board.epd()
+                    previous = candidates.setdefault(position, (board.fen(), node.move.uci(), answer))
+                    if previous[2] != answer:
+                        ambiguous.add(position)
+            board.push(node.move)
+
+    # Resolve conflicting annotations across games before writing any cards.
+    for position, (fen, played, answer) in candidates.items():
+        if position in ambiguous:
+            skipped += 1
+            continue
+        try:
+            if add(db, fen, played, answer, now):
+                added += 1
+            else:
+                unchanged += 1
+        except ValueError:
+            skipped += 1
+    return added, unchanged, skipped, rejected_games
 
 
 def next_card(db, now):
@@ -97,6 +156,7 @@ def main():
     create = commands.add_parser("add")
     for field in ("fen", "played", "answer"):
         create.add_argument(field)
+    commands.add_parser("import-pgn").add_argument("path", type=Path)
     commands.add_parser("practice")
     db = None
     args = parser.parse_args()
@@ -106,9 +166,13 @@ def main():
         if args.command == "add":
             added = add(db, args.fen, args.played, args.answer, int(time.time()))
             print("Added for review." if added else "Already saved. Schedule unchanged.")
+        elif args.command == "import-pgn":
+            with args.path.open(encoding="utf-8-sig") as source:
+                added, unchanged, skipped, rejected = import_pgn(db, source, int(time.time()))
+            print(f"Added {added}, unchanged {unchanged}, skipped {skipped}, rejected games {rejected}.")
         else:
             practice(db)
-    except (ValueError, sqlite3.Error) as error:
+    except (OSError, ValueError, sqlite3.Error) as error:
         parser.error(str(error))
     except EOFError:
         pass
