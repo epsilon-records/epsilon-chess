@@ -94,8 +94,6 @@ struct EngineMatchView: View {
         if side.wrappedValue.choice == .external {
             TextField("Executable path", text: side.executablePath)
                 .font(.system(.caption, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
             Text("Choose an executable UCI-compatible engine. Each search runs in its own process.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
