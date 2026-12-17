@@ -1,18 +1,20 @@
 name: Elo gauntlet
 
 on:
+  schedule:
+    - cron: '17 2 * * 1'
   pull_request:
     paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
   workflow_dispatch:
     inputs:
       levels:
         description: "Stockfish UCI_Elo levels, space-separated"
-        default: "1700 1900 2100 2300"
+        default: "2000 2300 2500 2700 2850 3000"
         required: true
         type: string
       games:
         description: "Games per level (even; both colors)"
-        default: "200"
+        default: "100"
         required: true
         type: string
       tc:
@@ -46,11 +48,13 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || '1700 1900 2100 2300' }}
-          GAMES: ${{ inputs.games || '200' }}
+          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2000 2300 2500 2700 2850 3000') }}
+          GAMES: ${{ inputs.games || (github.event_name == 'pull_request' && '4' || '100') }}
           TC: ${{ inputs.tc || '10+0.1' }}
         run: |
           STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
+          # Refuse silently clamped or unsupported anchors.
+          python3 scripts/check_elo_anchors.py "$STOCKFISH" "$LEVELS"
           bash scripts/run_tournament.sh \
             "$PWD/engine/target/release/epsilon-engine" \
             "$STOCKFISH" fastchess "$LEVELS" "$GAMES" "$TC" 2 16 games
@@ -60,7 +64,7 @@ jobs:
           shopt -s nullglob
           files=(games/*.pgn)
           if (("${#files[@]}" > 0)); then
-            python3 scripts/elo_fit.py "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 scripts/elo_fit.py "${files[@]}" | tee games/elo-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No PGN files were produced." >> "$GITHUB_STEP_SUMMARY"
           fi
