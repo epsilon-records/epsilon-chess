@@ -120,7 +120,19 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
 
+    /// In-memory games can supply replies without launching a search or saving a session.
+    typealias ReplyHandler = @MainActor (Decision?) -> Void
+    private let requestReply: ((@escaping ReplyHandler) -> Void)?
+
+    init(record: GameRecord, human: PieceColor, requestReply: @escaping (@escaping ReplyHandler) -> Void) {
+        self.record = record
+        self.humanColor = human
+        self.requestReply = requestReply
+        engineMoveIfNeeded()
+    }
+
     init() {
+        requestReply = nil
         archivedGames = Self.readArchivedGames()
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
            let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
@@ -166,6 +178,7 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
+        guard requestReply == nil else { return }
         if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
@@ -979,7 +992,7 @@ final class GameModel {
         thinkingID += 1
         let id = thinkingID
         let start = position
-        if settings.learnOpeningMoves,
+        if requestReply == nil, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(
@@ -1006,18 +1019,26 @@ final class GameModel {
         }
         let timed = timeControl != nil
         isThinking = true
+        let finish: ReplyHandler = { [weak self] decision in
+            guard let self, self.isThinking, id == self.thinkingID, self.position == start else { return }
+            self.isThinking = false
+            guard let decision, self.commit(decision.move) else {
+                self.cancelPremove()
+                return
+            }
+            self.lastDecision = decision
+            self.hint = nil
+            self.executePremoveIfPossible()
+        }
+        if let requestReply {
+            requestReply(finish)
+            return
+        }
         Task {
             let decision = await Task.detached(priority: .userInitiated) { engine.decide(start) }.value
             // A short pause so the move does not appear instantly; not on the clock.
             if !timed { try? await Task.sleep(for: .milliseconds(300)) }
-            guard id == self.thinkingID, self.position == start else { return }
-            self.isThinking = false
-            guard let decision else { return }
-            // Explain only a move that was played: one made after the flag fell is refused.
-            guard self.commit(decision.move) else { return }
-            self.lastDecision = decision
-            self.hint = nil
-            self.executePremoveIfPossible()
+            finish(decision)
         }
     }
 }
