@@ -46,6 +46,9 @@ struct ContentView: View {
     @State private var showingRepertoire = false
     @State private var showingOpeningExplorer = false
     @State private var showingGameLibrary = false
+    #if os(macOS)
+    @State private var showingEngineMatches = false
+    #endif
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
@@ -132,6 +135,11 @@ struct ContentView: View {
             OpeningExplorerView(model: model)
                 .frame(minWidth: 360, minHeight: 420)
         }
+        #if os(macOS)
+        .sheet(isPresented: $showingEngineMatches) {
+            EngineMatchView()
+        }
+        #endif
         .sheet(isPresented: $showingGameLibrary) {
             GameLibraryView(model: model)
                 .frame(minWidth: 420, minHeight: 420)
@@ -288,6 +296,9 @@ struct ContentView: View {
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
+                #if os(macOS)
+                Button("Engine Matches…") { showingEngineMatches = true }
+                #endif
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
