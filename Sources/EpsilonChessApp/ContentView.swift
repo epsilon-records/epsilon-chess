@@ -620,7 +620,7 @@ struct ClockView: View {
             }
             Text(Self.format(left))
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                .foregroundStyle(model.flaggedColor == color || (left < 10 && running) ? .red : .primary)
+                .foregroundStyle(model.flaggedColor == color || (left < 10 && running) ? Color.red : Color.primary)
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
         .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
