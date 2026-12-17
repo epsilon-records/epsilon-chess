@@ -1,6 +1,5 @@
 name: Release
 
-# Every main push builds immutable assets from that exact commit.
 on:
   push:
     branches: [main]
@@ -9,13 +8,28 @@ on:
       - '.github/workflows/release.yml'
       - 'scripts/build-uci-release.sh'
       - 'engine/**'
+      - 'scripts/release.py'
+      - 'scripts/test_release.py'
   workflow_dispatch:
+    inputs:
+      version:
+        description: Publish this exact engine version (X.Y.Z)
+        required: true
+        type: string
+      sha:
+        description: Confirm the full current main commit SHA for publication
+        required: true
+        type: string
+
+env:
+  REQUESTED_VERSION: ${{ inputs.version }}
+  REQUESTED_SHA: ${{ inputs.sha }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.sha }}
+  group: release-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -23,25 +37,27 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test release policy offline
+        run: python3 -B scripts/test_release.py
       - id: version
-        shell: bash
-        run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("engine/Cargo.toml", "rb"))["package"]["version"])')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version+build.${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/release.py version >> "$GITHUB_OUTPUT"
+      - name: Validate manual activation before building
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py check
+
   macos:
     name: Build and test macOS
     runs-on: macos-15
     timeout-minutes: 40
     needs: version
     env:
-      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+      RELEASE_TAG: v${{ needs.version.outputs.version }}
     steps:
-      - name: Check out release tag
+      - name: Check out source commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -93,7 +109,7 @@ jobs:
     timeout-minutes: 30
     needs: version
     steps:
-      - name: Check out release tag
+      - name: Check out source commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -114,18 +130,21 @@ jobs:
 
 
   publish-assets:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.repository == 'epsilon-records/epsilon-chess'
+    concurrency:
+      group: publish-${{ needs.version.outputs.version }}
+      cancel-in-progress: false
     name: Publish verified release assets
     runs-on: ubuntu-latest
     needs: [version, macos, linux-engine]
     permissions:
       contents: write
     steps:
-      - name: Check out source history
+      - name: Check out publisher
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          persist-credentials: false
       - name: Download macOS package
         uses: actions/download-artifact@v4
         with:
@@ -145,39 +164,7 @@ jobs:
           name: epsilon-engine-linux-x86_64
           path: release-assets
 
-      - name: Generate SHA-256 checksums
-        working-directory: release-assets
-        run: sha256sum * > SHA256SUMS.txt
-
-      - name: Publish only after all assets are ready
+      - name: Reserve version, verify uploads and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.version.outputs.tag }}
-          VERSION: ${{ needs.version.outputs.version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/release-state" 2>/dev/null; then
-            if [[ "$(cat "$RUNNER_TEMP/release-state")" == false ]]; then
-              echo "Immutable release already published."
-              exit 0
-            fi
-            gh release upload "$TAG" release-assets/* --clobber
-          else
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
-              --title "Epsilon Chess $VERSION (${GITHUB_SHA:0:8})" \
-              --notes "Engine and app version $VERSION. Source commit: $GITHUB_SHA. SHA-256 checksums included." \
-              release-assets/*
-          fi
-          latest=false
-          git fetch origin main
-          main_sha="$(git rev-parse FETCH_HEAD)"
-          # Screenshot automation uses the GitHub token, so a generated screenshot
-          # commit does not trigger a fresh release. Treat only those changes as
-          # equivalent to the built source; never promote an older source build.
-          if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha" &&
-             git diff --quiet "$GITHUB_SHA" "$main_sha" -- . ':!docs/screenshots/**'; then
-            latest=true
-          fi
-          gh release edit "$TAG" --draft=false --latest="$latest"
+        run: python3 scripts/release.py publish
