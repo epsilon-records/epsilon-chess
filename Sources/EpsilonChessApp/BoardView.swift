@@ -70,26 +70,6 @@ struct BoardView: View {
                         }
                         .buttonStyle(.plain).padding(8).help("Draw move arrows")
                     }
-                    .overlay {
-                        if let move = model.lastMove, let quality = model.displayedQuality {
-                            let point = center(of: move.to, cell: cell)
-                            let diameter = MoveQuality.diameter(cell: cell)
-                            let offset = (cell - diameter) / 2
-                            Text(quality.symbol)
-                                .font(.system(size: diameter * 0.48, weight: .heavy))
-                                .minimumScaleFactor(0.7)
-                                .lineLimit(1)
-                                .foregroundStyle(.white)
-                                .frame(width: diameter, height: diameter)
-                                .background(Color.black, in: Circle())
-                                .overlay(Circle().stroke(.white, lineWidth: 1))
-                                .accessibilityLabel(quality.explanation)
-                                .position(x: point.x + offset, y: point.y - offset)
-                                .allowsHitTesting(false)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .animation(.easeOut(duration: 0.16), value: model.displayedQuality)
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
@@ -160,7 +140,7 @@ struct BoardView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 3))
-        .task(id: settings.liveQuality) { model.requestDisplayedQuality() }
+        .task(id: settings.liveQuality) { model.qualityPreferenceChanged() }
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
@@ -183,6 +163,15 @@ struct BoardView: View {
                         .allowsHitTesting(false)
                 }
             }
+            // Keep the destination visible above the review and checkmate banners.
+            .overlay {
+                if settings.boardPerspective == .flat {
+                    qualityOverlay(cell: cell)
+                        .animation(.easeOut(duration: 0.16), value: model.displayedQuality)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -190,6 +179,7 @@ struct BoardView: View {
         .padding(2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
+        .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
         .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to select or move.")
         .focusable()
         .focused($boardFocused)
@@ -216,6 +206,30 @@ struct BoardView: View {
         }
     }
 
+
+    @ViewBuilder
+    private func qualityOverlay(cell: CGFloat) -> some View {
+        if let move = model.lastMove, let quality = model.displayedQuality {
+            let point = center(of: move.to, cell: cell)
+            let diameter = MoveQuality.diameter(cell: cell)
+            let offset = (cell - diameter) / 2
+            Text(quality.symbol)
+                .font(.system(size: diameter * 0.48, weight: .heavy))
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+                .frame(width: diameter, height: diameter)
+                .background(Color.black, in: Circle())
+                .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+                .position(x: point.x + offset, y: point.y - offset)
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private var destinationFeedback: String {
+        guard let move = model.lastMove, let quality = model.displayedQuality else { return "" }
+        return Sq.name(move.to) + ", " + quality.explanation
+    }
 
     private var annotationControls: some View {
         HStack(spacing: 5) {
@@ -412,7 +426,8 @@ struct BoardView: View {
             } else { model.tap(s) }
         }
         .accessibilityElement()
-        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty"))
+        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty")
+            + (model.lastMove?.to == s ? (model.displayedQuality.map { ", " + $0.explanation } ?? "") : ""))
         .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckmateKing ? "Checkmate" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : "")))))
         .accessibilityHint(isSelected ? "Choose a highlighted legal destination." : (isTarget ? "Double-tap to move the selected piece here." : "Double-tap to select this square or its piece."))
         .accessibilityAddTraits(.isButton)

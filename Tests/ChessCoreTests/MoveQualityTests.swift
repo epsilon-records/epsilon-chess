@@ -20,6 +20,17 @@ final class MoveQualityTests: XCTestCase {
         XCTAssertTrue(history.results.isEmpty)
     }
 
+    func testDisableRejectsOutstandingWorkButKeepsCompletedHistory() {
+        var history = QualityHistory()
+        let first = history.begin(1)
+        let second = history.begin(2)
+        let book = MoveQuality(label: "Book", loss: nil)
+        history.finish(book, ply: 1, ticket: first)
+        history.cancelPending()
+        history.finish(book, ply: 2, ticket: second)
+        XCTAssertEqual(history.results, [1: book])
+    }
+
     func testCompetitionGate() {
         XCTAssertFalse(QualityHistory.permitted(enabled: true, competitive: true, postGameReview: false))
         XCTAssertTrue(QualityHistory.permitted(enabled: true, competitive: true, postGameReview: true))

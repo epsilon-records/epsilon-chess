@@ -55,6 +55,8 @@ public struct QualityHistory: Sendable {
         results[ply] = quality
     }
 
+    public mutating func cancelPending() { tickets.removeAll() }
+
     public mutating func rewind(to ply: Int) {
         tickets = tickets.filter { $0.key <= ply }
         results = results.filter { $0.key <= ply }

@@ -141,6 +141,16 @@ final class GameModel {
         qualityHistory.rewind(to: ply)
     }
 
+    func qualityPreferenceChanged() {
+        if settings.liveQuality {
+            requestDisplayedQuality()
+        } else {
+            for task in qualityTasks.values { task.cancel() }
+            qualityTasks.removeAll()
+            qualityHistory.cancelPending()
+        }
+    }
+
     func requestDisplayedQuality() {
         let ply = reviewPly ?? record.moves.count
         guard ply > 0, permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil,
@@ -160,6 +170,12 @@ final class GameModel {
     }
 
     private let competitive: Bool
+
+    /// Open an explicit record without restoring a different saved session.
+    init(competitive: Bool, record: GameRecord) {
+        self.competitive = competitive
+        self.record = record
+    }
 
     init(competitive: Bool) {
         self.competitive = competitive
@@ -490,7 +506,9 @@ final class GameModel {
         // Do not interrupt an in-flight engine or draw-offer task; its completion is tied to the live position.
         guard !isThinking && !isConsideringDraw else { return }
         let target = min(max(0, ply), record.moves.count)
-        if target == record.moves.count {
+        // The last move of a completed competitive game must be reviewable
+        // without silently returning to the (feedback-disabled) live view.
+        if target == record.moves.count && !(competitive && result != nil) {
             reviewMove(nil)
             return
         }
