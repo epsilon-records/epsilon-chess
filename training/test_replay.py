@@ -1,3 +1,4 @@
+from io import StringIO
 import sqlite3
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import chess
 
-from replay import add, initialize, next_card, review
+from replay import add, import_pgn, initialize, next_card, review
 
 
 class ReplayTests(unittest.TestCase):
@@ -76,3 +77,61 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             review(self.db, card, "e2e4", 99)
         self.assertEqual(next_card(self.db, 100), card)
+
+
+class ImportTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        initialize(self.db)
+
+    def test_black_mistake_and_repeat_after_review(self):
+        game = "1. f3 e5 2. g4 Nc6?? {[%correct d8h4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(game), 100), (1, 0, 0, 0))
+        card = next_card(self.db, 100)
+        self.assertEqual(card[1:3], ("b8c6", "d8h4"))
+        review(self.db, card, "d8h4", 100)
+        for move, counts in [("d8h4", (0, 1, 0, 0)), ("d7d5", (0, 0, 1, 0))]:
+            self.assertEqual(import_pgn(self.db, StringIO(game.replace("d8h4", move)), 101), counts)
+            self.assertIsNone(next_card(self.db, 101))
+            self.assertEqual(next_card(self.db, 86500), (*card[:3], 1, 86500))
+
+    def test_missing_ambiguous_malformed_or_illegal(self):
+        for value in ("", "e4", "e2e5", "f2f3", "0000", "e2e2", "e7e5", "e2e4] [%correct d2d4"):
+            with self.subTest(value=value):
+                game = "1. f3? {[%correct " + value + "]} *"
+                self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 1, 0))
+        game = "1. f3? (1. e4? {[%correct d2d4]}) e5 {[%correct d7d5]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 1, 0))
+        self.assertIsNone(next_card(self.db, 0))
+
+    def test_conflicting_games(self):
+        games = "1. f3 $2 {[%correct e2e4]} *\n\n1. g4 $4 {[%correct d2d4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 0), (0, 0, 1, 0))
+
+    def test_invalid_game_discarded_before_next_game(self):
+        games = "1. f3? {[%correct e2e4]} e4 *\n\n1. g4 $4 {[%correct d2d4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 0), (1, 0, 0, 1))
+        self.assertEqual(next_card(self.db, 0)[1:3], ("g2g4", "d2d4"))
+
+    def test_truncated_or_misplaced_result_rejects_whole_game(self):
+        for ending in ("", "}", "} * *", "} * e5", "} (1. d4"):
+            with self.subTest(ending=ending):
+                game = '[Result "*"]\n\n1. f3? {[%correct e2e4]' + ending
+                self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 0, 1))
+        self.assertIsNone(next_card(self.db, 0))
+
+    def test_duplicate_positions_with_same_answer_keep_first_mistake(self):
+        games = "1. f3? {[%correct e2e4]} 0-1\n\n1. g4?? {[%correct e2e4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 100), (1, 0, 0, 0))
+        card = next_card(self.db, 100)
+        self.assertEqual(card[1:], ("f2f3", "e2e4", 0, 100))
+        review(self.db, card, "g2g4", 100)
+        self.assertEqual(import_pgn(self.db, StringIO(games), 110), (0, 1, 0, 0))
+        self.assertIsNone(next_card(self.db, 699))
+        self.assertEqual(next_card(self.db, 700)[1:], ("f2f3", "e2e4", 0, 700))
+
+    def test_trailing_annotations_cannot_create_cards(self):
+        games = "1. f3? * {[%correct e2e4]}\n\n1. g4 {[%correct d2d4]} * $2"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 0), (0, 0, 1, 0))
+        self.assertIsNone(next_card(self.db, 0))
