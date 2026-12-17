@@ -41,6 +41,8 @@ struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     @State private var showingSettings = false
+    @State private var showingAnalysis = false
+    @State private var confirmingResign = false
     @State private var showingPGNImporter = false
     @State private var showingFENEditor = false
     @State private var showingRepertoire = false
@@ -76,55 +78,66 @@ struct ContentView: View {
             Divider()
             #if os(macOS)
             HSplitView {
-                VStack(spacing: 12) {
+                VStack(spacing: 5) {
+                    boardToolbar
                     playerStrip
                     openingLineBanner
                     BoardView(model: model)
-                        .frame(maxWidth: 760, maxHeight: .infinity)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    boardToolbar
+                        .layoutPriority(1)
+                    analysisButton
                 }
-                .padding(20)
-                .frame(minWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
+                .padding(8)
+                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
                 SidePanel(model: model)
-                    .frame(minWidth: 320, idealWidth: 360, maxWidth: 440)
-                    .padding(.vertical, 12)
-                    .padding(.trailing, 12)
+                    .frame(minWidth: 280, idealWidth: 310, maxWidth: 400)
+                    .padding(.vertical, 6)
+                    .padding(.trailing, 6)
             }
             #else
             if horizontalSizeClass == .regular {
-                HStack(alignment: .top, spacing: 18) {
-                    VStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(spacing: 6) {
+                        boardToolbar
                         playerStrip
                         openingLineBanner
                         BoardView(model: model)
-                            .frame(maxWidth: 620)
-                        boardToolbar
+                            .frame(maxWidth: .infinity)
+                        analysisButton
                     }
-                    .frame(maxWidth: 660)
+                    .frame(maxWidth: .infinity)
                     SidePanel(model: model)
                         .frame(minWidth: 300, idealWidth: 360, maxWidth: 420)
                         .frame(maxHeight: .infinity)
                 }
-                .padding(16)
-                .frame(maxWidth: 1180, maxHeight: .infinity)
+                .padding(8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 8) {
+                        boardToolbar
                         playerStrip
                         openingLineBanner
-                        BoardView(model: model).frame(maxWidth: 560)
-                        boardToolbar
+                        BoardView(model: model)
+                        analysisButton
                         SidePanel(model: model).frame(minHeight: 360)
                     }
-                    .padding(12)
+                    .padding(8)
                 }
             }
             #endif
         }
         .background(EpsilonPalette.background.ignoresSafeArea())
         .foregroundStyle(.primary)
+        .sheet(isPresented: $showingAnalysis, onDismiss: { model.reviewMove(nil) }) {
+            AnalysisScreen(model: model)
+        }
+        .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
+            Button("Resign", role: .destructive) { model.resign() }
+        } message: {
+            Text("In a timed game a resignation cannot be taken back.")
+        }
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
         }
@@ -224,16 +237,36 @@ struct ContentView: View {
                 .font(.title2.weight(.semibold))
             Spacer()
             Text(model.status)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+                .lineLimit(2)
                 .accessibilityLabel("Game status")
                 .accessibilityValue(model.status)
                 .accessibilityAddTraits(.updatesFrequently)
+            if model.isReviewing {
+                Button("Resume Live Game") { model.reviewMove(nil) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    private var analysisButton: some View {
+        Button {
+            showingAnalysis = true
+            if model.moveAnalysis.isEmpty && !model.isAnalyzing { model.startAnalysis() }
+        } label: {
+            Label("Analyze", systemImage: "waveform.path.ecg")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(model.record.moves.isEmpty || model.isThinking || model.isConsideringDraw)
+        .help("Open the dedicated game analysis screen")
     }
 
     private var playerStrip: some View {
@@ -346,6 +379,12 @@ struct ContentView: View {
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
                 .disabled(!model.isHumanTurn)
             Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
+            Button { model.offerDraw() } label: { toolbarButton("equal.circle", title: "OFFER DRAW") }
+                .disabled(!model.canOfferDraw)
+            Button {
+                if settings.confirmResign { confirmingResign = true } else { model.resign() }
+            } label: { toolbarButton("flag", title: "RESIGN") }
+                .disabled(!model.canResign)
             if let move = model.pendingMove {
                 HStack(spacing: 6) {
                     Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 11, weight: .semibold))
@@ -469,74 +508,95 @@ private struct BoardToolbarLayout: Layout {
 
 struct SidePanel: View {
     let model: GameModel
-    @State private var confirmingResign = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Game")
-                        .font(.title2.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.title3)
+            VStack(alignment: .leading, spacing: 10) {
+                MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count,
+                         isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+                if let hint = model.hint, !model.isReviewing {
+                    DecisionView(title: "Your best move", decision: hint)
+                }
+                if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
+                    DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
+                } else if AppSettings.shared.showExplanations {
+                    Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-
                 if model.timeControl != nil {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 6) {
                         let top: PieceColor = model.whiteAtBottom ? .black : .white
                         ClockView(model: model, color: top, title: top == model.humanColor ? "You" : "Epsilon")
                         ClockView(model: model, color: top.opposite, title: top.opposite == model.humanColor ? "You" : "Epsilon")
                         Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-
-                HStack(spacing: 10) {
-                    Button("Offer Draw") { model.offerDraw() }
-                        .disabled(!model.canOfferDraw)
-                    Button(role: .destructive) {
-                        if AppSettings.shared.confirmResign { confirmingResign = true } else { model.resign() }
-                    } label: { Text("Resign") }
-                    .disabled(!model.canResign)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
-                    Button("Resign", role: .destructive) { model.resign() }
-                } message: {
-                    Text(model.timeControl == nil ? "You can take it back with Take Back." : "In a timed game a resignation cannot be taken back.")
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 20) {
-                    if let hint = model.hint { DecisionView(title: "Your best move", decision: hint) }
-                    if let decision = model.lastDecision, AppSettings.shared.showExplanations {
-                        DecisionView(title: "Engine decision · \(decision.san)", decision: decision)
-                    } else if model.hint == nil, AppSettings.shared.showExplanations {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Engine insight")
-                                .font(.headline)
-                            Text("The engine's reasoning and principal variation will appear here after it moves. Request a hint to explore your position.")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    GameAnalysisPanel(model: model)
-                    MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(20)
+            .padding(8)
         }
         .scrollIndicators(.visible)
         .frame(maxHeight: .infinity)
-        .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// A dedicated review surface. The board is read-only here; history navigation
+/// changes the displayed position, not the live game or its clock.
+private struct AnalysisScreen: View {
+    let model: GameModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Game Analysis").font(.title2.weight(.semibold))
+                Spacer()
+                Button("Resume Live Game") {
+                    model.reviewMove(nil)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+            .padding(8)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    reviewBoard.frame(minWidth: 320, idealWidth: 540, maxWidth: .infinity)
+                    ScrollView { analysisDetails }.frame(minWidth: 300, idealWidth: 360, maxWidth: 450)
+                }
+                ScrollView {
+                    VStack(spacing: 8) {
+                        reviewBoard
+                        analysisDetails
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+        }
+        #if os(macOS)
+        .frame(minWidth: 760, idealWidth: 1050, minHeight: 560, idealHeight: 740)
+        #endif
+    }
+
+    private var reviewBoard: some View {
+        VStack(spacing: 6) {
+            Text(model.status).font(.headline)
+            BoardView(model: model)
+                .allowsHitTesting(false)
+                .focusable(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var analysisDetails: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MoveList(sanMoves: model.record.sanMoves, currentPly: model.reviewPly ?? model.record.moves.count,
+                     isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+            GameAnalysisPanel(model: model)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -606,13 +666,14 @@ struct DecisionView: View {
 struct MoveList: View {
     let sanMoves: [String]
     let currentPly: Int
+    let isReviewing: Bool
     let onSelect: (Int) -> Void
     let onResume: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("MOVE HISTORY").font(.system(size: 9, weight: .bold)).tracking(1.4).foregroundStyle(EpsilonPalette.amber)
+                Text("Move history").font(.headline)
                 Spacer()
                 Text("\(sanMoves.count) PLY").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
             }
@@ -622,13 +683,23 @@ struct MoveList: View {
                 Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").keyboardShortcut(.rightArrow, modifiers: [.command])
                 Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 Spacer()
-                if currentPly != sanMoves.count { Button("Resume Live", action: onResume).font(.caption) }
+                if isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             .buttonStyle(.borderless)
+            if isReviewing {
+                Button(action: onResume) {
+                    Label("Resume Live Game", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
             if sanMoves.isEmpty {
                 Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
             } else {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
                     ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
                         GridRow {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
@@ -641,12 +712,21 @@ struct MoveList: View {
                                     .buttonStyle(.plain)
                             } else { Text("") }
                         }
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .id(i)
+                    }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 200)
+                    .onAppear { proxy.scrollTo(max(0, (currentPly - 1) / 2)) }
+                    .onChange(of: currentPly) { _, ply in
+                        proxy.scrollTo(max(0, (ply - 1) / 2))
                     }
                 }
             }
         }
-        .padding(13)
+        .padding(8)
         .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
     }
 }
@@ -1202,7 +1282,7 @@ struct GameAnalysisPanel: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(model.result?.description ?? "Game reviewed")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text("\\(model.moveAnalysis.count) moves analyzed")
+                            Text("\(model.moveAnalysis.count) moves analyzed")
                                 .font(.system(size: 9)).foregroundStyle(.secondary)
                         }
                         Spacer()
