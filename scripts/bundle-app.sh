@@ -21,6 +21,32 @@ RESOURCE_BUNDLE="$BIN_DIR/EpsilonChess_ChessCore.bundle"
 test -d "$RESOURCE_BUNDLE"
 cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 
+# A source revision mismatch invalidates the empirical model. Keep the app
+# buildable while recalibration is pending, but never relabel old coefficients.
+ENGINE_REVISION="$(git rev-parse HEAD:engine)"
+CALIBRATION="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+python3 - "$CALIBRATION" "$ENGINE_REVISION" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+revision = sys.argv[2]
+model = json.loads(path.read_text())
+if model.get("schema_version") != 1 or model.get("status") not in {"calibrated", "pending"}:
+    raise SystemExit("Unsupported accuracy calibration resource")
+if model.get("engine_source_revision") != revision:
+    previous = model.get("engine_source_revision")
+    path.write_text(json.dumps({
+        "schema_version": 1,
+        "status": "pending",
+        "engine_source_revision": revision,
+        "previous_calibration_revision": previous,
+        "reason": "Engine source changed; empirical recalibration required."
+    }, indent=2) + "\n")
+    print(f"::warning::Accuracy calibration unavailable for engine {revision}; scores remain disabled until recalibration.")
+PY
+
 # App icon: every size macOS asks for, from the 1024 px master (scripts/make-icon.py draws it).
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"
@@ -55,10 +81,27 @@ plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --sign - "$APP"
 ditto -c -k --keepParent "$APP" build/EpsilonChess.zip
-unzip -l build/EpsilonChess.zip | grep -q "EpsilonChess_ChessCore.bundle"
-unzip -l build/EpsilonChess.zip | grep -q "accuracy-calibration.json"
-ENGINE_REVISION="$(git rev-parse HEAD:engine)"
 APP_REVISION="$(/usr/libexec/PlistBuddy -c "Print :EpsilonEngineSourceRevision" "$APP/Contents/Info.plist")"
 test "$APP_REVISION" = "$ENGINE_REVISION"
-grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" "$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+# Verify the actual packaged resource without grep -q/pipefail SIGPIPE races.
+python3 - "$CALIBRATION" "$ENGINE_REVISION" <<'PY'
+import json
+import pathlib
+import sys
+import zipfile
+
+path = pathlib.Path(sys.argv[1])
+revision = sys.argv[2]
+with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
+    name = "Epsilon Chess.app/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+    packaged = archive.read(name)
+    if packaged != path.read_bytes():
+        raise SystemExit("Packaged accuracy resource differs from signed app resource")
+    model = json.loads(packaged)
+    if model.get("engine_source_revision") != revision:
+        raise SystemExit("Packaged accuracy resource revision mismatch")
+    if model.get("status") == "pending" and model.get("expected_score_slope_per_cp") is not None:
+        raise SystemExit("Pending calibration must not contain fitted coefficients")
+    print("Verified packaged accuracy calibration:", model.get("status"))
+PY
 echo "Built $APP with ChessCore resources verified in ZIP"
