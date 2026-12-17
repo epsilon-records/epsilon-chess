@@ -1,0 +1,155 @@
+#if os(macOS)
+import AppKit
+import Foundation
+import SwiftUI
+
+/// A native front end to Cute Chess CLI. The engines run in independent UCI processes.
+@MainActor
+@Observable
+final class EngineMatchController {
+    var epsilonPath = ""
+    var opponentPath = ""
+    var cuteChessPath = "/opt/homebrew/bin/cutechess-cli"
+    var pairs = 10
+    var secondsPerGame = 60
+    var incrementSeconds = 1
+    var outputDirectory = ""
+    private(set) var log = ""
+    private(set) var isRunning = false
+    private(set) var error: String?
+    private(set) var lastPGN: URL?
+    private var process: Process?
+    private var outputPipe: Pipe?
+
+    func start() {
+        guard !isRunning else { return }
+        let paths = [epsilonPath, opponentPath, cuteChessPath]
+        guard paths.allSatisfy({ FileManager.default.isExecutableFile(atPath: $0) }) else {
+            error = "Choose executable paths for Epsilon Engine, the opponent, and cutechess-cli."
+            return
+        }
+        guard (1...500).contains(pairs), (1...86400).contains(secondsPerGame),
+              (0...3600).contains(incrementSeconds) else {
+            error = "Enter 1–500 pairs, 1–86400 seconds, and 0–3600 increment seconds."
+            return
+        }
+        let folder: URL
+        if outputDirectory.isEmpty {
+            folder = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Documents/Epsilon Chess Matches", isDirectory: true)
+        } else {
+            folder = URL(fileURLWithPath: outputDirectory, isDirectory: true)
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            self.error = "Cannot create results directory: \(error.localizedDescription)"
+            return
+        }
+        let file = folder.appendingPathComponent("match-\(UUID().uuidString).pgn")
+        let p = Process()
+        let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: cuteChessPath)
+        p.arguments = [
+            "-engine", "name=Epsilon", "cmd=\(epsilonPath)", "proto=uci",
+            "-engine", "name=Opponent", "cmd=\(opponentPath)", "proto=uci",
+            "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
+            "-rounds", String(pairs), "-games", "2", "-repeat",
+            "-concurrency", "1", "-recover", "-pgnout", file.path,
+            "-ratinginterval", "1"
+        ]
+        p.standardOutput = pipe
+        p.standardError = pipe
+        log = ""
+        error = nil
+        lastPGN = file
+        do {
+            try p.run()
+        } catch {
+            self.error = "Could not start match: \(error.localizedDescription)"
+            return
+        }
+        process = p
+        outputPipe = pipe
+        isRunning = true
+        // Blocking reads happen off the main actor; UI updates return to the main actor.
+        let reader = pipe.fileHandleForReading
+        Task.detached { [weak self] in
+            while true {
+                let data = reader.availableData
+                if data.isEmpty { break }
+                let chunk = String(decoding: data, as: UTF8.self)
+                await MainActor.run { self?.log.append(chunk) }
+            }
+            p.waitUntilExit()
+            let exitCode = p.terminationStatus
+            await MainActor.run {
+                guard let self else { return }
+                self.isRunning = false
+                self.process = nil
+                self.outputPipe = nil
+                if exitCode != 0 && self.error == nil {
+                    self.error = "Match stopped (exit code \(exitCode)). See match output."
+                }
+            }
+        }
+    }
+
+    func stop() {
+        guard let process, process.isRunning else { return }
+        process.terminate()
+    }
+
+    func revealPGN() {
+        guard let lastPGN, FileManager.default.fileExists(atPath: lastPGN.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([lastPGN])
+    }
+}
+
+struct EngineMatchView: View {
+    @State private var match = EngineMatchController()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Engine matches").font(.title2.weight(.semibold))
+            Text("Run Epsilon against Stockfish or any UCI engine using Cute Chess.")
+                .foregroundStyle(.secondary)
+            Form {
+                TextField("Epsilon executable", text: $match.epsilonPath)
+                TextField("Opponent executable", text: $match.opponentPath)
+                TextField("Cute Chess CLI", text: $match.cuteChessPath)
+                Stepper("Paired rounds: \(match.pairs) (\(match.pairs * 2) games)", value: $match.pairs, in: 1...500)
+                Stepper("Seconds per game: \(match.secondsPerGame)", value: $match.secondsPerGame, in: 1...86400)
+                Stepper("Increment: \(match.incrementSeconds) seconds", value: $match.incrementSeconds, in: 0...3600)
+                TextField("Results folder (optional)", text: $match.outputDirectory)
+            }
+            .disabled(match.isRunning)
+            HStack {
+                if match.isRunning {
+                    ProgressView().controlSize(.small)
+                    Button("Stop match", role: .destructive) { match.stop() }
+                } else {
+                    Button("Start match") { match.start() }.buttonStyle(.borderedProminent)
+                }
+                Button("Reveal PGN") { match.revealPGN() }
+                    .disabled(match.lastPGN == nil)
+                Spacer()
+            }
+            if let error = match.error {
+                Text(error).foregroundStyle(.red)
+            }
+            ScrollView {
+                Text(match.log.isEmpty ? "Match output will appear here." : match.log)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 180)
+            .padding(8)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .padding(20)
+        .frame(minWidth: 620, minHeight: 620)
+    }
+}
+#endif
