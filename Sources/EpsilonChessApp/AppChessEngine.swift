@@ -52,7 +52,7 @@ struct AppChessEngine: Sendable {
     let choice: EngineChoice
     let executablePath: String
     let multiPV: Int
-    let fallbackOnExternalFailure = true
+    var fallbackOnExternalFailure: Bool = true
 
     func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
         guard cancellation?.isCancelled != true else { return nil }
