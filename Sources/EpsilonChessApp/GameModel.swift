@@ -427,6 +427,8 @@ final class GameModel {
     func promoteExplorerVariation() -> Bool {
         guard let line = explorerRecord else { return false }
         if isEngineMatchRunning { stopEngineMatch() }
+        engineCancellation?.cancel()
+        engineCancellation = nil
         engineMatchError = nil
         stopAnalysis()
         thinkingID += 1
@@ -941,6 +943,8 @@ final class GameModel {
 
     private func startNewGame(as color: PieceColor, localTwoPlayer: Bool) {
         if isEngineMatchRunning { stopEngineMatch() }
+        engineCancellation?.cancel()
+        engineCancellation = nil
         stopAnalysis()
         thinkingID += 1
         gameID += 1
