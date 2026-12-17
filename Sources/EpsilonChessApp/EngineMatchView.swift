@@ -7,13 +7,13 @@ import SwiftUI
 @MainActor
 @Observable
 final class EngineMatchController {
-    var epsilonPath = ""
-    var opponentPath = ""
-    var cuteChessPath = "/opt/homebrew/bin/cutechess-cli"
-    var pairs = 10
-    var secondsPerGame = 60
-    var incrementSeconds = 1
-    var outputDirectory = ""
+    var epsilonPath = UserDefaults.standard.string(forKey: "match.epsilonPath") ?? "" { didSet { UserDefaults.standard.set(epsilonPath, forKey: "match.epsilonPath") } }
+    var opponentPath = UserDefaults.standard.string(forKey: "match.opponentPath") ?? "" { didSet { UserDefaults.standard.set(opponentPath, forKey: "match.opponentPath") } }
+    var cuteChessPath = UserDefaults.standard.string(forKey: "match.cuteChessPath") ?? "/opt/homebrew/bin/cutechess-cli" { didSet { UserDefaults.standard.set(cuteChessPath, forKey: "match.cuteChessPath") } }
+    var pairs = max(1, UserDefaults.standard.object(forKey: "match.pairs") as? Int ?? 10) { didSet { UserDefaults.standard.set(pairs, forKey: "match.pairs") } }
+    var secondsPerGame = max(1, UserDefaults.standard.object(forKey: "match.secondsPerGame") as? Int ?? 60) { didSet { UserDefaults.standard.set(secondsPerGame, forKey: "match.secondsPerGame") } }
+    var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) { didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") } }
+    var outputDirectory = UserDefaults.standard.string(forKey: "match.outputDirectory") ?? "" { didSet { UserDefaults.standard.set(outputDirectory, forKey: "match.outputDirectory") } }
     private(set) var log = ""
     private(set) var isRunning = false
     private(set) var error: String?
