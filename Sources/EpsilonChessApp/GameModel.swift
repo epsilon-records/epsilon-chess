@@ -581,6 +581,24 @@ final class GameModel {
             left = t + (record.moves.count >= 2 ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        if settings.soundsEnabled {
+            let after = record.current
+            let cue: ChessSoundEffects.Cue
+            if after.isInCheck && after.legalMoves().isEmpty {
+                cue = .checkmate
+            } else if after.isInCheck {
+                cue = .check
+            } else if move.isCastle {
+                cue = .castle
+            } else if positionBefore.board[move.to] != nil || move.isEnPassant {
+                cue = .capture
+            } else if move.promotion != nil {
+                cue = .promotion
+            } else {
+                cue = .move
+            }
+            ChessSoundEffects.shared.play(cue)
+        }
         loadPositionAnnotations()
         if learnMove && settings.learnOpeningMoves {
             LearnedOpeningBookStore.shared.record(position: positionBefore, move: move)
