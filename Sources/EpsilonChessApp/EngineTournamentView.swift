@@ -6,7 +6,7 @@ import SwiftUI
 /// A native front end to Cute Chess CLI. The engines run in independent UCI processes.
 @MainActor
 @Observable
-final class EngineMatchController {
+final class EngineTournamentController {
     var epsilonPath = UserDefaults.standard.string(forKey: "match.epsilonPath") ?? "" { didSet { UserDefaults.standard.set(epsilonPath, forKey: "match.epsilonPath") } }
     var opponentPath = UserDefaults.standard.string(forKey: "match.opponentPath") ?? "" { didSet { UserDefaults.standard.set(opponentPath, forKey: "match.opponentPath") } }
     var cuteChessPath = UserDefaults.standard.string(forKey: "match.cuteChessPath") ?? "/opt/homebrew/bin/cutechess-cli" { didSet { UserDefaults.standard.set(cuteChessPath, forKey: "match.cuteChessPath") } }
@@ -122,8 +122,8 @@ final class EngineMatchController {
     }
 }
 
-struct EngineMatchView: View {
-    @State private var match = EngineMatchController()
+struct EngineTournamentView: View {
+    @State private var match = EngineTournamentController()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
