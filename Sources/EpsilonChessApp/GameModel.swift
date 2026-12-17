@@ -201,10 +201,7 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        if isEngineMatchRunning && record.result == nil {
-            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
-            return
-        }
+        if isEngineMatchRunning && record.result == nil { return }
         if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
