@@ -40,7 +40,7 @@ def command(args, pgn: Path):
         args.cutechess, "-engine", f"name=Epsilon", f"cmd={args.engine}",
         "proto=uci", "option.OwnBook=false",
         "-engine", f"name=Opponent", f"cmd={args.opponent}", "proto=uci",
-        "-each", f"tc={args.time_control}", f"threads={args.threads}", f"hash={args.hash}",
+        "-each", f"tc={args.time_control}", f"option.Threads={args.threads}", f"option.Hash={args.hash}",
         "-rounds", str(args.pairs), "-games", "2", "-repeat",
         "-concurrency", str(args.concurrency), "-recover",
         "-pgnout", str(pgn), "-ratinginterval", "1",
