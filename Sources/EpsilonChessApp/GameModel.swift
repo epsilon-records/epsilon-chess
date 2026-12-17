@@ -430,6 +430,7 @@ final class GameModel {
     func promoteExplorerVariation() -> Bool {
         guard let line = explorerRecord else { return false }
         if isEngineMatchRunning { stopEngineMatch() }
+        engineMatchError = nil
         stopAnalysis()
         thinkingID += 1
         gameID += 1
@@ -529,6 +530,7 @@ final class GameModel {
     }
 
     var status: String {
+        if let engineMatchError { return engineMatchError }
         if isEngineMatchRunning, let settings = activeEngineMatchSettings {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
@@ -868,7 +870,10 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = GameRecord()
-        reviewMove(nil)
+        reviewPly = nil
+        reviewedPosition = nil
+        reviewedLastMove = nil
+        loadPositionAnnotations()
         humanColor = .white
         isLocalTwoPlayer = false
         flipped = false
@@ -891,7 +896,7 @@ final class GameModel {
     }
 
     private func completeEngineMatchGame() {
-        guard let configuration = activeEngineMatchSettings, let result else { return }
+        guard let configuration = activeEngineMatchSettings, record.result != nil else { return }
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         let gameReport = EngineMatchGameReport(
