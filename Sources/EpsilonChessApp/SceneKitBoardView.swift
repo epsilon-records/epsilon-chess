@@ -332,6 +332,8 @@ private extension SceneKitBoardRepresentable {
         whiteAtBottom: Bool
     ) {
         var signatureParts: [String] = []
+        signatureParts.append(overlays.badge?.label ?? "")
+        signatureParts.append(String(overlays.badgeSquare ?? -1))
         signatureParts.append(String(overlays.selectedSquare ?? -1))
         signatureParts.append(String(overlays.keyboardSquare ?? -1))
         signatureParts.append(overlays.showLegalMoves ? "1" : "0")
@@ -397,6 +399,30 @@ private extension SceneKitBoardRepresentable {
             guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else { continue }
             let x = Float(display.column) - 3.5
             let z = Float(display.row) - 3.5
+            if square == overlays.badgeSquare, let quality = overlays.badge {
+                let badge = SCNNode(geometry: SCNPlane(width: 0.42, height: 0.42))
+                badge.name = "overlay_quality"
+                badge.geometry?.firstMaterial?.diffuse.contents = ScenePlatformColor.black
+                badge.geometry?.firstMaterial?.lightingModel = .constant
+                badge.geometry?.firstMaterial?.readsFromDepthBuffer = false
+                badge.renderingOrder = 100
+                badge.constraints = [SCNBillboardConstraint()]
+                badge.position = SCNVector3(x + 0.28, 0.85, z - 0.18)
+                let text = SCNText(string: quality.symbol, extrusionDepth: 0)
+                text.firstMaterial?.diffuse.contents = ScenePlatformColor.white
+                text.firstMaterial?.lightingModel = .constant
+                text.firstMaterial?.readsFromDepthBuffer = false
+                let glyph = SCNNode(geometry: text)
+                let (low, high) = glyph.boundingBox
+                let scale = 0.34 / max(1, max(high.x - low.x, high.y - low.y))
+                glyph.scale = SCNVector3(scale, scale, scale)
+                glyph.pivot = SCNMatrix4MakeTranslation((low.x + high.x) / 2, (low.y + high.y) / 2, 0)
+                glyph.renderingOrder = 101
+                badge.addChildNode(glyph)
+                root.addChildNode(badge)
+                badge.opacity = 0
+                badge.runAction(.fadeIn(duration: 0.16))
+            }
             // Layer in the same order as the 2D board so independent overlays can coexist.
             let highlights: [(Bool, ScenePlatformColor, String)] = [
                 (overlays.lastMoveSquares.contains(square), platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last"),

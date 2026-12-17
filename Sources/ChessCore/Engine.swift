@@ -445,3 +445,13 @@ public struct ProcedureEngine: Sendable {
 
 /// The engine library's version.
 public var engineVersion: String { String(cString: ec_version()) }
+
+/// Serialize badge work across windows, independently of playing engines.
+public actor MoveQualityAnalyzer {
+    public static let shared = MoveQualityAnalyzer()
+
+    public func evaluate(_ position: Position, move: Move) -> MoveQuality? {
+        guard !Task.isCancelled else { return nil }
+        return decode(MoveQuality.self, take(ec_move_quality(position.command, move.uci)))
+    }
+}

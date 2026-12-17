@@ -85,3 +85,9 @@ pub fn book_move(board: &mut Board, seed: u64) -> Option<Move> {
     }
     None
 }
+
+/// Caller validates legality. Match the exact move, never a random book pick.
+pub(crate) fn contains(board: &mut Board, uci: &str) -> bool {
+    book().get(board.repetition_key().as_str())
+        .is_some_and(|entries| entries.iter().any(|&(candidate, _)| candidate == uci))
+}

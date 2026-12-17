@@ -22,6 +22,7 @@ void ec_game_agree_draw(ECGame *game);
 void ec_game_flag(ECGame *game, uint32_t color);
 
 char *ec_decide(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves, bool use_book);
+char *ec_move_quality(const char *position, const char *uci);
 char *ec_decide_with_style(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves, bool use_book, uint32_t style);
 bool ec_accepts_draw(const char *position, uint32_t color, uint32_t depth, uint32_t time_ms);
 bool ec_has_mating_material(const char *fen, uint32_t color);

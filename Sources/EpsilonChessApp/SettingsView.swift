@@ -55,6 +55,7 @@ struct SettingsView: View {
                 .frame(height: 64)
                 .accessibilityLabel("Preview of \(settings.pieceStyle.name) pieces on the \(settings.boardTheme.name) board")
             Toggle("Show coordinates", isOn: $settings.showCoordinates)
+            Toggle("Live move evaluations", isOn: $settings.liveQuality)
             Toggle("Show legal moves", isOn: $settings.showLegalMoves)
             Toggle("Highlight the last move", isOn: $settings.highlightLastMove)
         }
