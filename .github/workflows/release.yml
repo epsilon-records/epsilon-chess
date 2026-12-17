@@ -121,6 +121,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out source history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - name: Download macOS package
         uses: actions/download-artifact@v4
         with:
@@ -166,7 +171,13 @@ jobs:
               release-assets/*
           fi
           latest=false
-          if [[ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
+          git fetch origin main
+          main_sha="$(git rev-parse FETCH_HEAD)"
+          # Screenshot automation uses the GitHub token, so a generated screenshot
+          # commit does not trigger a fresh release. Treat only those changes as
+          # equivalent to the built source; never promote an older source build.
+          if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha" &&
+             git diff --quiet "$GITHUB_SHA" "$main_sha" -- . ':!docs/screenshots/**'; then
             latest=true
           fi
           gh release edit "$TAG" --draft=false --latest="$latest"
