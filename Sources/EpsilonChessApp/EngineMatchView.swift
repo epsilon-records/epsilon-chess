@@ -22,6 +22,10 @@ struct EngineMatchView: View {
                 }
                 Section("Match format") {
                     Stepper("Games: \(draft.games)", value: $draft.games, in: 2...20, step: 2)
+                    Picker("First engine starts as", selection: $draft.firstEngineStartsWhite) {
+                        Text("White").tag(true)
+                        Text("Black").tag(false)
+                    }
                     Picker("Base time", selection: $draft.minutes) {
                         Text("1 minute").tag(1.0)
                         Text("3 minutes").tag(3.0)
