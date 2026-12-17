@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Estimate Epsilon Chess's Elo from games against Elo-limited Stockfish.
-
-Reads PGN files, counts Epsilon's score against each opponent whose name is
-"SF<elo>", fits one rating by maximum likelihood (logistic Elo model) and gives
-a 95% interval from the likelihood ratio. Prints Markdown.
-
-Usage: elo_fit.py games/*.pgn
-"""
+"""Screen nominal Stockfish settings. Usage: elo_fit.py games/*.pgn"""
+import json
+from pathlib import Path
 import math
 import re
 import sys
@@ -17,7 +12,7 @@ HERO = "Epsilon"
 
 def games(path):
     tags = {}
-    for line in open(path, encoding="utf-8", errors="replace"):
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
         m = re.match(r'\[(\w+) "(.*)"\]', line.strip())
         if m:
             tags[m.group(1)] = m.group(2)
@@ -28,26 +23,53 @@ def games(path):
 
 
 def main(paths):
-    # opponent elo -> [score, games]
-    table = defaultdict(lambda: [0.0, 0])
+    if not paths:
+        raise SystemExit("Supply PGNs from one tournament directory")
+    manifest = Path(paths[0]).with_name("metadata.json")
+    metadata = json.loads(manifest.read_text()) if manifest.exists() else {}
+    limits = metadata.get("uci_elo", {})
+    settings = limits.get("settings", [])
+    expected = metadata.get("games_per_level", 0)
+    # Opponent -> wins, draws, losses, white games
+    results = defaultdict(lambda: [0, 0, 0, 0])
+    invalid = False
     for path in paths:
+        if Path(path).parent != manifest.parent:
+            raise SystemExit("Cannot combine tournament directories")
         for g in games(path):
-            white, black, result = g.get("White", ""), g.get("Black", ""), g.get("Result", "*")
-            if result == "*" or HERO not in (white, black):
-                continue
+            white, black = g.get("White"), g.get("Black")
             opponent = black if white == HERO else white
-            m = re.match(r"SF(\d+)", opponent)
-            if not m:
+            match = re.fullmatch(r"SF([0-9]+)", opponent or "")
+            outcome = {"1-0": 0, "1/2-1/2": 1, "0-1": 2}.get(g.get("Result"))
+            if not match or HERO not in (white, black) or outcome is None:
+                invalid = True
                 continue
-            points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[result]
-            if white != HERO:
-                points = 1 - points
-            row = table[int(m.group(1))]
-            row[0] += points
-            row[1] += 1
+            row = results[int(match[1])]
+            row[outcome if white == HERO else 2 - outcome] += 1
+            row[3] += white == HERO
 
-    if not table:
-        print("No finished games found.")
+    print("## Nominal Stockfish UCI_Elo diagnostic (uncalibrated)")
+    print("Settings are opponent controls, not measured ratings.\n")
+    print("| Setting | Games | Epsilon W/D/L | Score |")
+    print("|---|---:|---:|---:|")
+    table = {}
+    for elo, (wins, draws, losses, whites) in sorted(results.items()):
+        n = wins + draws + losses
+        score = wins + draws / 2
+        table[elo] = score, n
+        print(f"| {elo} | {n} | {wins}/{draws}/{losses} | {score:g} |")
+        invalid |= n != expected or whites * 2 != n
+
+    if (invalid or not table or sorted(table) != sorted(settings)
+            or any(not limits["min"] <= x <= limits["max"] for x in table)):
+        print("No fit. Missing or unsupported settings, incomplete games or uneven colors.")
+        return
+    total = sum(score for score, _ in table.values())
+    if total in (0, sum(n for _, n in table.values())):
+        print("No finite fit. Sweep. Add", "stronger" if total else "weaker", "opponents.")
+        return
+    if len(table) < 2 or all(w == l == 0 for w, _, l, _ in results.values()):
+        print("No fit. Need multiple settings and decisive results.")
         return
 
     def loglik(r):
@@ -66,28 +88,11 @@ def main(paths):
     inside = [r for r, v in zip(grid, values) if v >= cut]
     low, high = inside[0], inside[-1]
 
-    print("## Epsilon Chess Elo estimate\n")
-    print("| Opponent | Games | Score | % |")
-    print("|---|---:|---:|---:|")
-    for elo in sorted(table):
-        score, n = table[elo]
-        print(f"| Stockfish UCI_Elo {elo} | {n} | {score:g} | {100 * score / n:.0f}% |")
-    games_total = sum(n for _, n in table.values())
-    print()
-    edge = ""
-    if best <= min(table) - 400 or best == grid[0]:
-        edge = " (below the weakest opponent: the number is an upper bound at best; add a weaker anchor)"
-    elif best >= max(table) + 400 or best == grid[-1]:
-        edge = " (above the strongest opponent: add a stronger anchor)"
-    total_score = sum(score for score, _ in table.values())
-    if total_score == games_total:
-        print(f"**One-sided lower bound: {low:.0f} Elo** (likelihood interval, {games_total} games; no finite maximum-likelihood estimate). Add stronger anchors.\n")
-    elif total_score == 0:
-        print(f"**One-sided upper bound: {high:.0f} Elo** (likelihood interval, {games_total} games; no finite maximum-likelihood estimate). Add weaker anchors.\n")
-    else:
-        print(f"**Estimate: {best:.0f} Elo** (95% interval {low:.0f}–{high:.0f}, {games_total} games){edge}\n")
-    print("Ratings are on Stockfish's UCI_Elo scale, which Stockfish calibrated at longer time "
-          "controls; treat the figure as approximate, and compare runs at the same settings.")
+    if low <= min(table) or high >= max(table):
+        print("No estimate. Settings do not bracket the full model interval. Expand the pool.")
+        return
+    print(f"Nominal fit {best:.0f} (approximate 95% profile interval {low:.0f}–{high:.0f}).")
+    print("Assumes independent games and exact settings. Excludes pairing and anchor uncertainty.")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '17 2 * * 1'
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
+    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/check_elo_anchors.py, scripts/test_elo.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
   workflow_dispatch:
     inputs:
       levels:
@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts -p test_elo.py
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal
       - name: Build engine
@@ -53,8 +54,6 @@ jobs:
           TC: ${{ inputs.tc || '10+0.1' }}
         run: |
           STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
-          # Refuse silently clamped or unsupported anchors.
-          python3 scripts/check_elo_anchors.py "$STOCKFISH" "$LEVELS"
           bash scripts/run_tournament.sh \
             "$PWD/engine/target/release/epsilon-engine" \
             "$STOCKFISH" fastchess "$LEVELS" "$GAMES" "$TC" 2 16 games

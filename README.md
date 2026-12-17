@@ -149,10 +149,10 @@ The executable is independent of the Epsilon Chess GUI and uses the same Rust en
 
 The **Elo gauntlet** workflow (Actions → Elo gauntlet → Run workflow) plays the engine
 against Stockfish limited to fixed `UCI_Elo` levels using
-[fastchess](https://github.com/Disservin/fastchess), from 64 balanced openings with colors
-swapped. It fits a rating with a 95% interval and writes it to the run summary. Inputs:
-levels, games per level and time control. Scheduled runs use 100 games at each of 2000, 2300, 2500, 2700, 2850 and 3000, provided the opponent advertises those UCI limits. Precision depends on outcomes and anchor coverage. Treat the figure as approximate: Stockfish
-calibrated `UCI_Elo` at longer time controls.
+[fastchess](https://github.com/Disservin/fastchess), using the 64-entry opening suite with colors
+swapped. Scheduled runs request 100 games per setting at 2000, 2300, 2500, 2700,
+2850 and 3000. The summary reports W/D/L and screens for a nominal fit.
+See the [paired baseline protocol](docs/elo.md) for limitations and calibration requirements.
 
 ## Development
 
@@ -186,7 +186,7 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 |---|---|---|
 | Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
 | Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (GitHub-hosted Ubuntu) |
-| Elo gauntlet | weekly Monday 02:17 UTC; manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (GitHub-hosted Ubuntu runner) |
+| Elo gauntlet | weekly Monday 02:17 UTC; manual; smoke test on relevant pull requests | Stockfish setting diagnostic with fastchess (GitHub-hosted Ubuntu runner) |
 | Engine tournament | manual | configurable Stockfish head-to-head tournament (GitHub-hosted Ubuntu runner) |
 | Strength regression | engine pull requests | paired candidate-versus-baseline match (GitHub-hosted Ubuntu runner) |
 | Release | main pushes, relevant PRs and manual runs | tested macOS app and UCI artifacts, manual publication only |
