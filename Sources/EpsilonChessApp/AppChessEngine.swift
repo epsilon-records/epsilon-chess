@@ -52,6 +52,7 @@ struct AppChessEngine: Sendable {
     let choice: EngineChoice
     let executablePath: String
     let multiPV: Int
+    let fallbackOnExternalFailure = true
 
     func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
         guard cancellation?.isCancelled != true else { return nil }
@@ -61,6 +62,7 @@ struct AppChessEngine: Sendable {
                let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation).decide(position) {
                 return decision
             }
+            guard fallbackOnExternalFailure else { return nil }
             let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
             if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
                 return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
