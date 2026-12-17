@@ -85,7 +85,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum EngineChoice: String, CaseIterable, Identifiable, Sendable {
+enum EngineChoice: String, CaseIterable, Identifiable, Codable, Sendable {
     case epsilon
     case external
 

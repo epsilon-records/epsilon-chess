@@ -1,6 +1,14 @@
 # Engine-versus-engine match harness
 
-This first stage of issue #127 adds a reproducible **command-line** match runner. It does **not** yet add the in-app match UI.
+## Native matches
+
+Choose **Engine Match** in the app to play paired games. Each completed game enters the library, with a separate limit of 200 games. A completed series also produces a standings report.
+
+On relaunch or engine failure the app prefers the game saved before autoplay. If there was none, it restores the interrupted board as a local game. Explicitly stopping replaces the saved game with the match position. Resuming the schedule and partial standings is deferred. Recovery does not automatically restart the match.
+
+On macOS, cancellation wakes a waiting UCI reader. The app allows the direct engine process 250 ms to terminate before sending SIGKILL and waits up to one more second for exit notification. Wrappers that launch independent descendants must manage their own children.
+
+## Command-line match runner
 
 Install `cutechess-cli` separately and build Epsilon Engine:
 
