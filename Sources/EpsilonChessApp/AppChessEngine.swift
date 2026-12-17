@@ -1,0 +1,261 @@
+import ChessCore
+import Foundation
+
+/// Cancellation handle for an in-flight engine search. External UCI processes are
+/// terminated immediately; the built-in search is discarded at its bounded completion.
+final class EngineCancellationToken: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    #if os(macOS)
+    private var process: Process?
+    #endif
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    #if os(macOS)
+    func attach(_ process: Process) {
+        lock.lock()
+        self.process = process
+        let shouldTerminate = cancelled
+        lock.unlock()
+        if shouldTerminate && process.isRunning { process.terminate() }
+    }
+
+    func detach(_ process: Process) {
+        lock.lock()
+        if self.process === process { self.process = nil }
+        lock.unlock()
+    }
+    #endif
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        #if os(macOS)
+        let activeProcess = process
+        #endif
+        lock.unlock()
+        #if os(macOS)
+        if let activeProcess, activeProcess.isRunning { activeProcess.terminate() }
+        #endif
+    }
+}
+
+/// Selects the app's built-in procedure engine or a user-installed UCI engine.
+/// The built-in engine is always available and remains the default.
+struct AppChessEngine: Sendable {
+    let limits: SearchLimits
+    let choice: EngineChoice
+    let executablePath: String
+    let multiPV: Int
+
+    func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
+        guard cancellation?.isCancelled != true else { return nil }
+        if choice == .external {
+            #if os(macOS)
+            if !executablePath.isEmpty,
+               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation).decide(position) {
+                return decision
+            }
+            let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
+            if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
+                return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
+                                summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
+                                notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
+            }
+            return nil
+            #else
+            let decision = ProcedureEngine(limits: limits).decide(position)
+            return cancellation?.isCancelled == true ? nil : decision
+            #endif
+        }
+        let decision = ProcedureEngine(limits: limits).decide(position)
+        return cancellation?.isCancelled == true ? nil : decision
+    }
+
+    func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
+        ProcedureEngine(limits: limits).acceptsDraw(in: position, as: color)
+    }
+}
+
+#if os(macOS)
+private final class UCIOutputBuffer: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var pending = ""
+    private var lines: [String] = []
+    private var closed = false
+
+    func append(_ data: Data) {
+        condition.lock()
+        pending += String(decoding: data, as: UTF8.self)
+        while let newline = pending.firstIndex(of: "\n") {
+            let line = String(pending[..<newline]).trimmingCharacters(in: .newlines)
+            lines.append(line)
+            pending.removeSubrange(...newline)
+        }
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func finish() {
+        condition.lock()
+        if !pending.isEmpty {
+            lines.append(pending)
+            pending = ""
+        }
+        closed = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func nextLine(timeout: TimeInterval) -> String? {
+        condition.lock()
+        defer { condition.unlock() }
+        let deadline = Date().addingTimeInterval(timeout)
+        while lines.isEmpty && !closed {
+            if !condition.wait(until: deadline) { return nil }
+        }
+        return lines.isEmpty ? nil : lines.removeFirst()
+    }
+}
+
+private struct UCIProcessEngine {
+    let path: String
+    let limits: SearchLimits
+    let multiPV: Int
+    let cancellation: EngineCancellationToken?
+
+    func decide(_ position: Position) -> Decision? {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        let process = Process()
+        let input = Pipe()
+        let output = Pipe()
+        let buffer = UCIOutputBuffer()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { buffer.finish() } else { buffer.append(data) }
+        }
+
+        do {
+            try process.run()
+            cancellation?.attach(process)
+            defer {
+                cancellation?.detach(process)
+                output.fileHandleForReading.readabilityHandler = nil
+                try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
+                if process.isRunning { process.terminate() }
+                process.waitUntilExit()
+                buffer.finish()
+            }
+
+            func send(_ command: String) throws {
+                guard cancellation?.isCancelled != true else { throw CancellationError() }
+                try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
+            }
+
+            try send("uci")
+            var engineName = "External UCI engine"
+            var multiPVMaximum = 1
+            let handshakeDeadline = Date().addingTimeInterval(8)
+            var handshakeComplete = false
+            while cancellation?.isCancelled != true, Date() < handshakeDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow)) {
+                if line.hasPrefix("id name ") { engineName = String(line.dropFirst(8)) }
+                let optionTokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+                if line.lowercased().hasPrefix("option name multipv "),
+                   let maxIndex = optionTokens.firstIndex(of: "max"),
+                   maxIndex + 1 < optionTokens.count {
+                    multiPVMaximum = max(1, Int(optionTokens[maxIndex + 1]) ?? 1)
+                }
+                if line == "uciok" { handshakeComplete = true; break }
+            }
+            guard handshakeComplete else { return nil }
+
+            let requestedMultiPV = min(5, max(1, multiPV))
+            if multiPVMaximum > 1 && requestedMultiPV > 1 {
+                try send("setoption name MultiPV value \(min(requestedMultiPV, multiPVMaximum))")
+            }
+            try send("isready")
+            let readyDeadline = Date().addingTimeInterval(8)
+            var ready = false
+            while cancellation?.isCancelled != true, Date() < readyDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow)) {
+                if line == "readyok" { ready = true; break }
+            }
+            guard ready else { return nil }
+
+            try send("position \(position.command)")
+            if let seconds = limits.timeLimit, seconds > 0 {
+                try send("go movetime \(max(1, Int(seconds * 1000)))")
+            } else {
+                try send("go depth \(max(1, limits.maxDepth))")
+            }
+
+            var evaluation: String?
+            var pv: [String] = []
+            var rankedLines: [Int: (evaluation: String?, pv: [String])] = [:]
+            let searchTimeout = max(30, (limits.timeLimit ?? 0) + 15)
+            let searchDeadline = Date().addingTimeInterval(searchTimeout)
+            var bestMove: String?
+            while cancellation?.isCancelled != true, Date() < searchDeadline,
+                  let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow)) {
+                let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+                guard let first = tokens.first else { continue }
+                if first == "info" {
+                    let rank = tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil } ?? 1
+                    var lineEvaluation: String?
+                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
+                        if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
+                            lineEvaluation = String(format: "%.2f", cp / 100)
+                        } else if tokens[score + 1] == "mate" {
+                            lineEvaluation = "mate in \(tokens[score + 2])"
+                        }
+                    }
+                    if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {
+                        let linePV = Array(tokens[(pvIndex + 1)...])
+                        rankedLines[rank] = (lineEvaluation, linePV)
+                        if rank == 1 { evaluation = lineEvaluation; pv = linePV }
+                    }
+                } else if first == "bestmove", tokens.count > 1 {
+                    bestMove = tokens[1]
+                    break
+                }
+            }
+            guard cancellation?.isCancelled != true, let uci = bestMove, let move = position.legalMoves().first(where: { $0.uci == uci }) else {
+                return nil
+            }
+
+            var pvGame = GameRecord(start: position)
+            for token in pv {
+                guard let next = pvGame.current.legalMoves().first(where: { $0.uci == token }),
+                      pvGame.play(next) else { break }
+            }
+            let variations = rankedLines.keys.sorted().compactMap { rank -> AnalysisVariation? in
+                guard let entry = rankedLines[rank] else { return nil }
+                var lineGame = GameRecord(start: position)
+                for token in entry.pv {
+                    guard let next = lineGame.current.legalMoves().first(where: { $0.uci == token }),
+                          lineGame.play(next) else { break }
+                }
+                let sanLine = lineGame.sanMoves.joined(separator: " ")
+                guard !sanLine.isEmpty else { return nil }
+                return AnalysisVariation(rank: rank, evaluation: entry.evaluation, line: sanLine)
+            }
+            return Decision(move: move, san: position.san(move), source: .quiet,
+                            summary: "Selected by \(engineName).", notes: [],
+                            line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation,
+                            variations: variations)
+        } catch {
+            return nil
+        }
+    }
+}
+#endif
