@@ -64,6 +64,8 @@ final class GameModel {
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
+    /// The side whose clock expired in this session; nil for other game endings.
+    private(set) var flaggedColor: PieceColor?
     var flipped = false
     var selected: Int?
     private(set) var pendingMove: Move?
@@ -470,8 +472,22 @@ final class GameModel {
         return Set(position.legalMoves().filter { $0.from == s }.map(\.to))
     }
 
+    /// A time forfeit is a draw when the opponent lacks mating material.
+    var timeoutMessage: String? {
+        guard let flaggedColor, let result else { return nil }
+        if result.kind == "timeForfeit" {
+            let winner = flaggedColor.opposite
+            return "\(flaggedColor.name) ran out of time — \(winner.name) wins."
+        }
+        if result.kind == "timeoutWithInsufficientMaterial" {
+            return "\(flaggedColor.name) ran out of time — draw (insufficient mating material)."
+        }
+        return nil
+    }
+
     var status: String {
         if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \\(reviewPly) of \\(record.moves.count)" }
+        if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
@@ -614,6 +630,9 @@ final class GameModel {
 
     /// `side` ran out of time: stop everything and record the result.
     private func flagFall(_ side: PieceColor) {
+        guard result == nil else { return }
+        flaggedColor = side
+        if settings.soundsEnabled { ChessSoundEffects.shared.play(.timeout) }
         thinkingID += 1
         isThinking = false
         isConsideringDraw = false
