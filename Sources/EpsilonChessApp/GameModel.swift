@@ -64,6 +64,8 @@ final class GameModel {
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
+    /// The side whose clock expired in this session; nil for other game endings.
+    private(set) var flaggedColor: PieceColor?
     var flipped = false
     var selected: Int?
     private(set) var pendingMove: Move?
@@ -658,6 +660,9 @@ final class GameModel {
 
     /// `side` ran out of time: stop everything and record the result.
     private func flagFall(_ side: PieceColor) {
+        guard result == nil else { return }
+        flaggedColor = side
+        if settings.soundsEnabled { ChessSoundEffects.shared.play(.timeout) }
         engineCancellation?.cancel()
         engineCancellation = nil
         thinkingID += 1
@@ -761,6 +766,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = imported.game
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false
@@ -790,6 +796,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = GameRecord(start: start)
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = start.sideToMove
         isLocalTwoPlayer = false
@@ -875,6 +882,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = GameRecord()
+        flaggedColor = nil
         reviewPly = nil
         reviewedPosition = nil
         reviewedLastMove = nil
@@ -982,6 +990,7 @@ final class GameModel {
         stopClocks()
         drawOfferReply = nil
         if record.adjudication != nil {
+            flaggedColor = nil
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
             loadPositionAnnotations()
