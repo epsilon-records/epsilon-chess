@@ -189,13 +189,21 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 | Elo gauntlet | weekly Monday 02:17 UTC; manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (GitHub-hosted Ubuntu runner) |
 | Engine tournament | manual | configurable Stockfish head-to-head tournament (GitHub-hosted Ubuntu runner) |
 | Strength regression | engine pull requests | paired candidate-versus-baseline match (GitHub-hosted Ubuntu runner) |
-| Release | every main push or manually on main | macOS application package, checksums and GitHub release |
+| Release | main pushes, relevant PRs and manual runs | tested macOS app and UCI artifacts, manual publication only |
 
 Linux engine CI and tournament workflows use GitHub-hosted `ubuntu-24.04` runners. The SwiftUI build uses GitHub-hosted macOS.
 
 See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, artifacts and tournament operations, and [docs/BENCHMARKING.md](docs/BENCHMARKING.md) for rating interpretation and regression policy.
 
-Every push to `main` builds and tests the app and standalone engines before publishing an immutable GitHub release. The version is read from `engine/Cargo.toml` (currently `0.1.0`); the release tag is `v<version>+build.<commit SHA>`. A manual run on `main` can retry a failed build without moving an existing tag.
+### Publishing a release
+
+Ordinary CI only builds and tests. For an authorized release, merge a reviewed stable `X.Y.Z` engine version and corresponding lockfile first. Check that CI passed on the intended main commit. In Actions → Release → Run workflow, choose **main**, enter the exact version from `engine/Cargo.toml` without a `v`, and confirm the full 40-character main SHA. Submitting authorizes publication and promotion to latest. A moving main (including screenshot updates) can invalidate the run.
+
+Only a first-attempt dispatch can publish. The publisher checks tags and releases including drafts and legacy `vX.Y.Z+build.<sha>` names. Historical versions including 0.1.0 remain reserved. After both builds pass, it atomically reserves `vX.Y.Z`, uploads the app, both engines and SHA256SUMS.txt to a new draft, verifies server digests and rechecks the tag and main before publishing. GitHub cannot lock main across that last check and publication.
+
+**Recovery** — Inspect the run, remote tags, drafts and published releases. Resolve lookup errors first. Only if no reservation or release exists may an operator issue a fresh dispatch after verifying main again. A tag alone, failed upload, draft or ambiguous write consumes the version. Preserve all prior state and use a new reviewed version. Never rerun an old publisher or delete, retarget or overwrite a release.
+
+**Rollout** — Freeze other main updates until this policy lands. Check for queued and running legacy Release runs and have an authorized maintainer stop them before merging. Review the actual merge tree for this workflow, then verify the push skips publication. Older revisions retain their original permissions and logic. Avoid legacy dispatches and reruns even after merge. Repository administrators must control those separately. Run offline policy tests with `python3 -B scripts/test_release.py` (Python 3.11+ and PyYAML).
 
 ### Contributing
 
