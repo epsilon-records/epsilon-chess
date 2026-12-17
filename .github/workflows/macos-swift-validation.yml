@@ -1,0 +1,26 @@
+name: macOS Swift validation
+
+on:
+  pull_request:
+    paths:
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'Package.swift'
+      - 'Frameworks/**'
+      - '.github/workflows/macos-swift-validation.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  macos-build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Swift toolchain
+        run: swift --version
+      - name: Build macOS application and core
+        run: swift build -c debug
+      - name: Run Swift tests
+        run: swift test -c debug
