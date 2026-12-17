@@ -120,6 +120,11 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
 
+    /// Start from an in-memory game without restoring local session data.
+    init(record: GameRecord) {
+        self.record = record
+    }
+
     init() {
         archivedGames = Self.readArchivedGames()
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),

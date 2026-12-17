@@ -16,6 +16,7 @@ struct BoardOverlayState {
 
 struct BoardView: View {
     let model: GameModel
+    var showsAnnotationControls = true
 
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
     @State private var dragFrom: Int?
@@ -35,6 +36,40 @@ struct BoardView: View {
     private var displayArrows: [(from: Int, to: Int)] { model.annotationArrows.map { (from: $0.from, to: $0.to) } + arrows }
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                if showsAnnotationControls { annotationControls }
+                Spacer(minLength: 0)
+                if let ply = model.reviewPly {
+                    Label("Historical position · \(ply)/\(model.record.moves.count)", systemImage: "clock.arrow.circlepath")
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(5)
+                        .background(Color.orange.opacity(0.2), in: Capsule())
+                        .accessibilityLabel("Historical position, ply \(ply) of \(model.record.moves.count)")
+                }
+            }
+            .frame(height: 40)
+            .padding(.horizontal, 2)
+
+            if model.position.isInCheck && model.position.legalMoves().isEmpty {
+                Text("CHECKMATE")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(Color.red, in: Capsule())
+                    .accessibilityLabel("Checkmate")
+            }
+            if boardFocused && settings.boardPerspective != .flat {
+                Text("Keyboard square: \(Sq.name(keyboardSquare))")
+                    .font(.caption.weight(.semibold))
+            }
+            boardGrid
+        }
+    }
+
+    private var boardGrid: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
@@ -57,17 +92,6 @@ struct BoardView: View {
                     .frame(width: size, height: size)
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
-                    .overlay(alignment: .topLeading) { annotationControls }
-                    .overlay(alignment: .topTrailing) {
-                        Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
-                            Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(arrowMode ? Color.black : Color.white)
-                                .padding(8)
-                                .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
-                        }
-                        .buttonStyle(.plain).padding(8).help("Draw move arrows")
-                    }
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
@@ -109,35 +133,9 @@ struct BoardView: View {
                         }
                     )
                     .frame(width: size, height: size)
-                    .overlay(alignment: .topTrailing) {
-                        Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
-                            Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(arrowMode ? Color.black : Color.white)
-                                .padding(8)
-                                .background(arrowMode ? Color.orange : Color.black.opacity(0.55), in: Circle())
-                        }
-                        .buttonStyle(.plain).padding(8).help("Draw move arrows")
-                    }
-                    .overlay(alignment: .topLeading) { annotationControls }
                 }
             }
-            .overlay(alignment: .top) {
-            if marks.checkmateKing != nil {
-                Text("CHECKMATE")
-                    .font(.system(size: max(11, size * 0.026), weight: .black, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.red.opacity(0.94), in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
-                    .padding(.top, 10)
-                    .accessibilityLabel("Checkmate")
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
@@ -147,18 +145,6 @@ struct BoardView: View {
                 RoundedRectangle(cornerRadius: 5)
                     .strokeBorder(model.isReviewing ? Color.orange : Color.primary.opacity(0.16), lineWidth: model.isReviewing ? 4 : 1)
                     .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottom) {
-                if let ply = model.reviewPly {
-                    Label("HISTORICAL POSITION · \(ply)/\(model.record.moves.count) PLY", systemImage: "clock.arrow.circlepath")
-                        .font(.system(size: max(11, size * 0.024), weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color.black.opacity(0.85), in: Capsule())
-                        .padding(.bottom, 10)
-                        .allowsHitTesting(false)
-                }
             }
             .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,17 +168,7 @@ struct BoardView: View {
             model.promotionChoices = nil
             return .handled
         }
-        .overlay(alignment: .topLeading) {
-            if boardFocused && settings.boardPerspective != .flat {
-                Text("Keyboard square: \(Sq.name(keyboardSquare))")
-                    .font(.caption.weight(.semibold))
-                    .padding(7)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(8)
-            }
-        }
     }
-
 
     private var annotationControls: some View {
         HStack(spacing: 5) {
@@ -200,16 +176,25 @@ struct BoardView: View {
                 Image(systemName: squareAnnotationMode ? "square.fill" : "square.dashed")
                     .foregroundStyle(squareAnnotationMode ? Color.white : Color.primary)
                     .padding(7).background(squareAnnotationMode ? Color.purple : Color.primary.opacity(0.12), in: Circle())
-            }.buttonStyle(.plain).help("Highlight squares")
+            }.buttonStyle(.plain).help("Highlight squares").accessibilityLabel("Highlight squares")
             Button { noteDraft = model.annotationNote; showingNoteEditor = true } label: {
                 Image(systemName: "note.text").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
-            }.buttonStyle(.plain).help("Edit position note")
+            }.buttonStyle(.plain).help("Edit position note").accessibilityLabel("Edit position note")
             if !model.annotationSquares.isEmpty || !model.annotationArrows.isEmpty || !model.annotationNote.isEmpty {
                 Button { model.clearPositionAnnotations(); arrows.removeAll() } label: {
                     Image(systemName: "eraser").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
-                }.buttonStyle(.plain).help("Clear position annotations")
+                }.buttonStyle(.plain).help("Clear position annotations").accessibilityLabel("Clear position annotations")
             }
-        }.padding(8)
+            Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
+                Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(arrowMode ? Color.black : Color.primary)
+                    .padding(7)
+                    .background(arrowMode ? Color.orange : Color.primary.opacity(0.12), in: Circle())
+            }.buttonStyle(.plain).help("Draw move arrows")
+                .accessibilityLabel("Draw move arrows")
+                .accessibilityValue(arrowMode ? "On" : "Off")
+        }
     }
 
     private func moveKeyboardCursor(horizontal: Int, vertical: Int) {
