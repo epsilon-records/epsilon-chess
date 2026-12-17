@@ -807,10 +807,10 @@ final class GameModel {
 
     @discardableResult
     func startEngineMatch(_ configuration: EngineMatchSettings) -> Bool {
-        guard (2...20).contains(configuration.games),
+        guard (2...20).contains(configuration.games), configuration.games.isMultiple(of: 2),
               configuration.minutes.isFinite, (1...60).contains(configuration.minutes),
               configuration.increment.isFinite, (0...60).contains(configuration.increment) else {
-            engineMatchError = "Choose 2–20 games and a valid time control."
+            engineMatchError = "Choose an even number of games (2–20) and a valid time control."
             return false
         }
         #if os(macOS)
@@ -1138,7 +1138,8 @@ final class GameModel {
                                      playingStyle: settings.playingStyle),
                 choice: side.choice,
                 executablePath: side.executablePath,
-                multiPV: 1
+                multiPV: 1,
+                fallbackOnExternalFailure: false
             )
         } else if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             selectedEngine = AppChessEngine(
