@@ -8,6 +8,11 @@ final class EngineMatchScheduleTests: XCTestCase {
         XCTAssertEqual(actual, expected)
     }
 
+    func testStartingColorCanBeConfigured() {
+        XCTAssertEqual(EngineMatchSchedule.firstEngineColor(gameIndex: 0, startsWhite: false), .black)
+        XCTAssertEqual(EngineMatchSchedule.firstEngineColor(gameIndex: 1, startsWhite: false), .white)
+    }
+
     func testNegativeGameIndexIsHandledDeterministically() {
         XCTAssertEqual(EngineMatchSchedule.firstEngineColor(gameIndex: -1), .black)
     }
