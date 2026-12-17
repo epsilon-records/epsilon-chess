@@ -289,9 +289,7 @@ struct BoardView: View {
     }
 
     private func square(row: Int, column: Int) -> Int {
-        let rank = model.whiteAtBottom ? 7 - row : row
-        let file = model.whiteAtBottom ? column : 7 - column
-        return rank * 8 + file
+        BoardCoordinates.square(row: row, column: column, whiteAtBottom: model.whiteAtBottom) ?? 0
     }
 
     /// Board-wide highlights, computed once per render rather than once per square.
