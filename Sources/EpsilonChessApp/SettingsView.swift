@@ -94,6 +94,12 @@ struct SettingsView: View {
                     customIncrement = String(current.increment)
                 }
             }
+            Section("Sound") {
+                Toggle("Sound effects", isOn: $settings.soundsEnabled)
+                Text("Subtle audio cues for moves, captures, check and checkmate. Sounds play on this device only.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
             Toggle("Allow takebacks in untimed games", isOn: $settings.allowTakebacks)
