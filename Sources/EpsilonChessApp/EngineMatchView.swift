@@ -2,7 +2,6 @@
 import AppKit
 import Foundation
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// A native front end to Cute Chess CLI. The engines run in independent UCI processes.
 @MainActor
@@ -125,7 +124,6 @@ final class EngineMatchController {
 
 struct EngineMatchView: View {
     @State private var match = EngineMatchController()
-    @State private var showingCloseConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
