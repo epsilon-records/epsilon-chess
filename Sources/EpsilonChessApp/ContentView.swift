@@ -212,8 +212,6 @@ struct ContentView: View {
                 .accessibilityAddTraits(.updatesFrequently)
             if model.isEngineMatchRunning {
                 Button("Stop Match") { model.stopEngineMatch() }
-            } else {
-                Button("Engine Match…") { showingEngineMatch = true }
             }
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
