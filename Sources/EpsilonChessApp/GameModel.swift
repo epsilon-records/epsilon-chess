@@ -426,6 +426,7 @@ final class GameModel {
     @discardableResult
     func promoteExplorerVariation() -> Bool {
         guard let line = explorerRecord else { return false }
+        if isEngineMatchRunning { stopEngineMatch() }
         stopAnalysis()
         thinkingID += 1
         gameID += 1
@@ -475,6 +476,7 @@ final class GameModel {
 
     /// Navigate the recorded main line without mutating the live game or its clocks.
     func reviewMove(_ ply: Int?) {
+        guard !isEngineMatchRunning else { return }
         guard let ply else {
             reviewPly = nil
             reviewedPosition = nil
@@ -741,6 +743,7 @@ final class GameModel {
 
     /// Replace the current game with a validated PGN main line.
     func loadImportedGame(_ imported: ImportedPGN) {
+        if isEngineMatchRunning { stopEngineMatch() }
         stopAnalysis()
         thinkingID += 1
         gameID += 1
@@ -766,6 +769,7 @@ final class GameModel {
     }
 
     func loadPosition(fen: String) -> Bool {
+        if isEngineMatchRunning { stopEngineMatch() }
         stopAnalysis()
         guard let start = Position(fen: fen) else { return false }
         thinkingID += 1
@@ -870,8 +874,9 @@ final class GameModel {
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
-        timeControl = configuration.timeControl
-        remaining = [.white: timeControl!.seconds, .black: timeControl!.seconds]
+        let matchTimeControl = configuration.timeControl
+        timeControl = matchTimeControl
+        remaining = [.white: matchTimeControl.seconds, .black: matchTimeControl.seconds]
         turnStart = Date()
         now = Date()
         persistGame()
@@ -882,7 +887,7 @@ final class GameModel {
     private func completeEngineMatchGame() {
         guard let configuration = activeEngineMatchSettings, let result else { return }
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
-        let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "*"
+        let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         let gameReport = EngineMatchGameReport(
             id: UUID().uuidString,
             gameNumber: engineMatchProgress + 1,
@@ -923,6 +928,7 @@ final class GameModel {
     func newLocalGame() { startNewGame(as: .white, localTwoPlayer: true) }
 
     private func startNewGame(as color: PieceColor, localTwoPlayer: Bool) {
+        if isEngineMatchRunning { stopEngineMatch() }
         stopAnalysis()
         thinkingID += 1
         gameID += 1
