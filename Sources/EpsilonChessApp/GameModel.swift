@@ -206,6 +206,18 @@ final class GameModel {
         loadPositionAnnotations()
     }
 
+    /// In-memory games can supply replies without launching a search or saving a session.
+    typealias ReplyHandler = @MainActor (Decision?) -> Void
+    @ObservationIgnored private var requestReply: ((@escaping ReplyHandler) -> Void)?
+
+    convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     requestReply: @escaping (@escaping ReplyHandler) -> Void) {
+        self.init(competitive: competitive, record: record)
+        self.humanColor = human
+        self.requestReply = requestReply
+        engineMoveIfNeeded()
+    }
+
     private static func readArchivedGames() -> [ArchivedGame] {
         guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
               let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
@@ -267,6 +279,7 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
+        guard requestReply == nil else { return }
         let defaults = UserDefaults.standard
         if isEngineMatchRunning {
             if record.result != nil {
@@ -1308,7 +1321,7 @@ final class GameModel {
         let id = thinkingID
         let start = position
 
-        if !isEngineMatchRunning, settings.learnOpeningMoves,
+        if requestReply == nil, !isEngineMatchRunning, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(
@@ -1358,21 +1371,18 @@ final class GameModel {
         let cancellation = EngineCancellationToken()
         engineCancellation = cancellation
         isThinking = true
-        Task {
-            let decision = await Task.detached(priority: .userInitiated) {
-                selectedEngine.decide(start, cancellation: cancellation)
-            }.value
-            if !timed && !isEngineMatchRunning { try? await Task.sleep(for: .milliseconds(300)) }
-            guard id == self.thinkingID, self.position == start else { return }
+        let finish: ReplyHandler = { [weak self] decision in
+            guard let self, self.isThinking, id == self.thinkingID, self.position == start else { return }
             self.engineCancellation = nil
             self.isThinking = false
             guard let decision else {
+                self.cancelPremove()
                 if self.isEngineMatchRunning {
                     self.stopEngineMatch(message: "An engine failed to return a legal move.", restorePriorGame: true)
                 }
                 return
             }
-            guard self.commit(decision.move) else { return }
+            guard self.commit(decision.move) else { self.cancelPremove(); return }
             self.lastDecision = decision
             self.hint = nil
             if self.isEngineMatchRunning {
@@ -1384,6 +1394,17 @@ final class GameModel {
             } else {
                 self.executePremoveIfPossible()
             }
+        }
+        if let requestReply {
+            requestReply(finish)
+            return
+        }
+        Task {
+            let decision = await Task.detached(priority: .userInitiated) {
+                selectedEngine.decide(start, cancellation: cancellation)
+            }.value
+            if !timed && !isEngineMatchRunning { try? await Task.sleep(for: .milliseconds(300)) }
+            finish(decision)
         }
     }
 }

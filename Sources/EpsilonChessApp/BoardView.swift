@@ -175,7 +175,7 @@ struct BoardView: View {
         .onKeyPress(.return) { model.tap(keyboardSquare); return .handled }
         .onKeyPress(.space) { model.tap(keyboardSquare); return .handled }
         .onKeyPress(.escape) {
-            model.selected = nil
+            model.cancelPremove()
             model.cancelPendingMove()
             model.promotionChoices = nil
             return .handled
