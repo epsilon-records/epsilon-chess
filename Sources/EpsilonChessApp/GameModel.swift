@@ -511,13 +511,13 @@ final class GameModel {
 
     var engineMatchWhiteName: String {
         guard let settings = activeEngineMatchSettings else { return "White" }
-        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress) == .white
+        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: settings.firstEngineStartsWhite) == .white
             ? settings.firstEngine.name : settings.secondEngine.name
     }
 
     var engineMatchBlackName: String {
         guard let settings = activeEngineMatchSettings else { return "Black" }
-        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress) == .white
+        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: settings.firstEngineStartsWhite) == .white
             ? settings.secondEngine.name : settings.firstEngine.name
     }
 
@@ -894,7 +894,7 @@ final class GameModel {
 
     private func completeEngineMatchGame() {
         guard let configuration = activeEngineMatchSettings, record.result != nil else { return }
-        let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
+        let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: configuration.firstEngineStartsWhite)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         let gameReport = EngineMatchGameReport(
             id: UUID().uuidString,
@@ -1131,7 +1131,7 @@ final class GameModel {
         if let matchSettings = activeEngineMatchSettings,
            let tc = timeControl,
            let left = timeLeft(start.sideToMove) {
-            let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
+            let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: matchSettings.firstEngineStartsWhite)
             let side = start.sideToMove == firstColor ? matchSettings.firstEngine : matchSettings.secondEngine
             let budget = max(0.05, tc.engineBudget(remaining: left) / 2)
             selectedEngine = AppChessEngine(
