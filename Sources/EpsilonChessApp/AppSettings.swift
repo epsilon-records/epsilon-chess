@@ -147,6 +147,8 @@ final class AppSettings {
     var multiPVLines: Int { didSet { defaults.set(multiPVLines, forKey: "multiPVLines") } }
     /// Time control for new games, as "minutes+increment", or "" for untimed.
     var timeControlCode: String { didSet { defaults.set(timeControlCode, forKey: "timeControl") } }
+    /// Play subtle audio feedback for moves and important game events.
+    var soundsEnabled: Bool { didSet { defaults.set(soundsEnabled, forKey: "soundsEnabled") } }
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
 
@@ -174,6 +176,7 @@ final class AppSettings {
         externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
         multiPVLines = min(5, max(1, d.object(forKey: "multiPVLines") as? Int ?? 3))
         timeControlCode = d.string(forKey: "timeControl") ?? ""
+        soundsEnabled = d.object(forKey: "soundsEnabled") as? Bool ?? true
     }
 
     var timeControl: TimeControl? {
@@ -191,7 +194,7 @@ final class AppSettings {
 
     func restoreDefaults() {
         for key in ["pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -216,6 +219,7 @@ final class AppSettings {
         externalEnginePath = ""
         multiPVLines = 3
         timeControlCode = ""
+        soundsEnabled = true
     }
 }
 
