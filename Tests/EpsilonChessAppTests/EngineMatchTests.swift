@@ -71,7 +71,7 @@ final class EngineMatchTests: XCTestCase {
         defer {
             for path in [file, second] { try? FileManager.default.removeItem(at: path.appendingPathExtension("pid")) }
         }
-        let model = GameModel()
+        let model = GameModel(competitive: false)
         if priorGame {
             model.newLocalGame()
             model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
@@ -98,7 +98,7 @@ final class EngineMatchTests: XCTestCase {
             let secondPID = try pid(settings.secondEngine)
             XCTAssertEqual(kill(firstPID, 0), -1)
             XCTAssertEqual(model.record.moves.map(\.uci), ["f2f3"])
-            let restored = GameModel()
+            let restored = GameModel(competitive: false)
             XCTAssertTrue(restored.isLocalTwoPlayer)
             XCTAssertFalse(restored.isEngineMatchRunning)
             XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
@@ -119,11 +119,11 @@ final class EngineMatchTests: XCTestCase {
         try await withMatch(priorGame: true) { model in
             let defaults = UserDefaults.standard
             let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
-            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertNotNil(model.latestEngineMatchReport)
             XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
-            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
         }
     }
 
@@ -155,7 +155,7 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
-            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
         }
     }
 

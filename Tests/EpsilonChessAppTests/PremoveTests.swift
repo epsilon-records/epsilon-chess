@@ -21,7 +21,8 @@ final class PremoveTests: XCTestCase {
         settings.timeControl = nil
         settings.allowTakebacks = true
         var replies: [GameModel.ReplyHandler] = []
-        let model = GameModel(record: GameRecord(start: start), human: start.sideToMove == .white ? .black : .white) {
+        let model = GameModel(competitive: true, record: GameRecord(start: start),
+                              human: start.sideToMove == .white ? .black : .white) {
             replies.append($0)
         }
         try test(model, { replies })
@@ -62,6 +63,7 @@ final class PremoveTests: XCTestCase {
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "c7c5"])
             XCTAssertEqual(model.premove?.uci, "g8f6")
             XCTAssertEqual(replies().count, 3)
+            XCTAssertTrue(model.qualities.isEmpty)
             model.resign()
             XCTAssertNil(model.premove)
             model.undo()

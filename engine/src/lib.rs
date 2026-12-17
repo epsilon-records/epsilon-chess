@@ -21,3 +21,5 @@ pub use board::{Board, START_FEN};
 pub use game::{Game, GameResult};
 pub use search::{Limits, SearchLine, Searcher};
 pub use types::Move;
+
+mod quality;

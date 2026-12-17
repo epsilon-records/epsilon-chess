@@ -2,6 +2,8 @@ import ChessCore
 import SwiftUI
 
 struct BoardOverlayState {
+    let badgeSquare: Int?
+    let badge: MoveQuality?
     let selectedSquare: Int?
     let keyboardSquare: Int?
     let legalTargets: Set<Int>
@@ -76,7 +78,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
+                        overlays: BoardOverlayState(badgeSquare: model.lastMove?.to, badge: model.displayedQuality, selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
@@ -138,6 +140,7 @@ struct BoardView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 3))
+        .task(id: settings.liveQuality) { model.qualityPreferenceChanged() }
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
@@ -160,6 +163,15 @@ struct BoardView: View {
                         .allowsHitTesting(false)
                 }
             }
+            // Keep the destination visible above the review and checkmate banners.
+            .overlay {
+                if settings.boardPerspective == .flat {
+                    qualityOverlay(cell: cell)
+                        .animation(.easeOut(duration: 0.16), value: model.displayedQuality)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -167,6 +179,7 @@ struct BoardView: View {
         .padding(2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
+        .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
         .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to select or move.")
         .focusable()
         .focused($boardFocused)
@@ -193,6 +206,30 @@ struct BoardView: View {
         }
     }
 
+
+    @ViewBuilder
+    private func qualityOverlay(cell: CGFloat) -> some View {
+        if let move = model.lastMove, let quality = model.displayedQuality {
+            let point = center(of: move.to, cell: cell)
+            let diameter = MoveQuality.diameter(cell: cell)
+            let offset = (cell - diameter) / 2
+            Text(quality.symbol)
+                .font(.system(size: diameter * 0.48, weight: .heavy))
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+                .frame(width: diameter, height: diameter)
+                .background(Color.black, in: Circle())
+                .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+                .position(x: point.x + offset, y: point.y - offset)
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private var destinationFeedback: String {
+        guard let move = model.lastMove, let quality = model.displayedQuality else { return "" }
+        return Sq.name(move.to) + ", " + quality.explanation
+    }
 
     private var annotationControls: some View {
         HStack(spacing: 5) {
@@ -316,7 +353,7 @@ struct BoardView: View {
     }
 
     @ViewBuilder
-    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
+    private func squareArtwork(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
         let isLight = (Sq.file(s) + Sq.rank(s)) % 2 == 1
         let piece = model.position.board[s]
         let isLastMove = settings.highlightLastMove && (model.lastMove.map { $0.from == s || $0.to == s } ?? false)
@@ -374,25 +411,55 @@ struct BoardView: View {
                     .padding(cell * 0.05)
             }
         }
-        .frame(width: cell, height: cell)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            boardFocused = true
-            keyboardSquare = s
-            if squareAnnotationMode { model.toggleAnnotationSquare(s) }
-            else if arrowMode {
-                if let from = arrowStart {
-                    if from == s { model.removeAnnotationArrows(from: s); arrows.removeAll { $0.from == s } }
-                    else { model.addAnnotationArrow(from: from, to: s) }
-                    arrowStart = nil
-                } else { arrowStart = s }
-            } else { model.tap(s) }
+    }
+
+    private func squareLabel(_ square: Int) -> String {
+        let occupant = model.position.board[square]?.label ?? "empty"
+        var label = "\(Sq.name(square)), \(occupant)"
+        if model.lastMove?.to == square, let quality = model.displayedQuality {
+            label += ", " + quality.explanation
         }
-        .accessibilityElement()
-        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty"))
-        .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckmateKing ? "Checkmate" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : "")))))
-        .accessibilityHint(isSelected ? "Choose a highlighted legal destination." : (isTarget ? "Double-tap to move the selected piece here." : "Double-tap to select this square or its piece."))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
+        return label
+    }
+
+    private func squareValue(_ square: Int, marks: Marks) -> String {
+        if model.selected == square { return "Selected" }
+        if settings.showLegalMoves && marks.targets.contains(square) { return "Legal move destination" }
+        if marks.checkmateKing == square { return "Checkmate" }
+        if marks.checkedKing == square { return "King in check" }
+        if boardFocused && keyboardSquare == square { return "Keyboard focus" }
+        return ""
+    }
+
+    private func squareHint(_ square: Int, marks: Marks) -> String {
+        if model.selected == square { return "Choose a highlighted legal destination." }
+        if settings.showLegalMoves && marks.targets.contains(square) {
+            return "Double-tap to move the selected piece here."
+        }
+        return "Double-tap to select this square or its piece."
+    }
+
+    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
+        squareArtwork(s, row: row, column: column, cell: cell, marks: marks)
+            .frame(width: cell, height: cell)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                boardFocused = true
+                keyboardSquare = s
+                if squareAnnotationMode { model.toggleAnnotationSquare(s) }
+                else if arrowMode {
+                    if let from = arrowStart {
+                        if from == s { model.removeAnnotationArrows(from: s); arrows.removeAll { $0.from == s } }
+                        else { model.addAnnotationArrow(from: from, to: s) }
+                        arrowStart = nil
+                    } else { arrowStart = s }
+                } else { model.tap(s) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(squareLabel(s))
+            .accessibilityValue(squareValue(s, marks: marks))
+            .accessibilityHint(squareHint(s, marks: marks))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
     }
 }

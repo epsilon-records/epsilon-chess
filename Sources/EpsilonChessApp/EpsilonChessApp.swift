@@ -6,7 +6,7 @@ import AppKit
 
 @main
 struct EpsilonChessApp: App {
-    @State private var model = GameModel()
+    @State private var model = GameModel(competitive: false)
     @State private var settings = AppSettings.shared
 
     #if os(macOS)
