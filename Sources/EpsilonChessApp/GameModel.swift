@@ -97,6 +97,26 @@ final class GameModel {
     private(set) var engineMatchError: String?
     private var activeEngineMatchSettings: EngineMatchSettings?
     private var engineMatchGames: [EngineMatchGameReport] = []
+    private var matchGameID = UUID().uuidString
+    private(set) var lessons = SelfPlayLessons.load() {
+        didSet {
+            do { try lessons.save() }
+            catch { storageError = "Could not save self-play lessons." }
+        }
+    }
+
+    func enableLessons(_ enabled: Bool) { lessons.enabled = enabled }
+    func resetLessons() { lessons = SelfPlayLessons(enabled: lessons.enabled) }
+
+    private var learnsFromMatch: Bool {
+        !competitive && isEngineMatchRunning && activeEngineMatchSettings?.isSelfPlay == true && lessons.enabled
+    }
+
+    var matchBookWarning: Move? {
+        guard learnsFromMatch, activeEngineMatchSettings?.useOpeningBook == true else { return nil }
+        return lessons.reconsider(in: record)
+    }
+
     private var engineMatchStartedAt: Date?
     private var engineCancellation: EngineCancellationToken?
     private(set) var annotationSquares: Set<Int> = []
@@ -316,7 +336,7 @@ final class GameModel {
 
     private func archiveCompletedGame() -> Bool {
         guard let result else { return false }
-        let id = isEngineMatchRunning ? UUID().uuidString : [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
+        let id = isEngineMatchRunning ? matchGameID : [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
         var entries = archivedGames
         guard !entries.contains(where: { $0.id == id }) else { return true }
         let entry = ArchivedGame(
@@ -1061,6 +1081,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         isConsideringDraw = false
+        matchGameID = UUID().uuidString
         matchHeaders = ["Event": "Epsilon Chess Engine Match", "White": engineMatchWhiteName,
                         "Black": engineMatchBlackName]
         record = GameRecord()
@@ -1099,7 +1120,7 @@ final class GameModel {
             return
         }
         let gameReport = EngineMatchGameReport(
-            id: UUID().uuidString,
+            id: matchGameID,
             gameNumber: engineMatchProgress + 1,
             firstEngine: configuration.firstEngine.name,
             secondEngine: configuration.secondEngine.name,
@@ -1108,6 +1129,7 @@ final class GameModel {
             playedAt: Date(),
             pgn: annotatedPGN
         )
+        if learnsFromMatch { lessons.record(id: matchGameID, game: record) }
         engineMatchGames.append(gameReport)
         engineMatchProgress += 1
         engineCancellation = nil
@@ -1354,7 +1376,8 @@ final class GameModel {
                 choice: side.choice,
                 executablePath: side.executablePath,
                 multiPV: 1,
-                fallbackOnExternalFailure: false
+                fallbackOnExternalFailure: false,
+                reconsiderBookMove: matchBookWarning
             )
         } else if let tc = timeControl, let left = timeLeft(start.sideToMove) {
             selectedEngine = AppChessEngine(

@@ -8,24 +8,29 @@ struct EngineMatchView: View {
 
     init(model: GameModel) {
         self.model = model
-        _draft = State(initialValue: model.preferredEngineMatchSettings)
+        var settings = model.preferredEngineMatchSettings
+        if !settings.firstEngineStartsWhite {
+            let white = settings.secondEngine
+            settings.secondEngine = settings.firstEngine
+            settings.firstEngine = white
+            settings.firstEngineStartsWhite = true
+        }
+        _draft = State(initialValue: settings)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("First engine") {
-                    enginePicker("Engine", side: $draft.firstEngine)
+                Section("Game 1 · White") {
+                    enginePicker("White", side: $draft.firstEngine)
                 }
-                Section("Second engine") {
-                    enginePicker("Engine", side: $draft.secondEngine)
+                Section("Game 1 · Black") {
+                    enginePicker("Black", side: $draft.secondEngine)
                 }
                 Section("Match format") {
                     Stepper("Games: \(draft.games)", value: $draft.games, in: 2...20, step: 2)
-                    Picker("First engine starts as", selection: $draft.firstEngineStartsWhite) {
-                        Text("White").tag(true)
-                        Text("Black").tag(false)
-                    }
+                    Text("Colors swap each game. Both sides can use Epsilon or the same UCI executable.")
+                        .font(.caption)
                     Picker("Base time", selection: $draft.minutes) {
                         Text("1 minute").tag(1.0)
                         Text("3 minutes").tag(3.0)
@@ -37,6 +42,21 @@ struct EngineMatchView: View {
                         Text("Increment: \(draft.increment, specifier: "%.0f") sec")
                     }
                     Toggle("Use opening book", isOn: $draft.useOpeningBook)
+                }
+                Section("Local Epsilon self-play") {
+                    Toggle("Learn from completed games", isOn: Binding(
+                        get: { model.lessons.enabled }, set: { model.enableLessons($0) }
+                    ))
+                    .disabled(model.isEngineMatchRunning)
+                    Text("Only Epsilon vs Epsilon. For each side’s first move, the largest excess of draws and losses over wins triggers a fresh search if the opening book suggests that move. Results don’t prove a mistake.")
+                        .font(.caption)
+                    Text("Stored games: \(model.lessons.games.count) of 200")
+                    if let latest = model.lessons.games.first {
+                        Text("Latest: \(latest.summary)").font(.caption)
+                        Text(model.lessons.preview).font(.caption)
+                        Button("Reset self-play lessons", role: .destructive) { model.resetLessons() }
+                            .disabled(model.isEngineMatchRunning)
+                    }
                 }
                 if let validationError {
                     Section {
@@ -71,14 +91,15 @@ struct EngineMatchView: View {
                     }
                 }
             }
-            .navigationTitle("Engine vs Engine")
+            .formStyle(.grouped)
+            .navigationTitle("Computer vs Computer")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
         }
-        .frame(minWidth: 400, minHeight: 480)
+        .frame(minWidth: 480, minHeight: 560)
         .onAppear {
             #if !os(macOS)
             if draft.firstEngine.choice == .external { draft.firstEngine.choice = .epsilon }

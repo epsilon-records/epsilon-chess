@@ -66,6 +66,7 @@ struct AppChessEngine: Sendable {
     let executablePath: String
     let multiPV: Int
     var fallbackOnExternalFailure: Bool = true
+    var reconsiderBookMove: Move? = nil
 
     func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
         guard cancellation?.isCancelled != true else { return nil }
@@ -88,8 +89,22 @@ struct AppChessEngine: Sendable {
             return cancellation?.isCancelled == true ? nil : decision
             #endif
         }
-        let decision = ProcedureEngine(limits: limits).decide(position)
-        return cancellation?.isCancelled == true ? nil : decision
+        guard let decision = ProcedureEngine(limits: limits).decide(position),
+              cancellation?.isCancelled != true else { return nil }
+        return checked(decision, in: position, cancellation: cancellation)
+    }
+
+    func checked(_ decision: Decision, in position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
+        guard choice == .epsilon, limits.useBook, decision.source == .book,
+              decision.move == reconsiderBookMove else { return decision }
+        var search = limits
+        search.useBook = false
+        guard let fresh = ProcedureEngine(limits: search).decide(position),
+              cancellation?.isCancelled != true,
+              position.legalMoves().contains(fresh.move) else { return nil }
+        return Decision(move: fresh.move, san: fresh.san, source: fresh.source,
+                        summary: "Self-play: more losses and draws combined than wins with \(decision.san). Searched instead. \(fresh.summary)",
+                        notes: fresh.notes, line: fresh.line, evaluation: fresh.evaluation, variations: fresh.variations)
     }
 
     func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
