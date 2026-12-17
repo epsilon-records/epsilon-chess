@@ -530,12 +530,25 @@ final class GameModel {
         return Set(position.legalMoves().filter { $0.from == s }.map(\.to))
     }
 
+    /// A time forfeit is a draw when the opponent lacks mating material.
+    var timeoutMessage: String? {
+        guard let flaggedColor, let result else { return nil }
+        if result.kind == "timeForfeit" {
+            return "\(flaggedColor.name) ran out of time — \(flaggedColor.opposite.name) wins."
+        }
+        if result.kind == "timeoutWithInsufficientMaterial" {
+            return "\(flaggedColor.name) ran out of time — draw (insufficient mating material)."
+        }
+        return nil
+    }
+
     var status: String {
         if let engineMatchError { return engineMatchError }
         if isEngineMatchRunning, let settings = activeEngineMatchSettings {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
         if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \\(reviewPly) of \\(record.moves.count)" }
+        if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
         if isThinking { return "Thinking…" }
@@ -960,6 +973,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         record = GameRecord()
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = color
         isLocalTwoPlayer = localTwoPlayer
