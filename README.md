@@ -213,3 +213,8 @@ version 3 of the License, or (at your option) any later version.
 It comes with no warranty; see the licence for details.
 
 The opening names and book lines come from the [Lichess chess-openings database](https://github.com/lichess-org/chess-openings) (CC0 1.0, public domain). `scripts/make-book.py` rebuilds `engine/data/` from it.
+
+
+## Engine-versus-engine matches
+
+The desktop app can run multi-game local engine matches with Epsilon Engine on either side or a configured external UCI engine on macOS. Match lengths are even so the engines alternate colors, and each game uses the selected clock and increment. External UCI searches run in isolated processes and can be terminated when a match is stopped. Completed games are archived as PGNs, and match settings and aggregate reports are retained locally.
