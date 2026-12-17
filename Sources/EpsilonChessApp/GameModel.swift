@@ -728,6 +728,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = imported.game
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false
@@ -754,6 +755,7 @@ final class GameModel {
         isThinking = false
         isConsideringDraw = false
         record = GameRecord(start: start)
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = start.sideToMove
         isLocalTwoPlayer = false
@@ -786,6 +788,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         record = GameRecord()
+        flaggedColor = nil
         reviewMove(nil)
         humanColor = color
         isLocalTwoPlayer = localTwoPlayer
@@ -816,6 +819,7 @@ final class GameModel {
         stopClocks()
         drawOfferReply = nil
         if record.adjudication != nil {
+            flaggedColor = nil
             // Takes back the resignation or agreed draw only; the moves stay.
             record.undo()
             loadPositionAnnotations()
