@@ -21,6 +21,10 @@ struct ArchivedGame: Codable, Identifiable, Sendable {
     let result: String
     let timeControl: String?
     let pgn: String
+    var engineMatch: Bool? = nil
+
+    // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
+    var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
 }
 
 struct BoardAnnotationArrow: Codable, Equatable, Sendable {
@@ -55,6 +59,7 @@ struct MoveAnalysis: Identifiable, Sendable {
 @Observable
 final class GameModel {
     private(set) var record = GameRecord()
+    private var matchHeaders: [String: String] = [:]
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
     private var explorerPrefixMoves: [String] = []
@@ -237,10 +242,17 @@ final class GameModel {
             playedAt: Date(),
             result: result.description,
             timeControl: timeControl?.label,
-            pgn: annotatedPGN
+            pgn: annotatedPGN,
+            engineMatch: isEngineMatchRunning
         )
         entries.insert(entry, at: 0)
-        if entries.count > 200 { entries = Array(entries.prefix(200)) }
+        // Autoplay must never evict a game from the ordinary library.
+        var count = 0
+        entries.removeAll { candidate in
+            guard candidate.isMatch == entry.isMatch else { return false }
+            count += 1
+            return count > 200
+        }
         guard let data = try? JSONEncoder().encode(entries) else {
             storageError = "Completed game could not be encoded for storage."
             return false
@@ -267,7 +279,7 @@ final class GameModel {
             storageError = "This archived PGN could not be reopened."
             return
         }
-        loadImportedGame(imported)
+        loadImportedGame(imported, archive: entry)
     }
 
     var annotatedPGN: String {
@@ -285,11 +297,7 @@ final class GameModel {
             if !comment.isEmpty { comments[ply] = comment }
         }
         var headers = ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"]
-        if isEngineMatchRunning {
-            headers["Event"] = "Epsilon Chess Engine Match"
-            headers["White"] = engineMatchWhiteName
-            headers["Black"] = engineMatchBlackName
-        }
+        headers.merge(matchHeaders) { _, match in match }
         return record.exportPGN(headers: headers, commentsByPly: comments)
     }
 
@@ -374,7 +382,7 @@ final class GameModel {
 
     /// Exports the untouched active game with every compatible saved analysis branch attached.
     func analysisPGN(variations: [PGNVariation]) -> String {
-        record.exportPGN(headers: ["Annotator": "Epsilon Chess"], variations: variations)
+        record.exportPGN(headers: matchHeaders.merging(["Annotator": "Epsilon Chess"]) { _, value in value }, variations: variations)
     }
 
     var explorerMoves: [String] { explorerRecord?.sanMoves ?? [] }
@@ -437,6 +445,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         isConsideringDraw = false
+        matchHeaders = [:]
         record = line
         reviewMove(nil)
         loadPositionAnnotations()
@@ -594,7 +603,7 @@ final class GameModel {
                 return
             }
         }
-        if let piece = position.board[square], piece.color == humanColor {
+        if let piece = position.board[square], piece.color == activePlayerColor {
             selected = square == selected ? nil : square
         } else {
             selected = nil
@@ -695,7 +704,7 @@ final class GameModel {
             ChessSoundEffects.shared.play(cue)
         }
         loadPositionAnnotations()
-        if learnMove && settings.learnOpeningMoves {
+        if learnMove && !isEngineMatchRunning && settings.learnOpeningMoves {
             LearnedOpeningBookStore.shared.record(position: positionBefore, move: move)
         }
         if let left { remaining[mover] = left }
@@ -811,7 +820,7 @@ final class GameModel {
     }
 
     /// Replace the current game with a validated PGN main line.
-    func loadImportedGame(_ imported: ImportedPGN) {
+    func loadImportedGame(_ imported: ImportedPGN, archive: ArchivedGame? = nil) {
         if isEngineMatchRunning { stopEngineMatch() }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -823,6 +832,16 @@ final class GameModel {
         isConsideringDraw = false
         record = imported.game
         flaggedColor = nil
+        matchHeaders = [:]
+        if archive?.isMatch == true {
+            matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
+            // A match ending on a nonterminal board can only be a clock adjudication.
+            if record.result == nil, imported.resultToken != "*" {
+                let side = record.current.sideToMove
+                record.flagFell(side)
+                flaggedColor = side
+            }
+        }
         reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false
@@ -838,7 +857,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        persistGame()
+        if archive == nil { persistGame() }
     }
 
     func loadPosition(fen: String) -> Bool {
@@ -852,6 +871,7 @@ final class GameModel {
         gameID += 1
         isThinking = false
         isConsideringDraw = false
+        matchHeaders = [:]
         record = GameRecord(start: start)
         flaggedColor = nil
         reviewMove(nil)
@@ -925,6 +945,7 @@ final class GameModel {
         isEngineMatchRunning = false
         activeEngineMatchSettings = nil
         isLocalTwoPlayer = true
+        matchHeaders = [:]
         humanColor = .white
         engineMatchError = message
         // The match clock task belongs to the previous gameID. Resume as a timed local game.
@@ -944,6 +965,8 @@ final class GameModel {
         gameID += 1
         isThinking = false
         isConsideringDraw = false
+        matchHeaders = ["Event": "Epsilon Chess Engine Match", "White": engineMatchWhiteName,
+                        "Black": engineMatchBlackName]
         record = GameRecord()
         flaggedColor = nil
         reviewPly = nil
@@ -1027,6 +1050,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        matchHeaders = [:]
         record = GameRecord()
         flaggedColor = nil
         reviewMove(nil)
@@ -1053,6 +1077,7 @@ final class GameModel {
 
     func undo() {
         guard canUndo else { return }
+        matchHeaders = [:]
         cancelPremove()
         pendingMove = nil
         stopAnalysis()
