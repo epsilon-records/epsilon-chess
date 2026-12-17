@@ -179,6 +179,198 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    func testRealEpsilonSelfPlayMatchCompletesPersistsAndRechecks() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [
+            SelfPlayLessons.key,
+            "savedCurrentGame",
+            "interruptedMatch.v1",
+            "engineMatchSettings.v1",
+            "engineMatchReports.v1",
+            "archivedGames.v1",
+            "boardAnnotations.v1",
+        ]
+        let savedDefaults = keys.map { defaults.object(forKey: $0) }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+
+        let settings = AppSettings.shared
+        let savedSettings = (
+            settings.playingStyle,
+            settings.soundsEnabled,
+            settings.liveQuality,
+            settings.learnOpeningMoves,
+            settings.engineChoice,
+            settings.useOpeningBook
+        )
+        defer {
+            (
+                settings.playingStyle,
+                settings.soundsEnabled,
+                settings.liveQuality,
+                settings.learnOpeningMoves,
+                settings.engineChoice,
+                settings.useOpeningBook
+            ) = savedSettings
+            for (key, value) in zip(keys, savedDefaults) {
+                defaults.set(value, forKey: key)
+            }
+        }
+
+        // Preserve production defaults while keeping real native self-play bounded in CI.
+        settings.playingStyle = .beginnerFriendly
+        settings.soundsEnabled = false
+        settings.liveQuality = false
+        settings.learnOpeningMoves = false
+        settings.engineChoice = .epsilon
+        settings.useOpeningBook = true
+
+        let matchSettings = EngineMatchSettings(
+            firstEngine: EngineMatchSide(choice: .epsilon, executablePath: ""),
+            secondEngine: EngineMatchSide(choice: .epsilon, executablePath: ""),
+            games: 2,
+            firstEngineStartsWhite: true,
+            minutes: 1,
+            increment: 0,
+            useOpeningBook: true
+        )
+
+        func runNativeMatch(on model: GameModel) async throws -> EngineMatchReport {
+            XCTAssertTrue(model.startEngineMatch(matchSettings))
+            for _ in 0..<1800 where model.isEngineMatchRunning {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertFalse(model.isEngineMatchRunning, "Real native Epsilon self-play exceeded 90s timeout")
+            XCTAssertNil(model.engineMatchError)
+            let report = try XCTUnwrap(model.latestEngineMatchReport)
+            XCTAssertEqual(report.games.count, 2)
+            XCTAssertEqual(report.firstEngineWins + report.secondEngineWins + report.draws, 2)
+            return report
+        }
+
+        func verifyLegalCompletedBoardGames(in report: EngineMatchReport, archived: [ArchivedGame], lessons: SelfPlayLessons) throws {
+            let archivedIDs = Set(archived.filter(\.isMatch).map(\.id))
+            let lessonByID = Dictionary(uniqueKeysWithValues: lessons.games.map { ($0.id, $0) })
+            for gameReport in report.games {
+                XCTAssertEqual(gameReport.firstEngine, "Epsilon Engine")
+                XCTAssertEqual(gameReport.secondEngine, "Epsilon Engine")
+                XCTAssertTrue(["1-0", "0-1", "1/2-1/2"].contains(gameReport.resultCode))
+                XCTAssertTrue(archivedIDs.contains(gameReport.id))
+
+                let imported = try PGNImporter.importGame(gameReport.pgn)
+                XCTAssertEqual(imported.headers["Event"], "Epsilon Chess Engine Match")
+                XCTAssertEqual(imported.headers["White"], "Epsilon Engine")
+                XCTAssertEqual(imported.headers["Black"], "Epsilon Engine")
+                XCTAssertEqual(imported.resultToken, gameReport.resultCode)
+                XCTAssertGreaterThanOrEqual(imported.game.moves.count, 2)
+                XCTAssertNotNil(imported.game.result)
+                XCTAssertNil(imported.game.adjudication)
+
+                var replay = GameRecord(start: imported.game.start)
+                for move in imported.game.moves {
+                    let legal = try XCTUnwrap(replay.current.legalMoves().first { $0.uci == move.uci })
+                    XCTAssertTrue(replay.play(legal))
+                }
+                XCTAssertEqual(replay.result, imported.game.result)
+
+                let lesson = try XCTUnwrap(lessonByID[gameReport.id])
+                XCTAssertEqual(lesson.white, imported.game.moves[0].uci)
+                XCTAssertEqual(lesson.black, imported.game.moves[1].uci)
+                XCTAssertEqual(lesson.winner, imported.game.result?.winner?.name)
+            }
+        }
+
+        func firstFlaggedOpening(in lessons: SelfPlayLessons) -> (game: GameRecord, move: Move)? {
+            let start = GameRecord()
+            if let whiteFlagged = lessons.reconsider(in: start) {
+                return (start, whiteFlagged)
+            }
+            for sample in lessons.games {
+                var afterWhite = GameRecord()
+                guard let white = afterWhite.current.legalMoves().first(where: { $0.uci == sample.white }),
+                      afterWhite.play(white),
+                      let blackFlagged = lessons.reconsider(in: afterWhite) else { continue }
+                return (afterWhite, blackFlagged)
+            }
+            return nil
+        }
+
+        let model = GameModel(competitive: false)
+        defer { model.stopEngineMatch() }
+
+        var reports: [EngineMatchReport] = [try await runNativeMatch(on: model)]
+        var persisted = SelfPlayLessons.load()
+        XCTAssertTrue(persisted.enabled)
+        XCTAssertEqual(persisted.games.count, 2)
+
+        if firstFlaggedOpening(in: persisted) == nil {
+            reports.append(try await runNativeMatch(on: model))
+            persisted = SelfPlayLessons.load()
+            XCTAssertEqual(persisted.games.count, 4)
+        }
+
+        for report in reports {
+            try verifyLegalCompletedBoardGames(in: report, archived: model.archivedGames, lessons: persisted)
+        }
+
+        let relaunched = GameModel(competitive: false)
+        defer { relaunched.stopEngineMatch() }
+        XCTAssertEqual(relaunched.lessons.games.map(\.id), persisted.games.map(\.id))
+        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, reports.last?.id)
+        XCTAssertEqual(
+            Set(relaunched.archivedGames.filter(\.isMatch).map(\.id)),
+            Set(reports.flatMap { $0.games.map(\.id) })
+        )
+
+        let target = try XCTUnwrap(firstFlaggedOpening(in: relaunched.lessons))
+        XCTAssertTrue(target.game.current.legalMoves().contains(target.move))
+        if target.game.moves.isEmpty {
+            XCTAssertTrue(relaunched.startEngineMatch(matchSettings))
+            XCTAssertEqual(relaunched.matchBookWarning, target.move)
+            relaunched.stopEngineMatch()
+        }
+
+        let engine = AppChessEngine(
+            limits: SearchLimits(maxDepth: 8, timeLimit: 1.0, useBook: true, playingStyle: .beginnerFriendly),
+            choice: .epsilon,
+            executablePath: "",
+            multiPV: 1,
+            fallbackOnExternalFailure: false,
+            reconsiderBookMove: target.move
+        )
+        let flaggedBook = Decision(
+            move: target.move,
+            san: target.game.current.san(target.move),
+            source: .book,
+            summary: "",
+            notes: [],
+            line: "",
+            evaluation: nil
+        )
+        let rechecked = try XCTUnwrap(engine.checked(flaggedBook, in: target.game.current))
+        XCTAssertNotEqual(rechecked.source, .book)
+        XCTAssertTrue(target.game.current.legalMoves().contains(rechecked.move))
+        XCTAssertTrue(rechecked.summary.hasPrefix("Self-play: more losses and draws combined than wins with "))
+        XCTAssertEqual(engine.checked(rechecked, in: target.game.current)?.move, rechecked.move)
+
+        let decided = try XCTUnwrap(engine.decide(target.game.current))
+        XCTAssertTrue(target.game.current.legalMoves().contains(decided.move))
+        if decided.move == target.move {
+            XCTAssertNotEqual(decided.source, .book)
+        }
+
+        relaunched.enableLessons(false)
+        XCTAssertNil(relaunched.lessons.reconsider(in: target.game))
+        XCTAssertEqual(SelfPlayLessons.load().games.count, persisted.games.count)
+        relaunched.resetLessons()
+        XCTAssertTrue(SelfPlayLessons.load().games.isEmpty)
+        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, reports.last?.id)
+        XCTAssertEqual(
+            Set(relaunched.archivedGames.filter(\.isMatch).map(\.id)),
+            Set(reports.flatMap { $0.games.map(\.id) })
+        )
+    }
+
+    @MainActor
     func testStubbornEngineExitsAfterMoveAndAfterStopDuringHandshake() async throws {
         try await withMatch(stubborn: true) { model in
             let settings = model.preferredEngineMatchSettings
