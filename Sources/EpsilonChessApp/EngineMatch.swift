@@ -16,6 +16,7 @@ struct EngineMatchSettings: Codable, Equatable, Sendable {
     var firstEngine: EngineMatchSide
     var secondEngine: EngineMatchSide
     var games: Int
+    var firstEngineStartsWhite: Bool
     var minutes: Double
     var increment: Double
     var useOpeningBook: Bool
@@ -25,6 +26,7 @@ struct EngineMatchSettings: Codable, Equatable, Sendable {
             firstEngine: EngineMatchSide(choice: .epsilon, executablePath: ""),
             secondEngine: EngineMatchSide(choice: .epsilon, executablePath: externalPath),
             games: 2,
+            firstEngineStartsWhite: true,
             minutes: 3,
             increment: 2,
             useOpeningBook: true
