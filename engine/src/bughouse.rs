@@ -135,7 +135,7 @@ impl Bughouse {
     }
 
     pub fn legal_actions(&self, board: usize, color: usize) -> Vec<String> {
-        if self.outcome.is_some() || board >= 2 || color >= 2 {
+        if self.outcome.is_some() || self.actions >= MAX_ACTIONS || board >= 2 || color >= 2 {
             return vec![];
         }
         let mut b = self.boards[board].clone();
