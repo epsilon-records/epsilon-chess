@@ -85,7 +85,6 @@ struct ContentView: View {
                     BoardView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
-                    analysisButton
                 }
                 .padding(8)
                 .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
@@ -103,7 +102,6 @@ struct ContentView: View {
                         openingLineBanner
                         BoardView(model: model)
                             .frame(maxWidth: .infinity)
-                        analysisButton
                     }
                     .frame(maxWidth: .infinity)
                     SidePanel(model: model)
@@ -120,7 +118,6 @@ struct ContentView: View {
                         playerStrip
                         openingLineBanner
                         BoardView(model: model)
-                        analysisButton
                         SidePanel(model: model).frame(minHeight: 360)
                     }
                     .padding(8)
@@ -255,20 +252,6 @@ struct ContentView: View {
         .padding(.vertical, 6)
     }
 
-    private var analysisButton: some View {
-        Button {
-            showingAnalysis = true
-            if model.moveAnalysis.isEmpty && !model.isAnalyzing { model.startAnalysis() }
-        } label: {
-            Label("Analyze", systemImage: "waveform.path.ecg")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(model.record.moves.isEmpty || model.isThinking || model.isConsideringDraw)
-        .help("Open the dedicated game analysis screen")
-    }
-
     private var playerStrip: some View {
         HStack {
             Label(model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"), systemImage: "person")
@@ -376,6 +359,14 @@ struct ContentView: View {
             }
             Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
                 .disabled(!model.canUndo)
+            Button {
+                showingAnalysis = true
+                if model.moveAnalysis.isEmpty && !model.isAnalyzing { model.startAnalysis() }
+            } label: {
+                toolbarButton("waveform.path.ecg", title: "ANALYZE")
+            }
+            .disabled(model.record.moves.isEmpty || model.isThinking || model.isConsideringDraw)
+            .help("Open the dedicated game analysis screen")
             Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
                 .disabled(!model.isHumanTurn)
             Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
