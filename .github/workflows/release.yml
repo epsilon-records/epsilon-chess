@@ -112,87 +112,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  ios:
-    if: github.event_name != 'pull_request'
-    name: Build iOS release archive
-    runs-on: macos-15
-    timeout-minutes: 50
-    needs: version
-    env:
-      RELEASE_TAG: ${{ needs.version.outputs.tag }}
-    steps:
-      - name: Check out release tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Select Xcode and install XcodeGen
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          xcodebuild -version
-          brew install xcodegen
-
-      - name: Build universal Apple engine framework
-        run: scripts/build-engine.sh
-
-      - name: Prepare app icon
-        run: bash scripts/prepare-ios-assets.sh
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build iOS Simulator app
-        run: |
-          xcodebuild -project EpsilonChess.xcodeproj \
-            -scheme EpsilonChess-iOS \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
-
-      - name: Archive iOS app (unsigned)
-        run: |
-          xcodebuild -project EpsilonChess.xcodeproj \
-            -scheme EpsilonChess-iOS \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/EpsilonChess-iOS.xcarchive \
-            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
-            MARKETING_VERSION="${{ needs.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGNING_ALLOWED=NO archive
-
-      - name: Verify iOS calibration and engine revision metadata
-        run: |
-          ENGINE_REVISION="$(git rev-parse HEAD:engine)"
-          APP_INFO="build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Info.plist"
-          if /usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO" >/dev/null 2>&1; then
-            /usr/libexec/PlistBuddy -c "Set :EpsilonEngineSourceRevision $ENGINE_REVISION" "$APP_INFO"
-          else
-            /usr/libexec/PlistBuddy -c "Add :EpsilonEngineSourceRevision string $ENGINE_REVISION" "$APP_INFO"
-          fi
-          APP_REVISION="$(/usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO")"
-          test "$APP_REVISION" = "$ENGINE_REVISION"
-          grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" \
-            "build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Frameworks/ChessCore.framework/accuracy-calibration.json"
-
-      - name: Package iOS archive
-        run: |
-          mkdir -p release-assets
-          ditto -c -k --sequesterRsrc --keepParent build/EpsilonChess-iOS.xcarchive \
-            "release-assets/EpsilonChess-${RELEASE_TAG}-iOS-unsigned.xcarchive.zip"
-
-      - name: Upload iOS release package
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-release
-          path: release-assets/EpsilonChess-${{ needs.version.outputs.tag }}-iOS-unsigned.xcarchive.zip
-          if-no-files-found: error
-          retention-days: 14
 
   publish-assets:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: Publish verified release assets
     runs-on: ubuntu-latest
-    needs: [version, macos, ios, linux-engine]
+    needs: [version, macos, linux-engine]
     permissions:
       contents: write
     steps:
@@ -202,11 +127,6 @@ jobs:
           name: macos-release
           path: release-assets
 
-      - name: Download iOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: ios-release
-          path: release-assets
 
       - name: Download macOS UCI engine
         uses: actions/download-artifact@v4
@@ -242,7 +162,7 @@ jobs:
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" \
               --title "Epsilon Chess $VERSION (${GITHUB_SHA:0:8})" \
-              --notes "Engine and app version $VERSION. Source commit: $GITHUB_SHA. Unsigned iOS archive; SHA-256 checksums included." \
+              --notes "Engine and app version $VERSION. Source commit: $GITHUB_SHA. SHA-256 checksums included." \
               release-assets/*
           fi
           latest=false
