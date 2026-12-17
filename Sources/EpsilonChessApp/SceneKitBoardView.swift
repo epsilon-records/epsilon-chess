@@ -31,6 +31,7 @@ struct SceneKitBoardView: View {
             onBeginDrag: onBeginDrag,
             onDrop: onDrop
         )
+        .id(perspective.rawValue)
         .aspectRatio(1, contentMode: .fit)
         .accessibilityLabel("Three-dimensional chess board. Tap to select, drag pieces to move, drag the board to rotate, and scroll or pinch to zoom.")
         .accessibilityRepresentation {
@@ -108,7 +109,11 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        let root = context.coordinator.scene.rootNode
+        SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
+        view.pointOfView = root.childNode(withName: "board_camera", recursively: false)
+        view.defaultCameraController.target = SCNVector3(0, 0, 0)
+        SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -226,7 +231,11 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        let root = context.coordinator.scene.rootNode
+        SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
+        view.pointOfView = root.childNode(withName: "board_camera", recursively: false)
+        view.defaultCameraController.target = SCNVector3(0, 0, 0)
+        SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -462,11 +471,15 @@ private extension SceneKitBoardRepresentable {
         case .flat:
             break
         case .isometric:
-            camera.position = SCNVector3(0, 10.5, 11.5)
-            projection.fieldOfView = 42
+            // Equal axis components produce a true diagonal isometric view.
+            projection.usesOrthographicProjection = true
+            projection.orthographicScale = 6.1
+            camera.position = SCNVector3(12, 12, 12)
         case .cinematic:
-            camera.position = SCNVector3(0, 8.5, 9.5)
-            projection.fieldOfView = 49
+            // A low, centered perspective emphasizes foreground depth.
+            projection.usesOrthographicProjection = false
+            projection.fieldOfView = 46
+            camera.position = SCNVector3(0, 8, 14)
         }
         camera.look(at: SCNVector3(0, 0, 0))
     }
