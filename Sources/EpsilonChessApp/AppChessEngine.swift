@@ -1,5 +1,8 @@
 import ChessCore
 import Foundation
+#if os(macOS)
+import Darwin
+#endif
 
 /// Cancellation handle for an in-flight engine search. External UCI processes are
 /// terminated immediately; the built-in search is discarded at its bounded completion.
@@ -8,6 +11,7 @@ final class EngineCancellationToken: @unchecked Sendable {
     private var cancelled = false
     #if os(macOS)
     private var process: Process?
+    private var wakeReader: (@Sendable () -> Void)?
     #endif
 
     var isCancelled: Bool {
@@ -17,17 +21,24 @@ final class EngineCancellationToken: @unchecked Sendable {
     }
 
     #if os(macOS)
-    func attach(_ process: Process) {
+    func attach(_ process: Process, wakeReader: @escaping @Sendable () -> Void = {}) {
         lock.lock()
         self.process = process
+        self.wakeReader = wakeReader
         let shouldTerminate = cancelled
         lock.unlock()
-        if shouldTerminate && process.isRunning { process.terminate() }
+        if shouldTerminate {
+            wakeReader()
+            if process.isRunning { process.terminate() }
+        }
     }
 
     func detach(_ process: Process) {
         lock.lock()
-        if self.process === process { self.process = nil }
+        if self.process === process {
+            self.process = nil
+            wakeReader = nil
+        }
         lock.unlock()
     }
     #endif
@@ -37,9 +48,11 @@ final class EngineCancellationToken: @unchecked Sendable {
         cancelled = true
         #if os(macOS)
         let activeProcess = process
+        let wake = wakeReader
         #endif
         lock.unlock()
         #if os(macOS)
+        wake?()
         if let activeProcess, activeProcess.isRunning { activeProcess.terminate() }
         #endif
     }
@@ -137,6 +150,8 @@ private struct UCIProcessEngine {
         let input = Pipe()
         let output = Pipe()
         let buffer = UCIOutputBuffer()
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: path)
         process.standardInput = input
         process.standardOutput = output
@@ -148,7 +163,7 @@ private struct UCIProcessEngine {
 
         do {
             try process.run()
-            cancellation?.attach(process)
+            cancellation?.attach(process) { buffer.finish() }
             defer {
                 cancellation?.detach(process)
                 output.fileHandleForReading.readabilityHandler = nil
@@ -156,7 +171,12 @@ private struct UCIProcessEngine {
                     try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
                 }
                 if process.isRunning { process.terminate() }
-                process.waitUntilExit()
+                // Never pin a search worker on an engine that ignores quit and SIGTERM.
+                if exited.wait(timeout: .now() + .milliseconds(250)) == .timedOut, process.isRunning {
+                    let pid = process.processIdentifier
+                    if pid > 0 { _ = Darwin.kill(pid, SIGKILL) }
+                    _ = exited.wait(timeout: .now() + .seconds(1))
+                }
                 buffer.finish()
             }
 

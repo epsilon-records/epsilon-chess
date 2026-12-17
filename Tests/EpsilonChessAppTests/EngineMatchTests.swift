@@ -1,6 +1,7 @@
 #if os(macOS)
 import ChessCore
 import Foundation
+import Darwin
 import XCTest
 @testable import EpsilonChessApp
 
@@ -24,9 +25,10 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
-    private func withMatch(illegal: Bool = false, library: [ArchivedGame] = [], check: (GameModel) async throws -> Void) async throws {
+    private func withMatch(illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
+                           library: [ArchivedGame] = [], check: (GameModel) async throws -> Void) async throws {
         let defaults = UserDefaults.standard
-        let keys = ["savedCurrentGame", "engineMatchSettings.v1", "engineMatchReports.v1", "archivedGames.v1"]
+        let keys = ["savedCurrentGame", "interruptedMatch.v1", "engineMatchSettings.v1", "engineMatchReports.v1", "archivedGames.v1"]
         let saved = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
         defer {
@@ -37,6 +39,13 @@ final class EngineMatchTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let script = """
         #!/bin/sh
+        if [ "\(stubborn ? "yes" : "no")" = yes ]; then
+          trap '' TERM
+          echo "$$" > "$0.pid"
+          case "$0" in
+            *.second) while read -r line; do :; done; exit ;;
+          esac
+        fi
         while read -r line; do
           case "$line" in
             uci) echo uciok ;;
@@ -46,7 +55,7 @@ final class EngineMatchTests: XCTestCase {
             position*f2f3) move=e7e5 ;;
             position*) move=\(illegal ? "e2e5" : "f2f3") ;;
             go*) echo "bestmove $move" ;;
-            quit) exit ;;
+            quit) [ -f "$0.pid" ] || exit ;;
           esac
         done
         """
@@ -59,10 +68,63 @@ final class EngineMatchTests: XCTestCase {
         try FileManager.default.copyItem(at: file, to: second)
         defer { try? FileManager.default.removeItem(at: second) }
         settings.secondEngine = EngineMatchSide(choice: .external, executablePath: second.path)
+        defer {
+            for path in [file, second] { try? FileManager.default.removeItem(at: path.appendingPathExtension("pid")) }
+        }
         let model = GameModel()
+        if priorGame {
+            model.newLocalGame()
+            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
+        }
         XCTAssertTrue(model.startEngineMatch(settings))
         defer { model.stopEngineMatch() }
         try await check(model)
+    }
+
+    @MainActor
+    func testStubbornEngineExitsAfterMoveAndAfterStopDuringHandshake() async throws {
+        try await withMatch(stubborn: true) { model in
+            let settings = model.preferredEngineMatchSettings
+            let second = settings.secondEngine.executablePath + ".pid"
+            for _ in 0..<100 {
+                if let value = try? String(contentsOfFile: second), !value.isEmpty { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            func pid(_ side: EngineMatchSide) throws -> pid_t {
+                let text = try String(contentsOfFile: side.executablePath + ".pid")
+                return try XCTUnwrap(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
+            let firstPID = try pid(settings.firstEngine)
+            let secondPID = try pid(settings.secondEngine)
+            XCTAssertEqual(kill(firstPID, 0), -1)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["f2f3"])
+            let restored = GameModel()
+            XCTAssertTrue(restored.isLocalTwoPlayer)
+            XCTAssertFalse(restored.isEngineMatchRunning)
+            XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
+            model.stopEngineMatch()
+            for _ in 0..<60 {
+                if kill(secondPID, 0) == -1 { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(kill(secondPID, 0), -1)
+            XCTAssertNil(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            restored.newLocalGame()
+            model.newLocalGame()
+        }
+    }
+
+    @MainActor
+    func testPriorLocalGameSurvivesMatchAndRelaunch() async throws {
+        try await withMatch(priorGame: true) { model in
+            let defaults = UserDefaults.standard
+            let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
+            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
+            for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertNotNil(model.latestEngineMatchReport)
+            XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
+            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
+        }
     }
 
     @MainActor
@@ -83,6 +145,17 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertLessThan(try XCTUnwrap(model.timeLeft(.white)), before)
             XCTAssertEqual(model.record.moves.count, 2)
             model.newLocalGame()
+        }
+    }
+
+    @MainActor
+    func testEngineFailureDoesNotReplacePriorGame() async throws {
+        try await withMatch(illegal: true, priorGame: true) { model in
+            for _ in 0..<100 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertTrue(model.isLocalTwoPlayer)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel().record.moves.map(\.uci), ["e2e4"])
         }
     }
 

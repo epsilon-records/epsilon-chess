@@ -180,7 +180,8 @@ final class GameModel {
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
     private func restoreSavedGame() {
-        guard let data = UserDefaults.standard.data(forKey: "savedCurrentGame"),
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: "savedCurrentGame") ?? defaults.data(forKey: "interruptedMatch.v1"),
               let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
               (saved.version == 1 || saved.version == 2),
               let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return }
@@ -208,7 +209,17 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        if isEngineMatchRunning && record.result == nil { return }
+        let defaults = UserDefaults.standard
+        if isEngineMatchRunning {
+            if record.result != nil {
+                if archiveCompletedGame() { defaults.removeObject(forKey: "interruptedMatch.v1") }
+                return
+            }
+            // Prefer a pre-existing game on relaunch. Never auto-launch a match engine.
+            if defaults.data(forKey: "savedCurrentGame") != nil { return }
+        } else {
+            defaults.removeObject(forKey: "interruptedMatch.v1")
+        }
         if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
@@ -222,13 +233,13 @@ final class GameModel {
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
-            isLocalTwoPlayer: isLocalTwoPlayer
+            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
             return
         }
-        UserDefaults.standard.set(data, forKey: "savedCurrentGame")
+        defaults.set(data, forKey: isEngineMatchRunning ? "interruptedMatch.v1" : "savedCurrentGame")
         if record.result == nil { storageError = nil }
     }
 
@@ -928,12 +939,12 @@ final class GameModel {
         engineMatchStartedAt = Date()
         engineMatchError = nil
         isEngineMatchRunning = true
-        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
         beginNextEngineMatchGame()
         return true
     }
 
-    func stopEngineMatch(message: String = "Match stopped. The current position is saved as a local game.") {
+    func stopEngineMatch(message: String = "Match stopped. The current position is saved as a local game.",
+                         restorePriorGame: Bool = false) {
         guard isEngineMatchRunning else { return }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -948,6 +959,15 @@ final class GameModel {
         matchHeaders = [:]
         humanColor = .white
         engineMatchError = message
+        if restorePriorGame, UserDefaults.standard.data(forKey: "savedCurrentGame") != nil {
+            timeControl = nil
+            remaining = [:]
+            flaggedColor = nil
+            lastDecision = nil
+            restoreSavedGame()
+            loadPositionAnnotations()
+            return
+        }
         // The match clock task belongs to the previous gameID. Resume as a timed local game.
         now = Date()
         if timeControl != nil, result == nil {
@@ -999,7 +1019,7 @@ final class GameModel {
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: configuration.firstEngineStartsWhite)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         guard ["1-0", "0-1", "1/2-1/2"].contains(resultToken) else {
-            stopEngineMatch(message: "Engine match result could not be recorded.")
+            stopEngineMatch(message: "Engine match result could not be recorded.", restorePriorGame: true)
             return
         }
         let gameReport = EngineMatchGameReport(
@@ -1284,7 +1304,7 @@ final class GameModel {
             self.isThinking = false
             guard let decision else {
                 if self.isEngineMatchRunning {
-                    self.stopEngineMatch(message: "An engine failed to return a legal move. The current position was saved.")
+                    self.stopEngineMatch(message: "An engine failed to return a legal move.", restorePriorGame: true)
                 }
                 return
             }
