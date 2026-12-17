@@ -31,7 +31,8 @@ that depend on draw claims.
 ## Import annotated mistakes
 
 Save reviewed games as a local UTF-8 PGN file, with a blank line between
-games. Run `python3 training/replay.py import-pgn reviewed.pgn`. For example,
+games. End each game’s movetext with a result (1-0, 0-1, 1/2-1/2 or
+`*` for unfinished games). A Result header alone is insufficient. Run `python3 training/replay.py import-pgn reviewed.pgn`. For example,
 the following game creates a card for Black before Nc6.
 
 ```pgn

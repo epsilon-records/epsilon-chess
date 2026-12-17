@@ -50,6 +50,33 @@ def add(db, fen, played, answer, now):
 
 
 class ReplayBuilder(chess.pgn.GameBuilder):
+    # read_game creates a new visitor for each game. A Result header alone
+    # cannot distinguish complete movetext from EOF inside a comment.
+    finished = False
+
+    def visit_result(self, result):
+        if self.finished:
+            self.handle_error(ValueError("Multiple game results"))
+        self.finished = True
+        super().visit_result(result)
+
+    def visit_move(self, board, move):
+        if self.finished:
+            self.handle_error(ValueError("Move after game result"))
+        super().visit_move(board, move)
+
+    def visit_comment(self, comment):
+        if not self.finished:
+            super().visit_comment(comment)
+
+    def visit_nag(self, nag):
+        if not self.finished:
+            super().visit_nag(nag)
+
+    def end_game(self):
+        if not self.finished:
+            self.handle_error(ValueError("Missing game termination marker"))
+
     def handle_error(self, error):
         # Reject the game without logging private game data.
         self.game.errors.append(error)

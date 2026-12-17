@@ -113,3 +113,25 @@ class ImportTests(unittest.TestCase):
         games = "1. f3? {[%correct e2e4]} e4 *\n\n1. g4 $4 {[%correct d2d4]} *"
         self.assertEqual(import_pgn(self.db, StringIO(games), 0), (1, 0, 0, 1))
         self.assertEqual(next_card(self.db, 0)[1:3], ("g2g4", "d2d4"))
+
+    def test_truncated_or_misplaced_result_rejects_whole_game(self):
+        for ending in ("", "}", "} * *", "} * e5", "} (1. d4"):
+            with self.subTest(ending=ending):
+                game = '[Result "*"]\n\n1. f3? {[%correct e2e4]' + ending
+                self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 0, 1))
+        self.assertIsNone(next_card(self.db, 0))
+
+    def test_duplicate_positions_with_same_answer_keep_first_mistake(self):
+        games = "1. f3? {[%correct e2e4]} 0-1\n\n1. g4?? {[%correct e2e4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 100), (1, 0, 0, 0))
+        card = next_card(self.db, 100)
+        self.assertEqual(card[1:], ("f2f3", "e2e4", 0, 100))
+        review(self.db, card, "g2g4", 100)
+        self.assertEqual(import_pgn(self.db, StringIO(games), 110), (0, 1, 0, 0))
+        self.assertIsNone(next_card(self.db, 699))
+        self.assertEqual(next_card(self.db, 700)[1:], ("f2f3", "e2e4", 0, 700))
+
+    def test_trailing_annotations_cannot_create_cards(self):
+        games = "1. f3? * {[%correct e2e4]}\n\n1. g4 {[%correct d2d4]} * $2"
+        self.assertEqual(import_pgn(self.db, StringIO(games), 0), (0, 0, 1, 0))
+        self.assertIsNone(next_card(self.db, 0))
