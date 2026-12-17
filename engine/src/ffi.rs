@@ -266,3 +266,16 @@ pub unsafe extern "C" fn ec_string_free(s: *mut c_char) {
 pub extern "C" fn ec_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
 }
+
+/// Independent, fixed-budget feedback for one legal move at the given root.
+#[no_mangle]
+pub unsafe extern "C" fn ec_move_quality(position: *const c_char, uci: *const c_char) -> *mut c_char {
+    let result = read(position)
+        .and_then(|p| Board::from_position_command(&p))
+        .and_then(|mut b| crate::quality::assess(&mut b, &read(uci)?));
+    match result {
+        Some((label, loss)) => give(format!(r#"{{"label":"{}","loss":{}}}"#, label,
+            loss.map_or_else(|| "null".to_owned(), |v| v.to_string()))),
+        None => std::ptr::null_mut(),
+    }
+}

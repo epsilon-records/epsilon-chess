@@ -7,6 +7,7 @@
 pub mod attacks;
 pub mod board;
 pub mod book;
+pub mod bughouse;
 pub mod eval;
 pub mod ffi;
 pub mod game;
@@ -20,3 +21,5 @@ pub use board::{Board, START_FEN};
 pub use game::{Game, GameResult};
 pub use search::{Limits, SearchLine, Searcher};
 pub use types::Move;
+
+mod quality;

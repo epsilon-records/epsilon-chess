@@ -34,6 +34,15 @@ jobs:
         run: swift test -c debug
         env:
           BOARD_RENDER_DIR: ${{ runner.temp }}/board-renders
+          QUALITY_RENDER_DIR: ${{ runner.temp }}/quality-renders
+      - name: Save native badge layout samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-quality-renders
+          path: ${{ runner.temp }}/quality-renders/*.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Save native back-rank layout samples
         if: always()
         uses: actions/upload-artifact@v4

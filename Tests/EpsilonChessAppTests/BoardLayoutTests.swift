@@ -12,7 +12,7 @@ final class BoardLayoutTests: XCTestCase {
         let previous = settings.boardPerspective
         defer { settings.boardPerspective = previous }
         settings.boardPerspective = .flat
-        let model = GameModel(record: try PGNImporter.importGame("1. e4 e5 *").game)
+        let model = GameModel(competitive: true, record: try PGNImporter.importGame("1. e4 e5 *").game)
 
         for cell: CGFloat in [40, 88] {
             for flipped in [false, true] {
