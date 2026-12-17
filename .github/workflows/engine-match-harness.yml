@@ -1,0 +1,24 @@
+name: Engine match harness tests
+
+on:
+  push:
+    paths:
+      - "scripts/engine_match.py"
+      - "scripts/test_engine_match.py"
+      - ".github/workflows/engine-match-harness.yml"
+  pull_request:
+    paths:
+      - "scripts/engine_match.py"
+      - "scripts/test_engine_match.py"
+      - ".github/workflows/engine-match-harness.yml"
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test engine match harness
+        run: python -m unittest discover -s scripts -p "test_engine_match.py" -v
