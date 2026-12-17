@@ -125,6 +125,9 @@ struct ContentView: View {
             GameLibraryView(model: model)
                 .frame(minWidth: 420, minHeight: 420)
         }
+        .sheet(isPresented: $showingEngineMatch) {
+            EngineMatchView(model: model)
+        }
         .sheet(isPresented: $showingFENEditor) {
             NavigationStack {
                 Form {
@@ -206,6 +209,11 @@ struct ContentView: View {
                 .accessibilityLabel("Game status")
                 .accessibilityValue(model.status)
                 .accessibilityAddTraits(.updatesFrequently)
+            if model.isEngineMatchRunning {
+                Button("Stop Match") { model.stopEngineMatch() }
+            } else {
+                Button("Engine Match…") { showingEngineMatch = true }
+            }
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
         }
@@ -215,11 +223,19 @@ struct ContentView: View {
 
     private var playerStrip: some View {
         HStack {
-            Label(model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"), systemImage: "person")
-            Spacer()
-            Text("vs").foregroundStyle(.secondary)
-            Spacer()
-            Label(model.isLocalTwoPlayer ? "Black" : (model.whiteAtBottom ? "Epsilon · Black" : "You · Black"), systemImage: model.isLocalTwoPlayer ? "person" : "cpu")
+            if model.isEngineMatchRunning {
+                Label("\(model.engineMatchWhiteName) · White", systemImage: "cpu")
+                Spacer()
+                Text("vs").foregroundStyle(.secondary)
+                Spacer()
+                Label("\(model.engineMatchBlackName) · Black", systemImage: "cpu")
+            } else {
+                Label(model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"), systemImage: "person")
+                Spacer()
+                Text("vs").foregroundStyle(.secondary)
+                Spacer()
+                Label(model.isLocalTwoPlayer ? "Black" : (model.whiteAtBottom ? "Epsilon · Black" : "You · Black"), systemImage: model.isLocalTwoPlayer ? "person" : "cpu")
+            }
         }
         .font(.subheadline)
     }
@@ -274,6 +290,7 @@ struct ContentView: View {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
                 Button("Local Two-Player Game") { model.newLocalGame() }
+                Button("Engine vs Engine…") { showingEngineMatch = true }
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
