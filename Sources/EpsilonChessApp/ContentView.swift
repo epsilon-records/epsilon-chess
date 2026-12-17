@@ -279,20 +279,14 @@ struct ContentView: View {
     }
 
     private var boardToolbar: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            toolbarControls
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 2)
-                .padding(.vertical, 3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-        .scrollClipDisabled()
-        #endif
+        toolbarControls
+            .padding(.horizontal, 2)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var toolbarControls: some View {
-        HStack(spacing: 9) {
+        BoardToolbarLayout(spacing: 8) {
             Menu {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
@@ -354,7 +348,7 @@ struct ContentView: View {
             Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
             if let move = model.pendingMove {
                 HStack(spacing: 6) {
-                    Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 9, weight: .semibold))
+                    Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 11, weight: .semibold))
                     Button("Play") { model.confirmPendingMove() }.font(.system(size: 13, weight: .semibold))
                     Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 13, weight: .regular))
                 }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
@@ -373,8 +367,8 @@ struct ContentView: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "cube.transparent")
-                    Text(AppSettings.shared.boardPerspective.name.uppercased())
-                        .font(.system(size: 9, weight: .bold)).tracking(0.8)
+                    Text(settings.boardPerspective.name.uppercased())
+                        .font(.system(size: 11, weight: .semibold)).tracking(0.3)
                 }
                 .foregroundStyle(EpsilonPalette.amber)
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -413,11 +407,63 @@ struct ContentView: View {
     private func toolbarButton(_ icon: String, title: String, prominent: Bool = false) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 14, weight: .semibold))
-            Text(title).font(.system(size: 9, weight: .bold)).tracking(0.7)
+            Text(title).font(.system(size: 11, weight: .semibold)).tracking(0.3)
         }
         .foregroundStyle(prominent ? Color.primary : Color.primary.opacity(0.82))
         .padding(.horizontal, 11).padding(.vertical, 10)
         .background(prominent ? EpsilonPalette.amber : EpsilonPalette.elevated, in: Capsule())
+    }
+}
+
+/// Wrap complete controls at the available pane width, keeping native menus and
+/// buttons at their intrinsic sizes instead of compressing their labels.
+private struct BoardToolbarLayout: Layout {
+    let spacing: CGFloat
+
+    private struct Item {
+        let index: Int
+        let size: CGSize
+        let origin: CGPoint
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat?) -> (items: [Item], size: CGSize) {
+        let limit = width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? .infinity
+        var items: [Item] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        for index in subviews.indices {
+            let ideal = subviews[index].sizeThatFits(.unspecified)
+            let size = ideal.width > limit
+                ? subviews[index].sizeThatFits(ProposedViewSize(width: limit, height: nil))
+                : ideal
+            if x > 0 && x + size.width > limit {
+                y += rowHeight + spacing
+                x = 0
+                rowHeight = 0
+            }
+            items.append(Item(index: index, size: size, origin: CGPoint(x: x, y: y)))
+            usedWidth = max(usedWidth, x + size.width)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (items, CGSize(width: usedWidth, height: y + rowHeight))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrange(subviews, width: bounds.width)
+        for item in layout.items {
+            subviews[item.index].place(
+                at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: item.size.width, height: item.size.height)
+            )
+        }
     }
 }
 
