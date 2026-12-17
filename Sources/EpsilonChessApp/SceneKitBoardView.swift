@@ -322,20 +322,21 @@ private extension SceneKitBoardRepresentable {
         overlays: BoardOverlayState,
         whiteAtBottom: Bool
     ) {
-        let signature = [
-            String(overlays.selectedSquare ?? -1),
-            String(overlays.keyboardSquare ?? -1),
-            overlays.showLegalMoves ? "1" : "0",
-            overlays.legalTargets.sorted().map(String.init).joined(separator: ","),
-            overlays.lastMoveSquares.sorted().map(String.init).joined(separator: ","),
-            String(overlays.checkedKing ?? -1),
-            String(overlays.checkmateKing ?? -1),
-            overlays.hintSquares.sorted().map(String.init).joined(separator: ","),
-            overlays.arrows.map { "\($0.from)-\($0.to)" }.joined(separator: ","),
-            overlays.annotationSquares.sorted().map(String.init).joined(separator: ","),
-            coordinator.lastPieceSignature ?? "",
-            whiteAtBottom ? "white" : "black"
-        ].joined(separator: "|")
+        var signatureParts: [String] = []
+        signatureParts.append(String(overlays.selectedSquare ?? -1))
+        signatureParts.append(String(overlays.keyboardSquare ?? -1))
+        signatureParts.append(overlays.showLegalMoves ? "1" : "0")
+        signatureParts.append(overlays.legalTargets.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(overlays.lastMoveSquares.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(String(overlays.checkedKing ?? -1))
+        signatureParts.append(String(overlays.checkmateKing ?? -1))
+        signatureParts.append(overlays.hintSquares.sorted().map { String($0) }.joined(separator: ","))
+        let arrowSignature = overlays.arrows.map { String($0.from) + "-" + String($0.to) }.joined(separator: ",")
+        signatureParts.append(arrowSignature)
+        signatureParts.append(overlays.annotationSquares.sorted().map { String($0) }.joined(separator: ","))
+        signatureParts.append(coordinator.lastPieceSignature ?? "")
+        signatureParts.append(whiteAtBottom ? "white" : "black")
+        let signature = signatureParts.joined(separator: "|")
         guard coordinator.lastOverlaySignature != signature else { return }
         coordinator.lastOverlaySignature = signature
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
