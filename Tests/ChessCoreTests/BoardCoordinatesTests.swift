@@ -2,10 +2,10 @@ import XCTest
 @testable import ChessCore
 
 final class BoardCoordinatesTests: XCTestCase {
-    func testEverySquareRoundTripsInBothPerspectives() {
+    func testEverySquareRoundTripsInBothPerspectives() throws {
         for whiteAtBottom in [true, false] {
             for square in 0..<64 {
-                let display = try! XCTUnwrap(
+                let display = try XCTUnwrap(
                     BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom)
                 )
                 XCTAssertEqual(
