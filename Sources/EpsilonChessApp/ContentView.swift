@@ -46,6 +46,7 @@ struct ContentView: View {
     @State private var showingRepertoire = false
     @State private var showingOpeningExplorer = false
     @State private var showingGameLibrary = false
+    @State private var showingEngineMatch = false
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
     @State private var importError: String?
