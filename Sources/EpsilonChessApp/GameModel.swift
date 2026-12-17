@@ -82,6 +82,16 @@ final class GameModel {
     private(set) var isConsideringDraw = false
     private(set) var storageError: String?
     private(set) var archivedGames: [ArchivedGame] = []
+    private(set) var preferredEngineMatchSettings = EngineMatchSettings.defaults()
+    private(set) var engineMatchReports: [EngineMatchReport] = []
+    private(set) var latestEngineMatchReport: EngineMatchReport?
+    private(set) var isEngineMatchRunning = false
+    private(set) var engineMatchProgress = 0
+    private(set) var engineMatchError: String?
+    private var activeEngineMatchSettings: EngineMatchSettings?
+    private var engineMatchGames: [EngineMatchGameReport] = []
+    private var engineMatchStartedAt: Date?
+    private var engineCancellation: EngineCancellationToken?
     private(set) var annotationSquares: Set<Int> = []
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
@@ -120,6 +130,9 @@ final class GameModel {
 
     init() {
         archivedGames = Self.readArchivedGames()
+        preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
+        engineMatchReports = Self.readEngineMatchReports()
+        latestEngineMatchReport = engineMatchReports.first
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
            let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
             annotationsByPosition = saved
@@ -132,6 +145,30 @@ final class GameModel {
         guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
               let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
         return entries.sorted { $0.playedAt > $1.playedAt }
+    }
+
+    private static func readEngineMatchSettings() -> EngineMatchSettings? {
+        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+        return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
+    }
+
+    private static func readEngineMatchReports() -> [EngineMatchReport] {
+        guard let data = UserDefaults.standard.data(forKey: "engineMatchReports.v1"),
+              let reports = try? JSONDecoder().decode([EngineMatchReport].self, from: data) else { return [] }
+        return reports.sorted { $0.completedAt > $1.completedAt }
+    }
+
+    private func persistEngineMatchSettings() {
+        guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
+        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+    }
+
+    private func persistEngineMatchReports() {
+        guard let data = try? JSONEncoder().encode(engineMatchReports) else {
+            storageError = "Engine match reports could not be saved."
+            return
+        }
+        UserDefaults.standard.set(data, forKey: "engineMatchReports.v1")
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
@@ -164,6 +201,10 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
+        if isEngineMatchRunning && record.result == nil {
+            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+            return
+        }
         if record.result != nil, archiveCompletedGame() {
             UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
             return
@@ -189,7 +230,7 @@ final class GameModel {
 
     private func archiveCompletedGame() -> Bool {
         guard let result else { return false }
-        let id = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
+        let id = isEngineMatchRunning ? UUID().uuidString : [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
         var entries = archivedGames
         guard !entries.contains(where: { $0.id == id }) else { return true }
         let entry = ArchivedGame(
