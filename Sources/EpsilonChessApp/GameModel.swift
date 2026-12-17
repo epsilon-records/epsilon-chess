@@ -965,8 +965,7 @@ final class GameModel {
         premove = nil
         selected = nil
         guard settings.enablePremoves, !isReviewing, result == nil, position.sideToMove == humanColor else { return }
-        let matches = position.legalMoves().filter { $0.from == queued.from && $0.to == queued.to }
-        guard let move = matches.first(where: { $0.promotion == .queen }) ?? matches.first else { return }
+        guard let move = PremoveResolver.resolve(queued, in: position, for: humanColor) else { return }
         requestPlay(move)
     }
 
