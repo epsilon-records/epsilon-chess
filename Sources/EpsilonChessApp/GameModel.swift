@@ -700,6 +700,8 @@ final class GameModel {
 
     func resign() {
         guard canResign else { return }
+        engineCancellation?.cancel()
+        engineCancellation = nil
         stopClocks()
         thinkingID += 1
         isThinking = false
