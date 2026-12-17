@@ -4,3 +4,5 @@
 DerivedData/
 .DS_Store
 Frameworks/
+
+__pycache__/

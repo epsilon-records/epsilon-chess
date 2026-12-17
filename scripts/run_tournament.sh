@@ -27,28 +27,26 @@ ROUNDS=$((GAMES / 2))
 FASTCHESS_VERSION="$("$FASTCHESS" --version 2>&1 | head -n 1 || true)"
 STOCKFISH_VERSION="$("$STOCKFISH" --version 2>&1 | head -n 1 || true)"
 
-for elo in $LEVELS; do
-  [[ "$elo" =~ ^[0-9]+$ ]] || { echo "Invalid Stockfish UCI_Elo level: $elo" >&2; exit 2; }
-  echo "::group::Stockfish UCI_Elo $elo"
-  "$FASTCHESS" \
-    -engine cmd="$ENGINE" name=Epsilon \
-    -engine cmd="$STOCKFISH" name="SF$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" option.Threads=1 option.Hash="$HASH" \
-    -each tc="$TC" \
-    -openings file=scripts/openings.epd format=epd order=random \
-    -rounds "$ROUNDS" -games 2 -repeat \
-    -concurrency "$CONCURRENCY" -recover \
-    -pgnout file="$OUT/sf$elo.pgn"
-  echo "::endgroup::"
-done
-
-python3 - "$ENGINE" "$STOCKFISH" "$FASTCHESS_VERSION" "$STOCKFISH_VERSION" "$LEVELS" "$GAMES" "$TC" "$CONCURRENCY" "$HASH" "$OUT" <<'PY'
+python3 - "$ENGINE" "$STOCKFISH" "$FASTCHESS_VERSION" "$STOCKFISH_VERSION" "$LEVELS" "$GAMES" "$TC" "$CONCURRENCY" "$HASH" "$(command -v "$FASTCHESS")" "$OUT" <<'PY'
 import json, os, platform, subprocess, sys
-engine, stockfish, fastchess, sf_version, levels, games, tc, concurrency, hash_mb, out = sys.argv[1:]
+engine, stockfish, fastchess, sf_version, levels, games, tc, concurrency, hash_mb, fast_path, out = sys.argv[1:]
 def sha(path):
     return subprocess.check_output(["sha256sum", path], text=True).split()[0]
+sys.path.insert(0, "scripts")
+from check_elo_anchors import validate
 data = {
+    "uci_elo": validate(stockfish, levels),
+    "threads_per_engine": 1,
+    "epsilon_own_book": False,
+    "tablebases": "none configured",
+    "openings_sha256": sha("scripts/openings.epd"),
+    "opening_order": "sequential, reversed colors per round",
+    "fastchess_sha256": sha(fast_path),
+    "rustc": subprocess.check_output(["rustc", "-Vv"], text=True).strip(),
+    "cpu": subprocess.check_output(["lscpu"], text=True),
+    "platform": platform.platform(),
     "engine": "epsilon-chess",
-    "engine_commit": os.environ.get("GITHUB_SHA"),
+    "engine_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
     "engine_binary_sha256": sha(engine),
     "opponent": "Stockfish",
     "opponent_binary_sha256": sha(stockfish),
@@ -66,3 +64,18 @@ with open(os.path.join(out, "metadata.json"), "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
     f.write("\n")
 PY
+
+read -ra anchors <<< "${LEVELS//$'\n'/ }"
+for elo in "${anchors[@]}"; do
+  [[ "$elo" =~ ^[0-9]+$ ]] || { echo "Invalid Stockfish UCI_Elo level: $elo" >&2; exit 2; }
+  echo "::group::Stockfish UCI_Elo $elo"
+  "$FASTCHESS" \
+    -engine cmd="$ENGINE" name=Epsilon option.Threads=1 option.Hash="$HASH" option.OwnBook=false \
+    -engine cmd="$STOCKFISH" name="SF$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" option.Threads=1 option.Hash="$HASH" \
+    -each tc="$TC" \
+    -openings file=scripts/openings.epd format=epd order=sequential \
+    -rounds "$ROUNDS" -games 2 -repeat \
+    -concurrency "$CONCURRENCY" -recover \
+    -pgnout file="$OUT/sf$elo.pgn"
+  echo "::endgroup::"
+done
