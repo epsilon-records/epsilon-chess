@@ -425,7 +425,7 @@ private extension SceneKitBoardRepresentable {
                     geometry.materials = [material]
                     let node = SCNNode(geometry: geometry)
                     node.name = "overlay_keyboard_\(square)_\(edge)"
-                    node.position = SCNVector3(spec.2, 0.081, spec.3)
+                    node.position = SCNVector3(spec.2, 0.064, spec.3)
                     root.addChildNode(node)
                 }
             }
