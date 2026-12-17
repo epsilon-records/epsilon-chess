@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A native front end to Cute Chess CLI. The engines run in independent UCI processes.
 @MainActor
@@ -20,6 +21,22 @@ final class EngineMatchController {
     private(set) var lastPGN: URL?
     private var process: Process?
     private var outputPipe: Pipe?
+
+    func selectExecutable(_ target: ExecutableTarget) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose Executable"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switch target {
+        case .epsilon: epsilonPath = url.path
+        case .opponent: opponentPath = url.path
+        case .cuteChess: cuteChessPath = url.path
+        }
+    }
+
+    enum ExecutableTarget { case epsilon, opponent, cuteChess }
 
     func start() {
         guard !isRunning else { return }
@@ -108,6 +125,7 @@ final class EngineMatchController {
 
 struct EngineMatchView: View {
     @State private var match = EngineMatchController()
+    @State private var showingCloseConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -115,9 +133,24 @@ struct EngineMatchView: View {
             Text("Run Epsilon against Stockfish or any UCI engine using Cute Chess.")
                 .foregroundStyle(.secondary)
             Form {
-                TextField("Epsilon executable", text: $match.epsilonPath)
-                TextField("Opponent executable", text: $match.opponentPath)
-                TextField("Cute Chess CLI", text: $match.cuteChessPath)
+                LabeledContent("Epsilon executable") {
+                    HStack {
+                        TextField("Path", text: $match.epsilonPath)
+                        Button("Browse…") { match.selectExecutable(.epsilon) }
+                    }
+                }
+                LabeledContent("Opponent executable") {
+                    HStack {
+                        TextField("Path", text: $match.opponentPath)
+                        Button("Browse…") { match.selectExecutable(.opponent) }
+                    }
+                }
+                LabeledContent("Cute Chess CLI") {
+                    HStack {
+                        TextField("Path", text: $match.cuteChessPath)
+                        Button("Browse…") { match.selectExecutable(.cuteChess) }
+                    }
+                }
                 Stepper("Paired rounds: \(match.pairs) (\(match.pairs * 2) games)", value: $match.pairs, in: 1...500)
                 Stepper("Seconds per game: \(match.secondsPerGame)", value: $match.secondsPerGame, in: 1...86400)
                 Stepper("Increment: \(match.incrementSeconds) seconds", value: $match.incrementSeconds, in: 0...3600)
@@ -148,6 +181,7 @@ struct EngineMatchView: View {
             .padding(8)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
+        .interactiveDismissDisabled(match.isRunning)
         .padding(20)
         .frame(minWidth: 620, minHeight: 620)
     }
