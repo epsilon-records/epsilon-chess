@@ -749,6 +749,8 @@ final class GameModel {
     /// Replace the current game with a validated PGN main line.
     func loadImportedGame(_ imported: ImportedPGN) {
         if isEngineMatchRunning { stopEngineMatch() }
+        engineCancellation?.cancel()
+        engineCancellation = nil
         stopAnalysis()
         thinkingID += 1
         gameID += 1
@@ -775,6 +777,8 @@ final class GameModel {
 
     func loadPosition(fen: String) -> Bool {
         if isEngineMatchRunning { stopEngineMatch() }
+        engineCancellation?.cancel()
+        engineCancellation = nil
         stopAnalysis()
         guard let start = Position(fen: fen) else { return false }
         thinkingID += 1
@@ -1155,7 +1159,7 @@ final class GameModel {
         }
 
         let timed = timeControl != nil
-        let cancellation = isEngineMatchRunning ? EngineCancellationToken() : nil
+        let cancellation = EngineCancellationToken()
         engineCancellation = cancellation
         isThinking = true
         Task {
