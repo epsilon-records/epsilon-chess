@@ -42,6 +42,25 @@ final class EngineGalleryModel {
         }
     }
 
+    /// Register an explicitly selected local executable. Registration does not execute it.
+    func register(_ entry: EngineCatalogEntry, url: URL) {
+        guard url.isFileURL, FileManager.default.isExecutableFile(atPath: url.path),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+            status = "Select a regular executable file."
+            return
+        }
+        installed[entry.id] = url.path
+        defaults.set(url.path, forKey: "engineGallery.\(entry.id)")
+        status = "Registered \(entry.name). Only launch engines you trust."
+    }
+
+    /// Remove registration without deleting a user-owned executable.
+    func unregister(_ entry: EngineCatalogEntry) {
+        installed.removeValue(forKey: entry.id)
+        defaults.removeObject(forKey: "engineGallery.\(entry.id)")
+        status = "Removed \(entry.name) registration. The executable was not deleted."
+    }
+
     /// Download the upstream release archive into the user's Downloads directory.
     /// No downloaded code is executed automatically.
     func download(_ entry: EngineCatalogEntry) {
@@ -113,6 +132,9 @@ struct EngineGalleryView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(entry.name).font(.headline)
                     Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
+                    if let path = gallery.installed[entry.id] {
+                        Text("Registered: " + path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                     HStack {
                         Button {
                             gallery.download(entry)
@@ -120,6 +142,18 @@ struct EngineGalleryView: View {
                             Label(gallery.downloading == entry.id ? "Downloading…" : "Download", systemImage: "arrow.down.circle")
                         }
                         .disabled(gallery.downloading != nil)
+                        Button("Register executable…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = false
+                            panel.canChooseFiles = true
+                            panel.allowsMultipleSelection = false
+                            if panel.runModal() == .OK, let url = panel.url {
+                                gallery.register(entry, url: url)
+                            }
+                        }
+                        if gallery.installed[entry.id] != nil {
+                            Button("Remove registration") { gallery.unregister(entry) }
+                        }
                         Button("Official releases") {
                             NSWorkspace.shared.open(entry.releasesURL)
                         }
