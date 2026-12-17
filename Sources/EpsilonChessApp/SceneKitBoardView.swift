@@ -77,9 +77,7 @@ private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom
     let column = Int(floor(hit.worldCoordinates.x + 4))
     let row = Int(floor(hit.worldCoordinates.z + 4))
     guard (0..<8).contains(row), (0..<8).contains(column) else { return nil }
-    let rank = whiteAtBottom ? 7 - row : row
-    let file = whiteAtBottom ? column : 7 - column
-    return rank * 8 + file
+    return BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom)
 }
 
 #if os(macOS)
@@ -136,11 +134,10 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            let visualRow = whiteAtBottom ? 7 - (index / 8) : index / 8
-            let visualColumn = whiteAtBottom ? index % 8 : 7 - (index % 8)
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
             let node = SceneKitBoardRepresentable.makePiece(piece)
             node.name = "piece_\(row)_\(column)"
-            node.position = SCNVector3(Float(visualColumn) - 3.5, 0.06, Float(visualRow) - 3.5)
+            node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
         }
     }
@@ -307,16 +304,10 @@ private extension SceneKitBoardRepresentable {
     static func updateOverlays(root: SCNNode, overlays: BoardOverlayState, whiteAtBottom: Bool) {
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
         for (index, arrow) in overlays.arrows.enumerated() {
-            let fromRank = arrow.from / 8
-            let fromFile = arrow.from % 8
-            let toRank = arrow.to / 8
-            let toFile = arrow.to % 8
-            let fromRow = whiteAtBottom ? 7 - fromRank : fromRank
-            let fromColumn = whiteAtBottom ? fromFile : 7 - fromFile
-            let toRow = whiteAtBottom ? 7 - toRank : toRank
-            let toColumn = whiteAtBottom ? toFile : 7 - toFile
-            let start = SCNVector3(Float(fromColumn) - 3.5, 0.17, Float(fromRow) - 3.5)
-            let end = SCNVector3(Float(toColumn) - 3.5, 0.17, Float(toRow) - 3.5)
+            guard let from = BoardCoordinates.displayPosition(for: arrow.from, whiteAtBottom: whiteAtBottom),
+                  let to = BoardCoordinates.displayPosition(for: arrow.to, whiteAtBottom: whiteAtBottom) else { continue }
+            let start = SCNVector3(Float(from.column) - 3.5, 0.17, Float(from.row) - 3.5)
+            let end = SCNVector3(Float(to.column) - 3.5, 0.17, Float(to.row) - 3.5)
             let dx = end.x - start.x
             let dz = end.z - start.z
             let length = sqrt(dx * dx + dz * dz)
@@ -355,39 +346,29 @@ private extension SceneKitBoardRepresentable {
             }
         }
         for square in 0..<64 {
-            let rank = square / 8
-            let file = square % 8
-            let row = whiteAtBottom ? 7 - rank : rank
-            let column = whiteAtBottom ? file : 7 - file
-            let x = Float(column) - 3.5
-            let z = Float(row) - 3.5
-            let highlight: (ScenePlatformColor, String)?
-            if overlays.checkmateKing == square {
-                highlight = (platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
-            } else if overlays.checkedKing == square {
-                highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check")
-            } else if overlays.annotationSquares.contains(square) {
-                highlight = (platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation")
-            } else if overlays.selectedSquare == square {
-                highlight = (platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected")
-            } else if overlays.hintSquares.contains(square) {
-                highlight = (platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint")
-            } else if overlays.lastMoveSquares.contains(square) {
-                highlight = (platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last")
-            } else {
-                highlight = nil
-            }
-            if let (color, kind) = highlight {
-                let geometry = SCNBox(width: 0.96, height: 0.012, length: 0.96, chamferRadius: 0)
+            guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else { continue }
+            let x = Float(display.column) - 3.5
+            let z = Float(display.row) - 3.5
+            // Layer in the same order as the 2D board so independent overlays can coexist.
+            let highlights: [(Bool, ScenePlatformColor, String)] = [
+                (overlays.lastMoveSquares.contains(square), platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last"),
+                (overlays.annotationSquares.contains(square), platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation"),
+                (overlays.hintSquares.contains(square), platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint"),
+                (overlays.selectedSquare == square, platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected"),
+                (overlays.checkedKing == square, platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check"),
+                (overlays.checkmateKing == square, platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
+            ]
+            for (layer, highlight) in highlights.enumerated() where highlight.0 {
+                let geometry = SCNBox(width: 0.96, height: 0.001, length: 0.96, chamferRadius: 0)
                 let material = SCNMaterial()
-                material.diffuse.contents = color
+                material.diffuse.contents = highlight.1
                 material.lightingModel = .constant
                 material.blendMode = .alpha
                 material.writesToDepthBuffer = false
                 geometry.materials = [material]
                 let node = SCNNode(geometry: geometry)
-                node.name = "overlay_\(kind)_\(square)"
-                node.position = SCNVector3(x, 0.068, z)
+                node.name = "overlay_\(highlight.2)_\(square)"
+                node.position = SCNVector3(x, 0.066 + Float(layer) * 0.0015, z)
                 root.addChildNode(node)
             }
             if overlays.showLegalMoves && overlays.legalTargets.contains(square) {
