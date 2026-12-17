@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class ChessSoundEffects {
     enum Cue {
-        case move, capture, castle, promotion, check, checkmate
+        case move, capture, castle, promotion, check, checkmate, timeout
     }
 
     static let shared = ChessSoundEffects()
@@ -35,6 +35,9 @@ final class ChessSoundEffects {
         case .checkmate:
             notes = [880, 660, 494, 330]
             duration = 0.14
+        case .timeout:
+            notes = [660, 440, 330, 220]
+            duration = 0.19
         }
 
         guard let data = Self.waveform(notes: notes, noteDuration: duration),

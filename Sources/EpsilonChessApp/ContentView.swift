@@ -58,6 +58,17 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let timeoutMessage = model.timeoutMessage {
+                Label(timeoutMessage, systemImage: "flag.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .accessibilityAddTraits(.isHeader)
+            }
             Divider()
             #if os(macOS)
             HSplitView {
@@ -602,9 +613,14 @@ struct ClockView: View {
                 .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
             Text(title).font(.system(size: 10, weight: .medium))
             Spacer()
+            if model.flaggedColor == color && model.timeoutMessage != nil {
+                Label("FLAG", systemImage: "flag.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.red)
+            }
             Text(Self.format(left))
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                .foregroundStyle(left < 10 && running ? .red : .white)
+                .foregroundStyle(model.flaggedColor == color || (left < 10 && running) ? Color.red : Color.primary)
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
         .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
