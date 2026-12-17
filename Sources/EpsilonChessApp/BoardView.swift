@@ -7,6 +7,7 @@ struct BoardOverlayState {
     let showLegalMoves: Bool
     let lastMoveSquares: Set<Int>
     let checkedKing: Int?
+    let checkmateKing: Int?
     let hintSquares: Set<Int>
     let arrows: [(from: Int, to: Int)]
     let annotationSquares: Set<Int>
@@ -38,7 +39,8 @@ struct BoardView: View {
             let cell = size / 8
             let marks = Marks(
                 targets: model.legalTargets,
-                checkedKing: model.position.isInCheck ? model.position.kingSquare(of: model.position.sideToMove) : nil
+                checkedKing: model.position.isInCheck && !model.position.legalMoves().isEmpty ? model.position.kingSquare(of: model.position.sideToMove) : nil,
+                checkmateKing: model.position.isInCheck && model.position.legalMoves().isEmpty ? model.position.kingSquare(of: model.position.sideToMove) : nil
             )
             Group {
                 if settings.boardPerspective == .flat {
@@ -73,7 +75,7 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
+                        overlays: BoardOverlayState(selectedSquare: model.selected, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
                         onSquareTap: { square in
                             boardFocused = true
                             keyboardSquare = square
@@ -119,7 +121,22 @@ struct BoardView: View {
                     .overlay(alignment: .topLeading) { annotationControls }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .overlay(alignment: .top) {
+            if marks.checkmateKing != nil {
+                Text("CHECKMATE")
+                    .font(.system(size: max(11, size * 0.026), weight: .black, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.red.opacity(0.94), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
+                    .padding(.top, 10)
+                    .accessibilityLabel("Checkmate")
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
@@ -281,6 +298,7 @@ struct BoardView: View {
     private struct Marks {
         let targets: Set<Int>
         let checkedKing: Int?
+        let checkmateKing: Int?
     }
 
     @ViewBuilder
@@ -291,6 +309,7 @@ struct BoardView: View {
         let isSelected = model.selected == s
         let isTarget = settings.showLegalMoves && marks.targets.contains(s)
         let isCheckedKing = marks.checkedKing == s
+        let isCheckmateKing = marks.checkmateKing == s
         let isHint = model.hint.map { $0.move.from == s || $0.move.to == s } ?? false
 
         ZStack {
@@ -303,7 +322,16 @@ struct BoardView: View {
             if isHint { Rectangle().fill(Color.blue.opacity(0.30)) }
             if isSelected { Rectangle().fill(Color.orange.opacity(0.45)) }
             if isCheckedKing {
-                RadialGradient(colors: [Color.red.opacity(0.85), .clear], center: .center, startRadius: 0, endRadius: cell * 0.6)
+                RadialGradient(colors: [Color.orange.opacity(0.88), Color.orange.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: cell * 0.62)
+            }
+            if isCheckmateKing {
+                RadialGradient(colors: [Color.red.opacity(0.98), Color.red.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: cell * 0.72)
+                RoundedRectangle(cornerRadius: cell * 0.08)
+                    .stroke(Color.white.opacity(0.95), lineWidth: max(3, cell * 0.055))
+                    .padding(cell * 0.07)
+                RoundedRectangle(cornerRadius: cell * 0.13)
+                    .stroke(Color.red, lineWidth: max(2, cell * 0.025))
+                    .padding(cell * 0.015)
             }
             if let piece {
                 // While dragged, the piece leaves a faint ghost on its square.
@@ -348,7 +376,7 @@ struct BoardView: View {
         }
         .accessibilityElement()
         .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty"))
-        .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : ""))))
+        .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckmateKing ? "Checkmate" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : "")))))
         .accessibilityHint(isSelected ? "Choose a highlighted legal destination." : (isTarget ? "Double-tap to move the selected piece here." : "Double-tap to select this square or its piece."))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
