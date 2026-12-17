@@ -32,6 +32,16 @@ jobs:
 
       - name: Test (Swift bridge to the engine)
         run: swift test -c release -Xswiftc -enable-testing
+        env:
+          BOARD_RENDER_DIR: ${{ runner.temp }}/board-renders
+      - name: Save native back-rank layout samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-board-renders
+          path: ${{ runner.temp }}/board-renders/*.png
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Build app
         run: swift build -c release --product EpsilonChess

@@ -590,7 +590,7 @@ private struct AnalysisScreen: View {
     private var reviewBoard: some View {
         VStack(spacing: 6) {
             Text(model.status).font(.headline)
-            BoardView(model: model)
+            BoardView(model: model, showsAnnotationControls: false)
                 .allowsHitTesting(false)
                 .focusable(false)
                 .accessibilityHidden(true)

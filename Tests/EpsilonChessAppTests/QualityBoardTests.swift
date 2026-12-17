@@ -55,12 +55,12 @@ final class QualityBoardTests: XCTestCase {
                 let side = 8 * cell + 4 // BoardView adds two points on each edge.
                 let grid = try XCTUnwrap(BoardCoordinates.displayPosition(for: 28, whiteAtBottom: !flipped))
                 let x = 2 + CGFloat(grid.column) * cell
-                let y = 2 + CGFloat(grid.row) * cell
+                let y = 40 + 2 + CGFloat(grid.row) * cell
                 let corner = CGRect(x: x + cell / 2, y: y, width: cell / 2, height: cell / 2)
                 let other = CGRect(x: x, y: y + cell * 0.75, width: cell / 4, height: cell / 4)
                 @MainActor func render(_ enabled: Bool) throws -> CGImage {
                     settings.liveQuality = enabled
-                    let renderer = ImageRenderer(content: BoardView(model: model).frame(width: side, height: side))
+                    let renderer = ImageRenderer(content: BoardView(model: model).frame(width: side, height: side + 40))
                     renderer.scale = 1
                     return try XCTUnwrap(renderer.cgImage)
                 }
