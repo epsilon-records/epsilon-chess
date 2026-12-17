@@ -24,6 +24,9 @@ jobs:
       - name: Test accuracy calibration math
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: Test engine match harness
+        run: python3 -m unittest discover -s scripts -p 'test_engine_match.py' -v
+
       - name: Build the Rust engine library
         run: scripts/build-engine.sh
 
