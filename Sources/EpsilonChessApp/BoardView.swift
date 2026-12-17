@@ -143,15 +143,30 @@ struct BoardView: View {
                 Button("Save") { model.setAnnotationNote(noteDraft) }
                 Button("Cancel", role: .cancel) { }
             } message: { Text("Notes are saved with this position on this device.") }
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.16), lineWidth: 1))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(model.isReviewing ? Color.orange : Color.primary.opacity(0.16), lineWidth: model.isReviewing ? 4 : 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                if let ply = model.reviewPly {
+                    Label("HISTORICAL POSITION · \(ply)/\(model.record.moves.count) PLY", systemImage: "clock.arrow.circlepath")
+                        .font(.system(size: max(11, size * 0.024), weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color.black.opacity(0.85), in: Capsule())
+                        .padding(.bottom, 10)
+                        .allowsHitTesting(false)
+                }
+            }
             .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .padding(.horizontal, settings.boardPerspective == .cinematic ? 12 : 4)
-        .padding(.vertical, settings.boardPerspective == .flat ? 4 : 20)
+        .padding(2)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective")
+        .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
         .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to select or move.")
         .focusable()
         .focused($boardFocused)

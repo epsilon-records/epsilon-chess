@@ -447,7 +447,12 @@ final class GameModel {
         // Do not interrupt an in-flight engine or draw-offer task; its completion is tied to the live position.
         guard !isThinking && !isConsideringDraw else { return }
         let target = min(max(0, ply), record.moves.count)
+        if target == record.moves.count {
+            reviewMove(nil)
+            return
+        }
         guard let historical = record.position(atPly: target) else { return }
+        premove = nil
         reviewPly = target
         reviewedPosition = historical
         reviewedLastMove = target > 0 ? record.moves[target - 1] : nil
@@ -486,7 +491,7 @@ final class GameModel {
     }
 
     var status: String {
-        if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \\(reviewPly) of \\(record.moves.count)" }
+        if let reviewPly { return reviewPly == 0 ? "Review · starting position" : "Reviewing ply \(reviewPly) of \(record.moves.count)" }
         if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
