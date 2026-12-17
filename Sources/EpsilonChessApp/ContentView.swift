@@ -127,7 +127,7 @@ struct ContentView: View {
                 .frame(minWidth: 420, minHeight: 420)
         }
         .sheet(isPresented: $showingEngineMatch) {
-            InAppEngineMatchView(model: model)
+            EngineMatchView(model: model)
         }
         .sheet(isPresented: $showingFENEditor) {
             NavigationStack {
@@ -289,7 +289,7 @@ struct ContentView: View {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
                 Button("Local Two-Player Game") { model.newLocalGame() }
-                Button("In-App Engine Match…") { showingEngineMatch = true }
+                Button("Engine Match…") { showingEngineMatch = true }
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
