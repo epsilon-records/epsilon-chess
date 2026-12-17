@@ -146,7 +146,7 @@ struct EngineMatchView: View {
             }
             .frame(minHeight: 180)
             .padding(8)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
         .padding(20)
         .frame(minWidth: 620, minHeight: 620)
