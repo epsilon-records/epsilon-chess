@@ -36,7 +36,7 @@ def check_main(sha):
 
 def check_unused(tag):
     # Historical tags also seen in local clones but absent from remote inventory.
-    require(tag not in {"v0.1.0", "v1.1.1", *(f"v1.{i}.0" for i in range(13))},
+    require(tag not in {"v1.1.1", *(f"v1.{i}.0" for i in range(13))},
             "Previously tagged version")
     for resource, field in (("tags", "name"), ("releases", "tag_name")):
         pages = api(f"{resource}?per_page=100", "--paginate", "--slurp")

@@ -80,8 +80,16 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.activate(ENV, "0.2.0")
 
+    def test_first_release(self):
+        env = {**ENV, "REQUESTED_VERSION": "0.1.0"}
+        self.assertEqual(release.activate(env, "0.1.0"), SHA)
+        for name in ("v0.1.0", "v0.1.0+build." + "b" * 40):
+            self.tags[:] = [dict(name=name)]
+            with self.assertRaises(SystemExit):
+                release.activate(env, "0.1.0")
+
     def test_duplicates(self):
-        for tag in ("v0.1.0", "v1.12.0", "v1.1.1"):
+        for tag in ("v1.12.0", "v1.1.1"):
             with self.assertRaises(SystemExit):
                 release.check_unused(tag)
         for tag in ("v0.2.0", "v0.2.0+build." + "b" * 40):
