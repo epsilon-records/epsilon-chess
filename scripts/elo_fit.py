@@ -58,7 +58,7 @@ def main(paths):
             total += score * math.log(p) + (n - score) * math.log(1 - p)
         return total
 
-    grid = [x / 2 for x in range(0, 6001)]  # 0..3000 in half points
+    grid = [x / 2 for x in range(-2000, 12001)]  # -1000..6000, not capped by the strongest anchor
     values = [loglik(r) for r in grid]
     best_i = max(range(len(grid)), key=values.__getitem__)
     best = grid[best_i]
@@ -79,7 +79,13 @@ def main(paths):
         edge = " (below the weakest opponent: the number is an upper bound at best; add a weaker anchor)"
     elif best >= max(table) + 400 or best == grid[-1]:
         edge = " (above the strongest opponent: add a stronger anchor)"
-    print(f"**Estimate: {best:.0f} Elo** (95% interval {low:.0f}–{high:.0f}, {games_total} games){edge}\n")
+    total_score = sum(score for score, _ in table.values())
+    if total_score == games_total:
+        print(f"**One-sided lower bound: {low:.0f} Elo** (likelihood interval, {games_total} games; no finite maximum-likelihood estimate). Add stronger anchors.\n")
+    elif total_score == 0:
+        print(f"**One-sided upper bound: {high:.0f} Elo** (likelihood interval, {games_total} games; no finite maximum-likelihood estimate). Add weaker anchors.\n")
+    else:
+        print(f"**Estimate: {best:.0f} Elo** (95% interval {low:.0f}–{high:.0f}, {games_total} games){edge}\n")
     print("Ratings are on Stockfish's UCI_Elo scale, which Stockfish calibrated at longer time "
           "controls; treat the figure as approximate, and compare runs at the same settings.")
 
