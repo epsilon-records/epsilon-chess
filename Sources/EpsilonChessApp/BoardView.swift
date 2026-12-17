@@ -353,7 +353,7 @@ struct BoardView: View {
     }
 
     @ViewBuilder
-    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
+    private func squareArtwork(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
         let isLight = (Sq.file(s) + Sq.rank(s)) % 2 == 1
         let piece = model.position.board[s]
         let isLastMove = settings.highlightLastMove && (model.lastMove.map { $0.from == s || $0.to == s } ?? false)
@@ -411,26 +411,55 @@ struct BoardView: View {
                     .padding(cell * 0.05)
             }
         }
-        .frame(width: cell, height: cell)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            boardFocused = true
-            keyboardSquare = s
-            if squareAnnotationMode { model.toggleAnnotationSquare(s) }
-            else if arrowMode {
-                if let from = arrowStart {
-                    if from == s { model.removeAnnotationArrows(from: s); arrows.removeAll { $0.from == s } }
-                    else { model.addAnnotationArrow(from: from, to: s) }
-                    arrowStart = nil
-                } else { arrowStart = s }
-            } else { model.tap(s) }
+    }
+
+    private func squareLabel(_ square: Int) -> String {
+        let occupant = model.position.board[square]?.label ?? "empty"
+        var label = "\(Sq.name(square)), \(occupant)"
+        if model.lastMove?.to == square, let quality = model.displayedQuality {
+            label += ", " + quality.explanation
         }
-        .accessibilityElement()
-        .accessibilityLabel(Sq.name(s) + (piece.map { ", \($0.label)" } ?? ", empty")
-            + (model.lastMove?.to == s ? (model.displayedQuality.map { ", " + $0.explanation } ?? "") : ""))
-        .accessibilityValue(isSelected ? "Selected" : (isTarget ? "Legal move destination" : (isCheckmateKing ? "Checkmate" : (isCheckedKing ? "King in check" : (boardFocused && keyboardSquare == s ? "Keyboard focus" : "")))))
-        .accessibilityHint(isSelected ? "Choose a highlighted legal destination." : (isTarget ? "Double-tap to move the selected piece here." : "Double-tap to select this square or its piece."))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
+        return label
+    }
+
+    private func squareValue(_ square: Int, marks: Marks) -> String {
+        if model.selected == square { return "Selected" }
+        if settings.showLegalMoves && marks.targets.contains(square) { return "Legal move destination" }
+        if marks.checkmateKing == square { return "Checkmate" }
+        if marks.checkedKing == square { return "King in check" }
+        if boardFocused && keyboardSquare == square { return "Keyboard focus" }
+        return ""
+    }
+
+    private func squareHint(_ square: Int, marks: Marks) -> String {
+        if model.selected == square { return "Choose a highlighted legal destination." }
+        if settings.showLegalMoves && marks.targets.contains(square) {
+            return "Double-tap to move the selected piece here."
+        }
+        return "Double-tap to select this square or its piece."
+    }
+
+    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
+        squareArtwork(s, row: row, column: column, cell: cell, marks: marks)
+            .frame(width: cell, height: cell)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                boardFocused = true
+                keyboardSquare = s
+                if squareAnnotationMode { model.toggleAnnotationSquare(s) }
+                else if arrowMode {
+                    if let from = arrowStart {
+                        if from == s { model.removeAnnotationArrows(from: s); arrows.removeAll { $0.from == s } }
+                        else { model.addAnnotationArrow(from: from, to: s) }
+                        arrowStart = nil
+                    } else { arrowStart = s }
+                } else { model.tap(s) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(squareLabel(s))
+            .accessibilityValue(squareValue(s, marks: marks))
+            .accessibilityHint(squareHint(s, marks: marks))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default) { if !arrowMode { model.tap(s) } }
     }
 }
