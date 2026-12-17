@@ -227,6 +227,7 @@ jobs:
       - name: Publish only after all assets are ready
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         shell: bash
