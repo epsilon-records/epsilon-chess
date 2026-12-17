@@ -120,19 +120,7 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0
 
-    /// In-memory games can supply replies without launching a search or saving a session.
-    typealias ReplyHandler = @MainActor (Decision?) -> Void
-    private let requestReply: ((@escaping ReplyHandler) -> Void)?
-
-    init(record: GameRecord, human: PieceColor, requestReply: @escaping (@escaping ReplyHandler) -> Void) {
-        self.record = record
-        self.humanColor = human
-        self.requestReply = requestReply
-        engineMoveIfNeeded()
-    }
-
     init() {
-        requestReply = nil
         archivedGames = Self.readArchivedGames()
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
            let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
@@ -140,6 +128,17 @@ final class GameModel {
         }
         restoreSavedGame()
         loadPositionAnnotations()
+    }
+
+    /// In-memory games can supply replies without launching a search or saving a session.
+    typealias ReplyHandler = @MainActor (Decision?) -> Void
+    @ObservationIgnored private var requestReply: ((@escaping ReplyHandler) -> Void)?
+
+    init(record: GameRecord, human: PieceColor, requestReply: @escaping (@escaping ReplyHandler) -> Void) {
+        self.record = record
+        self.humanColor = human
+        self.requestReply = requestReply
+        engineMoveIfNeeded()
     }
 
     private static func readArchivedGames() -> [ArchivedGame] {
