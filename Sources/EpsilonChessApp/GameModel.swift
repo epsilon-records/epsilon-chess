@@ -471,7 +471,7 @@ final class GameModel {
     var result: GameResult? { record.result }
     var lastMove: Move? { isReviewing ? reviewedLastMove : record.moves.last }
     var isReviewing: Bool { reviewPly != nil }
-    var isHumanTurn: Bool { !isReviewing && result == nil && !isThinking && (isLocalTwoPlayer || position.sideToMove == humanColor) }
+    var isHumanTurn: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !isThinking && (isLocalTwoPlayer || position.sideToMove == humanColor) }
 
     /// Navigate the recorded main line without mutating the live game or its clocks.
     func reviewMove(_ ply: Int?) {
@@ -498,13 +498,25 @@ final class GameModel {
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
-        !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+        !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
-    var canResign: Bool { !isReviewing && result == nil && !record.moves.isEmpty }
-    var canOfferDraw: Bool { !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
+    var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
+    var canOfferDraw: Bool { !isEngineMatchRunning && !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
-    var whiteAtBottom: Bool { (humanColor == .white) != flipped }
+    var whiteAtBottom: Bool { isEngineMatchRunning || (humanColor == .white) != flipped }
+
+    var engineMatchWhiteName: String {
+        guard let settings = activeEngineMatchSettings else { return "White" }
+        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress) == .white
+            ? settings.firstEngine.name : settings.secondEngine.name
+    }
+
+    var engineMatchBlackName: String {
+        guard let settings = activeEngineMatchSettings else { return "Black" }
+        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress) == .white
+            ? settings.secondEngine.name : settings.firstEngine.name
+    }
 
     var legalTargets: Set<Int> {
         guard let s = selected else { return [] }
@@ -512,6 +524,9 @@ final class GameModel {
     }
 
     var status: String {
+        if isEngineMatchRunning, let settings = activeEngineMatchSettings {
+            return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
+        }
         if let reviewPly { return reviewPly == 0 ? "Starting position" : "Reviewing ply \\(reviewPly) of \\(record.moves.count)" }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
