@@ -371,6 +371,26 @@ private extension SceneKitBoardRepresentable {
                 node.position = SCNVector3(x, 0.066 + Float(layer) * 0.0015, z)
                 root.addChildNode(node)
             }
+            if overlays.keyboardSquare == square {
+                let material = SCNMaterial()
+                material.diffuse.contents = platformColor(red: 0.24, green: 0.66, blue: 1.0, alpha: 0.96)
+                material.emission.contents = material.diffuse.contents
+                material.lightingModel = .constant
+                let edgeSpecs: [(CGFloat, CGFloat, Float, Float)] = [
+                    (0.96, 0.035, x, z - 0.462),
+                    (0.96, 0.035, x, z + 0.462),
+                    (0.035, 0.96, x - 0.462, z),
+                    (0.035, 0.96, x + 0.462, z)
+                ]
+                for (edge, spec) in edgeSpecs.enumerated() {
+                    let geometry = SCNBox(width: spec.0, height: 0.004, length: spec.1, chamferRadius: 0)
+                    geometry.materials = [material]
+                    let node = SCNNode(geometry: geometry)
+                    node.name = "overlay_keyboard_\(square)_\(edge)"
+                    node.position = SCNVector3(spec.2, 0.081, spec.3)
+                    root.addChildNode(node)
+                }
+            }
             if overlays.showLegalMoves && overlays.legalTargets.contains(square) {
                 if root.childNode(withName: "piece_\(rank)_\(file)", recursively: false) == nil {
                     let geometry = SCNSphere(radius: 0.13)
