@@ -795,6 +795,129 @@ final class GameModel {
         return true
     }
 
+    @discardableResult
+    func startEngineMatch(_ configuration: EngineMatchSettings) -> Bool {
+        guard (2...20).contains(configuration.games),
+              configuration.minutes.isFinite, (1...60).contains(configuration.minutes),
+              configuration.increment.isFinite, (0...60).contains(configuration.increment) else {
+            engineMatchError = "Choose 2–20 games and a valid time control."
+            return false
+        }
+        #if os(macOS)
+        for side in [configuration.firstEngine, configuration.secondEngine] where side.choice == .external {
+            guard FileManager.default.isExecutableFile(atPath: side.executablePath) else {
+                engineMatchError = "Select an executable UCI engine for each external-engine side."
+                return false
+            }
+        }
+        #else
+        if configuration.firstEngine.choice == .external || configuration.secondEngine.choice == .external {
+            engineMatchError = "External UCI engines are available in the macOS app only."
+            return false
+        }
+        #endif
+
+        if isEngineMatchRunning { stopEngineMatch(message: "Previous match stopped.") }
+        stopAnalysis()
+        preferredEngineMatchSettings = configuration
+        persistEngineMatchSettings()
+        activeEngineMatchSettings = configuration
+        engineMatchGames = []
+        engineMatchProgress = 0
+        engineMatchStartedAt = Date()
+        engineMatchError = nil
+        isEngineMatchRunning = true
+        UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        beginNextEngineMatchGame()
+        return true
+    }
+
+    func stopEngineMatch(message: String = "Match stopped. The current position is saved as a local game.") {
+        guard isEngineMatchRunning else { return }
+        engineCancellation?.cancel()
+        engineCancellation = nil
+        thinkingID += 1
+        gameID += 1
+        isThinking = false
+        isConsideringDraw = false
+        stopClocks()
+        isEngineMatchRunning = false
+        activeEngineMatchSettings = nil
+        isLocalTwoPlayer = true
+        humanColor = .white
+        engineMatchError = message
+        persistGame()
+    }
+
+    private func beginNextEngineMatchGame() {
+        guard let configuration = activeEngineMatchSettings else { return }
+        engineCancellation?.cancel()
+        engineCancellation = nil
+        thinkingID += 1
+        gameID += 1
+        isThinking = false
+        isConsideringDraw = false
+        record = GameRecord()
+        reviewMove(nil)
+        humanColor = .white
+        isLocalTwoPlayer = false
+        flipped = false
+        selected = nil
+        pendingMove = nil
+        premove = nil
+        promotionChoices = nil
+        lastDecision = nil
+        hint = nil
+        drawOfferReply = nil
+        drawOfferedAt = nil
+        timeControl = configuration.timeControl
+        remaining = [.white: timeControl!.seconds, .black: timeControl!.seconds]
+        turnStart = Date()
+        now = Date()
+        persistGame()
+        startClockTask()
+        engineMoveIfNeeded()
+    }
+
+    private func completeEngineMatchGame() {
+        guard let configuration = activeEngineMatchSettings, let result else { return }
+        let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
+        let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "*"
+        let gameReport = EngineMatchGameReport(
+            id: UUID().uuidString,
+            gameNumber: engineMatchProgress + 1,
+            firstEngine: configuration.firstEngine.name,
+            secondEngine: configuration.secondEngine.name,
+            firstEngineColor: firstColor == .white ? "White" : "Black",
+            resultCode: resultToken,
+            playedAt: Date(),
+            pgn: annotatedPGN
+        )
+        engineMatchGames.append(gameReport)
+        engineMatchProgress += 1
+        engineCancellation = nil
+
+        if engineMatchProgress < configuration.games {
+            beginNextEngineMatchGame()
+            return
+        }
+
+        let report = EngineMatchReport(
+            id: UUID().uuidString,
+            startedAt: engineMatchStartedAt ?? Date(),
+            completedAt: Date(),
+            settings: configuration,
+            games: engineMatchGames
+        )
+        engineMatchReports.insert(report, at: 0)
+        if engineMatchReports.count > 50 { engineMatchReports = Array(engineMatchReports.prefix(50)) }
+        latestEngineMatchReport = report
+        persistEngineMatchReports()
+        isEngineMatchRunning = false
+        activeEngineMatchSettings = nil
+        engineMatchError = nil
+    }
+
     func newGame(as color: PieceColor) { startNewGame(as: color, localTwoPlayer: false) }
 
     func newLocalGame() { startNewGame(as: .white, localTwoPlayer: true) }
