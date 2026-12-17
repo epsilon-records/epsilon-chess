@@ -48,6 +48,7 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     #if os(macOS)
     @State private var showingEngineMatches = false
+    @State private var showingEngineGallery = false
     #endif
     @State private var fenInput = Position.startFEN
     @State private var fenError: String?
@@ -138,6 +139,9 @@ struct ContentView: View {
         #if os(macOS)
         .sheet(isPresented: $showingEngineMatches) {
             EngineMatchView()
+        }
+        .sheet(isPresented: $showingEngineGallery) {
+            EngineGalleryView()
         }
         #endif
         .sheet(isPresented: $showingGameLibrary) {
@@ -298,6 +302,7 @@ struct ContentView: View {
                 Button("Game Library…") { showingGameLibrary = true }
                 #if os(macOS)
                 Button("Engine Matches…") { showingEngineMatches = true }
+                Button("Engine Gallery…") { showingEngineGallery = true }
                 #endif
                 Divider()
                 TimeControlPicker(model: model)
