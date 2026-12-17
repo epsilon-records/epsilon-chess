@@ -82,9 +82,10 @@ final class EngineGalleryModel {
                 let candidates = release.assets.filter {
                     let name = $0.name.lowercased()
                     let mac = name.contains("mac") || name.contains("osx") || name.contains("darwin")
-                    let architecture = arch == "arm64"
+                    let universal = name.contains("universal")
+                    let architecture = universal || (arch == "arm64"
                         ? (name.contains("arm64") || name.contains("apple-silicon") || name.contains("m1"))
-                        : (name.contains("x64") || name.contains("x86-64") || name.contains("x86_64"))
+                        : (name.contains("x64") || name.contains("x86-64") || name.contains("x86_64")))
                     return mac && architecture && (name.hasSuffix(".zip") || name.hasSuffix(".tar.gz"))
                 }
                 guard let asset = candidates.first else {
