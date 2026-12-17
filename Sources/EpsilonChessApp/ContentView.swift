@@ -47,7 +47,7 @@ struct ContentView: View {
     @State private var showingOpeningExplorer = false
     @State private var showingGameLibrary = false
     #if os(macOS)
-    @State private var showingEngineMatches = false
+    @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
     #endif
     @State private var fenInput = Position.startFEN
@@ -137,8 +137,8 @@ struct ContentView: View {
                 .frame(minWidth: 360, minHeight: 420)
         }
         #if os(macOS)
-        .sheet(isPresented: $showingEngineMatches) {
-            EngineMatchView()
+        .sheet(isPresented: $showingEngineTournament) {
+            EngineTournamentView()
         }
         .sheet(isPresented: $showingEngineGallery) {
             EngineGalleryView()
@@ -301,7 +301,7 @@ struct ContentView: View {
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
                 #if os(macOS)
-                Button("Engine Matches…") { showingEngineMatches = true }
+                Button("Engine Tournament…") { showingEngineTournament = true }
                 Button("Engine Gallery…") { showingEngineGallery = true }
                 #endif
                 Divider()
