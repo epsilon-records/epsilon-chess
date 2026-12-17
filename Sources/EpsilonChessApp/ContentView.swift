@@ -322,7 +322,7 @@ struct ContentView: View {
                 Button("Play as White") { model.newGame(as: .white) }
                 Button("Play as Black") { model.newGame(as: .black) }
                 Button("Local Two-Player Game") { model.newLocalGame() }
-                Button("Engine Match…") { showingEngineMatch = true }
+                Button("Computer vs Computer…") { showingEngineMatch = true }
                 Button("Import PGN…") { showingPGNImporter = true }
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
@@ -333,6 +333,9 @@ struct ContentView: View {
                 Divider()
                 TimeControlPicker(model: model)
             } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
+            Button { showingEngineMatch = true } label: {
+                toolbarButton("cpu", title: "COMPUTER VS COMPUTER")
+            }
             Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
             Button { showingRepertoire = true } label: { toolbarButton("books.vertical", title: "REPERTOIRE") }
             Menu {

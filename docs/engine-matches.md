@@ -2,7 +2,20 @@
 
 ## Native matches
 
-Choose **Engine Match** in the app to play paired games. Each completed game enters the library, with a separate limit of 200 games. A completed series also produces a standings report.
+1. On the macOS board, click **COMPUTER VS COMPUTER** or **NEW GAME → Computer vs Computer…**.
+2. Select **White** and **Black** separately for game one. Leave both on **Epsilon Engine** for self-play. For an external side choose **External UCI engine** and enter the absolute executable path. Both paths can point to the same executable. You can also use two different paths or mix Epsilon with UCI.
+3. Choose an even game count, base time, increment and opening book preference. Scroll down to **Start engine match**. Colors swap after every game. Each turn uses a fresh native search or UCI process. Each game resets both clocks.
+4. Watch the board or click **Stop Match**. Open **NEW GAME → Game Library…** for individual completed games (a separate 200-game limit). Reopen **Computer vs Computer** for series standings and the latest lesson.
+
+### Local Epsilon self-play
+
+**Learn from completed games** starts enabled. Switch it off between matches to suspend both collection and use. **Reset self-play lessons** clears only this evidence, preserving match reports, archives and the human opening book.
+
+Each Epsilon self-play game that ends on the board contributes one record with its game ID, White’s first move, Black’s reply and the result. The app keeps the latest 200 on this Mac. Stopped, failed and clock-adjudicated games contribute nothing. A completed game still counts if you stop a later one. Only local built-in Epsilon vs Epsilon consults the records. Human games, competitive sessions, external engines, analysis and command-line benchmarks stay independent.
+
+For White at the start and Black after the same first move, count draws plus losses minus wins per legal move. Recheck only the largest positive total (ties use ascending UCI spelling). For example, after a draw with 1.e4 e5 and no other evidence, White rechecks e2e4 and Black rechecks e7e5 after e2e4. The panel previews White and the reply to the latest first move. If the built-in book actually picks a flagged move, Epsilon runs its normal tactical search without the book under the same search limits. The decision summary explains the recheck. Search can keep the move. With the book off, evidence still accumulates but play stays unchanged.
+
+This is a reason to spend search time, not proof that the opening caused the result. Draws encourage exploration. No neural training, forced moves, evaluation bonuses or measured strength gain are implied.
 
 On relaunch or engine failure the app prefers the game saved before autoplay. If there was none, it restores the interrupted board as a local game. Explicitly stopping replaces the saved game with the match position. Resuming the schedule and partial standings is deferred. Recovery does not automatically restart the match.
 
