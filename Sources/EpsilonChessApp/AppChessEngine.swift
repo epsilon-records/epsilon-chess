@@ -98,46 +98,6 @@ struct AppChessEngine: Sendable {
 }
 
 #if os(macOS)
-private final class UCIOutputBuffer: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var pending = ""
-    private var lines: [String] = []
-    private var closed = false
-
-    func append(_ data: Data) {
-        condition.lock()
-        pending += String(decoding: data, as: UTF8.self)
-        while let newline = pending.firstIndex(of: "\n") {
-            let line = String(pending[..<newline]).trimmingCharacters(in: .newlines)
-            lines.append(line)
-            pending.removeSubrange(...newline)
-        }
-        condition.broadcast()
-        condition.unlock()
-    }
-
-    func finish() {
-        condition.lock()
-        if !pending.isEmpty {
-            lines.append(pending)
-            pending = ""
-        }
-        closed = true
-        condition.broadcast()
-        condition.unlock()
-    }
-
-    func nextLine(timeout: TimeInterval) -> String? {
-        condition.lock()
-        defer { condition.unlock() }
-        let deadline = Date().addingTimeInterval(timeout)
-        while lines.isEmpty && !closed {
-            if !condition.wait(until: deadline) { return nil }
-        }
-        return lines.isEmpty ? nil : lines.removeFirst()
-    }
-}
-
 private struct UCIProcessEngine {
     let path: String
     let limits: SearchLimits
