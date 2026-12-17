@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Reject unsupported Stockfish strength anchors before playing."""
+import re
+import subprocess
+import sys
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: check_elo_anchors.py STOCKFISH 'LEVELS'")
+    result = subprocess.run([sys.argv[1]], input="uci\nquit\n", text=True,
+                            capture_output=True, timeout=20, check=True)
+    match = re.search(r"^option name UCI_Elo type spin default \d+ min (\d+) max (\d+)\s*$",
+                      result.stdout, re.MULTILINE)
+    if not match or "option name UCI_LimitStrength type check" not in result.stdout:
+        raise SystemExit("Opponent does not advertise UCI strength limits")
+    low, high = map(int, match.groups())
+    levels = [int(x) for x in sys.argv[2].split()]
+    if not levels or len(set(levels)) != len(levels) or any(x < low or x > high for x in levels):
+        raise SystemExit(f"Invalid anchors {levels}; opponent supports {low}–{high}")
+    print(f"Validated anchors {levels} against Stockfish range {low}–{high}")
+
+if __name__ == "__main__":
+    main()

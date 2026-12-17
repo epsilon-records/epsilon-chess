@@ -1,45 +1,50 @@
 name: Release
 
-# Publish a GitHub Release first (for example, v1.6.0). This workflow then builds
-# both Apple platforms and standalone UCI engines for other chess GUIs.
+# Every main push builds immutable assets from that exact commit.
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - '.github/workflows/release.yml'
       - 'scripts/build-uci-release.sh'
       - 'engine/**'
-  release:
-    types: [published]
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing release tag to build and attach assets to (for example v1.6.0)"
-        required: true
-        default: "v1.6.0"
 
 permissions:
-  contents: write
-
-env:
-  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'pull_request' && 'pr-validation' || github.ref_name) }}
+  contents: read
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        shell: bash
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("engine/Cargo.toml", "rb"))["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version+build.${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
   macos:
     name: Build and test macOS
     runs-on: macos-15
     timeout-minutes: 40
+    needs: version
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Select Xcode
         run: |
@@ -67,7 +72,7 @@ jobs:
 
       - name: Bundle macOS app
         env:
-          VERSION: ${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'pull_request' && '0.0.0' || github.ref_name) }}
+          VERSION: ${{ needs.version.outputs.version }}
           BUILD: ${{ github.run_number }}
         run: |
           VERSION="${VERSION#v}" scripts/bundle-app.sh
@@ -86,11 +91,12 @@ jobs:
     name: Build standalone Linux UCI engine
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: version
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal
@@ -106,82 +112,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  ios:
-    if: github.event_name != 'pull_request'
-    name: Build iOS release archive
-    runs-on: macos-15
-    timeout-minutes: 50
-    steps:
-      - name: Check out release tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.event.release.tag_name || inputs.tag || github.ref_name }}
-
-      - name: Select Xcode and install XcodeGen
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          xcodebuild -version
-          brew install xcodegen
-
-      - name: Build universal Apple engine framework
-        run: scripts/build-engine.sh
-
-      - name: Prepare app icon
-        run: bash scripts/prepare-ios-assets.sh
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build iOS Simulator app
-        run: |
-          xcodebuild -project EpsilonChess.xcodeproj \
-            -scheme EpsilonChess-iOS \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
-
-      - name: Archive iOS app (unsigned)
-        run: |
-          xcodebuild -project EpsilonChess.xcodeproj \
-            -scheme EpsilonChess-iOS \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/EpsilonChess-iOS.xcarchive \
-            EPSILON_ENGINE_SOURCE_REVISION="$(git rev-parse HEAD:engine)" \
-            CODE_SIGNING_ALLOWED=NO archive
-
-      - name: Verify iOS calibration and engine revision metadata
-        run: |
-          ENGINE_REVISION="$(git rev-parse HEAD:engine)"
-          APP_INFO="build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Info.plist"
-          if /usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO" >/dev/null 2>&1; then
-            /usr/libexec/PlistBuddy -c "Set :EpsilonEngineSourceRevision $ENGINE_REVISION" "$APP_INFO"
-          else
-            /usr/libexec/PlistBuddy -c "Add :EpsilonEngineSourceRevision string $ENGINE_REVISION" "$APP_INFO"
-          fi
-          APP_REVISION="$(/usr/libexec/PlistBuddy -c 'Print :EpsilonEngineSourceRevision' "$APP_INFO")"
-          test "$APP_REVISION" = "$ENGINE_REVISION"
-          grep -q "\"engine_source_revision\": \"$ENGINE_REVISION\"" \
-            "build/EpsilonChess-iOS.xcarchive/Products/Applications/Epsilon Chess.app/Frameworks/ChessCore.framework/accuracy-calibration.json"
-
-      - name: Package iOS archive
-        run: |
-          mkdir -p release-assets
-          ditto -c -k --sequesterRsrc --keepParent build/EpsilonChess-iOS.xcarchive \
-            "release-assets/EpsilonChess-${RELEASE_TAG}-iOS-unsigned.xcarchive.zip"
-
-      - name: Upload iOS release package
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-release
-          path: release-assets/EpsilonChess-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}-iOS-unsigned.xcarchive.zip
-          if-no-files-found: error
-          retention-days: 14
 
   publish-assets:
-    if: github.event_name != 'pull_request'
-    name: Attach build outputs to GitHub Release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    name: Publish verified release assets
     runs-on: ubuntu-latest
-    needs: [macos, ios, linux-engine]
+    needs: [version, macos, linux-engine]
+    permissions:
+      contents: write
     steps:
       - name: Download macOS package
         uses: actions/download-artifact@v4
@@ -189,11 +127,6 @@ jobs:
           name: macos-release
           path: release-assets
 
-      - name: Download iOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: ios-release
-          path: release-assets
 
       - name: Download macOS UCI engine
         uses: actions/download-artifact@v4
@@ -211,10 +144,29 @@ jobs:
         working-directory: release-assets
         run: sha256sum * > SHA256SUMS.txt
 
-      - name: Attach packages to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
-          files: |
-            release-assets/*
-          fail_on_unmatched_files: true
+      - name: Publish only after all assets are ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/release-state" 2>/dev/null; then
+            if [[ "$(cat "$RUNNER_TEMP/release-state")" == false ]]; then
+              echo "Immutable release already published."
+              exit 0
+            fi
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "Epsilon Chess $VERSION (${GITHUB_SHA:0:8})" \
+              --notes "Engine and app version $VERSION. Source commit: $GITHUB_SHA. SHA-256 checksums included." \
+              release-assets/*
+          fi
+          latest=false
+          if [[ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
+            latest=true
+          fi
+          gh release edit "$TAG" --draft=false --latest="$latest"

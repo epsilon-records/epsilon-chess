@@ -151,8 +151,7 @@ The **Elo gauntlet** workflow (Actions → Elo gauntlet → Run workflow) plays 
 against Stockfish limited to fixed `UCI_Elo` levels using
 [fastchess](https://github.com/Disservin/fastchess), from 64 balanced openings with colors
 swapped. It fits a rating with a 95% interval and writes it to the run summary. Inputs:
-levels, games per level and time control. About
-200 games per level gives roughly ±40 Elo. Treat the figure as approximate: Stockfish
+levels, games per level and time control. Scheduled runs use 100 games at each of 2000, 2300, 2500, 2700, 2850 and 3000, provided the opponent advertises those UCI limits. Precision depends on outcomes and anchor coverage. Treat the figure as approximate: Stockfish
 calibrated `UCI_Elo` at longer time controls.
 
 ## Development
@@ -187,16 +186,16 @@ Run `scripts/build-engine.sh` again after changing anything under `engine/`. In 
 |---|---|---|
 | Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
 | Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (GitHub-hosted Ubuntu) |
-| Elo gauntlet | manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (GitHub-hosted Ubuntu runner) |
+| Elo gauntlet | weekly Monday 02:17 UTC; manual; smoke test on relevant pull requests | Stockfish strength calibration with fastchess (GitHub-hosted Ubuntu runner) |
 | Engine tournament | manual | configurable Stockfish head-to-head tournament (GitHub-hosted Ubuntu runner) |
 | Strength regression | engine pull requests | paired candidate-versus-baseline match (GitHub-hosted Ubuntu runner) |
-| Release | tag `v*` or manually | macOS application package, checksums and GitHub release |
+| Release | every main push or manually on main | macOS application package, checksums and GitHub release |
 
 Linux engine CI and tournament workflows use GitHub-hosted `ubuntu-24.04` runners. The SwiftUI build uses GitHub-hosted macOS.
 
 See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, artifacts and tournament operations, and [docs/BENCHMARKING.md](docs/BENCHMARKING.md) for rating interpretation and regression policy.
 
-To publish a release: `git tag v1.4.0 && git push origin v1.4.0`, or run **Release** from the Actions tab.
+Every push to `main` builds and tests the app and standalone engines before publishing an immutable GitHub release. The version is read from `engine/Cargo.toml` (currently `0.1.0`); the release tag is `v<version>+build.<commit SHA>`. A manual run on `main` can retry a failed build without moving an existing tag.
 
 ### Contributing
 
