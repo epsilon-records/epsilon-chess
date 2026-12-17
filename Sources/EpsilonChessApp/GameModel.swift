@@ -285,10 +285,13 @@ final class GameModel {
             let comment = ([note] + tags).filter { !$0.isEmpty }.joined(separator: " ")
             if !comment.isEmpty { comments[ply] = comment }
         }
-        return record.exportPGN(
-            headers: ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"],
-            commentsByPly: comments
-        )
+        var headers = ["TimeControl": timeControl?.pgnValue ?? "-", "Annotator": "Epsilon Chess"]
+        if isEngineMatchRunning {
+            headers["Event"] = "Epsilon Chess Engine Match"
+            headers["White"] = engineMatchWhiteName
+            headers["Black"] = engineMatchBlackName
+        }
+        return record.exportPGN(headers: headers, commentsByPly: comments)
     }
 
     private var annotationPositionKey: String {
@@ -636,7 +639,7 @@ final class GameModel {
                 flagFall(mover)
                 return false
             }
-            left = t + (record.moves.count >= 2 ? tc.increment : 0)
+            left = t + ((isEngineMatchRunning || record.moves.count >= 2) ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
         loadPositionAnnotations()
@@ -645,7 +648,7 @@ final class GameModel {
         }
         if let left { remaining[mover] = left }
         if timeControl != nil {
-            turnStart = record.moves.count >= 2 && result == nil ? Date() : nil
+            turnStart = (isEngineMatchRunning || record.moves.count >= 2) && result == nil ? Date() : nil
             now = Date()
         }
         persistGame()
@@ -654,6 +657,8 @@ final class GameModel {
 
     /// `side` ran out of time: stop everything and record the result.
     private func flagFall(_ side: PieceColor) {
+        engineCancellation?.cancel()
+        engineCancellation = nil
         thinkingID += 1
         isThinking = false
         isConsideringDraw = false
@@ -663,6 +668,7 @@ final class GameModel {
         remaining[side] = 0
         record.flagFell(side)
         persistGame()
+        if isEngineMatchRunning { completeEngineMatchGame() }
     }
 
     /// Stops both clocks, charging the side to move for the time used.
@@ -1094,11 +1100,13 @@ final class GameModel {
     }
 
     private func engineMoveIfNeeded() {
-        guard !isLocalTwoPlayer, result == nil, position.sideToMove != humanColor else { return }
+        guard result == nil,
+              isEngineMatchRunning || (!isLocalTwoPlayer && position.sideToMove != humanColor) else { return }
         thinkingID += 1
         let id = thinkingID
         let start = position
-        if settings.learnOpeningMoves,
+
+        if !isEngineMatchRunning, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(
@@ -1116,27 +1124,63 @@ final class GameModel {
             executePremoveIfPossible()
             return
         }
-        var engine = engine
-        if let tc = timeControl, let left = timeLeft(start.sideToMove) {
-            // decide() can take about twice its budget (a search, then a re-score), so it gets half.
-            engine = AppChessEngine(limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
-                                                     useBook: settings.useOpeningBook, playingStyle: settings.playingStyle),
-                                    choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
+
+        var selectedEngine = engine
+        if let matchSettings = activeEngineMatchSettings,
+           let tc = timeControl,
+           let left = timeLeft(start.sideToMove) {
+            let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress)
+            let side = start.sideToMove == firstColor ? matchSettings.firstEngine : matchSettings.secondEngine
+            let budget = max(0.05, tc.engineBudget(remaining: left) / 2)
+            selectedEngine = AppChessEngine(
+                limits: SearchLimits(maxDepth: 64, timeLimit: budget,
+                                     useBook: matchSettings.useOpeningBook,
+                                     playingStyle: settings.playingStyle),
+                choice: side.choice,
+                executablePath: side.executablePath,
+                multiPV: 1
+            )
+        } else if let tc = timeControl, let left = timeLeft(start.sideToMove) {
+            selectedEngine = AppChessEngine(
+                limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
+                                     useBook: settings.useOpeningBook,
+                                     playingStyle: settings.playingStyle),
+                choice: settings.engineChoice,
+                executablePath: settings.externalEnginePath,
+                multiPV: settings.multiPVLines
+            )
         }
+
         let timed = timeControl != nil
+        let cancellation = isEngineMatchRunning ? EngineCancellationToken() : nil
+        engineCancellation = cancellation
         isThinking = true
         Task {
-            let decision = await Task.detached(priority: .userInitiated) { engine.decide(start) }.value
-            // A short pause so the move does not appear instantly; not on the clock.
-            if !timed { try? await Task.sleep(for: .milliseconds(300)) }
+            let decision = await Task.detached(priority: .userInitiated) {
+                selectedEngine.decide(start, cancellation: cancellation)
+            }.value
+            if !timed && !isEngineMatchRunning { try? await Task.sleep(for: .milliseconds(300)) }
             guard id == self.thinkingID, self.position == start else { return }
+            self.engineCancellation = nil
             self.isThinking = false
-            guard let decision else { return }
-            // Explain only a move that was played: one made after the flag fell is refused.
+            guard let decision else {
+                if self.isEngineMatchRunning {
+                    self.stopEngineMatch(message: "An engine failed to return a legal move. The current position was saved.")
+                }
+                return
+            }
             guard self.commit(decision.move) else { return }
             self.lastDecision = decision
             self.hint = nil
-            self.executePremoveIfPossible()
+            if self.isEngineMatchRunning {
+                if self.result != nil {
+                    self.completeEngineMatchGame()
+                } else {
+                    self.engineMoveIfNeeded()
+                }
+            } else {
+                self.executePremoveIfPossible()
+            }
         }
     }
 }
