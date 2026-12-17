@@ -1,6 +1,50 @@
 import ChessCore
 import Foundation
 
+/// Cancellation handle for an in-flight engine search. External UCI processes are
+/// terminated immediately; the built-in search is discarded at its bounded completion.
+final class EngineCancellationToken: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    #if os(macOS)
+    private var process: Process?
+    #endif
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    #if os(macOS)
+    func attach(_ process: Process) {
+        lock.lock()
+        self.process = process
+        let shouldTerminate = cancelled
+        lock.unlock()
+        if shouldTerminate && process.isRunning { process.terminate() }
+    }
+
+    func detach(_ process: Process) {
+        lock.lock()
+        if self.process === process { self.process = nil }
+        lock.unlock()
+    }
+    #endif
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        #if os(macOS)
+        let activeProcess = process
+        #endif
+        lock.unlock()
+        #if os(macOS)
+        if let activeProcess, activeProcess.isRunning { activeProcess.terminate() }
+        #endif
+    }
+}
+
 /// Selects the app's built-in procedure engine or a user-installed UCI engine.
 /// The built-in engine is always available and remains the default.
 struct AppChessEngine: Sendable {
@@ -8,26 +52,31 @@ struct AppChessEngine: Sendable {
     let choice: EngineChoice
     let executablePath: String
     let multiPV: Int
+    var fallbackOnExternalFailure: Bool = true
 
-    func decide(_ position: Position) -> Decision? {
+    func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
+        guard cancellation?.isCancelled != true else { return nil }
         if choice == .external {
             #if os(macOS)
             if !executablePath.isEmpty,
-               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV).decide(position) {
+               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation).decide(position) {
                 return decision
             }
+            guard fallbackOnExternalFailure else { return nil }
             let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
-            if let fallback = ProcedureEngine(limits: limits).decide(position) {
+            if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
                 return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
                                 summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
                                 notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
             }
             return nil
             #else
-            return ProcedureEngine(limits: limits).decide(position)
+            let decision = ProcedureEngine(limits: limits).decide(position)
+            return cancellation?.isCancelled == true ? nil : decision
             #endif
         }
-        return ProcedureEngine(limits: limits).decide(position)
+        let decision = ProcedureEngine(limits: limits).decide(position)
+        return cancellation?.isCancelled == true ? nil : decision
     }
 
     func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
@@ -80,6 +129,7 @@ private struct UCIProcessEngine {
     let path: String
     let limits: SearchLimits
     let multiPV: Int
+    let cancellation: EngineCancellationToken?
 
     func decide(_ position: Position) -> Decision? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
@@ -98,7 +148,9 @@ private struct UCIProcessEngine {
 
         do {
             try process.run()
+            cancellation?.attach(process)
             defer {
+                cancellation?.detach(process)
                 output.fileHandleForReading.readabilityHandler = nil
                 try? input.fileHandleForWriting.write(contentsOf: Data("quit\n".utf8))
                 if process.isRunning { process.terminate() }
@@ -107,6 +159,7 @@ private struct UCIProcessEngine {
             }
 
             func send(_ command: String) throws {
+                guard cancellation?.isCancelled != true else { throw CancellationError() }
                 try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
             }
 
@@ -115,7 +168,7 @@ private struct UCIProcessEngine {
             var multiPVMaximum = 1
             let handshakeDeadline = Date().addingTimeInterval(8)
             var handshakeComplete = false
-            while Date() < handshakeDeadline,
+            while cancellation?.isCancelled != true, Date() < handshakeDeadline,
                   let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow)) {
                 if line.hasPrefix("id name ") { engineName = String(line.dropFirst(8)) }
                 let optionTokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -135,7 +188,7 @@ private struct UCIProcessEngine {
             try send("isready")
             let readyDeadline = Date().addingTimeInterval(8)
             var ready = false
-            while Date() < readyDeadline,
+            while cancellation?.isCancelled != true, Date() < readyDeadline,
                   let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow)) {
                 if line == "readyok" { ready = true; break }
             }
@@ -154,7 +207,7 @@ private struct UCIProcessEngine {
             let searchTimeout = max(30, (limits.timeLimit ?? 0) + 15)
             let searchDeadline = Date().addingTimeInterval(searchTimeout)
             var bestMove: String?
-            while Date() < searchDeadline,
+            while cancellation?.isCancelled != true, Date() < searchDeadline,
                   let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow)) {
                 let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
                 guard let first = tokens.first else { continue }
@@ -178,7 +231,7 @@ private struct UCIProcessEngine {
                     break
                 }
             }
-            guard let uci = bestMove, let move = position.legalMoves().first(where: { $0.uci == uci }) else {
+            guard cancellation?.isCancelled != true, let uci = bestMove, let move = position.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
             }
 
