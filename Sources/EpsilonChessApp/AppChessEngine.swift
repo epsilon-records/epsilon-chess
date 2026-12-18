@@ -218,8 +218,8 @@ private struct UCIProcessEngine {
                     if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
                             lineEvaluation = String(format: "%.2f", cp / 100)
-                        } else if tokens[score + 1] == "mate" {
-                            lineEvaluation = "mate in \(tokens[score + 2])"
+                        } else if tokens[score + 1] == "mate", let moves = Int32(tokens[score + 2]) {
+                            lineEvaluation = uciMateDescription(moves)
                         }
                     }
                     if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {

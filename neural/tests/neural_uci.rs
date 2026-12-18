@@ -91,3 +91,45 @@ fn replay_pilot_and_check_split() {
     assert!(positions[0].is_disjoint(&positions[1]));
     assert_eq!([positions[0].len(), positions[1].len()], [1747, 384]);
 }
+
+#[test]
+fn both_modes_report_signed_mate_moves_and_ordinary_centipawns() {
+    for mode in ["Neural", "Classical"] {
+        let select = format!("setoption name EpsilonEvaluator value {mode}\n");
+        for (fen, depth, distance, best) in [
+            ("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", 2, 1, "g6g7"),
+            ("7k/8/5K2/6Q1/8/8/8/8 b - - 0 1", 4, -1, "h8h7"),
+            ("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1", 4, 2, "d5g8"),
+            ("5rk1/6pp/7N/3Q4/8/8/8/6K1 b - - 0 1", 4, -2, "g8h8"),
+        ] {
+            let out = run(&format!("{select}position fen {fen}\ngo depth {depth}\n"));
+            let last = out
+                .lines()
+                .rev()
+                .find(|line| line.starts_with("info depth "))
+                .unwrap();
+            assert!(last.contains(&format!(" score mate {distance} ")), "{out}");
+            assert!(
+                out.lines().any(|line| line == format!("bestmove {best}")),
+                "{out}"
+            );
+        }
+        let out = run(&format!("{select}position startpos\ngo depth 2\n"));
+        let scores: Vec<_> = out
+            .lines()
+            .filter_map(|line| line.split_once(" score "))
+            .collect();
+        assert!(!scores.is_empty(), "{out}");
+        for (_, score) in scores {
+            let cp: i32 = score
+                .strip_prefix("cp ")
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!(cp.abs() < 29_936, "{out}");
+        }
+    }
+}

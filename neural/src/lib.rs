@@ -185,6 +185,18 @@ use epsilon_engine::{
 };
 use std::sync::{atomic::Ordering, Arc};
 
+const MATE: i32 = 30_000;
+pub const MAX_DEPTH: u32 = 64;
+
+/// Signed moves to mate from the root player's perspective. Only the neural
+/// search uses this scale. A winning line ends on an odd ply, a loss on even.
+pub fn neural_mate_in(score: i32) -> Option<i32> {
+    let plies = MATE.checked_sub(score.checked_abs()?)?;
+    (0..=MAX_DEPTH as i32)
+        .contains(&plies)
+        .then(|| score.signum() * ((plies + 1) / 2))
+}
+
 // This package owns its search so the audited engine has no evaluator hooks.
 struct Search<'a> {
     model: &'a Model,
@@ -216,7 +228,7 @@ impl Search<'_> {
             b.legal_moves()
         };
         if (depth == 0 && !b.has_legal_move()) || (depth > 0 && moves.is_empty()) {
-            return Some(if b.in_check() { -30000 + ply as i32 } else { 0 });
+            return Some(if b.in_check() { -MATE + ply as i32 } else { 0 });
         }
         if ply > 0 && (b.halfmove >= 100 || b.has_insufficient_material() || b.is_repetition()) {
             return Some(0);
@@ -259,7 +271,7 @@ pub fn search(
     mut report: impl FnMut(&SearchLine),
 ) -> Option<Move> {
     let mut best = b.legal_moves().first().copied()?;
-    let depth = limits.max_depth.clamp(1, 64);
+    let depth = limits.max_depth.clamp(1, MAX_DEPTH);
     let Some(model) = model else {
         let mut engine = Searcher::with_table(Arc::new(TranspositionTable::new(1)), control);
         return Some(engine.best_line(b, depth, report).map_or(best, |l| l.mv));
@@ -283,7 +295,7 @@ pub fn search(
             depth: d,
             nodes: s.nodes,
         });
-        if score.abs() >= 29936 {
+        if neural_mate_in(score).is_some() {
             break;
         }
     }

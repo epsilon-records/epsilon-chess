@@ -1,12 +1,28 @@
 //! Minimal single-PV UCI host for the experimental package.
-use epsilon_engine::{eval, search::SearchControl, Board, Limits};
-use epsilon_neural::{search, Model};
+use epsilon_engine::{
+    eval,
+    search::{mate_in, SearchControl},
+    Board, Limits,
+};
+use epsilon_neural::{neural_mate_in, search, Model, MAX_DEPTH};
 use std::{
     io::{self, BufRead},
     sync::{atomic::Ordering, Arc},
     thread,
     time::Duration,
 };
+
+fn score_text(score: i32, neural: bool) -> String {
+    let distance = if neural {
+        neural_mate_in(score)
+    } else {
+        mate_in(score)
+    };
+    match distance {
+        Some(moves) => format!("mate {moves}"),
+        None => format!("cp {score}"),
+    }
+}
 
 #[derive(Default)]
 struct Worker(Option<(Arc<SearchControl>, thread::JoinHandle<()>)>);
@@ -78,11 +94,11 @@ fn main() {
                 let ms = value("movetime").or_else(|| value(clock).map(|t| t / 40));
                 let depth = value("depth")
                     .unwrap_or(if ms.is_some() || rest.contains(&"infinite") {
-                        64
+                        u64::from(MAX_DEPTH)
                     } else {
                         4
                     })
-                    .clamp(1, 64);
+                    .clamp(1, u64::from(MAX_DEPTH));
                 let mut limits = Limits::depth(depth as u32);
                 limits.time = ms.map(|n| Duration::from_millis(n.max(1)));
                 let control = SearchControl::new(&limits);
@@ -94,9 +110,9 @@ fn main() {
                             let ms = c.elapsed_ms().max(1);
                             let pv = l.pv.iter().map(|m| m.uci()).collect::<Vec<_>>().join(" ");
                             println!(
-                                "info depth {} score cp {} nodes {} time {} nps {} pv {}",
+                                "info depth {} score {} nodes {} time {} nps {} pv {}",
                                 l.depth,
-                                l.score,
+                                score_text(l.score, m.is_some()),
                                 l.nodes,
                                 ms,
                                 l.nodes * 1000 / ms,
@@ -120,4 +136,35 @@ fn main() {
         }
     }
     worker.finish(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mate_boundaries_are_specific_to_the_active_search() {
+        for sign in [-1, 1] {
+            for cp in [0, 1, 500, 29_935] {
+                for neural in [true, false] {
+                    assert_eq!(score_text(sign * cp, neural), format!("cp {}", sign * cp));
+                }
+            }
+            assert_eq!(
+                score_text(sign * 29_936, true),
+                format!("mate {}", sign * 32)
+            );
+            assert_eq!(
+                score_text(sign * 29_999, false),
+                format!("cp {}", sign * 29_999)
+            );
+            let threshold = epsilon_engine::search::MATE_THRESHOLD;
+            let cp = sign * (threshold - 1);
+            assert_eq!(score_text(cp, false), format!("cp {cp}"));
+            assert_eq!(
+                score_text(sign * threshold, false),
+                format!("mate {}", sign * 500)
+            );
+        }
+    }
 }
