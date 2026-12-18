@@ -1,0 +1,104 @@
+#if os(macOS)
+import SwiftUI
+import ChessCore
+
+enum GameAction {
+    case match, tournament, gallery, library, importPGN, loadFEN
+    case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
+    case analyze, explore, repertoire, resign
+}
+
+struct GameContext {
+    let model: GameModel
+    let present: (GameAction) -> Void
+}
+
+private struct GameKey: FocusedValueKey {
+    typealias Value = GameContext
+}
+
+extension FocusedValues {
+    var game: GameContext? {
+        get { self[GameKey.self] }
+        set { self[GameKey.self] = newValue }
+    }
+}
+
+struct NewGameChoices: View {
+    let game: GameContext?
+
+    var body: some View {
+        Button("Play as White") { game?.model.newGame(as: .white) }
+            .keyboardShortcut("n")
+        Button("Play as Black") { game?.model.newGame(as: .black) }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+        Button("Local Two-Player Game") { game?.model.newLocalGame() }
+        Button("Computer vs Computer…") { game?.present(.match) }
+    }
+}
+
+@MainActor
+struct GameCommands: Commands {
+    @FocusedValue(\.game) private var game
+    @Bindable private var settings = AppSettings.shared
+    private var model: GameModel? { game?.model }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Group {
+                Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
+                Button("Load FEN Position…") { game?.present(.loadFEN) }
+                Button("Game Library…") { game?.present(.library) }
+                Divider()
+                Button("Export PGN…") { game?.present(.savePGN) }
+                Button("Export FEN…") { game?.present(.saveFEN) }
+                Menu("Share") {
+                    Button("Copy Read-only Replay Link") { game?.present(.replayLink) }
+                    Button("Copy Position Link") { game?.present(.positionLink) }
+                }
+            }.disabled(game == nil)
+        }
+        CommandGroup(after: .pasteboard) {
+            Button("Copy PGN") { game?.present(.copyPGN) }.disabled(game == nil)
+            Button("Copy FEN") { game?.present(.copyFEN) }.disabled(game == nil)
+        }
+        CommandMenu("Game") {
+            NewGameChoices(game: game).disabled(game == nil)
+            if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
+            Divider()
+            Button("Take Back Move") { model?.undo() }
+                .keyboardShortcut("z", modifiers: [.command, .option])
+                .disabled(model?.canUndo != true)
+            Button("Offer Draw") { model?.offerDraw() }
+                .disabled(model?.canOfferDraw != true)
+            Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(model?.canResign != true)
+            Button("Stop Match") { model?.stopEngineMatch() }
+                .disabled(model?.isEngineMatchRunning != true)
+            Divider()
+            Button("Engine Tournament…") { game?.present(.tournament) }.disabled(game == nil)
+            Button("Engine Gallery…") { game?.present(.gallery) }.disabled(game == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Flip Board") { model?.flipped.toggle() }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+                .disabled(game == nil)
+            Picker("Board Perspective", selection: $settings.boardPerspective) {
+                ForEach(BoardPerspective.allCases) { mode in Text(mode.name).tag(mode) }
+            }.pickerStyle(.menu).disabled(game == nil)
+        }
+        CommandMenu("Analysis") {
+            Button("Hint") { model?.requestHint() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(model?.canRequestHint != true)
+            Button("Analyze Game…") { game?.present(.analyze) }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(model?.canOpenAnalysis != true)
+            Divider()
+            Button("Opening Explorer…") { game?.present(.explore) }.disabled(game == nil)
+            Button("Repertoire…") { game?.present(.repertoire) }.disabled(game == nil)
+        }
+    }
+}
+#endif

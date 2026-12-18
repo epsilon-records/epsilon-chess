@@ -22,6 +22,9 @@ struct SettingsView: View {
             computer
                 .tabItem { Label("Computer", systemImage: "cpu") }
         }
+        #if os(macOS)
+        .frame(width: 600, height: 560)
+        #else
         .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : 640)
         .frame(minHeight: 560)
         .padding(.vertical, 12)
@@ -35,6 +38,7 @@ struct SettingsView: View {
             .padding(.vertical, 8)
             .background(.bar)
         }
+        #endif
     }
 
     private var appearance: some View {

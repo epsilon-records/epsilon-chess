@@ -122,6 +122,7 @@ private extension ProcessInfo {
 }
 
 struct EngineGalleryView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var gallery = EngineGalleryModel()
 
     var body: some View {
@@ -129,49 +130,56 @@ struct EngineGalleryView: View {
             Text("Engine Gallery").font(.title2.weight(.semibold))
             Text("Browse open-source UCI chess engines. Download official release archives, then choose their executable in Engine Matches.")
                 .foregroundStyle(.secondary)
-            ForEach(EngineCatalogEntry.entries) { entry in
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(entry.name).font(.headline)
-                    Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
-                    if let path = gallery.installed[entry.id] {
-                        Text("Registered: " + path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    }
-                    HStack {
-                        Button {
-                            gallery.download(entry)
-                        } label: {
-                            Label(gallery.downloading == entry.id ? "Downloading…" : "Download", systemImage: "arrow.down.circle")
-                        }
-                        .disabled(gallery.downloading != nil)
-                        Button("Register executable…") {
-                            let panel = NSOpenPanel()
-                            panel.canChooseDirectories = false
-                            panel.canChooseFiles = true
-                            panel.allowsMultipleSelection = false
-                            if panel.runModal() == .OK, let url = panel.url {
-                                gallery.register(entry, url: url)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(EngineCatalogEntry.entries) { entry in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(entry.name).font(.headline)
+                            Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
+                            if let path = gallery.installed[entry.id] {
+                                Text("Registered: " + path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            HStack {
+                                Button {
+                                    gallery.download(entry)
+                                } label: {
+                                    Label(gallery.downloading == entry.id ? "Downloading…" : "Download", systemImage: "arrow.down.circle")
+                                }
+                                .disabled(gallery.downloading != nil)
+                                Button("Register executable…") {
+                                    let panel = NSOpenPanel()
+                                    panel.canChooseDirectories = false
+                                    panel.canChooseFiles = true
+                                    panel.allowsMultipleSelection = false
+                                    if panel.runModal() == .OK, let url = panel.url {
+                                        gallery.register(entry, url: url)
+                                    }
+                                }
+                                if gallery.installed[entry.id] != nil {
+                                    Button("Remove registration") { gallery.unregister(entry) }
+                                }
+                                Button("Official releases") {
+                                    NSWorkspace.shared.open(entry.releasesURL)
+                                }
                             }
                         }
-                        if gallery.installed[entry.id] != nil {
-                            Button("Remove registration") { gallery.unregister(entry) }
-                        }
-                        Button("Official releases") {
-                            NSWorkspace.shared.open(entry.releasesURL)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Divider()
             }
             if gallery.downloading != nil { ProgressView() }
             Text(gallery.status)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
-            Spacer()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
         }
         .padding(24)
-        .frame(minWidth: 540, minHeight: 470)
+        .frame(minWidth: 660, minHeight: 470)
     }
 }
 #endif

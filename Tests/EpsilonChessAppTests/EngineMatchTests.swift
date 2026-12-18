@@ -114,7 +114,10 @@ final class EngineMatchTests: XCTestCase {
         let model = GameModel(competitive: false, record: GameRecord(), human: .white) { replies.append($0) }
         func playPair(_ settings: EngineMatchSettings, on target: GameModel) throws {
             XCTAssertTrue(target.startEngineMatch(settings))
+            XCTAssertTrue(target.whiteAtBottom)
+            target.flipped.toggle()
             for _ in 0..<2 {
+                XCTAssertFalse(target.whiteAtBottom, "Keep the spectator orientation across games")
                 for uci in moves {
                     let move = try XCTUnwrap(target.position.legalMoves().first { $0.uci == uci })
                     let reply = try XCTUnwrap(replies.popLast())

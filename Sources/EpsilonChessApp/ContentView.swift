@@ -64,7 +64,9 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if !os(macOS)
             header
+            #endif
             if let timeoutMessage = model.timeoutMessage {
                 Label(timeoutMessage, systemImage: "flag.fill")
                     .font(.headline)
@@ -80,7 +82,8 @@ struct ContentView: View {
             #if os(macOS)
             HSplitView {
                 VStack(spacing: 5) {
-                    boardToolbar
+                    header
+                    movePrompt
                     playerStrip
                     openingLineBanner
                     BoardView(model: model)
@@ -126,6 +129,25 @@ struct ContentView: View {
             }
             #endif
         }
+        #if os(macOS)
+        .focusedSceneValue(\.game, presentingDialog ? nil : gameContext)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    NewGameChoices(game: gameContext)
+                } label: { Label("New Game", systemImage: "plus") }
+                .help("New Game")
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
+                    .disabled(!model.canUndo).help("Take Back Move")
+                Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
+                    .help("Flip Board")
+                Button("Analyze Game…", systemImage: "waveform.path.ecg") { present(.analyze) }
+                    .disabled(!model.canOpenAnalysis).help("Analyze Game…")
+            }
+        }
+        #endif
         .background(EpsilonPalette.background.ignoresSafeArea())
         .foregroundStyle(.primary)
         .sheet(isPresented: $showingAnalysis, onDismiss: { model.reviewMove(nil) }) {
@@ -136,9 +158,11 @@ struct ContentView: View {
         } message: {
             Text("In a timed game a resignation cannot be taken back.")
         }
+        #if !os(macOS)
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: AppSettings.shared)
         }
+        #endif
         .sheet(isPresented: $showingRepertoire) {
             OpeningRepertoireView(model: model)
                 .frame(minWidth: 380, minHeight: 440)
@@ -173,6 +197,7 @@ struct ContentView: View {
                         Text(fenError).foregroundStyle(.red)
                     }
                 }
+                .formStyle(.grouped)
                 .navigationTitle("Load Position (FEN)")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -234,10 +259,13 @@ struct ContentView: View {
 
     private var header: some View {
         HStack {
+            #if !os(macOS)
             Text("Epsilon Chess")
                 .font(.title2.weight(.semibold))
             Spacer()
+            #endif
             Text(model.status)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
                 .lineLimit(2)
@@ -252,8 +280,10 @@ struct ContentView: View {
             if model.isEngineMatchRunning {
                 Button("Stop Match") { model.stopEngineMatch() }
             }
+            #if !os(macOS)
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
+            #endif
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -295,20 +325,69 @@ struct ContentView: View {
         .font(.subheadline)
     }
 
-    private func playerBadge(color: PieceColor, name: String, subtitle: String) -> some View {
-        HStack(spacing: 9) {
-            ZStack {
-                Circle().fill(color == .white ? Color.primary.opacity(0.12) : Color.black.opacity(0.55))
-                    .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
-                Image(systemName: "person.fill").font(.system(size: 13)).foregroundStyle(color == .white ? .primary : EpsilonPalette.amber)
-            }.frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.system(size: 13, weight: .semibold))
-                Text(subtitle).font(.system(size: 8, weight: .medium)).tracking(1).foregroundStyle(EpsilonPalette.muted)
+    #if os(macOS)
+    private var presentingDialog: Bool {
+        showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
+        showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
+        showingEngineTournament || showingEngineGallery || showingFileExporter ||
+        model.promotionChoices != nil || importError != nil || exportError != nil
+    }
+
+    private var gameContext: GameContext {
+        GameContext(model: model, present: present)
+    }
+
+    private func present(_ action: GameAction) {
+        switch action {
+        case .match: showingEngineMatch = true
+        case .tournament: showingEngineTournament = true
+        case .gallery: showingEngineGallery = true
+        case .library: showingGameLibrary = true
+        case .importPGN: showingPGNImporter = true
+        case .loadFEN:
+            fenInput = model.position.fen
+            fenError = nil
+            showingFENEditor = true
+        case .savePGN: prepareExport(model.annotatedPGN, filename: "epsilon-chess-game.pgn")
+        case .saveFEN: prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
+        case .copyPGN: copyToClipboard(model.annotatedPGN)
+        case .copyFEN: copyToClipboard(model.position.fen)
+        case .replayLink, .positionLink:
+            let replay = action == .replayLink
+            if let link = shareLink(content: replay ? model.annotatedPGN : model.position.fen,
+                                    key: replay ? "pgn" : "fen") {
+                copyToClipboard(link)
+            } else {
+                exportError = "Could not create the share link."
             }
+        case .analyze:
+            guard model.canOpenAnalysis else { return }
+            showingAnalysis = true
+            if model.moveAnalysis.isEmpty && !model.isAnalyzing { model.startAnalysis() }
+        case .explore:
+            model.beginOpeningExplorer()
+            showingOpeningExplorer = true
+        case .repertoire: showingRepertoire = true
+        case .resign:
+            if settings.confirmResign { confirmingResign = true } else { model.resign() }
         }
     }
 
+    @ViewBuilder private var movePrompt: some View {
+        if let move = model.pendingMove {
+            HStack {
+                Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))")
+                Button("Cancel") { model.cancelPendingMove() }
+                Button("Play") { model.confirmPendingMove() }.buttonStyle(.borderedProminent)
+            }
+        } else if let move = model.premove {
+            HStack {
+                Text("Premove \(Sq.name(move.from)) → \(Sq.name(move.to))")
+                Button("Cancel Premove") { model.cancelPremove() }
+            }
+        }
+    }
+    #else
     private var boardToolbar: some View {
         toolbarControls
             .padding(.horizontal, 2)
@@ -426,6 +505,8 @@ struct ContentView: View {
         }
     }
 
+    #endif
+
     private func shareLink(content: String, key: String) -> String? {
         var components = URLComponents()
         components.scheme = "https"
@@ -453,6 +534,7 @@ struct ContentView: View {
         #endif
     }
 
+    #if !os(macOS)
     private func toolbarButton(_ icon: String, title: String, prominent: Bool = false) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 14, weight: .semibold))
@@ -462,8 +544,10 @@ struct ContentView: View {
         .padding(.horizontal, 11).padding(.vertical, 10)
         .background(prominent ? EpsilonPalette.amber : EpsilonPalette.elevated, in: Capsule())
     }
+    #endif
 }
 
+#if !os(macOS)
 /// Wrap complete controls at the available pane width, keeping native menus and
 /// buttons at their intrinsic sizes instead of compressing their labels.
 private struct BoardToolbarLayout: Layout {
@@ -516,37 +600,46 @@ private struct BoardToolbarLayout: Layout {
     }
 }
 
+#endif
+
 struct SidePanel: View {
     let model: GameModel
 
+    private func clockTitle(_ color: PieceColor) -> String {
+        if model.isEngineMatchRunning { return color == .white ? model.engineMatchWhiteName : model.engineMatchBlackName }
+        if model.isLocalTwoPlayer { return color == .white ? "White" : "Black" }
+        return color == model.humanColor ? "You" : "Epsilon"
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
-                         isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
-                if let hint = model.hint, !model.isReviewing {
-                    DecisionView(title: "Your best move", decision: hint)
+        VStack(spacing: 8) {
+            if model.timeControl != nil {
+                VStack(spacing: 6) {
+                    let top: PieceColor = model.whiteAtBottom ? .black : .white
+                    ClockView(model: model, color: top, title: clockTitle(top))
+                    ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
+                    Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
-                    DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
-                } else if AppSettings.shared.showExplanations {
-                    Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                if model.timeControl != nil {
-                    VStack(spacing: 6) {
-                        let top: PieceColor = model.whiteAtBottom ? .black : .white
-                        ClockView(model: model, color: top, title: top == model.humanColor ? "You" : "Epsilon")
-                        ClockView(model: model, color: top.opposite, title: top.opposite == model.humanColor ? "You" : "Epsilon")
-                        Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                            .font(.caption).foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
+                             isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+                    if let hint = model.hint, !model.isReviewing {
+                        DecisionView(title: "Your best move", decision: hint)
+                    }
+                    if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
+                        DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
+                    } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
+                        Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
-            .padding(8)
         }
-        .scrollIndicators(.visible)
+        .padding(8)
         .frame(maxHeight: .infinity)
     }
 }
@@ -636,16 +729,16 @@ struct DecisionView: View {
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("TOP LINES").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.muted)
+                    Text("Top Lines").font(.subheadline.bold()).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Text("\(variation.rank)").font(.system(size: 9, weight: .bold, design: .monospaced))
+                            Text("\(variation.rank)").font(.system(.caption, design: .monospaced).bold())
                                 .foregroundStyle(EpsilonPalette.amber).frame(width: 12, alignment: .leading)
-                            Text(variation.line).font(.system(size: 9, design: .monospaced))
+                            Text(variation.line).font(.system(.caption, design: .monospaced))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
                             if let score = variation.evaluation {
-                                Text(score).font(.system(size: 9, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                                Text(score).font(.system(.caption, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
                             }
                         }
                     }
@@ -655,21 +748,20 @@ struct DecisionView: View {
                 ForEach(decision.notes) { note in
                     HStack(alignment: .top, spacing: 8) {
                         Text("\(note.step.rawValue)")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .font(.system(.caption, design: .monospaced).bold())
                             .frame(width: 19, height: 19)
                             .background(note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle())
-                            .foregroundStyle(note.decisive ? EpsilonPalette.background : .white)
+                            .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.step.title).font(.system(size: 10, weight: .semibold))
-                            Text(note.text).font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
+                            Text(note.step.title).font(.subheadline.bold())
+                            Text(note.text).font(.body).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
             }
         }
-        .padding(13)
-        .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
+        .padding(8)
     }
 }
 
@@ -681,6 +773,7 @@ struct MoveList: View {
         let quality = qualities[ply]
         let san = sanMoves[ply - 1]
         return Button(san + (quality.map { " " + $0.symbol } ?? "")) { onSelect(ply) }
+            .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
             .help(quality?.explanation ?? san)
             .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
     }
@@ -692,19 +785,19 @@ struct MoveList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Move history").font(.headline)
+                Text("Move History").font(.headline)
                 Spacer()
-                Text("\(sanMoves.count) PLY").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
             }
             HStack(spacing: 8) {
-                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").keyboardShortcut(.leftArrow, modifiers: [.command])
-                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").keyboardShortcut(.rightArrow, modifiers: [.command])
-                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command])
+                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command])
+                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 Spacer()
                 if isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
-            .buttonStyle(.borderless)
+            .controlSize(.small)
             if isReviewing {
                 Button(action: onResume) {
                     Label("Resume Live Game", systemImage: "play.fill")
@@ -714,7 +807,7 @@ struct MoveList: View {
                 .controlSize(.large)
             }
             if sanMoves.isEmpty {
-                Text("The opening move is yours.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+                Text("No moves yet.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -724,11 +817,11 @@ struct MoveList: View {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
                             moveButton(2 * i + 1)
                                 .foregroundStyle(currentPly == 2 * i + 1 ? EpsilonPalette.amber : .primary)
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                             if 2 * i + 1 < sanMoves.count {
                                 moveButton(2 * i + 2)
                                     .foregroundStyle(currentPly == 2 * i + 2 ? EpsilonPalette.amber : .primary)
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.borderless)
                             } else { Text("") }
                         }
                         .font(.system(size: 13, weight: .medium, design: .monospaced))
@@ -746,7 +839,7 @@ struct MoveList: View {
             }
         }
         .padding(8)
-        .background(EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 13))
+
     }
 }
 
@@ -772,7 +865,7 @@ struct ClockView: View {
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
                 .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
-            Text(title).font(.system(size: 10, weight: .medium))
+            Text(title).font(.body).lineLimit(1)
             Spacer()
             if model.flaggedColor == color && model.timeoutMessage != nil {
                 Label("FLAG", systemImage: "flag.fill")
@@ -1050,7 +1143,7 @@ struct OpeningExplorerView: View {
                                     Text(move.uci).font(.caption2.monospaced()).foregroundStyle(.secondary)
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.borderless)
                         }
                     }
                 }
@@ -1347,7 +1440,7 @@ struct GameAnalysisPanel: View {
                                 }
                                 .foregroundStyle(.primary)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.borderless)
                         }
                     }
                     if !keyLessons.isEmpty {
@@ -1443,7 +1536,7 @@ struct GameAnalysisPanel: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                 }
                 Text("Engine estimates at fixed depth 4. Mate scores and positions without comparable numeric evaluations are left unrated; classifications are approximate, not an accuracy score.")
                     .font(.system(size: 9)).foregroundStyle(.secondary)
