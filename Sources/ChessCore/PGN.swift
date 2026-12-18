@@ -71,10 +71,9 @@ public extension GameRecord {
             }
         }
         for (index, san) in sanMoves.enumerated() {
-            let ply = index + (start.sideToMove == .black ? 1 : 0)
-            let number = start.fullmoveNumber + ply / 2
-            if ply.isMultiple(of: 2) { tokens.append("\(number).") }
-            else if index == 0 { tokens.append("\(number)...") }
+            if let number = pgnMoveNumber(atPly: index, lineStart: index == 0) {
+                tokens.append(number)
+            }
             tokens.append(san)
             tokens += pgnAnnotations[index + 1] ?? []
             for variation in variations where variation.startingPly == index ||
@@ -105,6 +104,15 @@ public extension GameRecord {
         return tags + "\n\n" + lines.joined(separator: "\n") + "\n"
     }
 
+    /// Forks retain the original start and the complete path to the branch.
+    /// Count that path even after the native FEN counter saturates.
+    private func pgnMoveNumber(atPly index: Int, lineStart: Bool) -> String? {
+        let ply = index + (start.sideToMove == .black ? 1 : 0)
+        let number = start.fullmoveNumber + ply / 2
+        if ply.isMultiple(of: 2) { return "\(number)." }
+        return lineStart ? "\(number)..." : nil
+    }
+
     /// Replays an alternative from the exact branch point. Invalid or empty branches are omitted.
     private func pgnMovetext(for variation: PGNVariation) -> String? {
         guard variation.startingPly >= 0,
@@ -124,11 +132,8 @@ public extension GameRecord {
             guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
             }
-            let moveNumber = branch.current.fullmoveNumber
-            if branch.current.sideToMove == .white {
-                tokens.append("\(moveNumber).")
-            } else if offset == 0 {
-                tokens.append("\(moveNumber)...")
+            if let number = branch.pgnMoveNumber(atPly: branch.moves.count, lineStart: offset == 0) {
+                tokens.append(number)
             }
             tokens.append(branch.current.san(move))
             guard branch.play(move) else { return nil }
