@@ -30,6 +30,8 @@ struct Game {
     caption: String,
     commentary: bool,
     voice_allowed: bool,
+    voice_mode: String,
+    position_context: String,
     captures: [Vec<String>; 2],
     legend: Vec<[String; 3]>,
     badge: String,
@@ -385,16 +387,21 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .gap(6.)
         .child(controls)
         .child(board(s));
+    // Eligible practice is always untimed. Keep the actual output mode
+    // visible even while the user scrolls through a long recorded line.
+    let header = if g.voice_allowed {
+        format!("Untimed  ·  {}", g.voice_mode)
+    } else {
+        format!("White   {}          Black   {}", g.clocks[0], g.clocks[1])
+    };
     let mut panel = col()
         .size(394., 614.)
         .gap(6.)
         .child(
-            text(format!(
-                "White   {}          Black   {}",
-                g.clocks[0], g.clocks[1]
-            ))
-            .font(rune::TextStyle::new(20., 600.))
-            .color(color(0xffffff)),
+            text(header)
+                .key("game-header")
+                .font(rune::TextStyle::new(20., 600.))
+                .color(color(0xffffff)),
         )
         .child(note(&g.status));
     if let Some(action) = &s.confirm {
@@ -463,7 +470,21 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             g.pieces[sq]
         )));
     }
-    for value in [&g.notice, &g.moves, &g.caption, &g.explanation, &g.analysis] {
+    for value in [&g.notice, &g.moves] {
+        if !value.is_empty() {
+            details = details.child(note(value));
+        }
+    }
+    if !g.position_context.is_empty() {
+        details = details.child(
+            note(&format!(
+                "Displayed position · {}\nStatic centipawns · + favors White",
+                g.position_context
+            ))
+            .key("displayed-position"),
+        );
+    }
+    for value in [&g.caption, &g.explanation, &g.analysis] {
         if !value.is_empty() {
             details = details.child(note(value));
         }
@@ -604,6 +625,10 @@ mod tests {
         s.game.pieces = vec![String::new(); 64];
         s.game.voice_allowed = true;
         s.game.commentary = true;
+        s.game.voice_mode = "Paid cloud voice".into();
+        s.game.position_context = "White has the positional edge.".into();
+        s.game.moves = "e4  e5  Nf3  Nc6  Nxe5  Nxe5".into();
+        s.game.caption = "Move commentary ".repeat(20);
         s.game.captures = [vec!["Black pawn".into(); 8], vec!["White knight".into()]];
         s.game.legend = vec![["??".into(), "Blunder".into(), "Large loss".into()]; 9];
         s.game.analysis = "Recorded move evidence ".repeat(100);
@@ -615,6 +640,11 @@ mod tests {
         assert!(top < rank);
         assert!(rt.find("Silence").is_some());
         assert!(rt.find("move-legend").is_some());
+        let (_, header) = rt.find("game-header").unwrap();
+        let (_, legend) = rt.find("move-legend").unwrap();
+        let (x, position) = rt.find("displayed-position").unwrap();
+        assert!(0. < header && header < legend && legend < position && position < 640.);
+        assert!(file + 7.5 * 72. < x && x < 1024.);
         assert!(rt.find("feedback").is_some());
     }
 }

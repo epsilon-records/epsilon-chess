@@ -79,8 +79,8 @@ as the piece it became. Custom starting material never counts as a capture.
 Under Engine reasoning, expand **Position around** the recorded move for the
 static estimates before and after the reply. Positive centipawns favor White.
 Classical search evaluates positions further down candidate lines. A positive
-search score favors the mover, and Verification records the comparison when
-search overrules the Procedure. A book lookup skips that search. Neither
+search score favors the mover, and Verification can compare choices only
+when both scores were recorded before the search deadline. A book lookup skips that search. Neither
 external nor neural choices imply a classical Procedure explanation.
 
 For UI verification use the macOS Swift validation PR artifact

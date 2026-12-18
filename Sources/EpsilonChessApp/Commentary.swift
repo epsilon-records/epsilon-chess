@@ -90,6 +90,12 @@ final class Commentary {
     private var stopped = false
     private var localVoice = false
 
+    var modeLabel: String {
+        guard enabled else { return "Commentary off" }
+        if cloud != nil { return "Paid cloud voice" }
+        return localVoice ? "Offline voice" : "Captions only"
+    }
+
     static var automatic: Bool {
         UserDefaults.standard.object(forKey: "automaticCommentary") as? Bool ?? true
     }

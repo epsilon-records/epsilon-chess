@@ -38,6 +38,24 @@ def render(name, *args):
         raise RuntimeError(f"Opening missing in {name} render")
 
 
+def check_practice_layout(tree):
+    if tree["viewport"] != [1024, 640]:
+        raise RuntimeError("Expected the minimum 1024 × 640 Rune window")
+    keyed = {item["key"]: item for item in tree["elements"] if "key" in item}
+    if "Offline voice" not in keyed["game-header"]["text"]:
+        raise RuntimeError("The active practice voice is missing")
+    if abs(keyed["First"]["rect"][0] - keyed["a8"]["rect"][0]) > 1:
+        raise RuntimeError("History navigation is off the board edge")
+    for key in ("game-header", "move-legend", "feedback", "Silence"):
+        x, y, width, height = keyed[key]["rect"]
+        if min(x, y) < 0 or min(width, height) <= 0 or x + width > 1024 or y + height > 640:
+            raise RuntimeError(f"Clipped Rune element {key}")
+    _, top, _, height = keyed["feedback"]["rect"]
+    _, y, _, _ = keyed["displayed-position"]["rect"]
+    if not top <= y < top + height:
+        raise RuntimeError("Displayed position is outside the initial feedback viewport")
+
+
 def check_owner(owner, contender):
     print("Launching", owner or "default Rune", flush=True)
     initial = saved()
@@ -104,3 +122,10 @@ if __name__ == "__main__":
             for label in ("White took", "Black took", "Brilliant", "Blunder", "Nxe5"):
                 if label not in tree:
                     raise RuntimeError(f"Rune feedback is missing {label}")
+
+            # Restore on the human turn so the mode is visible without speaking
+            # old moves, launching a search or contacting a provider.
+            practice = dict(version=2, moves=["e2e4", "e7e5"], humanColor=0, isLocalTwoPlayer=False)
+            run("defaults", "write", DOMAIN, "savedCurrentGame", "-data", json.dumps(practice).encode().hex())
+            render("practice")
+            check_practice_layout(json.loads((BUILD / "practice.json").read_text()))

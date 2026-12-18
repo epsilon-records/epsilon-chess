@@ -58,13 +58,23 @@ struct GameAudioPreferences: Codable, Equatable {
     }
 }
 
+@MainActor
+protocol GameTrackPlayer: AnyObject {
+    var volume: Float { get set }
+    var numberOfLoops: Int { get set }
+    func play() -> Bool
+    func stop()
+}
+
+extension AVAudioPlayer: GameTrackPlayer {}
+
 @MainActor @Observable
 final class GameAudio {
     static let shared = GameAudio()
     private static let key = "gameAudio.v1"
     private let defaults: UserDefaults
-    private let playback: (@MainActor (GameTrack, URL, Float) -> Void)?
-    @ObservationIgnored private var players: [GameTrack: AVAudioPlayer] = [:]
+    private let makePlayer: @MainActor (GameTrack, URL) -> (any GameTrackPlayer)?
+    @ObservationIgnored private var players: [GameTrack: any GameTrackPlayer] = [:]
     var preferences: GameAudioPreferences {
         didSet {
             defaults.set(try? JSONEncoder().encode(preferences), forKey: Self.key)
@@ -74,8 +84,11 @@ final class GameAudio {
     var musicActive = false { didSet { update() } }
     var gameVisible = false { didSet { update() } }
 
-    init(defaults: UserDefaults = .standard, playback: (@MainActor (GameTrack, URL, Float) -> Void)? = nil) {
-        self.playback = playback
+    init(defaults: UserDefaults = .standard,
+         makePlayer: @escaping @MainActor (GameTrack, URL) -> (any GameTrackPlayer)? = { _, url in
+             try? AVAudioPlayer(contentsOf: url)
+         }) {
+        self.makePlayer = makePlayer
         self.defaults = defaults
         preferences = defaults.data(forKey: Self.key).flatMap {
             try? JSONDecoder().decode(GameAudioPreferences.self, from: $0)
@@ -92,6 +105,11 @@ final class GameAudio {
         play(track)
     }
 
+    func stopReactions() {
+        players.removeValue(forKey: .laugh)?.stop()
+        players.removeValue(forKey: .applause)?.stop()
+    }
+
     private func update() {
         for track in GameTrack.allCases {
             let level = preferences.level(for: track)
@@ -106,12 +124,7 @@ final class GameAudio {
     }
 
     private func play(_ track: GameTrack) {
-        guard let url = track.url else { return }
-        if let playback {
-            playback(track, url, preferences.level(for: track))
-            return
-        }
-        guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        guard let url = track.url, let player = makePlayer(track, url) else { return }
         player.volume = preferences.level(for: track)
         player.numberOfLoops = track == .music ? -1 : 0
         if player.play() { players[track] = player }

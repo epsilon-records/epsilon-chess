@@ -30,7 +30,7 @@ struct RecordedChoice {
             return "The engine returned \(decision.san) without a Procedure trace. The board estimates cannot tell us why it chose this move."
         }
         if let score = decision.evaluation {
-            return "Epsilon evaluates positions along possible replies. The search reported \(score) for \(decision.san) from the mover’s perspective. Tactics and replies can outweigh an immediate positional gain. Verification below records the actual comparison when search changed the first choice."
+            return "Epsilon evaluates positions along possible replies. The search reported \(score) for \(decision.san) from the mover’s perspective. Tactics and replies can outweigh an immediate positional gain. A comparison with the first choice is available only if verification finished and recorded both scores."
         }
         return "The Procedure checked threats and candidate moves in this position. See its recorded steps below. No deeper search score was recorded for \(decision.san)."
     }

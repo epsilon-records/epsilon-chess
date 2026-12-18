@@ -167,17 +167,18 @@ final class RuneSession {
             coach.append(decision.summary)
             if let choice, hint == nil {
                 coach.append(choice.explanation)
-                if let before = choice.before { coach.append("Before · " + before) }
-                if let after = choice.after { coach.append("After · " + after) }
+                if let before = choice.before { coach.append("Before \(decision.san) · " + before) }
+                if let after = choice.after { coach.append("After \(decision.san) · " + after) }
                 if let verification = decision.notes.first(where: { $0.step == .verification }) {
                     coach.append(verification.text)
                 }
             }
             if !decision.line.isEmpty { coach.append("Line · " + decision.line) }
             if let score = decision.evaluation { coach.append("Mover’s score · " + score) }
-        } else if settings.showExplanations, let position = game.displayedPositionExplanation {
-            coach.append(position)
         }
+        // The player may already have moved again since the recorded decision.
+        // Keep the displayed board independent of that earlier pair of positions.
+        let positionContext = settings.showExplanations ? game.displayedPositionExplanation : nil
         let captures = [PieceColor.white, .black].map { side in
             game.record.captured(by: side, through: ply).map { $0.color.name + " " + $0.kind.name }
         }
@@ -204,6 +205,8 @@ final class RuneSession {
         let state: [String: Any] = [
             "caption": game.permitsCommentary ? game.commentary.caption : "",
             "voice_allowed": game.permitsCommentary,
+            "voice_mode": game.permitsCommentary ? game.commentary.modeLabel : "",
+            "position_context": positionContext ?? "",
             "commentary": game.permitsCommentary && game.commentary.enabled,
             "captures": captures, "legend": legend,
             "badge": quality?.symbol ?? "", "explanation": quality?.explanation ?? "",

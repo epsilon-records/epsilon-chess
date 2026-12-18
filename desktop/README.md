@@ -69,7 +69,11 @@ The accessory panels still use SwiftUI. Settings controls automatic speech, opti
 Rune groups captured pieces by kind for each side at the displayed ply. The
 nine move symbols appear beside their meanings. Scroll below the legend for
 captions, move quality and the recorded decision with position context.
-Use Board for detailed Procedure notes and explicit per-game cloud voice setup. The bundler
+The practice header shows whether commentary is off, captions only, offline
+voice or paid cloud voice. Displayed position describes the board on screen.
+The before and after labels refer to the recorded engine move, even after
+the next human move. Use Board for detailed Procedure notes and explicit
+per-game cloud voice setup. The bundler
 checks packaged audio, calibration and nested signatures. Its ZIP verifier
 checks the host architecture against the Rune library and runs an eight-ply
 match between two copies of the bundled universal UCI engine.
@@ -86,5 +90,7 @@ It plays a local opening, sets known clock values on the resulting save,
 checks that both clients resume the clock, tests contention in both directions
 and forcibly terminates each owner before verifying restoration in Rune.
 The standard ZIP also runs the launch and recovery checks without CLI automation.
-The gameplay workflow captures the opening, restoration and a two-sided capture in feedback.png. These checks do not establish interactive
+The gameplay workflow captures the opening, restoration and a two-sided capture in feedback.png.
+The practice.png render checks the offline voice label and position context
+at 1024 × 640. These checks do not establish interactive
 parity, audio quality, VoiceOver behavior or appearance on physical displays.

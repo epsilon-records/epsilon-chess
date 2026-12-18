@@ -190,13 +190,14 @@ final class GameModel {
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
         }
     }
     #if os(macOS)
     @ObservationIgnored private var reactions = ReactionHistory()
-    @ObservationIgnored var playReaction: @MainActor (GameTrack) -> Void = { GameAudio.shared.react($0) }
+    @ObservationIgnored var reactionAudio = GameAudio.shared
     #endif
     private var qualityHistory = QualityHistory()
     @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
@@ -257,7 +258,7 @@ final class GameModel {
             if let reaction,
                let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
-                self.playReaction(track)
+                self.reactionAudio.react(track)
             }
             #endif
         }

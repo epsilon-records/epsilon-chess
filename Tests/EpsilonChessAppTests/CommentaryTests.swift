@@ -18,6 +18,17 @@ final class CommentaryTests: XCTestCase {
         return try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(book)))
     }
 
+    func testRecordedScoreDoesNotPromiseAnUnfinishedComparison() throws {
+        let note = StepNote(step: .verification, text: "Searched 4 plies.", decisive: false)
+        let decision = Decision(move: move, san: "e4", source: .quiet, summary: "e4",
+                                notes: [note], line: "e4 e5", evaluation: "+0.1")
+        var game = GameRecord()
+        XCTAssertTrue(game.play(move))
+        let explanation = RecordedChoice(decision: decision, before: .start, after: game.current).explanation
+        XCTAssertTrue(explanation.contains("+0.1"))
+        XCTAssertFalse(explanation.contains("records the actual comparison"))
+    }
+
     func testNeuralMoveOnlyDescribesBoardFactsEvenWithStrayProcedureNote() throws {
         let stray = StepNote(step: .fork, text: "PRIVATE", decisive: true)
         let decision = Decision(move: move, san: "e4", source: .neural, summary: "PRIVATE",
@@ -140,7 +151,9 @@ final class CommentaryTests: XCTestCase {
         })
         commentary.call(before: .start, move: move, speaker: .human)
         let old = try XCTUnwrap(commentary.pending)
+        XCTAssertEqual(commentary.modeLabel, "Paid cloud voice")
         commentary.stop()
+        XCTAssertEqual(commentary.modeLabel, "Commentary off")
         await old.value
         XCTAssertTrue(commentary.caption.isEmpty)
         commentary.start(try cloud { _ in throw URLError(.notConnectedToInternet) })
@@ -148,6 +161,7 @@ final class CommentaryTests: XCTestCase {
         await commentary.pending?.value
         XCTAssertTrue(commentary.caption.contains("human player"))
         XCTAssertTrue(commentary.status.contains("local captions only"))
+        XCTAssertEqual(commentary.modeLabel, "Captions only")
     }
 }
 #endif

@@ -39,5 +39,7 @@ jobs:
             build/restored.png
             build/feedback.png
             build/feedback.json
+            build/practice.png
+            build/practice.json
             build/rune.json
             build/restored.json

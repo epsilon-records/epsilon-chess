@@ -64,10 +64,10 @@ final class GameFeedbackTests: XCTestCase {
         keys.forEach { defaults.removeObject(forKey: $0) }
         AppSettings.shared.liveQuality = true
         let imported = GameModel(competitive: false)
-        imported.playReaction = { _ in XCTFail("Replayed imported reaction") }
+        imported.reactionAudio = playbackSpy { _ in XCTFail("Replayed imported reaction") }
         try imported.importPGN(read: { "1. e4 e5 2. Nf3 Nc6 3. Nxe5 {capture} *" }, confirm: { true })
         let restored = GameModel(competitive: false)
-        restored.playReaction = { _ in XCTFail("Replayed restored reaction") }
+        restored.reactionAudio = playbackSpy { _ in XCTFail("Replayed restored reaction") }
         for game in [imported, restored] {
             game.requestDisplayedQuality()
             let deadline = ContinuousClock.now + .seconds(5)
@@ -96,7 +96,7 @@ final class GameFeedbackTests: XCTestCase {
         let capture = try XCTUnwrap(game.current.legalMoves().first { $0.uci == "f3e5" })
         let model = GameModel(competitive: false, record: game, human: .white, requestReply: { finish in finish(nil) })
         model.commentary.start(speak: false)
-        model.playReaction = { _ in XCTFail("Stale reaction after board replacement") }
+        model.reactionAudio = playbackSpy { _ in XCTFail("Stale reaction after board replacement") }
         model.play(capture)
         let session = try XCTUnwrap(model.editorSession)
         let draft = PositionDraft(session.position)

@@ -4,6 +4,37 @@ import ChessCore
 import XCTest
 @testable import EpsilonChessApp
 
+@MainActor
+private final class TrackSpy: GameTrackPlayer {
+    var volume: Float = 0
+    var numberOfLoops = 0
+    let onPlay: () -> Void
+    let onStop: () -> Void
+
+    init(onPlay: @escaping () -> Void, onStop: @escaping () -> Void = {}) {
+        self.onPlay = onPlay
+        self.onStop = onStop
+    }
+
+    func play() -> Bool {
+        XCTAssertGreaterThan(volume, 0)
+        onPlay()
+        return true
+    }
+
+    func stop() { onStop() }
+}
+
+@MainActor
+func playbackSpy(_ record: @escaping @MainActor (GameTrack) -> Void) -> GameAudio {
+    let audio = GameAudio(defaults: UserDefaults(suiteName: UUID().uuidString)!) { track, url in
+        XCTAssertEqual(url.lastPathComponent, track.rawValue + ".wav")
+        return TrackSpy(onPlay: { record(track) })
+    }
+    audio.gameVisible = true
+    return audio
+}
+
 final class GameAudioTests: XCTestCase {
     func testLegendAndCalibration() {
         XCTAssertEqual(MoveLegend.entries.map { MoveQuality.symbol(for: $0.label) },
@@ -50,7 +81,7 @@ final class GameAudioTests: XCTestCase {
         let model = GameModel(competitive: false, record: GameRecord(start: fixture.game.start), human: .white,
                               requestReply: { finish in finish(nil) })
         var cues: [GameTrack] = []
-        model.playReaction = { cues.append($0) }
+        model.reactionAudio = playbackSpy { cues.append($0) }
         model.commentary.start()
         model.play(move)
         XCTAssertTrue(model.commentary.caption.contains("d5 to g8"))
@@ -74,7 +105,7 @@ final class GameAudioTests: XCTestCase {
 
         let competitive = GameModel(competitive: true, record: GameRecord(start: fixture.game.start), human: .white,
                                     requestReply: { finish in finish(nil) })
-        competitive.playReaction = { _ in XCTFail("Competitive reaction") }
+        competitive.reactionAudio = playbackSpy { _ in XCTFail("Competitive reaction") }
         competitive.commentary.start()
         competitive.play(move)
         XCTAssertEqual(competitive.record.moves.count, 1)
@@ -111,7 +142,7 @@ final class GameAudioTests: XCTestCase {
         model.commentary.stop()
         var cues: [GameTrack] = []
         let audio = playbackSpy { cues.append($0) }
-        model.playReaction = { audio.react($0) }
+        model.reactionAudio = audio
         model.play(move)
         XCTAssertEqual(model.record.moves.count, 2)
         let deadline = ContinuousClock.now + .seconds(5)
@@ -122,14 +153,30 @@ final class GameAudioTests: XCTestCase {
     }
 
     @MainActor
-    private func playbackSpy(_ record: @escaping @MainActor (GameTrack) -> Void) -> GameAudio {
-        let audio = GameAudio(defaults: UserDefaults(suiteName: UUID().uuidString)!) { track, url, volume in
-            XCTAssertEqual(url.lastPathComponent, track.rawValue + ".wav")
-            XCTAssertGreaterThan(volume, 0)
-            record(track)
+    func testReplacingGameStopsBothActiveReactionsButLeavesMusicAlone() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var active: Set<GameTrack> = []
+        let audio = GameAudio(defaults: defaults) { track, _ in
+            TrackSpy(onPlay: { active.insert(track) }, onStop: { active.remove(track) })
         }
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        model.reactionAudio = audio
+        audio.preferences.music = true
+        audio.musicActive = true
         audio.gameVisible = true
-        return audio
+        audio.react(.laugh)
+        audio.react(.applause)
+        XCTAssertEqual(active, [.music, .laugh, .applause])
+        model.loadImportedGame(try PGNImporter.importGame("1. e4 e5 *"))
+        XCTAssertEqual(active, [.music])
+        audio.react(.laugh)
+        XCTAssertTrue(active.contains(.laugh))
+        model.newLocalGame()
+        XCTAssertEqual(active, [.music])
+        audio.preferences.muted = true
+        XCTAssertTrue(active.isEmpty)
     }
 
     @MainActor
@@ -148,7 +195,7 @@ final class GameAudioTests: XCTestCase {
         var cues: [GameTrack] = []
         let audio = playbackSpy { cues.append($0) }
         audio.musicActive = true
-        model.playReaction = { audio.react($0) }
+        model.reactionAudio = audio
         model.play(move)
         XCTAssertNotNil(model.result)
         audio.musicActive = model.result == nil
