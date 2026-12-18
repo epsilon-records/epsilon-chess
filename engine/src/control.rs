@@ -53,7 +53,11 @@ impl Board {
             }
         });
         let mut legal_sources = [0; 64];
-        for m in self.clone().legal_moves() {
+        // Making trial moves increments these clocks, but neither affects legality.
+        let mut analysis = self.clone();
+        analysis.halfmove = 0;
+        analysis.fullmove = 1;
+        for m in analysis.legal_moves() {
             legal_sources[m.to()] |= bit(m.from());
         }
         SquareControl {

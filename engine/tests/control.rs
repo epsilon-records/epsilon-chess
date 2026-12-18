@@ -83,3 +83,47 @@ fn repeated_and_color_swapped_maps_match_forward_attacks() {
         }
     }
 }
+
+fn check_counter_snapshot(side: &str, counters: &str) {
+    let position = format!("7k/8/8/8/8/8/8/K7 {side} - -");
+    let fen = format!("{position} {counters}");
+    let board = Board::from_fen(&fen).unwrap();
+    let baseline = Board::from_fen(&format!("{position} 0 1")).unwrap();
+    assert_eq!(board.square_control(), baseline.square_control());
+    assert_eq!(board.to_fen(), fen);
+}
+
+#[test]
+fn max_fullmove_with_black_to_move() {
+    check_counter_snapshot("b", "0 65535");
+}
+
+#[test]
+fn max_halfmove_with_quiet_move() {
+    check_counter_snapshot("w", "65535 1");
+}
+
+#[test]
+fn promotions_share_one_legal_origin() {
+    let mut board = Board::from_fen("7k/P7/8/8/8/8/8/7K w - - 0 1").unwrap();
+    assert_eq!(
+        board
+            .legal_moves()
+            .iter()
+            .filter(|m| m.to() == sq("a8"))
+            .count(),
+        4
+    );
+    assert_eq!(
+        board.square_control().legal_sources[sq("a8")],
+        bit(sq("a7"))
+    );
+}
+
+#[test]
+fn second_blocker_prevents_absolute_pin() {
+    let board = Board::from_fen("k3r3/8/8/4p3/8/2P5/4N3/4K3 w - - 0 1").unwrap();
+    let report = board.square_control();
+    assert_eq!(report.sides[WHITE].pinned, 0);
+    assert_eq!(report.legal_sources[sq("d4")], bit(sq("e2")));
+}
