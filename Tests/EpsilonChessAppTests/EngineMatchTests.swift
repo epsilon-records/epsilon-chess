@@ -95,10 +95,13 @@ final class EngineMatchTests: XCTestCase {
     @MainActor
     func testSelfPlayLifecycleAndNativeRecheck() async throws {
         let defaults = UserDefaults.standard
-        let keys = [SelfPlayLessons.key, "engineMatchSettings.v1", "engineMatchReports.v1"]
+        let keys = [SelfPlayLessons.key, "engineMatchSettings.v1", "engineMatchReports.v1", "timeControl"]
+        let savedClock = AppSettings.shared.timeControlCode
         let saved = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
+        AppSettings.shared.timeControl = nil
         defer {
+            AppSettings.shared.timeControlCode = savedClock
             for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
         }
 
@@ -112,6 +115,7 @@ final class EngineMatchTests: XCTestCase {
         let moves = [opening, "e7e5"] + cycle + cycle
         var replies: [GameModel.ReplyHandler] = []
         let model = GameModel(competitive: false, record: GameRecord(), human: .white) { replies.append($0) }
+        defer { model.newLocalGame() }
         func playPair(_ settings: EngineMatchSettings, on target: GameModel) throws {
             XCTAssertTrue(target.startEngineMatch(settings))
             for _ in 0..<2 {
@@ -136,6 +140,7 @@ final class EngineMatchTests: XCTestCase {
         try playPair(mixed, on: model)
         XCTAssertTrue(model.lessons.games.isEmpty)
         let competitive = GameModel(competitive: true, record: GameRecord(), human: .white) { replies.append($0) }
+        defer { competitive.newLocalGame() }
         try playPair(.defaults(), on: competitive)
         XCTAssertTrue(competitive.lessons.games.isEmpty)
         XCTAssertNil(defaults.data(forKey: SelfPlayLessons.key))
@@ -161,10 +166,26 @@ final class EngineMatchTests: XCTestCase {
                             summary: "", notes: [], line: "", evaluation: nil)
         var engine = AppChessEngine(limits: limits, choice: .epsilon, executablePath: "", multiPV: 1)
         XCTAssertEqual(engine.checked(book, in: .start)?.move, candidate)
-        let next = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        // Supply only the opening suggestion. Use the engine configured by the
+        // new match, and let its normal completion handler commit the recheck.
+        var firstTurn: (AppChessEngine, GameModel.ReplyHandler)?
+        let next = GameModel(competitive: false, record: GameRecord(), human: .white) { selected, finish in
+            if firstTurn == nil { firstTurn = (selected, finish) }
+        }
+        defer { next.newLocalGame() }
         XCTAssertTrue(next.startEngineMatch(.defaults()))
-        engine.reconsiderBookMove = next.matchBookWarning
-        next.stopEngineMatch()
+        let (selected, finish) = try XCTUnwrap(firstTurn)
+        XCTAssertEqual(selected.reconsiderBookMove, candidate)
+        let actual = try XCTUnwrap(selected.checked(book, in: .start))
+        XCTAssertNotEqual(actual.source, .book)
+        XCTAssertTrue(actual.summary.hasPrefix("Self-play:"))
+        finish(actual)
+        XCTAssertEqual(next.record.moves, [actual.move])
+        XCTAssertEqual(next.lastDecision?.summary, actual.summary)
+        next.newLocalGame()
+
+        // At fixed depth the recheck also demonstrably changes the move.
+        engine.reconsiderBookMove = selected.reconsiderBookMove
         let changed = try XCTUnwrap(engine.checked(book, in: .start))
         XCTAssertEqual(changed.move, searched.move)
         XCTAssertNotEqual(changed.move, candidate)
@@ -189,11 +210,13 @@ final class EngineMatchTests: XCTestCase {
             "engineMatchReports.v1",
             "archivedGames.v1",
             "boardAnnotations.v1",
+            "timeControl",
         ]
         let savedDefaults = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
 
         let settings = AppSettings.shared
+        let savedClock = settings.timeControlCode
         let savedSettings = (
             settings.playingStyle,
             settings.soundsEnabled,
@@ -211,12 +234,14 @@ final class EngineMatchTests: XCTestCase {
                 settings.engineChoice,
                 settings.useOpeningBook
             ) = savedSettings
+            settings.timeControlCode = savedClock
             for (key, value) in zip(keys, savedDefaults) {
                 defaults.set(value, forKey: key)
             }
         }
 
         // Preserve production defaults while keeping real native self-play bounded in CI.
+        settings.timeControl = nil
         settings.playingStyle = .beginnerFriendly
         settings.soundsEnabled = false
         settings.liveQuality = false
@@ -295,78 +320,59 @@ final class EngineMatchTests: XCTestCase {
         }
 
         let model = GameModel(competitive: false)
-        defer { model.stopEngineMatch() }
-
-        var reports: [EngineMatchReport] = [try await runNativeMatch(on: model)]
-        var persisted = SelfPlayLessons.load()
+        // Resetting to an untimed game also invalidates any resumed local clock.
+        defer { model.newLocalGame() }
+        let report = try await runNativeMatch(on: model)
+        let persisted = SelfPlayLessons.load()
         XCTAssertTrue(persisted.enabled)
         XCTAssertEqual(persisted.games.count, 2)
-
-        if firstFlaggedOpening(in: persisted) == nil {
-            reports.append(try await runNativeMatch(on: model))
-            persisted = SelfPlayLessons.load()
-            XCTAssertEqual(persisted.games.count, 4)
-        }
-
-        for report in reports {
-            try verifyLegalCompletedBoardGames(in: report, archived: model.archivedGames, lessons: persisted)
-        }
+        try verifyLegalCompletedBoardGames(in: report, archived: model.archivedGames, lessons: persisted)
 
         let relaunched = GameModel(competitive: false)
-        defer { relaunched.stopEngineMatch() }
+        defer { relaunched.newLocalGame() }
         XCTAssertEqual(relaunched.lessons.games.map(\.id), persisted.games.map(\.id))
-        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, reports.last?.id)
+        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, report.id)
         XCTAssertEqual(
             Set(relaunched.archivedGames.filter(\.isMatch).map(\.id)),
-            Set(reports.flatMap { $0.games.map(\.id) })
+            Set(report.games.map(\.id))
         )
 
-        let target = try XCTUnwrap(firstFlaggedOpening(in: relaunched.lessons))
-        XCTAssertTrue(target.game.current.legalMoves().contains(target.move))
-        if target.game.moves.isEmpty {
-            XCTAssertTrue(relaunched.startEngineMatch(matchSettings))
-            XCTAssertEqual(relaunched.matchBookWarning, target.move)
-            relaunched.stopEngineMatch()
-        }
-
-        let engine = AppChessEngine(
-            limits: SearchLimits(maxDepth: 8, timeLimit: 1.0, useBook: true, playingStyle: .beginnerFriendly),
-            choice: .epsilon,
-            executablePath: "",
-            multiPV: 1,
-            fallbackOnExternalFailure: false,
-            reconsiderBookMove: target.move
-        )
-        let flaggedBook = Decision(
-            move: target.move,
-            san: target.game.current.san(target.move),
-            source: .book,
-            summary: "",
-            notes: [],
-            line: "",
-            evaluation: nil
-        )
-        let rechecked = try XCTUnwrap(engine.checked(flaggedBook, in: target.game.current))
-        XCTAssertNotEqual(rechecked.source, .book)
-        XCTAssertTrue(target.game.current.legalMoves().contains(rechecked.move))
-        XCTAssertTrue(rechecked.summary.hasPrefix("Self-play: more losses and draws combined than wins with "))
-        XCTAssertEqual(engine.checked(rechecked, in: target.game.current)?.move, rechecked.move)
-
-        let decided = try XCTUnwrap(engine.decide(target.game.current))
-        XCTAssertTrue(target.game.current.legalMoves().contains(decided.move))
-        if decided.move == target.move {
-            XCTAssertNotEqual(decided.source, .book)
+        // Split wins can leave both balances at zero. The lifecycle test
+        // independently guarantees a recheck using completed repetition draws.
+        if let target = firstFlaggedOpening(in: relaunched.lessons) {
+            let engine = AppChessEngine(
+                limits: SearchLimits(maxDepth: 8, timeLimit: 1.0, useBook: true, playingStyle: .beginnerFriendly),
+                choice: .epsilon,
+                executablePath: "",
+                multiPV: 1,
+                fallbackOnExternalFailure: false,
+                reconsiderBookMove: target.move
+            )
+            let flaggedBook = Decision(
+                move: target.move,
+                san: target.game.current.san(target.move),
+                source: .book,
+                summary: "",
+                notes: [],
+                line: "",
+                evaluation: nil
+            )
+            let rechecked = try XCTUnwrap(engine.checked(flaggedBook, in: target.game.current))
+            XCTAssertNotEqual(rechecked.source, .book)
+            XCTAssertTrue(target.game.current.legalMoves().contains(rechecked.move))
+            XCTAssertTrue(rechecked.summary.hasPrefix("Self-play: more losses and draws combined than wins with "))
+            XCTAssertEqual(engine.checked(rechecked, in: target.game.current)?.move, rechecked.move)
         }
 
         relaunched.enableLessons(false)
-        XCTAssertNil(relaunched.lessons.reconsider(in: target.game))
+        XCTAssertNil(firstFlaggedOpening(in: relaunched.lessons))
         XCTAssertEqual(SelfPlayLessons.load().games.count, persisted.games.count)
         relaunched.resetLessons()
         XCTAssertTrue(SelfPlayLessons.load().games.isEmpty)
-        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, reports.last?.id)
+        XCTAssertEqual(relaunched.latestEngineMatchReport?.id, report.id)
         XCTAssertEqual(
             Set(relaunched.archivedGames.filter(\.isMatch).map(\.id)),
-            Set(reports.flatMap { $0.games.map(\.id) })
+            Set(report.games.map(\.id))
         )
     }
 

@@ -228,10 +228,17 @@ final class GameModel {
 
     /// In-memory games can supply replies without launching a search or saving a session.
     typealias ReplyHandler = @MainActor (Decision?) -> Void
-    @ObservationIgnored private var requestReply: ((@escaping ReplyHandler) -> Void)?
+    @ObservationIgnored private var requestReply: ((AppChessEngine, @escaping ReplyHandler) -> Void)?
 
     convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
                      requestReply: @escaping (@escaping ReplyHandler) -> Void) {
+        self.init(competitive: competitive, record: record, human: human) { _, finish in
+            requestReply(finish)
+        }
+    }
+
+    convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     requestReply: @escaping (AppChessEngine, @escaping ReplyHandler) -> Void) {
         self.init(competitive: competitive, record: record)
         self.humanColor = human
         self.requestReply = requestReply
@@ -1419,7 +1426,7 @@ final class GameModel {
             }
         }
         if let requestReply {
-            requestReply(finish)
+            requestReply(selectedEngine, finish)
             return
         }
         Task {
