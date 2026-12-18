@@ -34,13 +34,13 @@ public enum PGNImportError: LocalizedError, Equatable {
 
 public extension Position {
     /// The native FEN reader defaults missing or unparseable clocks. User input
-    /// must supply both counters and leave room for the engine to advance them.
+    /// must supply both counters within the native unsigned 16-bit range.
     init?(importFEN source: String) {
         let fields = source.split(whereSeparator: \.isWhitespace)
         guard fields.count == 6,
               fields.suffix(2).allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
-              let half = UInt16(fields[4]), half < UInt16.max,
-              let full = UInt16(fields[5]), full > 0, full < UInt16.max else { return nil }
+              UInt16(fields[4]) != nil,
+              let full = UInt16(fields[5]), full > 0 else { return nil }
         self.init(fen: fields.joined(separator: " "))
     }
 }

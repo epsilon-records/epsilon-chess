@@ -86,9 +86,54 @@ final class PGNResultTests: XCTestCase {
         XCTAssertThrowsError(try PGNImporter.importGame(moves + " ep ep"))
     }
 
+    func testMaximumFullmoveSurvivesFENAndPGNRoundTripsAndUndo() throws {
+        let start = try XCTUnwrap(Position(importFEN: "7k/8/8/8/8/8/8/R6K b - - 0 65534"))
+        var game = GameRecord(start: start)
+        let move = try XCTUnwrap(game.current.legalMoves().first { $0.uci == "h8g8" })
+        XCTAssertTrue(game.play(move))
+        let maximum = "6k1/8/8/8/8/8/8/R6K w - - 1 65535"
+        XCTAssertEqual(game.current.fen, maximum)
+        let restored = try XCTUnwrap(Position(importFEN: game.current.fen))
+        XCTAssertEqual(restored.fen, maximum)
+        var replay = try PGNImporter.importGame(game.exportPGN()).game
+        XCTAssertEqual(replay.current.fen, maximum)
+        replay.undo()
+        XCTAssertEqual(replay.current.fen, start.fen)
+
+        // Exercise the maximum in the PGN setup tag as well as in movetext.
+        var continuation = try PGNImporter.importGame(GameRecord(start: restored).exportPGN()).game
+        XCTAssertEqual(continuation.start.fen, maximum)
+        var history: [String] = []
+        for uci in ["a1a2", "g8f8", "a2a3"] {
+            history.append(continuation.current.fen)
+            let next = try XCTUnwrap(continuation.current.legalMoves().first { $0.uci == uci })
+            XCTAssertTrue(continuation.play(next))
+            XCTAssertEqual(continuation.current.fullmoveNumber, 65535)
+        }
+        XCTAssertEqual(continuation.current.halfmoveClock, 4)
+        var reopened = try PGNImporter.importGame(continuation.exportPGN()).game
+        XCTAssertEqual(reopened.current.fen, continuation.current.fen)
+        for previous in history.reversed() {
+            reopened.undo()
+            XCTAssertEqual(reopened.current.fen, previous)
+        }
+    }
+
+    func testMaximumHalfmoveSurvivesFENAndPGNRoundTrips() throws {
+        let fen = "7k/8/8/8/8/8/8/R6K b - - 65535 65535"
+        let start = try XCTUnwrap(Position(importFEN: fen))
+        XCTAssertEqual(start.fen, fen)
+        let game = GameRecord(start: start)
+        let reopened = try PGNImporter.importGame(game.exportPGN()).game
+        XCTAssertEqual(reopened.start.fen, fen)
+        XCTAssertEqual(reopened.current.fen, fen)
+        XCTAssertEqual(reopened.result, game.result)
+    }
+
     func testClocksAreValidatedBeforeNativeDefaults() throws {
         let board = "4k3/8/8/8/8/8/4P3/4K3 w - - "
-        for clocks in ["-1 1", "xx 1", "0 0", "1 -2", "0 +1", "65536 1", "0 65536", "0 1 extra"] {
+        for clocks in ["-1 1", "+0 1", "xx 1", "0 0", "1 -2", "0 +1", "1.5 1", "0 １",
+                       "65536 1", "0 65536", "0", "0 1 extra"] {
             XCTAssertNil(Position(importFEN: board + clocks))
             XCTAssertThrowsError(try PGNImporter.importGame("[FEN \"\(board + clocks)\"]\n*"))
         }
