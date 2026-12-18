@@ -37,6 +37,7 @@ private struct StateJSON: Decodable {
     let result: ResultJSON?
     let adjudicated: Bool
     let position: String
+    let positionExplanation: String?
     let opening: OpeningJSON?
     struct OpeningJSON: Decodable {
         let eco: String
@@ -92,6 +93,8 @@ private func move(uci: String) -> Move? {
 /// A position as the engine sees it, with its legal moves and their algebraic notation.
 public struct Position: Sendable {
     public let fen: String
+    /// Static Procedure context for this board. Absent for finished games.
+    public let positionExplanation: String?
     public let board: [Piece?]
     public let sideToMove: PieceColor
     public let isInCheck: Bool
@@ -104,6 +107,7 @@ public struct Position: Sendable {
 
     fileprivate init(_ s: StateJSON) {
         fen = s.fen
+        positionExplanation = s.positionExplanation
         board = s.board.map { p in
             p.flatMap { j in
                 guard let kind = PieceKind(key: j.kind), let color = PieceColor(key: j.color) else { return nil }
