@@ -172,14 +172,16 @@ struct RuneDesktop {
         let path = Bundle.main.privateFrameworksURL!.appendingPathComponent("libepsilon_desktop.dylib")
         guard let library = dlopen(path.path, RTLD_NOW | RTLD_LOCAL),
               let symbol = dlsym(library, "epsilon_run") else { fatalError(String(cString: dlerror())) }
-        unsafeBitCast(symbol, to: Run.self) { action in
+        let run = unsafeBitCast(symbol, to: Run.self)
+        let callback: Callback = { action in
             MainActor.assumeIsolated {
-                session.dispatch(String(cString: action))
-                guard let data = try? session.snapshot() else { return nil }
-                response = NSString(data: data, encoding: String.Encoding.utf8.rawValue)!
-                return response.utf8String
+                RuneDesktop.session.dispatch(String(cString: action))
+                guard let data = try? RuneDesktop.session.snapshot() else { return nil }
+                RuneDesktop.response = NSString(data: data, encoding: String.Encoding.utf8.rawValue)!
+                return RuneDesktop.response.utf8String
             }
         }
+        run(callback)
     }
 }
 #endif

@@ -6,8 +6,9 @@ base="build/Epsilon Chess.app"
 app="build/Epsilon Chess Rune.app"
 test -x "$base/Contents/MacOS/EpsilonChess"
 export MACOSX_DEPLOYMENT_TARGET=14.0
-cargo build --manifest-path desktop/Cargo.toml --locked --release --target-dir desktop/target
+# Compile the Swift host before the longer Rust build.
 swift build --scratch-path .build/rune -c release --product EpsilonChess -Xswiftc -DRUNE_DESKTOP
+cargo build --manifest-path desktop/Cargo.toml --locked --release --target-dir desktop/target
 bin="$(swift build --scratch-path .build/rune -c release --show-bin-path)"
 if [[ -e "$app" ]]; then
     echo "Run scripts/bundle-app.sh first to refresh the fallback and build directory" >&2
