@@ -51,3 +51,13 @@ jobs:
           path: ${{ runner.temp }}/board-renders/*.png
           retention-days: 7
           if-no-files-found: warn
+      - name: Capture timed game and Game menu
+        if: github.event_name == 'pull_request'
+        run: bash scripts/capture-game-window.sh
+      - name: Save window comparisons
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-game-window
+          path: ${{ runner.temp }}/game-window/
+          retention-days: 7

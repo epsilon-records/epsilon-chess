@@ -208,29 +208,30 @@ struct BoardView: View {
 
     private var annotationControls: some View {
         HStack(spacing: 5) {
-            Button { squareAnnotationMode.toggle(); arrowMode = false; arrowStart = nil } label: {
-                Image(systemName: squareAnnotationMode ? "square.fill" : "square.dashed")
-                    .foregroundStyle(squareAnnotationMode ? Color.white : Color.primary)
-                    .padding(7).background(squareAnnotationMode ? Color.purple : Color.primary.opacity(0.12), in: Circle())
-            }.buttonStyle(.plain).help("Highlight squares").accessibilityLabel("Highlight squares")
-            Button { noteDraft = model.annotationNote; showingNoteEditor = true } label: {
-                Image(systemName: "note.text").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
-            }.buttonStyle(.plain).help("Edit position note").accessibilityLabel("Edit position note")
-            if !model.annotationSquares.isEmpty || !model.annotationArrows.isEmpty || !model.annotationNote.isEmpty {
-                Button { model.clearPositionAnnotations(); arrows.removeAll() } label: {
-                    Image(systemName: "eraser").foregroundStyle(Color.primary).padding(7).background(Color.primary.opacity(0.12), in: Circle())
-                }.buttonStyle(.plain).help("Clear position annotations").accessibilityLabel("Clear position annotations")
+            Toggle("Highlight Squares", systemImage: "square.dashed", isOn: Binding(
+                get: { squareAnnotationMode },
+                set: { squareAnnotationMode = $0; arrowMode = false; arrowStart = nil }
+            ))
+            .help("Highlight squares")
+            Button("Edit Position Note", systemImage: "note.text") {
+                noteDraft = model.annotationNote
+                showingNoteEditor = true
+            }.help("Edit position note")
+            Button("Clear Position Annotations", systemImage: "eraser") {
+                model.clearPositionAnnotations()
+                arrows.removeAll()
             }
-            Button { arrowMode.toggle(); squareAnnotationMode = false; arrowStart = nil } label: {
-                Image(systemName: arrowMode ? "arrow.up.right.circle.fill" : "arrow.up.right.circle")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(arrowMode ? Color.black : Color.primary)
-                    .padding(7)
-                    .background(arrowMode ? Color.orange : Color.primary.opacity(0.12), in: Circle())
-            }.buttonStyle(.plain).help("Draw move arrows")
-                .accessibilityLabel("Draw move arrows")
-                .accessibilityValue(arrowMode ? "On" : "Off")
+            .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && model.annotationNote.isEmpty && arrows.isEmpty)
+            .help("Clear position annotations")
+            Toggle("Draw Move Arrows", systemImage: "arrow.up.right", isOn: Binding(
+                get: { arrowMode },
+                set: { arrowMode = $0; squareAnnotationMode = false; arrowStart = nil }
+            ))
+            .help("Draw move arrows")
         }
+        .toggleStyle(.button)
+        .labelStyle(.iconOnly)
+        .controlSize(.small)
     }
 
     private func moveKeyboardCursor(horizontal: Int, vertical: Int) {

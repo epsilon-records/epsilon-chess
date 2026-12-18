@@ -63,16 +63,6 @@ struct EngineMatchView: View {
                         Text(validationError).foregroundStyle(.red)
                     }
                 }
-                Section {
-                    Button("Start engine match") {
-                        if model.startEngineMatch(draft) {
-                            dismiss()
-                        } else {
-                            validationError = model.engineMatchError
-                        }
-                    }
-                    .disabled(model.isEngineMatchRunning)
-                }
                 if !model.engineMatchReports.isEmpty {
                     Section("Recent match reports") {
                         ForEach(model.engineMatchReports.prefix(5)) { report in
@@ -94,8 +84,18 @@ struct EngineMatchView: View {
             .formStyle(.grouped)
             .navigationTitle("Computer vs Computer")
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Start Match") {
+                        if model.startEngineMatch(draft) {
+                            dismiss()
+                        } else {
+                            validationError = model.engineMatchError
+                        }
+                    }
+                    .disabled(model.isEngineMatchRunning)
                 }
             }
         }

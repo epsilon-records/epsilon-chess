@@ -1229,6 +1229,7 @@ final class GameModel {
 
     /// Analyze an immutable snapshot of the main line. Results never alter the source game.
     func startAnalysis(depth: Int = 4) {
+        guard !competitive || result != nil else { return }
         guard !isAnalyzing else { return }
         estimatedAccuracy = nil
         let sourceGameID = gameID
@@ -1315,8 +1316,14 @@ final class GameModel {
         return Double(trimmed.replacingOccurrences(of: "+", with: ""))
     }
 
+    var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }
+
+    var canOpenAnalysis: Bool {
+        (!competitive || result != nil) && !isEngineMatchRunning && !record.moves.isEmpty && !isThinking && !isConsideringDraw
+    }
+
     func requestHint() {
-        guard isHumanTurn else { return }
+        guard canRequestHint else { return }
         let start = position
         let game = gameID
         let engine = engine
