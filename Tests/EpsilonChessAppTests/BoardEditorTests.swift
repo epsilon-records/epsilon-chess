@@ -66,6 +66,60 @@ final class BoardEditorTests: XCTestCase {
     }
 
     @MainActor
+    func testConfirmationBetweenClockTicks() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        let settings = AppSettings.shared
+        let control = settings.timeControl
+        let sounds = settings.soundsEnabled
+        defer {
+            settings.timeControl = control
+            settings.soundsEnabled = sounds
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        settings.soundsEnabled = false
+        let draft = PositionDraft(.start)
+        for offset in [-0.001, 0.0, 0.001] {
+            settings.timeControl = TimeControl(minutes: 1)
+            let model = GameModel(competitive: false, record: GameRecord())
+            model.newLocalGame()
+            XCTAssertTrue(model.loadExplorerVariation(startFEN: Position.startFEN,
+                prefixMoves: [], continuationMoves: ["e2e4", "e7e5"]))
+            XCTAssertTrue(model.promoteExplorerVariation())
+            let stale = try XCTUnwrap(model.editorSession)
+            // Restart the same line. A late confirmation must neither replace
+            // this new game nor adjudicate it using the earlier session.
+            XCTAssertTrue(model.promoteExplorerVariation())
+            let session = try XCTUnwrap(model.editorSession)
+            let deadline = try XCTUnwrap(session.deadline)
+            XCTAssertFalse(model.playDraft(draft, session: stale, confirmed: true, at: deadline))
+            XCTAssertNil(model.flaggedColor)
+            XCTAssertTrue(model.clockRunning(.white))
+            XCTAssertFalse(model.playDraft(draft, session: session, confirmed: false, at: deadline))
+            XCTAssertNil(model.result)
+            XCTAssertEqual(model.record.moves.count, 2)
+
+            settings.timeControl = nil
+            let accepted = model.playDraft(draft, session: session, confirmed: true,
+                                           at: deadline.addingTimeInterval(offset))
+            XCTAssertEqual(accepted, offset < 0)
+            if offset < 0 {
+                XCTAssertNil(model.result)
+                XCTAssertTrue(model.record.moves.isEmpty)
+            } else {
+                XCTAssertEqual(model.flaggedColor, .white)
+                XCTAssertEqual(model.result?.kind, "timeForfeit")
+                XCTAssertEqual(model.result?.winner, .black)
+                XCTAssertEqual(model.record.moves.count, 2)
+                XCTAssertEqual(model.timeLeft(.white), 0)
+                XCTAssertFalse(model.clockRunning(.white))
+            }
+            XCTAssertFalse(model.playDraft(draft, session: session, confirmed: true, at: deadline))
+        }
+    }
+
+    @MainActor
     func testCompetitiveAndPendingActionsBlockEditing() async throws {
         XCTAssertNil(GameModel(competitive: true, record: GameRecord()).editorSession)
         let settings = AppSettings.shared

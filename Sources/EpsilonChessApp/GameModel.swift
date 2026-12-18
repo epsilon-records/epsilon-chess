@@ -256,23 +256,29 @@ final class GameModel {
         let position: Position
         let live: Position
         let result: GameResult?
+        let deadline: Date?
     }
 
     var editorSession: EditorSession? {
         guard !competitive, !isEngineMatchRunning, !isThinking, !isConsideringDraw,
               !isAnalyzing, promotionChoices == nil, pendingMove == nil, premove == nil else { return nil }
-        return EditorSession(id: gameID, position: position, live: record.current, result: result)
+        return EditorSession(id: gameID, position: position, live: record.current,
+                             result: result, deadline: clockDeadline)
     }
 
     func canContinueEditing(_ session: EditorSession) -> Bool {
         guard let current = editorSession else { return false }
         return session.id == current.id && session.live == current.live &&
-            session.position == current.position && session.result == current.result
+            session.position == current.position && session.result == current.result &&
+            session.deadline == current.deadline
     }
 
-    func playDraft(_ draft: PositionDraft, session: EditorSession, confirmed: Bool) -> Bool {
-        guard confirmed, canContinueEditing(session), case let .success(start) = draft.validate(),
-              start.hasLegalMove else { return false }
+    func playDraft(_ draft: PositionDraft, session: EditorSession, confirmed: Bool,
+                   at confirmation: Date = Date()) -> Bool {
+        // A confirmation can arrive between display ticks. Never apply the
+        // old deadline to a replacement game, even at the same position.
+        guard confirmed, canContinueEditing(session), !adjudicateExpiry(at: confirmation),
+              case let .success(start) = draft.validate(), start.hasLegalMove else { return false }
         loadPosition(start)
         return true
     }
@@ -949,6 +955,19 @@ final class GameModel {
         turnStart = nil
     }
 
+    private var clockDeadline: Date? {
+        guard let turnStart, timeControl != nil, result == nil,
+              let seconds = remaining[record.current.sideToMove] else { return nil }
+        return turnStart.addingTimeInterval(seconds)
+    }
+
+    @discardableResult
+    private func adjudicateExpiry(at instant: Date) -> Bool {
+        guard let deadline = clockDeadline, instant >= deadline else { return false }
+        flagFall(record.current.sideToMove)
+        return true
+    }
+
     /// Ticks the display and ends the game when a flag falls.
     private func startClockTask() {
         let game = gameID
@@ -959,10 +978,7 @@ final class GameModel {
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
-                let side = self.record.current.sideToMove
-                if self.clockRunning(side), let left = self.timeLeft(side), left <= 0 {
-                    self.flagFall(side)
-                }
+                self.adjudicateExpiry(at: self.now)
             }
         }
     }
