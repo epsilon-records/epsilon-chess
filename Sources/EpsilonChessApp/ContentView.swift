@@ -336,9 +336,9 @@ struct ContentView: View {
 
     #if os(macOS)
     private var presentingDialog: Bool {
-        showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
+        editorSession != nil || showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
-        editorSession != nil || showingEngineTournament || showingEngineGallery || showingFileExporter ||
+        showingEngineTournament || showingEngineGallery || showingFileExporter ||
         model.promotionChoices != nil || importError != nil || exportError != nil
     }
 

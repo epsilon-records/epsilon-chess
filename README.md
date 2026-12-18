@@ -31,6 +31,7 @@ The Settings window uses standard forms and saves changes as you make them.
 
 ## Game controls
 
+- **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.

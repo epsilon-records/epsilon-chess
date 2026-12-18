@@ -7,6 +7,7 @@ struct BoardEditor: View {
     let session: GameModel.EditorSession
     @Environment(\.dismiss) private var dismiss
     @State private var draft: PositionDraft
+    @State private var validation: Result<Position, PositionDraft.Invalid>
     @State private var brush: Piece? = Piece(.pawn, .white)
     @State private var confirming = false
     @State private var analysis: String?
@@ -17,11 +18,12 @@ struct BoardEditor: View {
     init(model: GameModel, session: GameModel.EditorSession) {
         self.model = model
         self.session = session
-        _draft = State(initialValue: PositionDraft(session.position))
+        let initial = PositionDraft(session.position)
+        _draft = State(initialValue: initial)
+        _validation = State(initialValue: initial.validate())
     }
 
     var body: some View {
-        let validation = draft.validate()
         let current = model.canContinueEditing(session)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -70,7 +72,11 @@ struct BoardEditor: View {
         }
         .padding(20)
         .frame(width: 766)
-        .onChange(of: draft) { analysis = nil; analyzing = false }
+        .onChange(of: draft) {
+            validation = draft.validate()
+            analysis = nil
+            analyzing = false
+        }
         .task(id: analyzing) {
             guard analyzing, current, case let .success(position) = validation, position.hasLegalMove else { return }
             let decision = await Task.detached(priority: .userInitiated) {
@@ -79,8 +85,8 @@ struct BoardEditor: View {
             guard !Task.isCancelled else { return }
             analyzing = false
             if let decision {
-                analysis = [decision.san, decision.evaluation, decision.line, decision.summary]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                let details: [String?] = [decision.san, decision.evaluation, decision.line, decision.summary]
+                analysis = details.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 analysis = "Epsilon could not analyze this position."
             }
