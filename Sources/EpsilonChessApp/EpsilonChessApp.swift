@@ -4,15 +4,23 @@ import SwiftUI
 import AppKit
 #endif
 
+#if os(macOS)
 #if !RUNE_DESKTOP
+@main
+@MainActor
+enum ShippingDesktop {
+    static func main() {
+        DesktopSession.start()
+        EpsilonChessApp.main()
+    }
+}
+#endif
+#endif
+#if !os(macOS)
 @main
 #endif
 struct EpsilonChessApp: App {
-    #if os(macOS)
-    @State private var model = DesktopSession.openGame()
-    #else
     @State private var model = GameModel(competitive: false)
-    #endif
     @State private var settings = AppSettings.shared
 
     #if os(macOS)

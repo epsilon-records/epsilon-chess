@@ -21,6 +21,10 @@ struct Game {
     marks: Vec<usize>,
     promotions: Vec<String>,
     pending: String,
+    caption: String,
+    commentary: bool,
+    badge: String,
+    explanation: String,
     status: String,
     notice: String,
     clocks: [String; 2],
@@ -159,8 +163,14 @@ fn board(s: &State) -> El {
             } else {
                 0x819f9c
             };
+            let rated = g.last.last() == Some(&sq) && !g.badge.is_empty();
             let label = format!("{id} {p} {}", if legal { "legal target" } else { "" });
-            let tile = el()
+            let label = if rated {
+                format!("{label} {}", g.explanation)
+            } else {
+                label
+            };
+            let mut tile = el()
                 .key(id.clone())
                 .role("button")
                 .label(label)
@@ -197,6 +207,20 @@ fn board(s: &State) -> El {
                         .color(color(0x233d40))
                         .absolute(3., 2.),
                 );
+            if rated {
+                tile = tile.child(
+                    el().size(24., 22.)
+                        .absolute(47., 1.)
+                        .radius(10.)
+                        .fill(color(0x15212b))
+                        .child(
+                            text(g.badge.clone())
+                                .font(rune::TextStyle::new(13., 600.))
+                                .color(color(0xffffff)),
+                        )
+                        .center(),
+                );
+            }
             line = line.child(tile);
         }
         grid = grid.child(line);
@@ -269,7 +293,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         panel = panel
             .child(note("Files and saved games"))
             .child(buttons(&["Open PGN", "Save PGN", "Open FEN", "Save FEN"]))
-            .child(buttons(&["PGN link", "FEN link"]))
+            .child(buttons(&["PGN link", "FEN link", "Captions"]))
             .child(buttons(&["Library", "Board", "Settings", "Play"]))
             .child(note("Match setup, tournaments and engines"))
             .child(buttons(&["Setup", "Event", "Gallery"]))
@@ -301,7 +325,18 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         } else {
             "Arrows move  ·  Enter selects  ·  Esc cancels".into()
         }))
-        .child(note(&g.analysis.chars().take(150).collect::<String>()));
+        .child(note(
+            &if g.commentary {
+                format!("Captions · {}", g.caption)
+            } else if !g.explanation.is_empty() {
+                format!("{} · {}", g.explanation, g.analysis)
+            } else {
+                g.analysis.clone()
+            }
+            .chars()
+            .take(150)
+            .collect::<String>(),
+        ));
     row()
         .w_full()
         .h_full()

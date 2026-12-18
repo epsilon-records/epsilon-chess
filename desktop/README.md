@@ -27,11 +27,16 @@ synchronously and reads owned JSON snapshots. GameModel, ChessCore and the
 native Epsilon engine still validate moves, search, charge clocks, handle
 cancellation and serialize games.
 
-**Quit one client before opening the other.** They share the original bundle
-identifier and defaults. Use the executable paths to disambiguate them.
+**Quit one client before opening the other.** The preview uses
+`com.epsilonrecords.chess.rune-preview` and keeps UI preferences separate.
+Games, archives, match settings and reports, lessons, learned openings,
+annotations and repertoire stay in the shipping `com.epsilonrecords.chess`
+store. Neither client copies or replaces the entire preferences domain.
 For rollback quit Rune and launch
 `"build/Epsilon Chess.app/Contents/MacOS/EpsilonChess"`.
-Both builds acquire an exclusive session lock before restoring the game.
+Both builds acquire a per-user exclusive file lock before UI startup.
+A competing launch activates the owner and exits with status 75. A crash
+releases the lock automatically. Keep the lock file in place.
 Older releases do not participate in this lock. No schema migration or
 downgrade step is required.
 
@@ -48,11 +53,15 @@ accessory panels with the same GameModel. Close Board to return to Rune.
 | Time | Clock cycles presets for the next game. Both clocks display remaining time. | Settings for custom controls |
 | Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Setup for engine choices, clocks and reports, Event for tournaments, Gallery for engine details |
 | Records | Copy and paste PGN or FEN, copy share links, First, Back, Next and Live | Open and Save dialogs, searchable Library |
-| Coaching | Hint, Analyze, Halt, current ply classification and evaluation, engine line and summary | Coach for graphs and move analysis, Board for reasoning, Explorer and Repertoire for openings |
+| Coaching | Hint, Analyze, Halt, destination badge, evaluation, engine line and summary, Tools → Captions for untimed solo practice | Coach for graphs and move analysis, Board for reasoning and optional voice setup, Explorer and Repertoire for openings |
 
 Remaining gaps include in-board drag preview, drawing arrows
 on the Rune board itself, native menu shortcut parity, and VoiceOver validation.
-The accessory panels still use SwiftUI.
+The accessory panels still use SwiftUI. The preview build enables the optional
+audio lifecycle only when GameAudio.swift is present. The music and reaction
+controls and move legend depend on #191. The bundle verifier compares every
+copied MacOS helper with the original, verifies nested signatures and checks
+the extracted resources. A bundled UCI executable depends on #186.
 
 ## Cutover checks
 
@@ -61,7 +70,9 @@ quit, resume in Rune and compare FEN, clocks and PGN. Continue through a
 promotion and replay, then quit and resume in the ordinary client. Compare
 the archive and settings. Check the reverse direction, invalid PGN, flag fall,
 keyboard and VoiceOver, queuing during search and stopping a match.
-CI scripts a local opening on a disposable runner, checks the rendered move
-list, launches both packages and checks restoration in Rune. Swift tests
-exercise an additional move after each handoff. These checks do not establish
-interactive parity, clock accuracy or VoiceOver behavior.
+CI enables Rune's release tooling only for the disposable test build.
+It plays a local opening, sets known clock values on the resulting save,
+checks that both clients resume the clock, tests contention in both directions
+and forcibly terminates each owner before verifying restoration in Rune.
+The workflow captures both renders. These checks do not establish interactive
+parity, audio quality, VoiceOver behavior or appearance on physical displays.

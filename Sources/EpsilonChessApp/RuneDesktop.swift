@@ -42,7 +42,12 @@ final class RuneSession {
         } catch { notice = error.localizedDescription }
     }
 
-    init(_ game: GameModel) { self.game = game }
+    private var qualityEnabled = AppSettings.shared.liveQuality
+
+    init(_ game: GameModel) {
+        self.game = game
+        game.requestDisplayedQuality()
+    }
 
     func dispatch(_ action: String) {
         if action.isEmpty { return }
@@ -88,6 +93,10 @@ final class RuneSession {
         case "Back": game.reviewMove(max(0, ply - 1))
         case "Next": game.reviewMove(min(game.record.moves.count, ply + 1))
         case "Live": game.reviewMove(nil)
+        case "Captions":
+            if game.commentary.enabled { game.commentary.stop() }
+            else if game.permitsCommentary { game.commentary.start() }
+            else { notice = "Captions require untimed solo practice." }
         case "Hint": game.requestHint()
         case "Analyze": game.startAnalysis()
         case "Halt": game.stopAnalysis()
@@ -140,7 +149,19 @@ final class RuneSession {
             guard let piece else { return "" }
             return piece.color.name + " " + piece.kind.name
         }
+        #if RUNE_GAME_AUDIO
+        let playing = game.result == nil && !game.isReviewing
+        if GameAudio.shared.gameVisible != playing { GameAudio.shared.gameVisible = playing }
+        #endif
+        if qualityEnabled != AppSettings.shared.liveQuality {
+            qualityEnabled = AppSettings.shared.liveQuality
+            game.qualityPreferenceChanged()
+        }
+        let quality = game.displayedQuality
         let state: [String: Any] = [
+            "caption": game.permitsCommentary ? game.commentary.caption : "",
+            "commentary": game.commentary.enabled,
+            "badge": quality?.symbol ?? "", "explanation": quality?.explanation ?? "",
             "marks": game.annotationSquares.sorted(), "pieces": pieces, "white": game.whiteAtBottom,
             "selected": game.selected ?? -1, "targets": game.legalTargets.sorted(),
             "last": game.lastMove.map { [$0.from, $0.to] } ?? [],
@@ -164,11 +185,12 @@ final class RuneSession {
 struct RuneDesktop {
     typealias Callback = @convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>?
     typealias Run = @convention(c) (Callback) -> Void
-    static let session = RuneSession(DesktopSession.openGame())
+    static let session = RuneSession(GameModel(competitive: false))
     // Borrowed by Rune only until the next synchronous call on the UI thread.
     static var response: NSString = ""
 
     static func main() {
+        DesktopSession.start()
         let path = Bundle.main.privateFrameworksURL!.appendingPathComponent("libepsilon_desktop.dylib")
         guard let library = dlopen(path.path, RTLD_NOW | RTLD_LOCAL),
               let symbol = dlsym(library, "epsilon_run") else { fatalError(String(cString: dlerror())) }

@@ -236,7 +236,7 @@ final class GameModel {
         preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
-        if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
+        if let data = UserDefaults.chessData.data(forKey: "boardAnnotations.v1"),
            let saved = try? JSONDecoder().decode([String: BoardPositionAnnotation].self, from: data) {
             annotationsByPosition = saved
         }
@@ -264,25 +264,25 @@ final class GameModel {
     }
 
     private static func readArchivedGames() -> [ArchivedGame] {
-        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
+        guard let data = UserDefaults.chessData.data(forKey: "archivedGames.v1"),
               let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
         return entries.sorted { $0.playedAt > $1.playedAt }
     }
 
     private static func readEngineMatchSettings() -> EngineMatchSettings? {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+        guard let data = UserDefaults.chessData.data(forKey: "engineMatchSettings.v1") else { return nil }
         return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
     }
 
     private static func readEngineMatchReports() -> [EngineMatchReport] {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchReports.v1"),
+        guard let data = UserDefaults.chessData.data(forKey: "engineMatchReports.v1"),
               let reports = try? JSONDecoder().decode([EngineMatchReport].self, from: data) else { return [] }
         return reports.sorted { $0.completedAt > $1.completedAt }
     }
 
     private func persistEngineMatchSettings() {
         guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
-        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+        UserDefaults.chessData.set(data, forKey: "engineMatchSettings.v1")
     }
 
     private func persistEngineMatchReports() {
@@ -290,12 +290,12 @@ final class GameModel {
             storageError = "Engine match reports could not be saved."
             return
         }
-        UserDefaults.standard.set(data, forKey: "engineMatchReports.v1")
+        UserDefaults.chessData.set(data, forKey: "engineMatchReports.v1")
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
     private func restoreSavedGame() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.chessData
         guard let data = defaults.data(forKey: "savedCurrentGame") ?? defaults.data(forKey: "interruptedMatch.v1"),
               let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
               (saved.version == 1 || saved.version == 2),
@@ -325,7 +325,7 @@ final class GameModel {
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
         guard requestReply == nil else { return }
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.chessData
         if isEngineMatchRunning {
             if record.result != nil {
                 if archiveCompletedGame() { defaults.removeObject(forKey: "interruptedMatch.v1") }
@@ -337,7 +337,7 @@ final class GameModel {
             defaults.removeObject(forKey: "interruptedMatch.v1")
         }
         if record.result != nil, archiveCompletedGame() {
-            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+            UserDefaults.chessData.removeObject(forKey: "savedCurrentGame")
             return
         }
         let snapshot = SavedGame(
@@ -384,7 +384,7 @@ final class GameModel {
             storageError = "Completed game could not be encoded for storage."
             return false
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        UserDefaults.chessData.set(data, forKey: "archivedGames.v1")
         archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
         return true
@@ -396,7 +396,7 @@ final class GameModel {
             storageError = "The game library could not be updated."
             return
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        UserDefaults.chessData.set(data, forKey: "archivedGames.v1")
         archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
     }
@@ -446,7 +446,7 @@ final class GameModel {
             note: annotationNote
         )
         guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
-        UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
+        UserDefaults.chessData.set(data, forKey: "boardAnnotations.v1")
     }
 
     func toggleAnnotationSquare(_ square: Int) {
@@ -1096,7 +1096,7 @@ final class GameModel {
         matchHeaders = [:]
         humanColor = .white
         engineMatchError = message
-        if restorePriorGame, UserDefaults.standard.data(forKey: "savedCurrentGame") != nil {
+        if restorePriorGame, UserDefaults.chessData.data(forKey: "savedCurrentGame") != nil {
             timeControl = nil
             remaining = [:]
             flaggedColor = nil

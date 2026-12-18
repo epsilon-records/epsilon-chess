@@ -1,9 +1,72 @@
 #if os(macOS)
 import ChessCore
 import XCTest
+import Darwin
 @testable import EpsilonChessApp
 
 final class RuneSessionTests: XCTestCase {
+    @MainActor
+    func testExclusiveWriterReleasesWithoutUnlinking() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let first = try DesktopSession.acquire(at: path)
+        XCTAssertThrowsError(try DesktopSession.acquire(at: path)) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .EAGAIN)
+        }
+        XCTAssertEqual(close(first), 0)
+        let second = try DesktopSession.acquire(at: path)
+        XCTAssertEqual(close(second), 0)
+    }
+
+    @MainActor
+    func testLocalCaptionsRespectPracticeRestrictions() async throws {
+        let forbidden = GameModel(competitive: true, record: GameRecord())
+        RuneSession(forbidden).dispatch("Captions")
+        XCTAssertFalse(forbidden.commentary.enabled)
+        let game = GameModel(competitive: false, record: GameRecord(), human: .white, requestReply: { _ in })
+        let session = RuneSession(game)
+        XCTAssertFalse(game.commentary.enabled)
+        session.dispatch("Captions")
+        game.play(try XCTUnwrap(game.position.legalMoves().first { $0.uci == "e2e4" }))
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: session.snapshot()) as? [String: Any])
+        XCTAssertTrue((state["caption"] as? String)?.contains("e2 to e4") == true)
+        session.dispatch("Captions")
+        XCTAssertFalse(game.commentary.enabled)
+        XCTAssertTrue(game.commentary.caption.isEmpty)
+    }
+
+    @MainActor
+    func testReviewBadgeAndPlaybackFollowVisiblePly() async throws {
+        let settings = AppSettings.shared
+        let live = settings.liveQuality
+        defer { settings.liveQuality = live }
+        settings.liveQuality = true
+        let record = try PGNImporter.importGame("1. e4 e5 *").game
+        let session = RuneSession(GameModel(competitive: false, record: record))
+        #if RUNE_GAME_AUDIO
+        let audio = GameAudio.shared
+        let playing = audio.gameVisible
+        defer { audio.gameVisible = playing }
+        _ = try session.snapshot()
+        XCTAssertTrue(audio.gameVisible)
+        #endif
+        session.dispatch("Back")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while session.game.displayedQuality == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: session.snapshot()) as? [String: Any])
+        XCTAssertEqual(state["badge"] as? String, session.game.displayedQuality?.symbol)
+        XCTAssertTrue((state["explanation"] as? String)?.contains("Book") == true)
+        XCTAssertEqual((state["last"] as? [Int])?.last, Sq.parse("e4"))
+        #if RUNE_GAME_AUDIO
+        XCTAssertFalse(audio.gameVisible)
+        #endif
+        settings.liveQuality = false
+        let hidden = try XCTUnwrap(JSONSerialization.jsonObject(with: session.snapshot()) as? [String: Any])
+        XCTAssertEqual(hidden["badge"] as? String, "")
+    }
+
     @MainActor
     func testBoardPremoveReplayAndPGN() async throws {
         let settings = AppSettings.shared

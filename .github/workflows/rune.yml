@@ -6,6 +6,7 @@ on:
       - 'Sources/**'
       - 'Tests/EpsilonChessAppTests/**'
       - 'scripts/bundle*.sh'
+      - 'scripts/check-rune-mac.py'
       - '.github/workflows/rune.yml'
   workflow_dispatch:
 permissions:
@@ -18,31 +19,27 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
       - run: scripts/build-engine.sh
-      - run: swift test --filter RuneSessionTests
+      - run: |
+          if [[ -f Sources/EpsilonChessApp/GameAudio.swift ]]; then
+            swift test -Xswiftc -DRUNE_GAME_AUDIO --filter 'RuneSessionTests|CommentaryTests|GameAudioTests'
+          else
+            swift test --filter 'RuneSessionTests|CommentaryTests'
+          fi
       - run: scripts/bundle-app.sh
       - run: scripts/bundle-rune.sh
-      - name: Render packaged Rune app and verify both native windows
-        run: |
-          rune="build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess"
-          "$rune" --script desktop/gameplay.json --at 1.5 --tree build/played.json --snap build/rune.png
-          grep -qF 'e4  e5' build/played.json
-          test -s build/rune.png
-          for app in "Epsilon Chess Rune" "Epsilon Chess"; do
-            "build/$app.app/Contents/MacOS/EpsilonChess" &
-            pid=$!
-            sleep 7
-            kill -0 "$pid"
-            swift -e '
-              import CoreGraphics
-              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]
-              precondition(windows.contains { ($0["kCGWindowOwnerPID"] as? Int) == Int(CommandLine.arguments[1]) && ($0["kCGWindowLayer"] as? Int) == 0 })
-            ' "$pid"
-            kill "$pid"
-            wait "$pid" || true
-          done
-          "$rune" --tree build/restored.json
-          grep -qF 'e4  e5' build/restored.json
+        env:
+          RUNE_TEST_TOOLING: "1"
+      - name: Play, check both windows, reject competing writers and recover after crashes
+        timeout-minutes: 6
+        env:
+          CHECK_RUNNER: ${{ runner.environment }}
+        run: python3 scripts/check-rune-mac.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: rune-render
-          path: build/rune.png
+          path: |
+            build/rune.png
+            build/restored.png
+            build/rune.json
+            build/restored.json

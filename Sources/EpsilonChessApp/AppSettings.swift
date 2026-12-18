@@ -234,7 +234,7 @@ final class LearnedOpeningBookStore {
     private(set) var book: LearnedOpeningBook
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: "learnedOpeningBook.v1"),
+        if let data = UserDefaults.chessData.data(forKey: "learnedOpeningBook.v1"),
            let decoded = try? JSONDecoder().decode(LearnedOpeningBook.self, from: data) {
             book = decoded
         } else {
@@ -261,6 +261,6 @@ final class LearnedOpeningBookStore {
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(book) else { return }
-        UserDefaults.standard.set(data, forKey: "learnedOpeningBook.v1")
+        UserDefaults.chessData.set(data, forKey: "learnedOpeningBook.v1")
     }
 }
