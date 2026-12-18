@@ -41,6 +41,8 @@ jobs:
         run: |
           cargo build --locked --release --manifest-path engine/Cargo.toml
           cargo build --locked --release --manifest-path /tmp/epsilon-baseline/engine/Cargo.toml
+      - name: Verify classical candidate and record evidence
+        run: python3 scripts/audit_classical.py --binary engine/target/release/epsilon-engine --require-clean --evidence-out games/classical-audit.json
       - name: Install pinned fastchess
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
@@ -52,7 +54,7 @@ jobs:
           fastchess \
             -engine cmd="$PWD/engine/target/release/epsilon-engine" name=Candidate \
             -engine cmd="/tmp/epsilon-baseline/engine/target/release/epsilon-engine" name=Baseline \
-            -each tc=2+1 \
+            -each option.OwnBook=false tc=2+1 \
             -openings file=scripts/openings.epd format=epd order=random \
             -rounds "$REGRESSION_ROUNDS" -games 2 -repeat \
             -concurrency 2 -recover \

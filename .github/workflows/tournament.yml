@@ -42,6 +42,8 @@ jobs:
         run: rustup toolchain install stable --profile minimal
       - name: Build engine
         run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Verify classical candidate and record evidence
+        run: python3 scripts/audit_classical.py --binary engine/target/release/epsilon-engine --require-clean --evidence-out games/classical-audit.json
       - name: Install Stockfish
         run: |
           sudo apt-get update
