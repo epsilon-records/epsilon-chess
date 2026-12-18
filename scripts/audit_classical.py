@@ -42,7 +42,7 @@ FORBIDDEN_SOURCE_PATTERNS = [
     ("dynamic_loading", re.compile(r"\b(?:libloading|dlopen|dlsym|LoadLibrary[AW]?)\b")),
     ("neural_dependency", re.compile(r"\b(?:nnue|onnxruntime|ort|candle_core|candle_nn|tch|burn|tflite|safetensors)\b", re.IGNORECASE)),
     ("neural_loader", re.compile(r"\b(?:load_net|eval_net|neural_eval|neural_policy|nnue_eval)\b", re.IGNORECASE)),
-    ("tablebase_hook_assigned", re.compile(r"\btb_probe\s*[:=]\s*Some\b")),
+    ("tablebase_hook_assigned", re.compile(r"\btb_probe\s*[:=]\s*(?:(?:std|core)\s*::\s*option\s*::\s*)?(?:Option\s*::\s*)?Some\b")),
 ]
 FORBIDDEN_SRC_ONLY_PATTERNS = [
     ("runtime_asset_loading", re.compile(r"\b(?:File::open|fs::read(?:_to_string)?|read_to_end)\b")),
@@ -198,14 +198,13 @@ def audit_sources(engine_dir: Path) -> dict:
             include_strs.append(target)
             if rel != "src/book.rs" or target not in EXPECTED_INCLUDE_STRS:
                 violations.append(f"{rel}: unapproved include_str! target {target!r}")
-        for line_no, line in enumerate(stripped.splitlines(), 1):
-            for rule, pattern in FORBIDDEN_SOURCE_PATTERNS:
-                if pattern.search(line):
-                    violations.append(f"{rel}:{line_no}: forbidden pattern ({rule})")
-            if rel.startswith("src/"):
-                for rule, pattern in FORBIDDEN_SRC_ONLY_PATTERNS:
-                    if pattern.search(line):
-                        violations.append(f"{rel}:{line_no}: forbidden pattern ({rule})")
+        rules = FORBIDDEN_SOURCE_PATTERNS
+        if rel.startswith("src/"):
+            rules = rules + FORBIDDEN_SRC_ONLY_PATTERNS
+        for rule, pattern in rules:
+            for match in pattern.finditer(stripped):
+                line_no = stripped.count("\n", 0, match.start()) + 1
+                violations.append(f"{rel}:{line_no}: forbidden pattern ({rule})")
 
     if violations:
         raise ValueError("Source audit failed:\n  - " + "\n  - ".join(violations))
@@ -272,6 +271,29 @@ def verify_eval_json_invariants(payload: dict) -> None:
         raise ValueError(f"Side-to-move eval mismatch: {expected_stm} vs {payload['sideToMoveEval']}")
 
 
+def verify_mirror(expected_fen: str, orig: dict, flipped: dict) -> None:
+    """Derive the expected flip from the input, independently of UCI output."""
+    board, turn, rights, ep, half, full = expected_fen.split()
+    ranks = "/".join(reversed(board.swapcase().split("/")))
+    castling = "".join(c for c in "KQkq" if c in rights.swapcase()) or "-"
+    target = "-" if ep == "-" else f"{ep[0]}{9 - int(ep[1])}"
+    other = "b" if turn == "w" else "w"
+    mirrored = f"{ranks} {other} {castling} {target} {half} {full}"
+    sides = {"w": "white", "b": "black"}
+    if orig["fen"] != expected_fen or flipped["fen"] != mirrored:
+        raise ValueError("Unexpected original or mirrored FEN")
+    if orig["sideToMove"] != sides[turn] or flipped["sideToMove"] != sides[other]:
+        raise ValueError("Side to move disagrees with FEN")
+    if orig["phase"] != flipped["phase"] or (orig["eg"] != 0 and orig["scale"] != flipped["scale"]):
+        raise ValueError("Mirrored phase or scale mismatch")
+    if orig["terms"].keys() != flipped["terms"].keys():
+        raise ValueError("Mirrored term names differ")
+    for name, term in orig["terms"].items():
+        mirror = flipped["terms"][name]
+        if term["white"] != mirror["black"] or term["black"] != mirror["white"]:
+            raise ValueError(f"Mirrored contributions differ for {name}")
+
+
 def audit_binary(binary: Path, timeout: float = 20.0) -> dict:
     if not binary.is_file():
         raise ValueError(f"Binary not found: {binary}")
@@ -329,14 +351,13 @@ def audit_binary(binary: Path, timeout: float = 20.0) -> dict:
         raise ValueError(f"Expected {expected_evals} evaljson lines, got {len(eval_lines)}")
 
     eval_records = []
-    for idx, (label, _) in enumerate(REPRESENTATIVE_EVAL_COMMANDS):
+    for idx, (label, command) in enumerate(REPRESENTATIVE_EVAL_COMMANDS):
         orig = json.loads(eval_lines[idx * 2])
         flipped = json.loads(eval_lines[idx * 2 + 1])
-        expected = REPRESENTATIVE_EVAL_COMMANDS[idx][1].removeprefix("position fen ")
+        expected = command.removeprefix("position fen ")
         if label == "startpos":
             expected = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        if orig["fen"] != expected or flipped["sideToMove"] == orig["sideToMove"]:
-            raise ValueError(f"{label}: unexpected position or flip")
+        verify_mirror(expected, orig, flipped)
         verify_eval_json_invariants(orig)
         verify_eval_json_invariants(flipped)
         if orig["sideToMoveEval"] != flipped["sideToMoveEval"]:

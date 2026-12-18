@@ -96,6 +96,41 @@ class ClassicalAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "tablebase_hook_assigned"):
                 audit_classical.audit_sources(root / "engine")
 
+    def test_multiline_probe_assignments_report_start_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = self._copy_engine(tmp) / "engine"
+            probe = engine / "src" / "probe.rs"
+            for assignment in (
+                "tb_probe:\n  Some(dummy),",
+                "engine.tb_probe\n = // comment\n Some(dummy);",
+                "engine.tb_probe = /* nested /* comment */ */\n Option::Some(dummy);",
+            ):
+                with self.subTest(assignment=assignment):
+                    probe.write_text("// tb_probe: Some(ignored)\n" + assignment)
+                    with self.assertRaisesRegex(ValueError, r"probe.rs:2: .*tablebase_hook_assigned"):
+                        audit_classical.audit_sources(engine)
+
+    def test_mirror_checks_full_fen_and_each_contribution(self):
+        fen = "4k2r/8/8/3pP3/8/8/8/R3K3 w Qk d6 0 17"
+        other = "r3k3/8/8/8/3Pp3/8/8/4K2R b Kq d3 0 17"
+        orig = dict(fen=fen, sideToMove="white", phase=4, scale=64, eg=1,
+                    terms={"passedPawns": {"white": [1, 2], "black": [0, 1]}})
+        flip = dict(orig, fen=other, sideToMove="black",
+                    terms={"passedPawns": {"white": [0, 1], "black": [1, 2]}})
+        audit_classical.verify_mirror(fen, orig, flip)
+        for bad in (fen.replace(" w ", " b "), other.replace("Kq", "Qk"),
+                    other.replace("d3", "d6"), other.replace("17", "18")):
+            with self.subTest(fen=bad), self.assertRaisesRegex(ValueError, "mirrored FEN"):
+                audit_classical.verify_mirror(fen, orig, dict(flip, fen=bad))
+        with self.assertRaisesRegex(ValueError, "Side to move"):
+            audit_classical.verify_mirror(fen, orig, dict(flip, sideToMove="white"))
+        # Adding the same offset to both colors preserves every net score.
+        shifted = {"passedPawns": {"white": [2, 3], "black": [3, 4]}}
+        with self.assertRaisesRegex(ValueError, "passedPawns"):
+            audit_classical.verify_mirror(fen, orig, dict(flip, terms=shifted))
+        with self.assertRaisesRegex(ValueError, "term names"):
+            audit_classical.verify_mirror(fen, orig, dict(flip, terms={}))
+
     def test_eval_json_invariant_checker(self):
         sample = {
             "fen": "startpos",
