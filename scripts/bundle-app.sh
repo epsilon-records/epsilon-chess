@@ -10,8 +10,12 @@ swift build -c release --product EpsilonChess
 BIN_DIR="$(swift build -c release --show-bin-path)"
 BIN="$BIN_DIR/EpsilonChess"
 APP="build/Epsilon Chess.app"
-# Version shown in Finder and About; the release workflow passes the tag (v1.2.3 -> 1.2.3).
-VERSION="${VERSION:-1.0.0}"
+# Finder and About should match the engine even for ordinary CI and local builds.
+if [[ -z "${VERSION:-}" ]]; then
+    VERSION="$(cargo metadata --manifest-path engine/Cargo.toml --locked --no-deps --format-version 1 |
+        python3 -c 'import json, sys
+print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "epsilon-engine"))')"
+fi
 BUILD="${BUILD:-1}"
 
 rm -rf build

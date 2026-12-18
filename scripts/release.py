@@ -63,9 +63,18 @@ def activate(env, value):
     return sha
 
 
+def release_body(tag, sha):
+    notes = Path("docs/releases") / f"{tag}.md"
+    source = f"Source commit: {sha}"
+    if not notes.is_file():
+        return source
+    return f"{notes.read_text(encoding='utf-8').strip()}\n\n{source}"
+
+
 def publish(env, directory):
     value = version()
     tag = "v" + value
+    body = release_body(tag, env["GITHUB_SHA"])
     names = [f"EpsilonChess-{tag}-macOS.zip", "epsilon-engine-macos-universal",
              "epsilon-engine-linux-x86_64"]
     require(sorted(p.name for p in directory.iterdir()) == sorted(names), "Unexpected assets")
@@ -85,7 +94,7 @@ def publish(env, directory):
     ref = api("git/refs", "-f", f"ref=refs/tags/{tag}", "-f", f"sha={sha}")
     require(ref["object"]["sha"] == sha, "Reservation mismatch")
     draft = api("releases", "-f", f"tag_name={tag}", "-F", "draft=true",
-                "-f", f"name=Epsilon Chess {value}", "-f", f"body=Source commit: {sha}")
+                "-f", f"name=Epsilon Chess {value}", "-f", f"body={body}")
     require(draft["draft"] is True and draft["tag_name"] == tag, "Unexpected release")
     release = f"releases/{int(draft['id'])}"
     for name, digest in assets.items():
