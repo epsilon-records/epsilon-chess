@@ -3,9 +3,9 @@ name: Rust engine
 on:
   push:
     branches: [main]
-    paths: [engine/**, .github/workflows/engine.yml]
+    paths: [engine/**, scripts/audit_classical.py, scripts/test_classical_audit.py, .github/workflows/engine.yml]
   pull_request:
-    paths: [engine/**, scripts/validate_uci.sh, .github/workflows/engine.yml]
+    paths: [engine/**, scripts/audit_classical.py, scripts/test_classical_audit.py, scripts/validate_uci.sh, .github/workflows/engine.yml]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +20,16 @@ jobs:
         working-directory: engine
     steps:
       - uses: actions/checkout@v4
+      - name: Check classical engine sources
+        run: python3 ../scripts/test_classical_audit.py
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal && cargo --version
       - name: Test (perft, hashing, search)
         run: cargo test --locked --release
       - name: Build Linux UCI engine
         run: cargo build --locked --release
+      - name: Verify classical binary and save evidence
+        run: python3 ../scripts/audit_classical.py --binary target/release/epsilon-engine --require-clean --evidence-out ../dist/classical-audit.json
       - name: UCI smoke test and speed
         run: |
           out=$( (printf 'uci\nisready\ngo perft 5\nbench 6\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\n'; sleep 2; printf 'quit\n') | target/release/epsilon-engine)

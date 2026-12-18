@@ -105,6 +105,43 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 1, 0))
         self.assertIsNone(next_card(self.db, 0))
 
+    def test_automatic_draw_rejects_even_cards_before_and_after_clock_reset(self):
+        def game(clock):
+            return (
+                f'[FEN "{chess.STARTING_BOARD_FEN} w KQkq - {clock} 80"]\n\n'
+                "80. Nf3? {[%correct e2e4]} e5 81. d3? {[%correct e2e4]} *"
+            )
+
+        self.assertEqual(import_pgn(self.db, StringIO(game(149)), 0), (0, 0, 0, 1))
+        self.assertIsNone(next_card(self.db, 0))
+        self.assertEqual(import_pgn(self.db, StringIO(game(148)), 0), (2, 0, 0, 0))
+
+    def test_fivefold_repetition_ends_play(self):
+        cycle = "Nf3 Nf6 Ng1 Ng8 "
+        game = cycle * 4 + "e4? {[%correct d2d4]} *"
+        self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 0, 1))
+        self.assertEqual(import_pgn(self.db, StringIO(cycle * 4 + "1/2-1/2"), 0), (0, 0, 0, 0))
+
+    def test_missing_king_and_null_move_reject_game(self):
+        for game in [
+            '[FEN "8/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e3? {[%correct e2e4]} *',
+            "1. f3? {[%correct e2e4]} -- *",
+        ]:
+            with self.subTest(game=game):
+                self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 0, 1))
+        self.assertIsNone(next_card(self.db, 0))
+
+    def test_pinned_rook_cannot_leave_king_exposed(self):
+        header = '[FEN "k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1"]\n\n'
+        for moves, expected in [
+            ("1. Rd2? {[%correct e2e8]} *", (0, 0, 0, 1)),
+            ("1. Re3? {[%correct e2d2]} *", (0, 0, 1, 0)),
+            ("1. Re3? {[%correct e2e8]} *", (1, 0, 0, 0)),
+        ]:
+            with self.subTest(moves=moves):
+                self.assertEqual(import_pgn(self.db, StringIO(header + moves), 0), expected)
+        self.assertEqual(next_card(self.db, 0)[1:3], ("e2e3", "e2e8"))
+
     def test_conflicting_games(self):
         games = "1. f3 $2 {[%correct e2e4]} *\n\n1. g4 $4 {[%correct d2d4]} *"
         self.assertEqual(import_pgn(self.db, StringIO(games), 0), (0, 0, 1, 0))
