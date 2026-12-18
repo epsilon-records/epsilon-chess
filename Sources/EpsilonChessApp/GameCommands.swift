@@ -70,7 +70,6 @@ struct GameCommands: Commands {
                 .keyboardShortcut("z", modifiers: [.command, .option])
                 .disabled(model?.canUndo != true)
             Button("Offer Draw") { model?.offerDraw() }
-                .keyboardShortcut("d", modifiers: [.command, .option])
                 .disabled(model?.canOfferDraw != true)
             Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }
                 .keyboardShortcut("r", modifiers: [.command, .option])

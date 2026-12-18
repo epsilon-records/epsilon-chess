@@ -8,6 +8,7 @@ on:
       - 'Package.swift'
       - 'Frameworks/**'
       - 'scripts/build-engine.sh'
+      - 'scripts/capture-game-window.sh'
       - '.github/workflows/macos-swift-validation.yml'
   push:
     branches: [main]
