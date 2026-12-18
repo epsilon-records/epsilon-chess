@@ -4,7 +4,9 @@ import SwiftUI
 import AppKit
 #endif
 
+#if !RUNE_DESKTOP
 @main
+#endif
 struct EpsilonChessApp: App {
     @State private var model = GameModel(competitive: false)
     @State private var settings = AppSettings.shared

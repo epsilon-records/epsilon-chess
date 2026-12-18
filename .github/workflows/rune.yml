@@ -1,0 +1,44 @@
+name: Rune desktop
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'Sources/**'
+      - 'Tests/EpsilonChessAppTests/**'
+      - 'scripts/bundle*.sh'
+      - '.github/workflows/rune.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
+      - run: scripts/build-engine.sh
+      - run: swift test --filter RuneSessionTests
+      - run: scripts/bundle-app.sh
+      - run: scripts/bundle-rune.sh
+      - name: Render packaged Rune app and verify both native windows
+        run: |
+          "build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess" --snap build/rune.png
+          test -s build/rune.png
+          for app in "Epsilon Chess Rune" "Epsilon Chess"; do
+            "build/$app.app/Contents/MacOS/EpsilonChess" &
+            pid=$!
+            sleep 7
+            kill -0 "$pid"
+            swift -e '
+              import CoreGraphics
+              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]
+              precondition(windows.contains { ($0["kCGWindowOwnerPID"] as? Int) == Int(CommandLine.arguments[1]) && ($0["kCGWindowLayer"] as? Int) == 0 })
+            ' "$pid"
+            kill "$pid"
+            wait "$pid" || true
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-render
+          path: build/rune.png

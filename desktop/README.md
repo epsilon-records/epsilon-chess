@@ -1,0 +1,55 @@
+# Epsilon Chess for macOS with Rune
+
+This opt-in client uses anomalyco/rune at `92819f25cdc4095386f09e4dc01f67701f904b90`.
+The regular SwiftUI app remains the release and rollback path until parity and
+save restoration have been verified on Mac. No service or second engine is needed.
+
+## Build and run
+
+On macOS 14+ with Xcode and stable Rust, run from the repository root in a
+clean checkout. The existing bundle script refreshes the build directory.
+
+```sh
+scripts/build-engine.sh
+swift test
+cargo test --locked --manifest-path desktop/Cargo.toml --lib
+scripts/bundle-app.sh
+scripts/bundle-rune.sh
+"build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess"
+```
+
+The script creates a host-architecture, ad hoc signed app and ZIP alongside
+the ordinary bundle. It copies resources and bundled tools from the baseline
+bundle so the engine packaging work in PR #186 can flow through unchanged.
+The Swift compiler flag RUNE_DESKTOP selects the new entry point only in a
+separate scratch build. Rune runs in-process, calls the main-actor session
+synchronously and reads owned JSON snapshots. GameModel, ChessCore and the
+native Epsilon engine still validate moves, search, charge clocks, handle
+cancellation and serialize games.
+
+**Quit one client before opening the other.** They share the original bundle
+identifier and defaults. Use the executable paths to disambiguate them.
+For rollback quit Rune and launch
+`"build/Epsilon Chess.app/Contents/MacOS/EpsilonChess"`.
+No schema migration or downgrade step is required.
+
+## Workflow inventory
+
+| Area | Rune controls | Still in the regular app |
+| --- | --- | --- |
+| Play | White or Black vs configured engine, Local, flip, undo, draw offer, resign, promotion and move confirmation | Drag gestures, 3D, themes and sound preferences |
+| Board | Click origin and target, or use arrows and Enter. Green marks legal targets. Queue a premove during search. Escape cancels. Tab reaches actions. | Arrow annotations, full VoiceOver and keyboard shortcut parity |
+| Time | Clock cycles presets for the next game. Both clocks display remaining time. | Custom control editor |
+| Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Engine gallery, configuration, reports and tournaments |
+| Records | Copy and paste PGN or FEN via clipboard. First, Back, Next and Live navigate the main line. | File pickers, library browsing, sharing links and notes |
+| Coaching | Hint, Analyze, Halt, current ply classification and evaluation, engine line and summary | Graphs, full reasoning, explorer, repertoire and lessons |
+
+## Cutover checks
+
+In a disposable Mac account play a timed local game through both first moves,
+quit, resume in Rune and compare FEN, clocks and PGN. Continue through a
+promotion and replay, then quit and resume in the ordinary client. Compare
+the archive and settings. Check the reverse direction, invalid PGN, flag fall,
+keyboard and VoiceOver, queuing during search and stopping a match.
+The CI launch check verifies both windows and captures a Rune render. It
+does not establish interactive parity or cross-launch save restoration.
