@@ -31,6 +31,56 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertNil(game.current.positionExplanation)
     }
 
+    func testDrawClaimsRoundTripWithoutPlayingTheIntention() throws {
+        var game = try PGNImporter.importGame("1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 *").game
+        let intended = try XCTUnwrap(game.drawClaims.first)
+        XCTAssertEqual(intended.uci, "f6g8")
+        let fen = game.current.fen
+        XCTAssertTrue(game.claimDraw(intended))
+        XCTAssertEqual(game.current.fen, fen)
+        XCTAssertEqual(game.result?.kind, "threefoldRepetition")
+        XCTAssertEqual(game.moves.count, 7)
+        XCTAssertTrue(game.drawClaims.isEmpty)
+        let pgn = game.exportPGN()
+        let reopened = try PGNImporter.importGame(pgn)
+        XCTAssertEqual(reopened.resultToken, "1/2-1/2")
+        XCTAssertEqual(reopened.game.acceptedClaim, intended)
+        XCTAssertEqual(reopened.game.moves, game.moves)
+        XCTAssertThrowsError(try PGNImporter.importGame(pgn.replacingOccurrences(of: "f6g8", with: "f6h5")))
+        XCTAssertThrowsError(try PGNImporter.importGame(pgn.replacingOccurrences(of: "1/2-1/2", with: "*")))
+        game.undo()
+        XCTAssertNil(game.result)
+        XCTAssertNil(game.acceptedClaim)
+        XCTAssertFalse(game.exportPGN().contains("EpsilonDrawClaim"))
+        XCTAssertTrue(game.play(try XCTUnwrap(game.current.legalMoves().first { $0.uci == "f6g8" })))
+        XCTAssertFalse(game.claimDraw(intended))
+        let current = try XCTUnwrap(game.drawClaims.first { $0.uci == nil })
+        XCTAssertTrue(game.claimDraw(current))
+        XCTAssertEqual(try PGNImporter.importGame(game.exportPGN()).game.acceptedClaim, current)
+        let branch = try XCTUnwrap(game.fork(atPly: 8))
+        XCTAssertNil(branch.result)
+        XCTAssertTrue(branch.drawClaims.contains(current))
+    }
+
+    func testFiftyMoveClaimFromFENAndAutomaticReplay() throws {
+        let start = try XCTUnwrap(Position(fen: "7k/8/8/8/8/8/R7/K7 w - - 99 50"))
+        var game = GameRecord(start: start)
+        let intended = try XCTUnwrap(game.drawClaims.first { $0.uci == "a2a3" })
+        XCTAssertTrue(game.claimDraw(intended))
+        XCTAssertEqual(try PGNImporter.importGame(game.exportPGN()).game.result?.kind, "fiftyMoveRule")
+        game.undo()
+        XCTAssertTrue(game.play(try XCTUnwrap(game.current.legalMoves().first { $0.uci == "a2a3" })))
+        XCTAssertNil(game.result)
+        XCTAssertTrue(game.claimDraw(try XCTUnwrap(game.drawClaims.first { $0.uci == nil })))
+        XCTAssertEqual(try PGNImporter.importGame(game.exportPGN()).game.result, game.result)
+
+        let repeated = String(repeating: "Nf3 Nf6 Ng1 Ng8 ", count: 4)
+        let automatic = try PGNImporter.importGame(repeated + "1/2-1/2").game
+        XCTAssertEqual(automatic.result?.kind, "fivefoldRepetition")
+        XCTAssertNil(automatic.adjudication)
+        XCTAssertThrowsError(try PGNImporter.importGame(repeated + "e4 *"))
+    }
+
     func testRejectsBadFEN() {
         XCTAssertNil(Position(fen: "not a position"))
     }

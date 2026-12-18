@@ -37,6 +37,29 @@ struct NewGameChoices: View {
     }
 }
 
+struct DrawClaimMenu: View {
+    let model: GameModel
+
+    var body: some View {
+        Menu {
+            ForEach(model.availableClaims, id: \.self) { claim in
+                Button(title(for: claim)) { model.claimDraw(claim) }
+            }
+        } label: {
+            Label("Claim Draw", systemImage: "equal.circle")
+        }
+        .disabled(model.availableClaims.isEmpty)
+        .help("Claim a draw now or name an intended move without playing it.")
+    }
+
+    private func title(for claim: DrawClaim) -> String {
+        if let uci = claim.uci, let move = model.position.legalMoves().first(where: { $0.uci == uci }) {
+            return "Intended \(model.position.san(move)) (\(uci)) · \(claim.reason)"
+        }
+        return "Claim now · \(claim.reason)"
+    }
+}
+
 @MainActor
 struct GameCommands: Commands {
     @FocusedValue(\.game) private var game
@@ -69,6 +92,7 @@ struct GameCommands: Commands {
             Button("Take Back Move") { model?.undo() }
                 .keyboardShortcut("z", modifiers: [.command, .option])
                 .disabled(model?.canUndo != true)
+            if let model { DrawClaimMenu(model: model) }
             Button("Offer Draw") { model?.offerDraw() }
                 .disabled(model?.canOfferDraw != true)
             Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }

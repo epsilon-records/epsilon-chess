@@ -38,6 +38,7 @@ public extension GameRecord {
             headers[key] = value
         }
         headers["Result"] = resultToken
+        headers["EpsilonDrawClaim"] = acceptedClaim?.pgnValue
         if start.fen != Position.startFEN {
             headers["SetUp"] = "1"
             headers["FEN"] = start.fen
