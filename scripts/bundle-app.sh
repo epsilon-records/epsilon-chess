@@ -10,11 +10,15 @@ swift build -c release --product EpsilonChess
 BIN_DIR="$(swift build -c release --show-bin-path)"
 BIN="$BIN_DIR/EpsilonChess"
 APP="build/Epsilon Chess.app"
-# Finder and About should match the engine even for ordinary CI and local builds.
-if [[ -z "${VERSION:-}" ]]; then
-    VERSION="$(cargo metadata --manifest-path engine/Cargo.toml --locked --no-deps --format-version 1 |
-        python3 -c 'import json, sys
+# Screenshot builds label the app "development". The helper always reports
+# Cargo's version, and any numeric release label must still match it.
+ENGINE_VERSION="$(cargo metadata --manifest-path engine/Cargo.toml --locked --no-deps --format-version 1 |
+    python3 -c 'import json, sys
 print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "epsilon-engine"))')"
+VERSION="${VERSION:-$ENGINE_VERSION}"
+if [[ "$VERSION" != development && "$VERSION" != "$ENGINE_VERSION" ]]; then
+    echo "App version $VERSION does not match engine version $ENGINE_VERSION" >&2
+    exit 1
 fi
 BUILD="${BUILD:-1}"
 
@@ -111,5 +115,5 @@ with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
         raise SystemExit("Pending calibration must not contain fitted coefficients")
     print("Verified packaged accuracy calibration:", model.get("status"))
 PY
-python3 scripts/verify-mac-zip.py build/EpsilonChess.zip "$VERSION"
+python3 scripts/verify-mac-zip.py build/EpsilonChess.zip "$ENGINE_VERSION"
 echo "Built $APP with ChessCore resources verified in ZIP"

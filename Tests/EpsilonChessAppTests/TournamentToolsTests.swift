@@ -29,6 +29,24 @@ final class TournamentToolsTests: XCTestCase {
         tool.selection(defaults: defaults, bundle: root.appendingPathComponent("Chess.app"), root: root)
     }
 
+    @MainActor
+    func testCuteChessReceivesLiteralExecutablePaths() {
+        let match = EngineTournamentController(defaults: defaults, bundle: root)
+        let pgn = root.appendingPathComponent("Match Results/game.pgn")
+        for engine in ["/bin/epsilon-engine", "/Applications/Epsilon Chess.app/Contents/MacOS/epsilon-engine"] {
+            for opponent in ["/usr/local/bin/stockfish", "/Custom Engines/Stockfish 17"] {
+                match[.epsilon] = engine
+                match[.opponent] = opponent
+                let args = match.tournamentArguments(pgn: pgn)
+                XCTAssertEqual(Array(args.prefix(8)), [
+                    "-engine", "name=Epsilon", "cmd=\(engine)", "proto=uci",
+                    "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci"
+                ])
+                XCTAssertTrue(args.contains(pgn.path))
+            }
+        }
+    }
+
     func testFinderLocationsAndInvalidOverrides() throws {
         XCTAssertEqual(find(.opponent), "")
         let invalid = try install("usr/local/bin/stockfish", mode: 0o644)

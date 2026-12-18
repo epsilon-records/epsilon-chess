@@ -64,6 +64,19 @@ final class EngineTournamentController {
         self[target] = url.path
     }
 
+    // QProcess receives each cmd= value as a literal executable path.
+    // Process already preserves spaces within an argument.
+    func tournamentArguments(pgn file: URL) -> [String] {
+        [
+            "-engine", "name=Epsilon", "cmd=\(self[.epsilon])", "proto=uci",
+            "-engine", "name=Opponent", "cmd=\(self[.opponent])", "proto=uci",
+            "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
+            "-rounds", String(pairs), "-games", "2", "-repeat",
+            "-concurrency", "1", "-recover", "-pgnout", file.path,
+            "-ratinginterval", "1"
+        ]
+    }
+
     func start() {
         guard !isRunning else { return }
         guard toolsReady else {
@@ -91,14 +104,7 @@ final class EngineTournamentController {
         let p = Process()
         let pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: self[.cuteChess])
-        p.arguments = [
-            "-engine", "name=Epsilon", "cmd=\(self[.epsilon])", "proto=uci",
-            "-engine", "name=Opponent", "cmd=\(self[.opponent])", "proto=uci",
-            "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
-            "-rounds", String(pairs), "-games", "2", "-repeat",
-            "-concurrency", "1", "-recover", "-pgnout", file.path,
-            "-ratinginterval", "1"
-        ]
+        p.arguments = tournamentArguments(pgn: file)
         p.standardOutput = pipe
         p.standardError = pipe
         log = ""
