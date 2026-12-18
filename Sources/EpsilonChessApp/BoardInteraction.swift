@@ -71,19 +71,26 @@ struct BoardAnnotationGesture {
 /// The scene and flat boards share one secondary-button path. A background view
 /// locates the flat board without intercepting primary clicks, drags or scrolling.
 struct FlatAnnotationInput: NSViewRepresentable {
-    let target: BoardAnnotationTarget
+    let target: BoardAnnotationTarget?
 
     func makeCoordinator() -> BoardMouseInput { BoardMouseInput() }
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        context.coordinator.attach(to: view) { point, view, whiteAtBottom in
-            let local = CGPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
-            return BoardAnnotationGesture.square(at: local, size: view.bounds.size, whiteAtBottom: whiteAtBottom)
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let input = context.coordinator
+        guard let target else {
+            if input.target != nil { input.detach() }
+            return
         }
-        return view
+        if input.target == nil {
+            input.attach(to: view) { point, view, whiteAtBottom in
+                let local = CGPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
+                return BoardAnnotationGesture.square(at: local, size: view.bounds.size, whiteAtBottom: whiteAtBottom)
+            }
+        }
+        input.target = target
     }
 
-    func updateNSView(_ view: NSView, context: Context) { context.coordinator.target = target }
     static func dismantleNSView(_ view: NSView, coordinator: BoardMouseInput) { coordinator.detach() }
 }
 

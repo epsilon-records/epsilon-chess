@@ -158,11 +158,14 @@ struct BoardView: View {
                     }
                     .frame(width: size, height: size)
                     #if os(macOS)
+                    // Keep the coordinate view stable when input is disabled. Composite it
+                    // behind the opaque squares before antialiasing the rounded board edge.
                     .background {
-                        if let target = annotationTarget {
-                            FlatAnnotationInput(target: target).allowsHitTesting(false).accessibilityHidden(true)
-                        }
+                        FlatAnnotationInput(target: annotationTarget)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
+                    .compositingGroup()
                     #endif
                     .overlay { movingPieces(cell: cell) }
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
