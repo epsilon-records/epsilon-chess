@@ -46,8 +46,9 @@ Missing, repeated or malformed directives are skipped. The importer never
 infers answers from prose, variations or evaluations.
 
 Only standard chess (Variant absent or Standard) is supported. Games with
-reported parser errors, invalid starting boards or null mainline moves are
-rejected. python-chess tolerates some malformed text and may ignore unknown
+reported parser errors, invalid starting boards, illegal or null mainline moves,
+or continued play after an automatic draw are rejected in full. A draw
+that still requires a claim does not end play. python-chess tolerates some malformed text and may ignore unknown
 tokens. Review the input first. Use modest files because the importer keeps
 candidate positions in memory until it can check for conflicting answers.
 
