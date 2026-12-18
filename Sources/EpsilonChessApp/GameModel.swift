@@ -654,6 +654,8 @@ final class GameModel {
 
     /// Navigate the recorded main line without mutating the live game or its clocks.
     func reviewMove(_ ply: Int?) {
+        // A queued history action must not dismiss a promotion, even at the latest ply.
+        guard promotionChoices == nil else { return }
         guard !isEngineMatchRunning else { return }
         guard let ply else {
             promotionChoices = nil
@@ -1467,7 +1469,8 @@ final class GameModel {
     var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }
 
     var canOpenAnalysis: Bool {
-        (!competitive || result != nil) && !isEngineMatchRunning && !record.moves.isEmpty && !isThinking && !isConsideringDraw
+        promotionChoices == nil && (!competitive || result != nil) && !isEngineMatchRunning &&
+            !record.moves.isEmpty && !isThinking && !isConsideringDraw
     }
 
     func requestHint() {
