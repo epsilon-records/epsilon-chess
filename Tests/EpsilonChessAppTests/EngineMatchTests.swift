@@ -225,6 +225,72 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    private func useNativeMatchPreferences() -> () -> Void {
+        let defaults = UserDefaults.standard
+        let keys = ["playingStyle", "soundsEnabled", "liveQuality", "learnOpeningMoves",
+                    "engineChoice", "useOpeningBook"]
+        let stored = keys.map { defaults.object(forKey: $0) }
+        let settings = AppSettings.shared
+        let savedSettings = (
+            settings.playingStyle,
+            settings.soundsEnabled,
+            settings.liveQuality,
+            settings.learnOpeningMoves,
+            settings.engineChoice,
+            settings.useOpeningBook
+        )
+        // Preserve production defaults while keeping real native self-play bounded in CI.
+        settings.playingStyle = .beginnerFriendly
+        settings.soundsEnabled = false
+        settings.liveQuality = false
+        settings.learnOpeningMoves = false
+        settings.engineChoice = .epsilon
+        settings.useOpeningBook = true
+
+        return {
+            (
+                settings.playingStyle,
+                settings.soundsEnabled,
+                settings.liveQuality,
+                settings.learnOpeningMoves,
+                settings.engineChoice,
+                settings.useOpeningBook
+            ) = savedSettings
+            // The setters write through, even for previously absent keys.
+            for (key, value) in zip(keys, stored) {
+                defaults.set(value, forKey: key)
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeMatchPreferencesRestoreMissingAndStoredValues() {
+        let defaults = UserDefaults.standard
+        let restoreOriginal = useNativeMatchPreferences()
+        defer { restoreOriginal() }
+        let existing: [String: NSObject] = [
+            "playingStyle": NSNumber(value: EnginePlayingStyle.balanced.rawValue),
+            "soundsEnabled": NSNumber(value: true),
+            "liveQuality": NSNumber(value: true),
+            "learnOpeningMoves": NSNumber(value: true),
+            "engineChoice": EngineChoice.external.rawValue as NSString,
+            "useOpeningBook": NSNumber(value: false),
+        ]
+
+        for key in existing.keys { defaults.removeObject(forKey: key) }
+        let restoreMissing = useNativeMatchPreferences()
+        restoreMissing()
+        for key in existing.keys { XCTAssertNil(defaults.object(forKey: key), key) }
+
+        for (key, value) in existing { defaults.set(value, forKey: key) }
+        let restoreExisting = useNativeMatchPreferences()
+        restoreExisting()
+        for (key, value) in existing {
+            XCTAssertEqual(defaults.object(forKey: key) as? NSObject, value, key)
+        }
+    }
+
+    @MainActor
     func testRealEpsilonSelfPlayMatchCompletesPersistsAndRechecks() async throws {
         let defaults = UserDefaults.standard
         let keys = [
@@ -240,37 +306,14 @@ final class EngineMatchTests: XCTestCase {
         let savedDefaults = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
 
-        let settings = AppSettings.shared
-        let savedSettings = (
-            settings.playingStyle,
-            settings.soundsEnabled,
-            settings.liveQuality,
-            settings.learnOpeningMoves,
-            settings.engineChoice,
-            settings.useOpeningBook
-        )
+        let restorePreferences = useNativeMatchPreferences()
         defer {
-            (
-                settings.playingStyle,
-                settings.soundsEnabled,
-                settings.liveQuality,
-                settings.learnOpeningMoves,
-                settings.engineChoice,
-                settings.useOpeningBook
-            ) = savedSettings
+            restorePreferences()
             restoreClock()
             for (key, value) in zip(keys, savedDefaults) {
                 defaults.set(value, forKey: key)
             }
         }
-
-        // Preserve production defaults while keeping real native self-play bounded in CI.
-        settings.playingStyle = .beginnerFriendly
-        settings.soundsEnabled = false
-        settings.liveQuality = false
-        settings.learnOpeningMoves = false
-        settings.engineChoice = .epsilon
-        settings.useOpeningBook = true
 
         let matchSettings = EngineMatchSettings(
             firstEngine: EngineMatchSide(choice: .epsilon, executablePath: ""),
