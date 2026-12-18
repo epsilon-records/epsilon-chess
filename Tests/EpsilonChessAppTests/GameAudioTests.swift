@@ -110,7 +110,8 @@ final class GameAudioTests: XCTestCase {
                               requestReply: { finish in finish(decision) })
         model.commentary.stop()
         var cues: [GameTrack] = []
-        model.playReaction = { cues.append($0) }
+        let audio = playbackSpy { cues.append($0) }
+        model.playReaction = { audio.react($0) }
         model.play(move)
         XCTAssertEqual(model.record.moves.count, 2)
         let deadline = ContinuousClock.now + .seconds(5)
@@ -118,6 +119,45 @@ final class GameAudioTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(cues.filter { $0 == .applause }.count, 1)
+    }
+
+    @MainActor
+    private func playbackSpy(_ record: @escaping @MainActor (GameTrack) -> Void) -> GameAudio {
+        let audio = GameAudio(defaults: UserDefaults(suiteName: UUID().uuidString)!) { track, url, volume in
+            XCTAssertEqual(url.lastPathComponent, track.rawValue + ".wav")
+            XCTAssertGreaterThan(volume, 0)
+            record(track)
+        }
+        audio.gameVisible = true
+        return audio
+    }
+
+    @MainActor
+    func testStalemateBlunderReachesPlaybackAfterMusicStops() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.liveQuality, settings.learnOpeningMoves)
+        defer { (settings.liveQuality, settings.learnOpeningMoves) = saved }
+        settings.liveQuality = true
+        settings.learnOpeningMoves = false
+        // Qb7 mates, but Qb6 leaves Black with no legal move and no check.
+        let start = try XCTUnwrap(Position(fen: "k7/8/2K5/1Q6/8/8/8/8 w - - 0 1"))
+        let move = try XCTUnwrap(start.legalMoves().first { $0.uci == "b5b6" })
+        let model = GameModel(competitive: false, record: GameRecord(start: start), human: .white,
+                              requestReply: { _ in XCTFail("No reply to stalemate") })
+        model.commentary.stop()
+        var cues: [GameTrack] = []
+        let audio = playbackSpy { cues.append($0) }
+        audio.musicActive = true
+        model.playReaction = { audio.react($0) }
+        model.play(move)
+        XCTAssertNotNil(model.result)
+        audio.musicActive = model.result == nil
+        let deadline = ContinuousClock.now + .seconds(5)
+        while model.qualities[1] == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(model.qualities[1]?.label, "Blunder")
+        XCTAssertEqual(cues, [.laugh])
     }
 
     func testUndoBeforeEvaluationAndIdenticalReplay() throws {

@@ -317,12 +317,13 @@ struct ContentView: View {
                         ScrollView(.horizontal) {
                             HStack(spacing: 0) {
                                 ForEach(pieces.indices, id: \.self) { index in
-                                    PieceView(piece: pieces[index], style: .classic, size: 44)
-                                        .frame(width: 35, height: 44)
+                                    PieceView(piece: pieces[index], style: .classic, size: 70)
+                                        .fixedSize()
+                                        .frame(width: 56, height: 62)
                                 }
                             }
                         }
-                        .frame(height: 44)
+                        .frame(height: 62)
                         .background(Color.gray.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
@@ -664,15 +665,12 @@ struct SidePanel: View {
                     ClockView(model: model, color: top, title: clockTitle(top))
                     ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
                     Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: 14)).foregroundStyle(.secondary)
                 }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     MoveList(model: model)
-                    if AppSettings.shared.showExplanations || model.hint != nil {
-                        PositionExplanationView(explanation: model.displayedPositionExplanation)
-                    }
                     if let hint = model.hint, !model.isReviewing {
                         DecisionView(title: "Your best move", decision: hint)
                     }
@@ -682,6 +680,9 @@ struct SidePanel: View {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                    }
+                    if AppSettings.shared.showExplanations || model.hint != nil {
+                        PositionExplanationView(explanation: model.displayedPositionExplanation)
                     }
                 }
             }
@@ -759,9 +760,9 @@ private struct PositionExplanationView: View {
         if let explanation {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Position").font(.headline)
-                Text(explanation).fixedSize(horizontal: false, vertical: true)
+                Text(explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
                 Text("Static estimates in centipawns. + favors White, − favors Black. Before draw scaling and the side-to-move bonus.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(8)
@@ -777,7 +778,7 @@ struct DecisionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 15, weight: .semibold))
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(choice?.sourceLabel ?? decision.source.label)
                     .font(.system(size: 13, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -786,7 +787,7 @@ struct DecisionView: View {
                 Text(decision.summary).font(.system(size: 14))
             }
             if let choice {
-                Text(choice.explanation).fixedSize(horizontal: false, vertical: true)
+                Text(choice.explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
                 DisclosureGroup("Position around \(decision.san)") {
                     VStack(alignment: .leading, spacing: 6) {
                         if let before = choice.before { Text("Before · " + before) }
@@ -807,21 +808,21 @@ struct DecisionView: View {
             }
             if decision.evaluation != nil && !decision.line.isEmpty {
                 Text("Numeric search scores are in pawns. Positive favors the player who starts the line.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top Lines").font(.subheadline.bold()).foregroundStyle(EpsilonPalette.muted)
+                    Text("Top Lines").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Text("\(variation.rank)").font(.system(.caption, design: .monospaced).bold())
+                            Text("\(variation.rank)").font(.system(size: 14, design: .monospaced).bold())
                                 .foregroundStyle(EpsilonPalette.amber).frame(width: 12, alignment: .leading)
-                            Text(variation.line).font(.system(.caption, design: .monospaced))
+                            Text(variation.line).font(.system(size: 14, design: .monospaced))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
                             if let score = variation.evaluation {
-                                Text(score).font(.system(.caption, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                                Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
                             }
                         }
                     }
@@ -831,13 +832,13 @@ struct DecisionView: View {
                 ForEach(decision.notes) { note in
                     HStack(alignment: .top, spacing: 8) {
                         Text("\(note.step.rawValue)")
-                            .font(.system(.caption, design: .monospaced).bold())
+                            .font(.system(size: 14, design: .monospaced).bold())
                             .frame(width: 19, height: 19)
                             .background(note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle())
                             .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.step.title).font(.subheadline.bold())
-                            Text(note.text).font(.body).foregroundStyle(EpsilonPalette.muted)
+                            Text(note.step.title).font(.system(size: 15, weight: .semibold))
+                            Text(note.text).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -899,7 +900,7 @@ struct MoveList: View {
             HStack {
                 Text("Move History").font(.system(size: 17, weight: .semibold))
                 Spacer()
-                Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
+                Text("\(sanMoves.count) ply").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
             }
             #if os(macOS)
             .contentShape(Rectangle())

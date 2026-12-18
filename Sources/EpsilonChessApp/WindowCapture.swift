@@ -21,13 +21,36 @@ func prepareWindowCapture(model: GameModel) {
     }
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
     AppSettings.shared.appearanceMode = compact ? .dark : .light
-    model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
-    model.newLocalGame()
-    for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "c6e5"] {
-        guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
-        model.play(move)
+    let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
+    if reasoning {
+        let settings = AppSettings.shared
+        settings.engineChoice = .epsilon
+        settings.thinkingTime = 0.5
+        settings.learnOpeningMoves = false
+        settings.useOpeningBook = false
+        settings.showExplanations = true
+        model.preferredTimeControl = nil
+        model.newGame(as: .black)
+    } else {
+        model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
+        model.newLocalGame()
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "c6e5"] {
+            guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
+            model.play(move)
+        }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+    Task { @MainActor in
+        if reasoning {
+            let deadline = ContinuousClock.now + .seconds(15)
+            while model.isThinking && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            guard let choice = model.lastChoice, choice.decision.source != .book,
+                  choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
+                fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
+            }
+        }
+        try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
         let size = compact ? NSSize(width: 960, height: 700) : NSSize(width: 1240, height: 820)
         guard let desktop = window.screen?.visibleFrame,

@@ -87,3 +87,12 @@ For UI verification use the macOS Swift validation PR artifact
 `macos-game-window`. Compare the first annotation control with the left
 board edge at 960 and 1240 pixels. After Nxe5 Nxe5, White should show a
 black pawn and Black a white knight. The timed fixture must have no speech.
+
+The same artifact includes `reasoning-game.png` from an untimed game with
+the computer playing White. The capture waits for an actual scored move
+with both books off. Check the engine explanation under Move History.
+
+For UCI replies, the displayed score and continuation come from the line
+whose first legal move matches the engine’s final choice, including promotion.
+If no line matches, only the move is shown. Commentary never reads UCI lines
+or scores aloud.

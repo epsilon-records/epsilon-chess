@@ -39,6 +39,51 @@ final class EngineMatchTests: XCTestCase {
         }
     }
 
+    func testBestMoveOwnsItsLineScoreAndNarration() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let other = "info multipv 1 score cp 999 pv d2d4 d7d5"
+        let cases: [(String, String, String?)] = [
+            (other, "", nil),
+            ("info score cp 999", "", nil),
+            ("info string score cp 999 pv e2e4", "", nil),
+            ("info score cp 42 pv e2e4 e7e5", "e4 e5", "0.42"),
+            (other + "\necho info multipv 2 score cp -15 pv e2e4 c7c5", "e4 c5", "-0.15"),
+            ("info pv e2e4 e7e5", "e4 e5", nil)
+        ]
+        for (info, line, score) in cases {
+            let script = """
+            #!/bin/sh
+            while read -r line; do
+              case "$line" in
+                uci) echo uciok ;;
+                "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
+                isready) echo readyok ;;
+                go*) echo \(info); echo bestmove e2e4 ;;
+                quit) exit ;;
+              esac
+            done
+            """
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            for choice in [EngineChoice.external, .neural] {
+                let engine = AppChessEngine(limits: .fixed(depth: 2), choice: choice,
+                                            executablePath: file.path, multiPV: 2, fallbackOnExternalFailure: false)
+                let decision = try XCTUnwrap(engine.decide(.start))
+                XCTAssertEqual(decision.san, "e4")
+                XCTAssertEqual(decision.line, line, info)
+                XCTAssertEqual(decision.evaluation, score, info)
+                if line.isEmpty { XCTAssertTrue(decision.variations.isEmpty) }
+                let actor: MoveSpeaker = choice == .neural ? .epsilon(decision) : .external
+                let script = try XCTUnwrap(CommentaryScript(before: .start, move: decision.move, speaker: actor))
+                for call in script.choices {
+                    XCTAssertTrue(call.contains("e2 to e4"))
+                    XCTAssertFalse(call.contains("d2") || call.contains("9.99") || call.contains("quiet move"))
+                }
+            }
+        }
+    }
+
     func testNeuralRequiresConfirmationAndUsesNoProcedureNotes() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
