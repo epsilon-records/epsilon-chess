@@ -18,21 +18,25 @@ enum GameTrack: String, CaseIterable {
     var url: URL? { CoreResources.url(for: rawValue, extension: "wav") }
 }
 
-/// Only a commit can arm a reaction. Keep consumed positions across takebacks.
+/// A takeback cancels the pending cue, but cannot undo the first attempt.
 struct ReactionHistory {
     private var pending: UUID?
-    private var played = Set<String>()
+    private var committed = Set<String>()
 
-    mutating func arm(_ ticket: UUID) { pending = ticket }
+    mutating func commit(position: String, move: String) -> UUID? {
+        // Even a replay supersedes the previous move's in-flight analysis.
+        pending = committed.insert(position + "|" + move).inserted ? UUID() : nil
+        return pending
+    }
+
     mutating func cancel() { pending = nil }
 
-    mutating func consume(ticket: UUID, position: String, move: String, classification: String,
+    mutating func consume(ticket: UUID, classification: String,
                           competitive: Bool, reviewing: Bool) -> GameTrack? {
         guard pending == ticket else { return nil }
         pending = nil
-        guard !competitive, !reviewing, let track = GameTrack(classification: classification),
-              played.insert(position + "|" + move).inserted else { return nil }
-        return track
+        guard !competitive, !reviewing else { return nil }
+        return GameTrack(classification: classification)
     }
 }
 

@@ -178,6 +178,9 @@ final class GameModel {
     var displayedQuality: MoveQuality? { qualities[reviewPly ?? record.moves.count] }
 
     private func rewindQuality(to ply: Int) {
+        #if os(macOS)
+        reactions.cancel()
+        #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
             qualityTasks.removeValue(forKey: key)?.cancel()
         }
@@ -191,6 +194,9 @@ final class GameModel {
             for task in qualityTasks.values { task.cancel() }
             qualityTasks.removeAll()
             qualityHistory.cancelPending()
+            #if os(macOS)
+            reactions.cancel()
+            #endif
         }
     }
 
@@ -202,21 +208,21 @@ final class GameModel {
     }
 
     private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+        #if os(macOS)
+        // Remember the attempt even when evaluations are disabled or later cancelled.
+        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci) : nil
+        #endif
         guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
-        #if os(macOS)
-        if committed { reactions.arm(ticket) }
-        #endif
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
             guard let self, !Task.isCancelled else { return }
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
-            if committed, self.record.moves.count == ply, let accepted = self.qualities[ply],
-               let track = self.reactions.consume(ticket: ticket, position: before.fen, move: move.uci,
-                                                  classification: accepted.label, competitive: self.competitive,
-                                                  reviewing: self.isReviewing) {
+            if let reaction, self.record.moves.count == ply, let accepted = self.qualities[ply],
+               let track = self.reactions.consume(ticket: reaction, classification: accepted.label,
+                                                  competitive: self.competitive, reviewing: self.isReviewing) {
                 GameAudio.shared.react(track)
             }
             #endif

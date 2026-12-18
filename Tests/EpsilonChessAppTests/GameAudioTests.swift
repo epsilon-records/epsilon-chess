@@ -23,37 +23,68 @@ final class GameAudioTests: XCTestCase {
         var history = ReactionHistory()
         for (uci, expected) in [("d5g8", GameTrack.applause), ("d5f7", GameTrack.laugh)] {
             let move = try XCTUnwrap(position.legalMoves().first { $0.uci == uci })
+            let ticket = try XCTUnwrap(history.commit(position: position.fen, move: uci))
             let result = await MoveQualityAnalyzer.shared.evaluate(position, move: move)
             let label = try XCTUnwrap(result?.label)
-            let ticket = UUID()
-            history.arm(ticket)
-            XCTAssertEqual(history.consume(ticket: ticket, position: position.fen, move: uci,
-                                           classification: label, competitive: false, reviewing: false), expected)
+            XCTAssertEqual(history.consume(ticket: ticket, classification: label,
+                                           competitive: false, reviewing: false), expected)
         }
     }
 
-    func testReplaysRefreshAndFairPlay() {
-        var history = ReactionHistory()
-        let ticket = UUID()
-        func consume(_ id: UUID, competitive: Bool = false, reviewing: Bool = false) -> GameTrack? {
-            history.consume(ticket: id, position: "start", move: "move", classification: "Blunder",
-                            competitive: competitive, reviewing: reviewing)
+    func testUndoBeforeEvaluationAndIdenticalReplay() throws {
+        for label in ["Blunder", "Brilliant"] {
+            var history = ReactionHistory()
+            let delayed = try XCTUnwrap(history.commit(position: "start", move: "a"))
+            history.cancel() // Undo before the classifier returns.
+            XCTAssertNil(history.commit(position: "start", move: "a"))
+            XCTAssertNil(history.consume(ticket: delayed, classification: label, competitive: false, reviewing: false))
+
+            let alternative = try XCTUnwrap(history.commit(position: "start", move: "b"))
+            XCTAssertNil(history.consume(ticket: delayed, classification: label, competitive: false, reviewing: false))
+            XCTAssertEqual(history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false),
+                           label == "Brilliant" ? .applause : .laugh)
+            XCTAssertNil(history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false))
+            XCTAssertNil(history.commit(position: "start", move: "b"))
         }
-        XCTAssertNil(consume(ticket))
-        history.arm(ticket)
-        XCTAssertNil(consume(ticket, competitive: true))
-        history.arm(ticket)
-        XCTAssertNil(consume(ticket, reviewing: true))
-        history.arm(ticket)
+    }
+
+    func testReplaySupersedesPendingMoveAndNewGameResetsHistory() throws {
+        var history = ReactionHistory()
+        let first = try XCTUnwrap(history.commit(position: "start", move: "a"))
+        let later = try XCTUnwrap(history.commit(position: "other", move: "a"))
+        XCTAssertNil(history.commit(position: "start", move: "a"))
+        XCTAssertNil(history.consume(ticket: later, classification: "Blunder", competitive: false, reviewing: false))
+
+        history = ReactionHistory()
+        let fresh = try XCTUnwrap(history.commit(position: "start", move: "a"))
+        XCTAssertNil(history.consume(ticket: first, classification: "Brilliant", competitive: false, reviewing: false))
+        XCTAssertEqual(history.consume(ticket: fresh, classification: "Brilliant", competitive: false, reviewing: false),
+                       .applause)
+    }
+
+    func testCancelledOrUnratedFirstAttemptCannotReactLater() throws {
+        var history = ReactionHistory()
+        let cancelled = try XCTUnwrap(history.commit(position: "start", move: "a"))
         history.cancel()
-        XCTAssertNil(consume(ticket))
-        history.arm(ticket)
-        XCTAssertNil(consume(UUID()))
-        XCTAssertEqual(consume(ticket), .laugh)
-        XCTAssertNil(consume(ticket))
-        let replay = UUID()
-        history.arm(replay)
-        XCTAssertNil(consume(replay))
+        XCTAssertNil(history.consume(ticket: cancelled, classification: "Blunder", competitive: false, reviewing: false))
+        XCTAssertNil(history.commit(position: "start", move: "a"))
+
+        let unrated = try XCTUnwrap(history.commit(position: "start", move: "b"))
+        XCTAssertNil(history.consume(ticket: unrated, classification: "Unrated", competitive: false, reviewing: false))
+        XCTAssertNil(history.commit(position: "start", move: "b"))
+    }
+
+    func testRefreshAndFairPlay() throws {
+        var history = ReactionHistory()
+        XCTAssertNil(history.consume(ticket: UUID(), classification: "Blunder", competitive: false, reviewing: false))
+        for (competitive, reviewing) in [(true, false), (false, true)] {
+            history = ReactionHistory()
+            let ticket = try XCTUnwrap(history.commit(position: "start", move: "a"))
+            XCTAssertNil(history.consume(ticket: ticket, classification: "Blunder",
+                                         competitive: competitive, reviewing: reviewing))
+            XCTAssertNil(history.consume(ticket: ticket, classification: "Blunder", competitive: false, reviewing: false))
+            XCTAssertNil(history.commit(position: "start", move: "a"))
+        }
     }
 
     @MainActor
