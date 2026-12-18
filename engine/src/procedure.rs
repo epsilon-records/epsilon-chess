@@ -1,7 +1,7 @@
 //! The seven-step procedure from "A Systematic Procedure for Move Selection in Chess",
 //! verified by look-ahead search, with an explanation for every step.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::board::Board;
 use crate::rules::*;
@@ -467,6 +467,8 @@ impl ProcedureEngine {
 
     /// Runs the procedure for the side to move. None when there is no legal move.
     pub fn decide(&self, board: &Board) -> Option<Decision> {
+        let start = Instant::now();
+        let remaining = || self.limits.time.map(|limit| limit.saturating_sub(start.elapsed()));
         let mut p = board.clone();
         let us = p.side;
         let moves = p.legal_moves();
@@ -512,7 +514,18 @@ impl ProcedureEngine {
         // (procedure's move score, search's move score) when the search overruled the procedure.
         let mut overruled: Option<(i32, i32)> = None;
         if book_i.is_none() && !candidates[best_i].mates {
-            let search_limits = self.limits.search_limits();
+            // The optional explanation must fit within the same decision budget.
+            let verify = |board: &mut Board, depth| {
+                let time = remaining();
+                if time.is_some_and(|t| t.as_millis() == 0) {
+                    return (None, 0);
+                }
+                let mut verifier = Searcher::new(&Limits { time, ..Limits::depth(depth) });
+                let (score, _) = verifier.score_of(board, candidates[procedure_i].mv, depth);
+                let completed = !verifier.stopped && !remaining().is_some_and(|t| t.is_zero());
+                (completed.then_some(score), verifier.nodes)
+            };
+            let search_limits = Limits { time: remaining(), ..self.limits.search_limits() };
             let mut searcher = Searcher::new(&search_limits);
             let mut sb = p.clone();
             if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
@@ -520,9 +533,9 @@ impl ProcedureEngine {
                     let mate_score = MATE - mate.len() as i32;
                     if mate[0] != candidates[procedure_i].mv {
                         let depth = mate.len() as u32;
-                        let mut verifier = Searcher::new(&Limits::depth(depth));
-                        let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, depth);
-                        overruled = Some((procedure_score, mate_score));
+                        let (score, nodes) = verify(&mut sb, depth);
+                        searched_nodes += nodes;
+                        overruled = score.map(|value| (value, mate_score));
                     }
                     best_i = i;
                     search_source = Some(Source::Checkmate);
@@ -542,13 +555,14 @@ impl ProcedureEngine {
                     if root_mates { search_source = Some(Source::Checkmate); }
                     if root.mv != candidates[procedure_i].mv {
                         if let Some(i) = find(root.mv) {
-                            let mut verifier = Searcher::new(&Limits::depth(root.depth));
-                            let (procedure_score, _) = verifier.score_of(&mut sb, candidates[procedure_i].mv, root.depth);
-                            searched_nodes += verifier.nodes;
                             best_i = i;
-                            overruled = Some((procedure_score, root.score));
-                            if !root_mates && root.score > procedure_score + 60 {
-                                search_source = Some(Source::Combination);
+                            let (score, nodes) = verify(&mut sb, root.depth);
+                            searched_nodes += nodes;
+                            if let Some(procedure_score) = score {
+                                overruled = Some((procedure_score, root.score));
+                                if !root_mates && root.score > procedure_score + 60 {
+                                    search_source = Some(Source::Combination);
+                                }
                             }
                         }
                     }

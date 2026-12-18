@@ -83,6 +83,51 @@ final class GameFeedbackTests: XCTestCase {
     }
 
     @MainActor
+    func testEditorReplacementResetsCapturedPiecesAndPendingFeedback() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.liveQuality, settings.learnOpeningMoves, settings.timeControl, settings.soundsEnabled)
+        defer { (settings.liveQuality, settings.learnOpeningMoves, settings.timeControl, settings.soundsEnabled) = saved }
+        settings.liveQuality = true
+        settings.learnOpeningMoves = false
+        settings.timeControl = nil
+        settings.soundsEnabled = false
+
+        let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 Nc6 *").game
+        let capture = try XCTUnwrap(game.current.legalMoves().first { $0.uci == "f3e5" })
+        let model = GameModel(competitive: false, record: game, human: .white, requestReply: { finish in finish(nil) })
+        model.commentary.start(speak: false)
+        model.playReaction = { _ in XCTFail("Stale reaction after board replacement") }
+        model.play(capture)
+        let session = try XCTUnwrap(model.editorSession)
+        let draft = PositionDraft(session.position)
+        XCTAssertFalse(model.playDraft(draft, session: session, confirmed: false))
+        XCTAssertEqual(model.record.captured(by: .white, through: 5), [Piece(.pawn, .black)])
+        XCTAssertTrue(model.commentary.caption.contains("f3 to e5"))
+
+        // Confirm the same board as a fresh start before classification completes.
+        XCTAssertTrue(model.playDraft(draft, session: session, confirmed: true))
+        XCTAssertEqual(model.record.start.fen, session.position.fen)
+        XCTAssertTrue(model.record.captured(by: .white, through: 5).isEmpty)
+        XCTAssertTrue(model.commentary.caption.isEmpty)
+        XCTAssertNil(model.lastChoice)
+        XCTAssertTrue(model.qualities.isEmpty)
+        XCTAssertFalse(model.canContinueEditing(session))
+
+        // Let the classifier run again at ply one in the replacement game.
+        model.commentary.start(speak: false)
+        let reply = try XCTUnwrap(model.position.legalMoves().first { $0.uci == "c6e5" })
+        model.play(reply)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while model.displayedQuality == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(model.displayedQuality)
+        XCTAssertNil(model.qualities[5])
+        XCTAssertTrue(model.commentary.caption.contains("c6 to e5"))
+        XCTAssertEqual(model.record.captured(by: .black, through: 1), [Piece(.knight, .white)])
+    }
+
+    @MainActor
     func testAutomaticVoiceAndNewGame() async throws {
         let defaults = UserDefaults.standard
         let key = "automaticCommentary"
