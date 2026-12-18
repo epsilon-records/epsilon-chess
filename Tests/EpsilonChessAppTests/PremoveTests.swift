@@ -9,11 +9,12 @@ final class PremoveTests: XCTestCase {
         let start = try XCTUnwrap(Position(fen: fen))
         let settings = AppSettings.shared
         let saved = (settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
-                     settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks)
+                     settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen)
         defer {
             (settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
-             settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks) = saved
+             settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen) = saved
         }
+        settings.autoQueen = false
         settings.enablePremoves = true
         settings.confirmMove = false
         settings.learnOpeningMoves = false
@@ -87,6 +88,7 @@ final class PremoveTests: XCTestCase {
         ]
         for (fen, reply, from, to, expected) in cases {
             try withGame(fen) { model, replies in
+                AppSettings.shared.autoQueen = true
                 model.tap(Sq.parse(from)!)
                 model.tap(Sq.parse(to)!)
                 XCTAssertEqual(model.premove?.uci, from + to)
@@ -96,6 +98,47 @@ final class PremoveTests: XCTestCase {
                 XCTAssertEqual(model.record.moves.map(\.uci), [reply] + [expected].compactMap { $0 }, reply)
                 if reply == "d7d5" { XCTAssertNil(model.position.board[Sq.parse("d5")!]) }
             }
+        }
+    }
+
+    @MainActor
+    func testPromotionBeforeAndAfterReply() async throws {
+        for chooseEarly in [true, false] {
+            try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+                let from = Sq.parse("b2")!
+                XCTAssertTrue(model.beginDrag(from))
+                model.drop(from: from, to: Sq.parse("b1"))
+                let choice = try XCTUnwrap(model.promotionChoices)
+                XCTAssertEqual(choice.color, .black)
+                XCTAssertNil(model.premove)
+                if chooseEarly {
+                    model.choosePromotion(.knight, for: choice)
+                    XCTAssertEqual(model.premove?.uci, "b2b1n")
+                }
+                let finish = try XCTUnwrap(replies().first)
+                finish(try decision("e1f1", in: model))
+                if !chooseEarly {
+                    XCTAssertEqual(model.record.moves.count, 1)
+                    model.choosePromotion(.knight, for: choice)
+                }
+                XCTAssertNil(model.promotionChoices)
+                XCTAssertNil(model.premove)
+                XCTAssertEqual(model.record.moves.map(\.uci), ["e1f1", "b2b1n"])
+            }
+        }
+    }
+
+    @MainActor
+    func testReplyCanInvalidateOpenPicker() async throws {
+        try withGame("4k3/8/8/8/8/8/1p6/1R2K3 w - - 0 1") { model, replies in
+            model.tap(Sq.parse("b2")!)
+            model.tap(Sq.parse("b1")!)
+            let choice = try XCTUnwrap(model.promotionChoices)
+            let finish = try XCTUnwrap(replies().first)
+            finish(try decision("b1b2", in: model))
+            XCTAssertNil(model.promotionChoices)
+            model.choosePromotion(.queen, for: choice)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["b1b2"])
         }
     }
 

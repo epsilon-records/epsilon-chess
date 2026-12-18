@@ -9,8 +9,26 @@ import UIKit
 private typealias ScenePlatformColor = UIColor
 #endif
 
+/// Read the live camera when placing SwiftUI controls over a rotated or zoomed board.
+@MainActor
+final class BoardProjection {
+    weak var view: SCNView?
+
+    func center(_ square: BoardGridCoordinate, size: CGFloat) -> CGPoint? {
+        guard let view, view.bounds.width > 0, view.bounds.height > 0 else { return nil }
+        let point = view.projectPoint(SCNVector3(Float(square.column) - 3.5, 0.06, Float(square.row) - 3.5))
+        guard point.x.isFinite, point.y.isFinite, (0...1).contains(point.z) else { return nil }
+        var y = CGFloat(point.y) / view.bounds.height
+        #if os(macOS)
+        if !view.isFlipped { y = 1 - y }
+        #endif
+        return CGPoint(x: CGFloat(point.x) / view.bounds.width * size, y: y * size)
+    }
+}
+
 /// A lightweight SceneKit board. SceneKit supplies real geometry and native orbit/zoom controls.
 struct SceneKitBoardView: View {
+    let projection: BoardProjection
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
@@ -22,6 +40,7 @@ struct SceneKitBoardView: View {
 
     var body: some View {
         SceneKitBoardRepresentable(
+            projection: projection,
             pieces: pieces,
             whiteAtBottom: whiteAtBottom,
             theme: theme,
@@ -82,6 +101,7 @@ private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom
 
 #if os(macOS)
 private struct SceneKitBoardRepresentable: NSViewRepresentable {
+    let projection: BoardProjection
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
@@ -95,6 +115,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SCNView {
         let view = SCNView()
+        projection.view = view
         view.scene = context.coordinator.scene
         view.backgroundColor = .clear
         view.autoenablesDefaultLighting = true
@@ -202,6 +223,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
 }
 #else
 private struct SceneKitBoardRepresentable: UIViewRepresentable {
+    let projection: BoardProjection
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
@@ -215,6 +237,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
+        projection.view = view
         view.scene = context.coordinator.scene
         view.backgroundColor = .clear
         view.autoenablesDefaultLighting = true

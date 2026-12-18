@@ -249,17 +249,6 @@ struct ContentView: View {
         } message: {
             Text(importError ?? exportError ?? "The operation could not be completed.")
         }
-        .confirmationDialog(
-            "Promote to",
-            isPresented: Binding(
-                get: { model.promotionChoices != nil },
-                set: { if !$0 { model.promotionChoices = nil } }
-            )
-        ) {
-            ForEach(model.promotionChoices ?? [], id: \.self) { move in
-                Button(move.promotion?.name.capitalized ?? "Queen") { model.choosePromotion(move) }
-            }
-        }
     }
 
     private var header: some View {

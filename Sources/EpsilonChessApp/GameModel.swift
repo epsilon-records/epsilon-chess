@@ -88,8 +88,16 @@ final class GameModel {
     var selected: Int?
     private(set) var pendingMove: Move?
     private(set) var premove: Move?
-    /// Moves waiting for the player's choice of promotion piece.
-    var promotionChoices: [Move]?
+    /// Each presentation has a distinct identity, even after resetting to the same position.
+    struct Promotion: Identifiable {
+        static let kinds: [PieceKind] = [.queen, .rook, .bishop, .knight]
+        let id = UUID()
+        let from: Int
+        let to: Int
+        let color: PieceColor
+        let isPremove: Bool
+    }
+    private(set) var promotionChoices: Promotion?
     /// The engine's explanation of its last move.
     private(set) var lastDecision: Decision?
     /// The procedure run for the player's side, on request.
@@ -645,6 +653,7 @@ final class GameModel {
     func reviewMove(_ ply: Int?) {
         guard !isEngineMatchRunning else { return }
         guard let ply else {
+            promotionChoices = nil
             reviewPly = nil
             reviewedPosition = nil
             reviewedLastMove = nil
@@ -741,29 +750,21 @@ final class GameModel {
     }
 
     func tap(_ square: Int) {
+        guard promotionChoices == nil else { return }
         if canQueuePremove {
             if position.board[square]?.color == humanColor {
                 selected = selected == square ? nil : square
                 premove = nil
             } else if let from = selected, from != square {
-                premove = Move(from: from, to: square)
-                selected = nil
+                queuePremove(from: from, to: square)
             }
             return
         }
         guard isHumanTurn else { return }
         if let from = selected {
             let options = position.legalMoves().filter { $0.from == from && $0.to == square }
-            if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
-                requestPlay(queen)
-                return
-            }
-            if options.count > 1 {
-                promotionChoices = options
-                return
-            }
-            if let move = options.first {
-                requestPlay(move)
+            if !options.isEmpty {
+                requestMove(options)
                 return
             }
         }
@@ -777,7 +778,7 @@ final class GameModel {
     /// Starts a drag from `square` if it holds one of the player's pieces on their turn.
     /// The piece becomes the selection, so its legal targets show while dragging.
     func beginDrag(_ square: Int) -> Bool {
-        guard (isHumanTurn || canQueuePremove), let piece = position.board[square], piece.color == activePlayerColor else { return false }
+        guard promotionChoices == nil, (isHumanTurn || canQueuePremove), let piece = position.board[square], piece.color == activePlayerColor else { return false }
         selected = square
         return true
     }
@@ -785,22 +786,42 @@ final class GameModel {
     /// Ends a drag. A drop on a legal square plays the move (asking for the piece on a promotion);
     /// any other drop puts the piece back and keeps it selected, so a click can still finish the move.
     func drop(from: Int, to: Int?) {
+        guard promotionChoices == nil else { return }
         if canQueuePremove {
             guard let to, to != from, position.board[from]?.color == humanColor,
                   position.board[to]?.color != humanColor else { selected = nil; return }
-            premove = Move(from: from, to: to)
-            selected = nil
+            queuePremove(from: from, to: to)
             return
         }
         guard isHumanTurn, let to, to != from else { return }
         let options = position.legalMoves().filter { $0.from == from && $0.to == to }
-        if options.count > 1, settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
+        requestMove(options)
+    }
+
+    private func queuePremove(from: Int, to: Int) {
+        selected = nil
+        premove = nil
+        let lastRank = humanColor == .white ? 7 : 0
+        if !settings.autoQueen, position.board[from]?.kind == .pawn,
+           Sq.rank(from) == (humanColor == .white ? 6 : 1),
+           Sq.rank(to) == lastRank, abs(Sq.file(from) - Sq.file(to)) <= 1 {
+            promotionChoices = Promotion(from: from, to: to, color: humanColor, isPremove: true)
+        } else {
+            // Unspecified promotion resolves to queen after the engine replies.
+            premove = Move(from: from, to: to)
+        }
+    }
+
+    private func requestMove(_ options: [Move]) {
+        guard let first = options.first else { return }
+        if options.count == 1 {
+            requestPlay(first)
+        } else if settings.autoQueen, let queen = options.first(where: { $0.promotion == .queen }) {
             requestPlay(queen)
-        } else if options.count > 1 {
-            selected = from
-            promotionChoices = options
-        } else if let move = options.first {
-            requestPlay(move)
+        } else {
+            pendingMove = nil
+            selected = first.from
+            promotionChoices = Promotion(from: first.from, to: first.to, color: activePlayerColor, isPremove: false)
         }
     }
 
@@ -815,9 +836,23 @@ final class GameModel {
     }
 
     func cancelPendingMove() { pendingMove = nil }
-    func cancelPremove() { premove = nil; selected = nil }
+    func cancelPremove() {
+        premove = nil
+        selected = nil
+        promotionChoices = nil
+    }
 
-    func choosePromotion(_ move: Move) { requestPlay(move) }
+    func choosePromotion(_ kind: PieceKind, for choice: Promotion) {
+        guard choice.id == promotionChoices?.id, Promotion.kinds.contains(kind) else { return }
+        cancelPremove()
+        let move = Move(from: choice.from, to: choice.to, promotion: kind)
+        if choice.isPremove && canQueuePremove {
+            premove = move
+        } else if isHumanTurn, choice.color == activePlayerColor,
+                  let legal = PremoveResolver.resolve(move, in: position, for: choice.color) {
+            requestPlay(legal)
+        }
+    }
 
     /// Seconds left on `color`'s clock, or nil in an untimed game.
     func timeLeft(_ color: PieceColor) -> Double? {
@@ -969,6 +1004,8 @@ final class GameModel {
                 self.stopClocks()
                 self.selected = nil
                 self.hint = nil
+                self.promotionChoices = nil
+                self.pendingMove = nil
                 self.record.agreeDraw()
                 self.persistGame()
             } else {
@@ -1393,6 +1430,15 @@ final class GameModel {
     }
 
     private func executePremoveIfPossible() {
+        // The reply may arrive while the player is still choosing a piece.
+        if let choice = promotionChoices, choice.isPremove {
+            let target = Move(from: choice.from, to: choice.to, promotion: .queen)
+            if !settings.enablePremoves || !isHumanTurn ||
+                PremoveResolver.resolve(target, in: position, for: choice.color) == nil {
+                cancelPremove()
+            }
+            return
+        }
         guard let queued = premove else { return }
         premove = nil
         selected = nil
