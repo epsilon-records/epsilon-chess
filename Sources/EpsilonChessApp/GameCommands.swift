@@ -4,6 +4,7 @@ import ChessCore
 
 enum GameAction {
     case match, tournament, gallery, library, importPGN, loadFEN
+    case pastePGN
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
     case analyze, explore, repertoire, resign
 }
@@ -79,8 +80,10 @@ struct GameCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
-                Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
-                Button("Load FEN Position…") { game?.present(.loadFEN) }
+                Group {
+                    Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
+                    Button("Load FEN Position…") { game?.present(.loadFEN) }
+                }.disabled(model?.canImportGame != true)
                 Button("Game Library…") { game?.present(.library) }
                 Divider()
                 Button("Export PGN…") { game?.present(.savePGN) }
@@ -93,6 +96,8 @@ struct GameCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Button("Copy PGN") { game?.present(.copyPGN) }.disabled(game == nil)
+            Button("Paste PGN") { game?.present(.pastePGN) }
+                .disabled(model?.canImportGame != true)
             Button("Copy FEN") { game?.present(.copyFEN) }.disabled(game == nil)
         }
         CommandMenu("Game") {

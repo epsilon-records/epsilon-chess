@@ -39,6 +39,49 @@ final class GameFeedbackTests: XCTestCase {
         XCTAssertEqual(game.captured(by: .white, through: 5), [Piece(.pawn, .black)])
     }
 
+    func testUndoRecordedScoreBeforeRemovingAnnotatedCapture() throws {
+        var game = try PGNImporter.importGame("1. e4 d5 2. exd5 {capture} 1-0").game
+        XCTAssertEqual(game.result?.kind, "recorded")
+        game.undo()
+        XCTAssertNil(game.result)
+        XCTAssertEqual(game.captured(by: .white, through: 3), [Piece(.pawn, .black)])
+        XCTAssertEqual(game.pgnAnnotations[3], ["{capture}"])
+        game.undo()
+        XCTAssertTrue(game.captured(by: .white, through: 3).isEmpty)
+        XCTAssertNil(game.pgnAnnotations[3])
+    }
+
+    @MainActor
+    func testImportAndRestoreRebuildCapturesWithoutReplayingFeedback() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["savedCurrentGame", "interruptedMatch.v1", "boardAnnotations.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        let liveQuality = AppSettings.shared.liveQuality
+        defer {
+            AppSettings.shared.liveQuality = liveQuality
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        AppSettings.shared.liveQuality = true
+        let imported = GameModel(competitive: false)
+        imported.playReaction = { _ in XCTFail("Replayed imported reaction") }
+        try imported.importPGN(read: { "1. e4 e5 2. Nf3 Nc6 3. Nxe5 {capture} *" }, confirm: { true })
+        let restored = GameModel(competitive: false)
+        restored.playReaction = { _ in XCTFail("Replayed restored reaction") }
+        for game in [imported, restored] {
+            game.requestDisplayedQuality()
+            let deadline = ContinuousClock.now + .seconds(5)
+            while game.displayedQuality == nil && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(game.displayedQuality?.label, "Blunder")
+            XCTAssertTrue(game.commentary.caption.isEmpty)
+            XCTAssertNil(game.lastChoice)
+            XCTAssertEqual(game.record.captured(by: .white, through: 5), [Piece(.pawn, .black)])
+            XCTAssertEqual(game.record.pgnAnnotations[5], ["{capture}"])
+        }
+    }
+
     @MainActor
     func testAutomaticVoiceAndNewGame() async throws {
         let defaults = UserDefaults.standard

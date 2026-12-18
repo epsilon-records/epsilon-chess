@@ -16,14 +16,19 @@ public struct PGNVariation: Sendable, Equatable {
     }
 }
 
+extension GameResult {
+    var pgnScore: String {
+        guard let winner else { return "1/2-1/2" }
+        return winner == .white ? "1-0" : "0-1"
+    }
+
+    static let pgnAdjudications = ["resignation", "drawAgreed", "timeForfeit", "timeoutWithInsufficientMaterial"]
+}
+
 public extension GameRecord {
     /// Export this game as a PGN tag section and movetext.
     func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:], variations: [PGNVariation] = []) -> String {
-        let resultToken: String
-        if result == nil { resultToken = "*" }
-        else if result?.winner == .white { resultToken = "1-0" }
-        else if result?.winner == .black { resultToken = "0-1" }
-        else { resultToken = "1/2-1/2" }
+        let resultToken = result?.pgnScore ?? "*"
 
         var headers = [
             "Event": "Epsilon Chess game",
@@ -36,6 +41,9 @@ public extension GameRecord {
         ]
         for (key, value) in additionalHeaders where !key.isEmpty {
             headers[key] = value
+        }
+        headers["EpsilonAdjudication"] = adjudication.flatMap {
+            GameResult.pgnAdjudications.contains($0.kind) ? $0.kind : nil
         }
         headers["Result"] = resultToken
         headers["EpsilonDrawClaim"] = acceptedClaim?.pgnValue
@@ -51,9 +59,10 @@ public extension GameRecord {
             "[\(key) \"\(Self.escapePGNHeader(headers[key] ?? ""))\"]"
         }.joined(separator: "\n")
 
-        var tokens: [String] = []
+        var tokens = pgnAnnotations[0] ?? []
         if let openingComment = commentsByPly[0], !openingComment.isEmpty {
-            tokens.append("{\(Self.escapePGNComment(openingComment))}")
+            let tag = "{\(Self.escapePGNComment(openingComment))}"
+            if !tokens.contains(tag) { tokens.append(tag) }
         }
         if sanMoves.isEmpty {
             for variation in variations where variation.startingPly == 0 {
@@ -63,8 +72,11 @@ public extension GameRecord {
             }
         }
         for (index, san) in sanMoves.enumerated() {
-            if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
+            if let number = pgnMoveNumber(atPly: index, lineStart: index == 0) {
+                tokens.append(number)
+            }
             tokens.append(san)
+            tokens += pgnAnnotations[index + 1] ?? []
             for variation in variations where variation.startingPly == index ||
                 (variation.startingPly == sanMoves.count && index == sanMoves.count - 1) {
                 if let movetext = pgnMovetext(for: variation) {
@@ -72,7 +84,8 @@ public extension GameRecord {
                 }
             }
             if let comment = commentsByPly[index + 1], !comment.isEmpty {
-                tokens.append("{\(Self.escapePGNComment(comment))}")
+                let tag = "{\(Self.escapePGNComment(comment))}"
+                if pgnAnnotations[index + 1]?.contains(tag) != true { tokens.append(tag) }
             }
         }
         tokens.append(resultToken)
@@ -90,6 +103,15 @@ public extension GameRecord {
         }
         if !line.isEmpty { lines.append(line) }
         return tags + "\n\n" + lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Forks retain the original start and the complete path to the branch.
+    /// Count that path even after the native FEN counter saturates.
+    private func pgnMoveNumber(atPly index: Int, lineStart: Bool) -> String? {
+        let ply = index + (start.sideToMove == .black ? 1 : 0)
+        let number = start.fullmoveNumber + ply / 2
+        if ply.isMultiple(of: 2) { return "\(number)." }
+        return lineStart ? "\(number)..." : nil
     }
 
     /// Replays an alternative from the exact branch point. Invalid or empty branches are omitted.
@@ -111,11 +133,8 @@ public extension GameRecord {
             guard let move = branch.current.legalMoves().first(where: { $0.uci == uci }) else {
                 return nil
             }
-            let moveNumber = branch.current.fullmoveNumber
-            if branch.current.sideToMove == .white {
-                tokens.append("\(moveNumber).")
-            } else if offset == 0 {
-                tokens.append("\(moveNumber)...")
+            if let number = branch.pgnMoveNumber(atPly: branch.moves.count, lineStart: offset == 0) {
+                tokens.append(number)
             }
             tokens.append(branch.current.san(move))
             guard branch.play(move) else { return nil }

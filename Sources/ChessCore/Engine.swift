@@ -212,6 +212,25 @@ public struct GameRecord: Sendable {
     /// The most specific named opening the game has reached, such as "C50 Italian Game".
     public private(set) var opening: Opening?
 
+    // Only validated main-line comments and annotation glyphs, indexed by ply.
+    public internal(set) var pgnAnnotations: [Int: [String]] = [:]
+
+    /// Attach saved comments and numeric glyphs only after the native replay.
+    /// Invalid metadata must never inject movetext or invalidate a saved game.
+    public mutating func restorePGNAnnotations(_ saved: [Int: [String]]) {
+        for (ply, tokens) in saved where (0...moves.count).contains(ply) {
+            let valid = tokens.filter { token in
+                if token.first == "$" {
+                    guard ply > 0, let value = UInt8(token.dropFirst()) else { return false }
+                    return token == "$\(value)"
+                }
+                return token.first == "{" && token.last == "}" &&
+                    !token.dropFirst().dropLast().contains(where: { $0 == "{" || $0 == "}" })
+            }
+            if !valid.isEmpty { pgnAnnotations[ply] = valid }
+        }
+    }
+
     public init(start: Position = .start) {
         handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
         self.start = start
@@ -261,6 +280,7 @@ public struct GameRecord: Sendable {
     /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
     @discardableResult
     public mutating func play(_ m: Move) -> Bool {
+        guard result == nil else { return false }
         let played = ec_game_play(handle.pointer, m.uci)
         if played {
             // Callers may supply UCI coordinates without the en passant flag.
@@ -273,6 +293,7 @@ public struct GameRecord: Sendable {
     }
 
     public mutating func resign(_ color: PieceColor) {
+        guard result == nil else { return }
         ec_game_resign(handle.pointer, UInt32(color.rawValue))
         refresh()
     }
@@ -291,12 +312,14 @@ public struct GameRecord: Sendable {
     }
 
     public mutating func agreeDraw() {
+        guard result == nil else { return }
         ec_game_agree_draw(handle.pointer)
         refresh()
     }
 
     /// `color` ran out of time. It loses unless the opponent has no way to checkmate.
     public mutating func flagFell(_ color: PieceColor) {
+        guard result == nil else { return }
         ec_game_flag(handle.pointer, UInt32(color.rawValue))
         refresh()
     }
@@ -306,6 +329,12 @@ public struct GameRecord: Sendable {
         ec_game_undo(handle.pointer)
         refresh()
         if captures.count > moves.count { captures.removeLast(captures.count - moves.count) }
+        pgnAnnotations = pgnAnnotations.filter { $0.key <= moves.count }
+    }
+
+    mutating func recordScore(_ score: String) throws {
+        guard ec_game_record_score(handle.pointer, score) else { throw PGNImportError.invalidHeader("Result") }
+        refresh()
     }
 }
 

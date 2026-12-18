@@ -618,6 +618,10 @@ final class EngineMatchTests: XCTestCase {
     @MainActor
     func testStopRejectsStaleMoveAndKeepsLocalClockTicking() async throws {
         try await withMatch { model in
+            XCTAssertFalse(model.canImportGame)
+            try model.importPGN(read: { XCTFail("Read during match"); return "1. d4 *" },
+                                confirm: { XCTFail("Prompt during match"); return true })
+            XCTAssertTrue(model.isEngineMatchRunning)
             let move = try XCTUnwrap(model.position.legalMoves().first)
             model.play(move)
             XCTAssertTrue(model.record.moves.isEmpty)

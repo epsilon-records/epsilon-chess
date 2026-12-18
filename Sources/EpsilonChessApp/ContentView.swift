@@ -8,8 +8,26 @@ import AppKit
 import UIKit
 #endif
 
+@MainActor
+private func confirmGameReplacement() -> Bool {
+    #if os(macOS)
+    let alert = NSAlert()
+    alert.messageText = "Replace the current game?"
+    alert.informativeText = "You will lose the game in progress."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+    return alert.runModal() == .alertSecondButtonReturn
+    #else
+    return true
+    #endif
+}
+
+private extension UTType {
+    static let gamePGN = UTType(filenameExtension: "pgn", conformingTo: .plainText) ?? .plainText
+}
+
 private struct TextExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText] }
+    static var readableContentTypes: [UTType] { [.plainText, .gamePGN] }
     var text: String
 
     init(text: String) {
@@ -229,8 +247,13 @@ struct ContentView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Load") {
-                            if model.loadPosition(fen: fenInput) { showingFENEditor = false }
-                            else { fenError = "This FEN is invalid or describes a position the chess engine cannot load." }
+                            guard let start = Position(importFEN: fenInput) else {
+                                fenError = "This FEN is invalid or describes a position the chess engine cannot load."
+                                return
+                            }
+                            guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                            model.loadPosition(start)
+                            showingFENEditor = false
                         }
                     }
                 }
@@ -240,22 +263,22 @@ struct ContentView: View {
         .fileExporter(
             isPresented: $showingFileExporter,
             document: exportDocument,
-            contentType: .plainText,
+            contentType: exportFilename.hasSuffix(".pgn") ? .gamePGN : .plainText,
             defaultFilename: exportFilename
         ) { result in
             if case .failure(let error) = result {
                 exportError = error.localizedDescription
             }
         }
-        .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, .gamePGN], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let source = try String(contentsOf: url, encoding: .utf8)
-                    model.loadImportedGame(try PGNImporter.importGame(source))
+                    try model.importPGN(read: { try String(contentsOf: url, encoding: .utf8) },
+                                        confirm: confirmGameReplacement)
                 } catch { importError = error.localizedDescription }
             case .failure(let error): importError = error.localizedDescription
             }
@@ -396,6 +419,12 @@ struct ContentView: View {
             showingFENEditor = true
         case .savePGN: prepareExport(model.annotatedPGN, filename: "epsilon-chess-game.pgn")
         case .saveFEN: prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
+        case .pastePGN:
+            guard !presentingDialog else { return }
+            do {
+                try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
+                                    confirm: confirmGameReplacement)
+            } catch { importError = error.localizedDescription }
         case .copyPGN: copyToClipboard(model.annotatedPGN)
         case .copyFEN: copyToClipboard(model.position.fen)
         case .replayLink, .positionLink:
@@ -1072,10 +1101,12 @@ struct GameLibraryView: View {
                             .foregroundStyle(.secondary)
                             HStack {
                                 Button("Review Game") {
+                                    guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
                                     model.loadArchivedGame(game)
                                     dismiss()
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .disabled(!model.canImportGame)
                                 ShareLink(item: game.pgn) {
                                     Label("Share PGN", systemImage: "square.and.arrow.up")
                                 }
@@ -1423,7 +1454,10 @@ struct OpeningRepertoireView: View {
                                     }
                                     Spacer()
                                     Button("Load") {
-                                        if model.loadPosition(fen: entry.fen) { dismiss() }
+                                        guard let start = Position(fen: entry.fen),
+                                              model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                        model.loadPosition(start)
+                                        dismiss()
                                     }
                                     .buttonStyle(.bordered)
                                 }
