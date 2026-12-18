@@ -25,10 +25,12 @@ struct CommentaryScript {
         case .external: actor = "The computer"
         case .epsilon(let decision):
             guard decision.move == move, decision.san == san else { return nil }
-            actor = "Epsilon"
-            why = " " + Self.reason(decision.source)
-            if let note = decision.notes.first(where: { $0.decisive }) {
-                detail = " The deciding Procedure step was \(note.step.title.lowercased())."
+            actor = decision.source == .neural ? "Epsilon Neural" : "Epsilon"
+            if let reason = Self.reason(decision.source) {
+                why = " " + reason
+                if let note = decision.notes.first(where: { $0.decisive }) {
+                    detail = " The deciding Procedure step was \(note.step.title.lowercased())."
+                }
             }
         }
 
@@ -56,8 +58,9 @@ struct CommentaryScript {
                    "And here we go! " + call + why + detail]
     }
 
-    private static func reason(_ source: DecisionSource) -> String {
+    private static func reason(_ source: DecisionSource) -> String? {
         switch source {
+        case .neural: return nil
         case .book: return "That choice came straight from the opening book."
         case .fork: return "Epsilon spotted a fork, attacking two targets at once!"
         case .pin: return "Epsilon chose this for the pin."

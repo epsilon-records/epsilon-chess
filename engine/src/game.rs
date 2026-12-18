@@ -10,6 +10,8 @@ pub enum GameResult {
     Stalemate,
     FiftyMoveRule,
     ThreefoldRepetition,
+    FivefoldRepetition,
+    SeventyFiveMoveRule,
     InsufficientMaterial,
     Resignation { winner: usize },
     DrawAgreed,
@@ -25,6 +27,8 @@ impl GameResult {
             GameResult::Stalemate => "stalemate",
             GameResult::FiftyMoveRule => "fiftyMoveRule",
             GameResult::ThreefoldRepetition => "threefoldRepetition",
+            GameResult::FivefoldRepetition => "fivefoldRepetition",
+            GameResult::SeventyFiveMoveRule => "seventyFiveMoveRule",
             GameResult::InsufficientMaterial => "insufficientMaterial",
             GameResult::Resignation { .. } => "resignation",
             GameResult::DrawAgreed => "drawAgreed",
@@ -46,6 +50,8 @@ impl GameResult {
             GameResult::Stalemate => "Draw by stalemate.".into(),
             GameResult::FiftyMoveRule => "Draw by the fifty-move rule.".into(),
             GameResult::ThreefoldRepetition => "Draw by threefold repetition.".into(),
+            GameResult::FivefoldRepetition => "Draw by fivefold repetition.".into(),
+            GameResult::SeventyFiveMoveRule => "Draw by the seventy-five-move rule.".into(),
             GameResult::InsufficientMaterial => "Draw by insufficient material.".into(),
             GameResult::Resignation { winner } => {
                 format!("{} resigns. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
@@ -67,7 +73,7 @@ pub struct Game {
     keys: Vec<String>,
     pub moves: Vec<Move>,
     pub sans: Vec<String>,
-    /// A result decided off the board: resignation, agreement or time.
+    /// A result decided off the board, including a successful claim.
     pub adjudication: Option<GameResult>,
 }
 
@@ -114,6 +120,63 @@ impl Game {
         }
     }
 
+    fn occurrences(&self, key: &str) -> usize {
+        self.keys.iter().filter(|k| *k == key).count()
+    }
+
+    /// FIDE 9.2 and 9.3. An intended move contributes one hypothetical
+    /// occurrence. It is never appended to the game or its repetition history.
+    fn claim_reason(&self, intended: Option<Move>) -> Option<GameResult> {
+        let (halfmove, count) = if let Some(m) = intended {
+            let mut next = self.current().clone();
+            next.play(m);
+            (next.halfmove, self.occurrences(&next.repetition_key()) + 1)
+        } else {
+            (self.current().halfmove, self.occurrences(self.keys.last().unwrap()))
+        };
+        if halfmove >= 100 {
+            Some(GameResult::FiftyMoveRule)
+        } else if count >= 3 {
+            Some(GameResult::ThreefoldRepetition)
+        } else {
+            None
+        }
+    }
+
+    /// The caller supplies legal moves from the current unfinished position.
+    pub(crate) fn draw_claims(&self, legal: &[Move]) -> Vec<(Option<Move>, GameResult)> {
+        let mut claims = Vec::new();
+        if let Some(reason) = self.claim_reason(None) {
+            claims.push((None, reason));
+        }
+        // Two returns take at least eight plies, and no pawn move or capture
+        // can occur between identical positions.
+        if self.current().halfmove >= 99 || (self.moves.len() >= 7 && self.current().halfmove >= 7) {
+            for &m in legal {
+                if let Some(reason) = self.claim_reason(Some(m)) {
+                    claims.push((Some(m), reason));
+                }
+            }
+        }
+        claims
+    }
+
+    /// Validate again at commitment, even if the UI previously offered a claim.
+    pub fn claim_draw(&mut self, intended: Option<&str>) -> bool {
+        if self.result().is_some() {
+            return false;
+        }
+        let mv = match intended {
+            Some(uci) => match self.current_mut().parse_uci(uci) {
+                Some(m) => Some(m),
+                None => return false,
+            },
+            None => None,
+        };
+        self.adjudication = self.claim_reason(mv);
+        self.adjudication.is_some()
+    }
+
     pub fn agree_draw(&mut self) {
         if self.result().is_none() {
             self.adjudication = Some(GameResult::DrawAgreed);
@@ -131,7 +194,7 @@ impl Game {
         }
     }
 
-    /// Takes back the last move, or first a resignation, agreed draw or flag fall.
+    /// Takes back the last move, or first an off-board result.
     pub fn undo(&mut self) {
         if self.adjudication.take().is_some() {
             return;
@@ -151,15 +214,15 @@ impl Game {
         if !b.has_legal_move() {
             return Some(if b.in_check() { GameResult::Checkmate { winner: 1 - b.side } } else { GameResult::Stalemate });
         }
-        if b.halfmove >= 100 {
-            return Some(GameResult::FiftyMoveRule);
+        if b.halfmove >= 150 {
+            return Some(GameResult::SeventyFiveMoveRule);
         }
         if b.has_insufficient_material() {
             return Some(GameResult::InsufficientMaterial);
         }
         let key = self.keys.last().unwrap();
-        if self.keys.iter().filter(|k| *k == key).count() >= 3 {
-            return Some(GameResult::ThreefoldRepetition);
+        if self.occurrences(key) >= 5 {
+            return Some(GameResult::FivefoldRepetition);
         }
         None
     }

@@ -70,14 +70,14 @@ struct AppChessEngine: Sendable {
 
     func decide(_ position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
         guard cancellation?.isCancelled != true else { return nil }
-        if choice == .external {
+        if choice != .epsilon {
             #if os(macOS)
             if !executablePath.isEmpty,
-               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation).decide(position) {
+               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation, neural: choice == .neural).decide(position) {
                 return decision
             }
             guard fallbackOnExternalFailure, cancellation?.isCancelled != true else { return nil }
-            let reason = executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
+            let reason = choice == .neural ? "Neural v1 unavailable. Using classical Epsilon" : executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
             if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
                 return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
                                 summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
@@ -118,6 +118,7 @@ private struct UCIProcessEngine {
     let limits: SearchLimits
     let multiPV: Int
     let cancellation: EngineCancellationToken?
+    let neural: Bool
 
     func decide(_ position: Position) -> Decision? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
@@ -182,14 +183,17 @@ private struct UCIProcessEngine {
             if multiPVMaximum > 1 && requestedMultiPV > 1 {
                 try send("setoption name MultiPV value \(min(requestedMultiPV, multiPVMaximum))")
             }
+            if neural { try send("setoption name EpsilonEvaluator value Neural") }
             try send("isready")
+            var confirmed = false
             let readyDeadline = Date().addingTimeInterval(8)
             var ready = false
             while cancellation?.isCancelled != true, Date() < readyDeadline,
                   let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow)) {
+                if line == "info string EpsilonEvaluator Neural v1" { confirmed = true }
                 if line == "readyok" { ready = true; break }
             }
-            guard ready else { return nil }
+            guard ready, !neural || confirmed else { return nil }
 
             try send("position \(position.command)")
             if let seconds = limits.timeLimit, seconds > 0 {
@@ -214,8 +218,8 @@ private struct UCIProcessEngine {
                     if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
                             lineEvaluation = String(format: "%.2f", cp / 100)
-                        } else if tokens[score + 1] == "mate" {
-                            lineEvaluation = "mate in \(tokens[score + 2])"
+                        } else if tokens[score + 1] == "mate", let moves = Int32(tokens[score + 2]) {
+                            lineEvaluation = uciMateDescription(moves)
                         }
                     }
                     if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {
@@ -248,8 +252,8 @@ private struct UCIProcessEngine {
                 guard !sanLine.isEmpty else { return nil }
                 return AnalysisVariation(rank: rank, evaluation: entry.evaluation, line: sanLine)
             }
-            return Decision(move: move, san: position.san(move), source: .quiet,
-                            summary: "Selected by \(engineName).", notes: [],
+            return Decision(move: move, san: position.san(move), source: neural ? .neural : .quiet,
+                            summary: neural ? "Epsilon Neural v1 search. Experimental score." : "Selected by \(engineName).", notes: [],
                             line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation,
                             variations: variations)
         } catch {

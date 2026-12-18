@@ -57,7 +57,9 @@ struct BoardView: View {
     @State private var tool = BoardTool.move
     @State private var showingNoteEditor = false
     @State private var noteDraft = ""
+    @State private var projection = BoardProjection()
     @State private var keyboardSquare = 0
+    @AccessibilityFocusState private var spokenSquare: Int?
     @FocusState private var boardFocused: Bool
 
     private let settings = AppSettings.shared
@@ -122,6 +124,8 @@ struct BoardView: View {
                     .gesture(dragGesture(cell: cell))
                 } else {
                     SceneKitBoardView(
+                        projection: projection,
+                        spokenSquare: $spokenSquare,
                         pieces: model.position.board,
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
@@ -165,12 +169,11 @@ struct BoardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .padding(2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
         .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
         .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to use the current tool.")
-        .focusable()
+        .focusable(model.promotionChoices == nil)
         .focused($boardFocused)
         .onKeyPress(.leftArrow) { moveKeyboardCursor(horizontal: -1, vertical: 0); return .handled }
         .onKeyPress(.rightArrow) { moveKeyboardCursor(horizontal: 1, vertical: 0); return .handled }
@@ -182,9 +185,36 @@ struct BoardView: View {
             if tool != .move { tool = .move; return .handled }
             model.cancelPremove()
             model.cancelPendingMove()
-            model.promotionChoices = nil
             return .handled
         }
+        .allowsHitTesting(model.promotionChoices == nil)
+        .accessibilityHidden(model.promotionChoices != nil)
+        .overlay {
+            if let choice = model.promotionChoices,
+               let square = BoardCoordinates.displayPosition(for: choice.to, whiteAtBottom: model.whiteAtBottom) {
+                GeometryReader { geo in
+                    let size = min(geo.size.width, geo.size.height)
+                    let flat = settings.boardPerspective == .flat
+                    // SCNView can finish layout or move its camera after SwiftUI's update.
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flat)) { _ in
+                        let anchor = flat ? nil : projection.center(square, size: size)
+                        PromotionPicker(model: model, choice: choice,
+                                        layout: PromotionLayout(square: square, size: size, projected: anchor))
+                            .id(choice.id)
+                    }
+                }
+            }
+        }
+        .onChange(of: model.promotionChoices?.to) { previous, current in
+            if current != nil {
+                spokenSquare = nil
+            } else if let destination = previous {
+                keyboardSquare = destination
+                boardFocused = true
+                spokenSquare = destination
+            }
+        }
+        .padding(2)
     }
 
     @ViewBuilder
@@ -452,11 +482,12 @@ struct BoardView: View {
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .onTapGesture { activateSquare(s) }
-            .accessibilityElement()
-            .accessibilityLabel(squareLabel(s))
-            .accessibilityValue(squareValue(s, marks: marks))
-            .accessibilityHint(squareHint(s, marks: marks))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default) { activateSquare(s) }
+            // Keep the native focus control out of the artwork rendered by ImageRenderer.
+            .accessibilityRepresentation {
+                Button(squareLabel(s)) { activateSquare(s) }
+                    .accessibilityFocused($spokenSquare, equals: s)
+                    .accessibilityValue(squareValue(s, marks: marks))
+                    .accessibilityHint(squareHint(s, marks: marks))
+            }
     }
 }

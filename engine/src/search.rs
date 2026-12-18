@@ -192,15 +192,15 @@ fn score_from_tt(score: i32, ply: usize) -> i32 {
 
 // MARK: Shared control
 
-/// What all threads of one search share: stop and ponder flags, the clock and node counts.
+/// What all threads of one search share: stop flag, clocks and node counts.
 pub struct SearchControl {
     pub stop: AtomicBool,
-    /// While set, the time limits are not applied (UCI `go ponder` until `ponderhit`).
-    pub pondering: AtomicBool,
+    /// Only ponder searches have a hit clock. It starts once, even if hit before worker setup.
+    ponder_hit: Option<OnceLock<Instant>>,
     start: Instant,
-    /// Milliseconds from `start` at which the search must stop; u64::MAX for none.
+    /// Milliseconds from start or ponder hit at which the search must stop; u64::MAX for none.
     hard_ms: AtomicU64,
-    /// Milliseconds from `start` after which no new iteration starts; u64::MAX for none.
+    /// Milliseconds from start or ponder hit after which no new iteration starts; u64::MAX for none.
     soft_ms: AtomicU64,
     node_limit: u64,
     pub nodes: AtomicU64,
@@ -209,10 +209,14 @@ pub struct SearchControl {
 
 impl SearchControl {
     pub fn new(limits: &Limits) -> Arc<SearchControl> {
+        Self::with_ponder(limits, false)
+    }
+
+    pub fn with_ponder(limits: &Limits, ponder: bool) -> Arc<SearchControl> {
         let ms = limits.time.map(|t| t.as_millis() as u64).unwrap_or(u64::MAX);
         Arc::new(SearchControl {
             stop: AtomicBool::new(false),
-            pondering: AtomicBool::new(false),
+            ponder_hit: ponder.then(OnceLock::new),
             start: Instant::now(),
             hard_ms: AtomicU64::new(ms),
             soft_ms: AtomicU64::new(ms),
@@ -225,8 +229,9 @@ impl SearchControl {
     /// Sets the time limits: `soft` ends iterative deepening, `hard` ends the search.
     pub fn set_times(&self, soft: Option<Duration>, hard: Option<Duration>) {
         let ms = |d: Option<Duration>| d.map(|d| d.as_millis() as u64).unwrap_or(u64::MAX);
-        let base = self.elapsed_ms();
-        let shift = |v: u64| if v == u64::MAX { v } else { v + base };
+        // A hit can precede this call. Never shift ponder budgets by worker setup time.
+        let base = if self.ponder_hit.is_some() { 0 } else { self.elapsed_ms() };
+        let shift = |v: u64| if v == u64::MAX { v } else { v.saturating_add(base) };
         self.soft_ms.store(shift(ms(soft)), Ordering::Relaxed);
         self.hard_ms.store(shift(ms(hard)), Ordering::Relaxed);
     }
@@ -239,17 +244,32 @@ impl SearchControl {
         self.start.elapsed()
     }
 
-    fn past_soft(&self, factor: f64) -> bool {
-        if self.pondering.load(Ordering::Relaxed) {
-            return false;
-        }
-        let soft = self.soft_ms.load(Ordering::Relaxed);
-        soft != u64::MAX && self.elapsed_ms() as f64 >= soft as f64 * factor
+    pub fn is_pondering(&self) -> bool {
+        self.ponder_hit.as_ref().is_some_and(|hit| hit.get().is_none())
     }
 
-    fn past_hard(&self) -> bool {
+    pub fn ponderhit(&self) {
+        if let Some(hit) = &self.ponder_hit {
+            hit.get_or_init(Instant::now);
+        }
+    }
+
+    fn budget_ms(&self, now: Instant) -> Option<u64> {
+        let start = match &self.ponder_hit {
+            Some(hit) => *hit.get()?,
+            None => self.start,
+        };
+        Some(now.saturating_duration_since(start).as_millis() as u64)
+    }
+
+    fn past_soft(&self, factor: f64, now: Instant) -> bool {
+        let soft = self.soft_ms.load(Ordering::Relaxed);
+        soft != u64::MAX && self.budget_ms(now).is_some_and(|ms| ms as f64 >= soft as f64 * factor)
+    }
+
+    fn past_hard(&self, now: Instant) -> bool {
         let hard = self.hard_ms.load(Ordering::Relaxed);
-        hard != u64::MAX && !self.pondering.load(Ordering::Relaxed) && self.elapsed_ms() >= hard
+        hard != u64::MAX && self.budget_ms(now).is_some_and(|ms| ms >= hard)
     }
 }
 
@@ -433,7 +453,7 @@ impl Searcher {
             let c = &self.control;
             let total = c.nodes.fetch_add(self.pending_nodes, Ordering::Relaxed) + self.pending_nodes;
             self.pending_nodes = 0;
-            if c.stop.load(Ordering::Relaxed) || self.stop.load(Ordering::Relaxed) || c.past_hard() || total >= c.node_limit {
+            if c.stop.load(Ordering::Relaxed) || self.stop.load(Ordering::Relaxed) || c.past_hard(Instant::now()) || total >= c.node_limit {
                 self.stopped = true;
                 c.stop.store(true, Ordering::Relaxed);
             }
@@ -1144,7 +1164,7 @@ impl Searcher {
                 let factor = (1.3 - 0.1 * stability as f64 + 0.5 * drop).clamp(0.45, 1.8);
                 prev_best = best.mv;
                 prev_score = best.score;
-                if self.control.past_soft(factor) {
+                if self.control.past_soft(factor, Instant::now()) {
                     break;
                 }
             }
@@ -1431,4 +1451,52 @@ pub fn search_threads(
         control.stop.store(true, Ordering::Relaxed);
         lines
     })
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+    use Duration as D;
+
+    #[test]
+    fn ponder_limits_count_only_time_since_first_hit() {
+        let limits = Limits { max_depth: 64, time: None, nodes: Some(4096) };
+        for early_hit in [false, true] {
+            let mut c = SearchControl::with_ponder(&limits, true);
+            Arc::get_mut(&mut c).unwrap().start -= D::from_secs(10);
+            c.nodes.store(1024, Ordering::Relaxed);
+            if early_hit {
+                c.ponderhit();
+            }
+            c.set_times(Some(D::from_millis(100)), Some(D::from_millis(250)));
+            if !early_hit {
+                assert!(c.is_pondering());
+                assert!(!c.past_soft(0.5, Instant::now()));
+                assert!(!c.past_hard(Instant::now()));
+                c.ponderhit();
+            }
+            let hit = *c.ponder_hit.as_ref().unwrap().get().unwrap();
+            c.ponderhit();
+            assert!(!c.is_pondering());
+            assert_eq!(c.nodes.load(Ordering::Relaxed), 1024);
+            assert_eq!(c.node_limit, 4096);
+            let at = |ms| hit + D::from_millis(ms);
+            assert!(!c.past_hard(c.start));
+            for (factor, end) in [(0.5, 50), (1.0, 100), (1.5, 150)] {
+                assert!(!c.past_soft(factor, at(end - 1)));
+                assert!(c.past_soft(factor, at(end)));
+            }
+            assert!(!c.past_hard(at(249)));
+            assert!(c.past_hard(at(250)));
+        }
+    }
+
+    #[test]
+    fn ordinary_search_ignores_hits() {
+        let c = SearchControl::new(&Limits::time(D::from_millis(100)));
+        c.ponderhit();
+        assert!(!c.is_pondering());
+        assert!(!c.past_hard(c.start + D::from_millis(99)));
+        assert!(c.past_hard(c.start + D::from_millis(100)));
+    }
 }
