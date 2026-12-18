@@ -1,5 +1,8 @@
 import ChessCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// A snapshot of the pieces in transit. Captures, including en passant, disappear
 /// with the committed position. Promotion reveals the new piece on arrival.
@@ -103,7 +106,7 @@ final class BoardMouseInput: NSObject {
             [weak self, weak view] event in
             guard let self, let view, let window = view.window, event.window === window,
                   !view.isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
-                  let target = self.target, target.isCurrent, self.origin?.isCurrent != false else {
+                  let target = self.target else {
                 self?.cancel()
                 return event
             }
@@ -114,29 +117,38 @@ final class BoardMouseInput: NSObject {
             }
             let point = view.convert(event.locationInWindow, from: nil)
             let hit = view.visibleRect.contains(point) ? square(point, view, target.whiteAtBottom) : nil
-            switch event.type {
-            case .rightMouseDown:
-                self.cancel()
-                guard let hit else { return event }
-                self.origin = target
-                self.gesture = BoardAnnotationGesture(from: hit)
-            case .rightMouseDragged:
-                guard self.gesture != nil else { return event }
-                target.preview(self.gesture?.drag(to: hit))
-            case .rightMouseUp:
-                guard let gesture = self.gesture else { return event }
-                self.cancel()
-                gesture.finish(at: hit, on: target.model)
-            default:
-                return event
-            }
-            return nil
+            return self.handle(event.type, at: hit) ? nil : event
         }
+    }
+
+    /// Consume only gestures that started on this board.
+    func handle(_ type: NSEvent.EventType, at hit: Int?) -> Bool {
+        guard let target, target.isCurrent, origin?.isCurrent != false else {
+            cancel()
+            return false
+        }
+        switch type {
+        case .rightMouseDown:
+            cancel()
+            guard let hit else { return false }
+            origin = target
+            gesture = BoardAnnotationGesture(from: hit)
+        case .rightMouseDragged:
+            guard gesture != nil else { return false }
+            target.preview(gesture?.drag(to: hit))
+        case .rightMouseUp:
+            guard let gesture else { return false }
+            cancel()
+            gesture.finish(at: hit, on: target.model)
+        default:
+            return false
+        }
+        return true
     }
 
     @objc private func windowResigned(_ notification: Notification) { cancel() }
 
-    private func cancel() {
+    func cancel() {
         guard gesture != nil else { return }
         gesture = nil
         origin = nil

@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import ChessCore
 import XCTest
 @testable import EpsilonChessApp
@@ -52,23 +53,43 @@ final class BoardInteractionTests: XCTestCase {
             let from = Sq.parse("e7")!, to = Sq.parse("e5")!
             model.tap(from)
             model.tap(to)
-            let click = BoardAnnotationGesture(from: to)
-            click.finish(at: to, on: model)
-            XCTAssertTrue(model.annotationSquares.contains(to))
-            click.finish(at: to, on: model)
-            XCTAssertTrue(model.annotationSquares.isEmpty)
+            let input = BoardMouseInput()
+            var preview: BoardAnnotationArrow?
+            input.target = BoardAnnotationTarget(model: model) { preview = $0 }
+            XCTAssertFalse(input.handle(.leftMouseDown, at: from))
+            XCTAssertFalse(input.handle(.rightMouseDown, at: nil))
+            XCTAssertFalse(input.handle(.rightMouseUp, at: from))
+            for marked in [true, false] {
+                XCTAssertTrue(input.handle(.rightMouseDown, at: to))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: to))
+                XCTAssertEqual(model.annotationSquares.contains(to), marked)
+            }
 
-            var drag = BoardAnnotationGesture(from: from)
             let arrow = BoardAnnotationArrow(from: from, to: to)
-            XCTAssertEqual(drag.drag(to: to), arrow)
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+            XCTAssertTrue(input.handle(.rightMouseDragged, at: to))
+            XCTAssertEqual(preview, arrow)
             XCTAssertTrue(model.annotationArrows.isEmpty)
-            drag.finish(at: nil, on: model)
-            drag.finish(at: from, on: model)
-            XCTAssertTrue(model.annotationArrows.isEmpty)
-            XCTAssertTrue(model.annotationSquares.isEmpty)
-            drag.finish(at: to, on: model)
-            XCTAssertEqual(model.annotationArrows, [arrow])
-            drag.finish(at: to, on: model)
+            input.cancel()
+            XCTAssertNil(preview)
+            XCTAssertFalse(input.handle(.rightMouseUp, at: to))
+            for end in [nil, from] {
+                XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+                XCTAssertTrue(input.handle(.rightMouseDragged, at: to))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: end))
+                XCTAssertNil(preview)
+                XCTAssertTrue(model.annotationSquares.isEmpty)
+                XCTAssertTrue(model.annotationArrows.isEmpty)
+            }
+            for marked in [true, false] {
+                XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+                XCTAssertTrue(input.handle(.rightMouseDragged, at: to))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: to))
+                XCTAssertEqual(model.annotationArrows, marked ? [arrow] : [])
+            }
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+            model.flipped.toggle()
+            XCTAssertFalse(input.handle(.rightMouseUp, at: to))
             XCTAssertTrue(model.annotationArrows.isEmpty)
             XCTAssertEqual(model.premove?.uci, "e7e5")
             XCTAssertTrue(model.record.moves.isEmpty)
@@ -86,19 +107,50 @@ final class BoardInteractionTests: XCTestCase {
                 let target = BoardAnnotationTarget(model: model) { _ in }
                 model.tap(origin)
                 model.tap(destination)
-                XCTAssertNotNil(model.promotionChoices)
+                let choice = try XCTUnwrap(model.promotionChoices)
                 XCTAssertFalse(target.isCurrent)
                 BoardAnnotationGesture(from: origin).finish(at: destination, on: model)
                 BoardAnnotationGesture(from: destination).finish(at: destination, on: model)
                 XCTAssertTrue(model.annotationArrows.isEmpty)
                 XCTAssertTrue(model.annotationSquares.isEmpty)
                 XCTAssertNil(model.boardMotion)
-                // Use the legal move shared by the dialog and on-board picker.
-                model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == from + to + "n" }))
+                PromotionAction.cancel.activate(on: model, for: choice)
+                XCTAssertNil(model.boardMotion)
+                XCTAssertTrue(model.record.moves.isEmpty)
+                model.flipped.toggle()
+                model.tap(origin)
+                model.tap(destination)
+                let current = try XCTUnwrap(model.promotionChoices)
+                PromotionAction.piece(.queen).activate(on: model, for: choice)
+                XCTAssertNil(model.boardMotion)
+                PromotionAction.piece(.knight).activate(on: model, for: current)
                 XCTAssertNil(model.promotionChoices)
                 XCTAssertEqual(model.boardMotion?.legs, [.init(from: origin, to: destination, piece: Piece(.pawn, start.sideToMove))])
                 XCTAssertEqual(model.position.board[destination], Piece(.knight, start.sideToMove))
             }
+        }
+    }
+
+    @MainActor
+    func testPromotionPremoveAnimatesOnlyWhenTheReplyMakesItLegal() async throws {
+        try withBoard {
+            let start = try XCTUnwrap(Position(fen: "4k3/8/8/8/8/8/1p6/4K3 w - - 0 1"))
+            var reply: GameModel.ReplyHandler?
+            let model = GameModel(competitive: true, record: GameRecord(start: start), human: .black) { reply = $0 }
+            let from = Sq.parse("b2")!, to = Sq.parse("b1")!
+            XCTAssertTrue(model.beginDrag(from))
+            model.drop(from: from, to: to)
+            let choice = try XCTUnwrap(model.promotionChoices)
+            XCTAssertTrue(choice.isPremove)
+            PromotionAction.piece(.rook).activate(on: model, for: choice)
+            XCTAssertEqual(model.premove?.uci, "b2b1r")
+            XCTAssertNil(model.boardMotion)
+            let finish = try XCTUnwrap(reply)
+            let move = try XCTUnwrap(start.legalMoves().first { $0.uci == "e1f1" })
+            finish(Decision(move: move, san: start.san(move), source: .quiet, summary: "", notes: [], line: "", evaluation: nil))
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e1f1", "b2b1r"])
+            XCTAssertEqual(model.boardMotion?.legs, [.init(from: from, to: to, piece: Piece(.pawn, .black))])
+            XCTAssertEqual(model.position.board[to], Piece(.rook, .black))
         }
     }
 
@@ -134,7 +186,7 @@ final class BoardInteractionTests: XCTestCase {
     func testFlipResetReviewAndUndoInvalidateInputAndMotion() async throws {
         try withBoard {
             let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
-            func target() -> BoardAnnotationTarget { BoardAnnotationTarget(model: model) { _ in } }
+            @MainActor func target() -> BoardAnnotationTarget { BoardAnnotationTarget(model: model) { _ in } }
             let initial = target()
             model.flipped.toggle()
             XCTAssertFalse(initial.isCurrent)

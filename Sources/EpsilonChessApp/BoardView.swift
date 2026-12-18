@@ -150,7 +150,9 @@ struct BoardView: View {
                     .frame(width: size, height: size)
                     #if os(macOS)
                     .background {
-                        if let target = annotationTarget { FlatAnnotationInput(target: target) }
+                        if let target = annotationTarget {
+                            FlatAnnotationInput(target: target).allowsHitTesting(false).accessibilityHidden(true)
+                        }
                     }
                     #endif
                     .overlay { movingPieces(cell: cell) }

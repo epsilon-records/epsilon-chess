@@ -33,7 +33,8 @@ The Settings window uses standard forms and saves changes as you make them.
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
-- **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
+- **Board annotations:** right-click a square to highlight it, or right-drag between squares to draw an arrow. Repeat to remove the mark. Escape or release off the board to cancel a drag. The highlight and arrow tools also work with the keyboard and VoiceOver.
+- **Move animation:** committed moves animate on the flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
