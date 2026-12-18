@@ -3,6 +3,9 @@ import EpsilonEngineFFI
 /// A draft can have missing kings. Never ask for legal moves until it passes
 /// the native setup checks.
 public struct PositionDraft: Equatable, Sendable {
+    public static let halfmoveRange = 0...Int(UInt16.max)
+    public static let fullmoveRange = 1...Int(UInt16.max)
+
     public private(set) var board: [Piece?]
     public var turn: PieceColor
     public var rights: Set<Character>
@@ -60,6 +63,9 @@ public struct PositionDraft: Equatable, Sendable {
     }
 
     public func validate() -> Result<Position, Invalid> {
+        guard Self.halfmoveRange.contains(halfmove), Self.fullmoveRange.contains(fullmove) else {
+            return .failure(Invalid(message: "Use a halfmove clock of 0–65535 and a move number of 1–65535."))
+        }
         guard target == "-" || (target.utf8.count == 2 && Sq.parse(target) != nil),
               rights.isSubset(of: Set("KQkq")) else {
             return .failure(Invalid(message: "Check castling rights and the en passant square."))

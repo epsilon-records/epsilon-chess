@@ -16,6 +16,25 @@ final class BoardEditorTests: XCTestCase {
         }
     }
 
+    func testMaximumCountersRoundTripAndUndo() throws {
+        let start = try XCTUnwrap(Position(fen: "7k/8/8/8/8/8/8/R6K b - - 0 65534"))
+        var game = GameRecord(start: start)
+        let move = try XCTUnwrap(game.current.legalMoves().first { $0.uci == "h8g8" })
+        XCTAssertTrue(game.play(move))
+        var draft = PositionDraft(game.current)
+        XCTAssertEqual(try draft.validate().get().fen, "6k1/8/8/8/8/8/8/R6K w - - 1 65535")
+        game.undo()
+        XCTAssertEqual(try PositionDraft(game.current).validate().get().fen, start.fen)
+
+        draft.halfmove = 65535
+        XCTAssertEqual(try draft.validate().get().fen, "6k1/8/8/8/8/8/8/R6K w - - 65535 65535")
+        for (half, full) in [(-1, 1), (0, 0), (65536, 1), (0, 65536)] {
+            draft.halfmove = half
+            draft.fullmove = full
+            XCTAssertThrowsError(try draft.validate().get())
+        }
+    }
+
     func testUnsafeDraftNeverBecomesPlayable() throws {
         var draft = PositionDraft(.start)
         draft.place(nil, at: 7)

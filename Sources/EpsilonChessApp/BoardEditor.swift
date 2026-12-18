@@ -189,8 +189,8 @@ struct BoardEditor: View {
                     Text(Sq.name(index)).tag(Sq.name(index))
                 }
             }
-            Stepper("Halfmove clock  \(draft.halfmove)", value: $draft.halfmove, in: 0...65534)
-            Stepper("Move number  \(draft.fullmove)", value: $draft.fullmove, in: 1...65534)
+            Stepper("Halfmove clock  \(draft.halfmove)", value: $draft.halfmove, in: PositionDraft.halfmoveRange)
+            Stepper("Move number  \(draft.fullmove)", value: $draft.fullmove, in: PositionDraft.fullmoveRange)
             Text("Analyze keeps your current game. Its clock continues while editing.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

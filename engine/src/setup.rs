@@ -4,7 +4,9 @@ use crate::{attacks, types::*, Board};
 
 pub(crate) fn validate(fen: &str) -> Result<(), String> {
     let mut b = Board::from_fen(fen).map_err(|e| e.0)?;
-    if b.to_fen() != fen || b.fullmove == 0 || b.fullmove == u16::MAX || b.halfmove == u16::MAX {
+    // The general FEN reader defaults unparseable counters. Require an
+    // exact round trip so out-of-range values cannot silently reset.
+    if b.to_fen() != fen || b.fullmove == 0 {
         return Err("Check the FEN fields and move counters.".into());
     }
     for (color, name) in [(WHITE, "White"), (BLACK, "Black")] {
@@ -91,6 +93,30 @@ pub(crate) fn validate(fen: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn editor_reopens_maximum_move_and_undo_restores_counters() {
+        let start = "7k/8/8/8/8/8/8/R6K b - - 0 65534";
+        let mut game = crate::Game::new(start).unwrap();
+        assert!(game.play_uci("h8g8"));
+        let next = game.current().to_fen();
+        assert_eq!(next, "6k1/8/8/8/8/8/8/R6K w - - 1 65535");
+        assert_eq!(validate(&next), Ok(()));
+        game.undo();
+        assert_eq!(game.current().to_fen(), start);
+        assert_eq!(validate(start), Ok(()));
+    }
+
+    #[test]
+    fn editor_counter_bounds() {
+        let fen = |counters: &str| format!("7k/8/8/8/8/8/8/R6K b - - {counters}");
+        for counters in ["0 1", "65535 1", "0 65535", "65535 65535"] {
+            assert_eq!(validate(&fen(counters)), Ok(()), "{counters}");
+        }
+        for counters in ["-1 1", "0 0", "0 -1", "65536 1", "0 65536"] {
+            assert!(validate(&fen(counters)).is_err(), "{counters}");
+        }
+    }
+
     #[test]
     fn double_checks() {
         for fen in [
