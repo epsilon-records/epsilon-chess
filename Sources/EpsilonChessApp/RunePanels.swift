@@ -55,10 +55,9 @@ private struct RunePanel: View {
             }
             if let choices = game.promotionChoices {
                 HStack {
-                    ForEach(choices, id: \.uci) { move in
-                        Button(move.promotion?.name ?? move.uci) {
-                            game.promotionChoices = nil
-                            game.choosePromotion(move)
+                    ForEach(GameModel.Promotion.kinds, id: \.name) { kind in
+                        Button(kind.name) {
+                            game.choosePromotion(kind, for: choices)
                         }
                     }
                 }

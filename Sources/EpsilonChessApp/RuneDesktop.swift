@@ -75,7 +75,6 @@ final class RuneSession {
         case "Cancel":
             game.cancelPendingMove()
             game.cancelPremove()
-            game.promotionChoices = nil
         case "Confirm": game.confirmPendingMove()
         case "Flip": game.flipped.toggle()
         case "Undo" where game.canUndo: game.undo()
@@ -128,9 +127,9 @@ final class RuneSession {
             NSPasteboard.general.clearContents()
             notice = NSPasteboard.general.setString(output, forType: .string) ? "Copied" : "Copy failed"
         default:
-            if let move = game.promotionChoices?.first(where: { $0.promotion?.name == action }) {
-                game.promotionChoices = nil
-                game.choosePromotion(move)
+            if let choice = game.promotionChoices,
+               let kind = GameModel.Promotion.kinds.first(where: { $0.name == action }) {
+                game.choosePromotion(kind, for: choice)
             }
         }
     }
@@ -172,7 +171,7 @@ final class RuneSession {
             "selected": game.selected ?? -1, "targets": game.legalTargets.sorted(),
             "last": game.lastMove.map { [$0.from, $0.to] } ?? [],
             "queued": game.premove.map { [$0.from, $0.to] } ?? [],
-            "promotions": game.promotionChoices?.compactMap { $0.promotion?.name } ?? [],
+            "promotions": game.promotionChoices == nil ? [] : GameModel.Promotion.kinds.map { $0.name },
             "pending": game.pendingMove?.uci ?? "",
             "status": game.status, "notice": game.storageError ?? game.analysisError ?? notice,
             "clocks": [clock(.white), clock(.black)],
