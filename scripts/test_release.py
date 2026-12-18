@@ -53,6 +53,8 @@ class Policy(unittest.TestCase):
             return asset
         if path == "releases":
             self.assertIn("draft=true", args)
+            notes = Path("docs/releases/v0.2.0.md").read_text(encoding="utf-8").strip()
+            self.assertIn(f"body={notes}\n\nSource commit: {SHA}", args)
             return self.draft
         self.assertEqual(path, "releases/42")
         if args:
@@ -65,6 +67,10 @@ class Policy(unittest.TestCase):
         release.publish(ENV, self.directory)
         self.assertFalse(self.draft["draft"])
         self.assertEqual(self.calls.count("git/refs"), 1)
+
+    def test_missing_notes_keep_source(self):
+        with patch.object(Path, "is_file", return_value=False):
+            self.assertEqual(release.release_body("v0.2.0", SHA), f"Source commit: {SHA}")
 
     def test_refusals(self):
         for key, values in dict(GITHUB_EVENT_NAME=["push", "pull_request", "schedule", "workflow_run"],
