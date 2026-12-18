@@ -8,8 +8,26 @@ import AppKit
 import UIKit
 #endif
 
+@MainActor
+private func confirmGameReplacement() -> Bool {
+    #if os(macOS)
+    let alert = NSAlert()
+    alert.messageText = "Replace the current game?"
+    alert.informativeText = "You will lose the game in progress."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+    return alert.runModal() == .alertSecondButtonReturn
+    #else
+    return true
+    #endif
+}
+
+private extension UTType {
+    static let gamePGN = UTType(filenameExtension: "pgn", conformingTo: .plainText) ?? .plainText
+}
+
 private struct TextExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText] }
+    static var readableContentTypes: [UTType] { [.plainText, .gamePGN] }
     var text: String
 
     init(text: String) {
@@ -50,6 +68,7 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
+    @State private var editorSession: GameModel.EditorSession?
     @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
     #endif
@@ -181,6 +200,9 @@ struct ContentView: View {
                 .frame(minWidth: 360, minHeight: 420)
         }
         #if os(macOS)
+        .sheet(item: $editorSession) { session in
+            BoardEditor(model: model, session: session)
+        }
         .sheet(isPresented: $showingEngineTournament) {
             EngineTournamentView()
         }
@@ -214,8 +236,13 @@ struct ContentView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Load") {
-                            if model.loadPosition(fen: fenInput) { showingFENEditor = false }
-                            else { fenError = "This FEN is invalid or describes a position the chess engine cannot load." }
+                            guard let start = Position(importFEN: fenInput) else {
+                                fenError = "This FEN is invalid or describes a position the chess engine cannot load."
+                                return
+                            }
+                            guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                            model.loadPosition(start)
+                            showingFENEditor = false
                         }
                     }
                 }
@@ -225,22 +252,22 @@ struct ContentView: View {
         .fileExporter(
             isPresented: $showingFileExporter,
             document: exportDocument,
-            contentType: .plainText,
+            contentType: exportFilename.hasSuffix(".pgn") ? .gamePGN : .plainText,
             defaultFilename: exportFilename
         ) { result in
             if case .failure(let error) = result {
                 exportError = error.localizedDescription
             }
         }
-        .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, UTType(filenameExtension: "pgn") ?? .plainText], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, .gamePGN], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let source = try String(contentsOf: url, encoding: .utf8)
-                    model.loadImportedGame(try PGNImporter.importGame(source))
+                    try model.importPGN(read: { try String(contentsOf: url, encoding: .utf8) },
+                                        confirm: confirmGameReplacement)
                 } catch { importError = error.localizedDescription }
             case .failure(let error): importError = error.localizedDescription
             }
@@ -325,7 +352,7 @@ struct ContentView: View {
 
     #if os(macOS)
     private var presentingDialog: Bool {
-        showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
+        editorSession != nil || showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
         showingEngineTournament || showingEngineGallery || showingFileExporter ||
         importError != nil || exportError != nil
@@ -337,6 +364,9 @@ struct ContentView: View {
 
     private func present(_ action: GameAction) {
         switch action {
+        case .editBoard:
+            guard !presentingDialog else { return }
+            editorSession = model.editorSession
         case .match: showingEngineMatch = true
         case .tournament: showingEngineTournament = true
         case .gallery: showingEngineGallery = true
@@ -348,11 +378,17 @@ struct ContentView: View {
             showingFENEditor = true
         case .savePGN: prepareExport(model.annotatedPGN, filename: "epsilon-chess-game.pgn")
         case .saveFEN: prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
+        case .pastePGN:
+            guard !presentingDialog else { return }
+            do {
+                try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
+                                    confirm: confirmGameReplacement)
+            } catch { importError = error.localizedDescription }
         case .copyPGN: copyToClipboard(model.annotatedPGN)
         case .copyFEN: copyToClipboard(model.position.fen)
         case .replayLink, .positionLink:
             let replay = action == .replayLink
-            if let link = shareLink(content: replay ? model.annotatedPGN : model.position.fen,
+            if let link = Self.shareLink(content: replay ? model.annotatedPGN : model.position.fen,
                                     key: replay ? "pgn" : "fen") {
                 copyToClipboard(link)
             } else {
@@ -404,6 +440,8 @@ struct ContentView: View {
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
                 #if os(macOS)
+                Button("Board Editor…") { present(.editBoard) }
+                    .disabled(model.editorSession == nil)
                 Button("Engine Tournament…") { showingEngineTournament = true }
                 Button("Engine Gallery…") { showingEngineGallery = true }
                 #endif
@@ -437,14 +475,14 @@ struct ContentView: View {
             }
             Menu {
                 Button("Copy Read-only Replay Link", systemImage: "link") {
-                    if let link = shareLink(content: model.annotatedPGN, key: "pgn") {
+                    if let link = Self.shareLink(content: model.annotatedPGN, key: "pgn") {
                         copyToClipboard(link)
                     } else {
                         exportError = "Could not create the replay link."
                     }
                 }
                 Button("Copy Position Link", systemImage: "link") {
-                    if let link = shareLink(content: model.position.fen, key: "fen") {
+                    if let link = Self.shareLink(content: model.position.fen, key: "fen") {
                         copyToClipboard(link)
                     } else {
                         exportError = "Could not create the position link."
@@ -505,7 +543,7 @@ struct ContentView: View {
 
     #endif
 
-    private func shareLink(content: String, key: String) -> String? {
+    static func shareLink(content: String, key: String) -> String? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "play.epsilonchess.org"
@@ -646,7 +684,7 @@ struct SidePanel: View {
 
 /// A dedicated review surface. The board is read-only here; history navigation
 /// changes the displayed position, not the live game or its clock.
-private struct AnalysisScreen: View {
+struct AnalysisScreen: View {
     let model: GameModel
     @Environment(\.dismiss) private var dismiss
 
@@ -1012,10 +1050,12 @@ struct GameLibraryView: View {
                             .foregroundStyle(.secondary)
                             HStack {
                                 Button("Review Game") {
+                                    guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
                                     model.loadArchivedGame(game)
                                     dismiss()
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .disabled(!model.canImportGame)
                                 ShareLink(item: game.pgn) {
                                     Label("Share PGN", systemImage: "square.and.arrow.up")
                                 }
@@ -1363,7 +1403,10 @@ struct OpeningRepertoireView: View {
                                     }
                                     Spacer()
                                     Button("Load") {
-                                        if model.loadPosition(fen: entry.fen) { dismiss() }
+                                        guard let start = Position(fen: entry.fen),
+                                              model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                        model.loadPosition(start)
+                                        dismiss()
                                     }
                                     .buttonStyle(.bordered)
                                 }

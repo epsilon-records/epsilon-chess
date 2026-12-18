@@ -183,6 +183,15 @@ pub unsafe extern "C" fn ec_game_state(game: *const Game) -> *mut c_char {
     }
 }
 
+/// Record a final PGN score only on a live board.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_record_score(game: *mut Game, score: *const c_char) -> bool {
+    match (game.as_mut(), read(score)) {
+        (Some(g), Some(token)) => g.record_score(&token),
+        _ => false,
+    }
+}
+
 /// Plays a move given in UCI notation. Returns whether it was legal and played.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_play(game: *mut Game, uci: *const c_char) -> bool {
@@ -307,6 +316,25 @@ mod position_tests {
     use super::*;
 
     #[test]
+    fn recorded_score_ends_game_until_undo() {
+        let mut game = Game::new(START_FEN).unwrap();
+        assert!(game.play_uci("e2e4"));
+        assert!(!game.record_score("*"));
+        let score = CString::new("1-0").unwrap();
+        assert!(unsafe { ec_game_record_score(&mut game, score.as_ptr()) });
+        assert!(state_json(&game).contains(r#""kind":"recorded","winner":"white""#));
+        assert!(state_json(&game).contains(r#""legal":[]"#));
+        assert!(!game.play_uci("e7e5"));
+        assert!(!game.record_score("0-1"));
+        game.agree_draw();
+        assert_eq!(game.result().unwrap().winner(), Some(WHITE));
+        game.undo();
+        assert!(game.play_uci("e7e5"));
+        assert!(game.record_score("1/2-1/2"));
+        assert_eq!(game.result().unwrap().winner(), None);
+    }
+
+    #[test]
     fn state_explains_only_unfinished_positions() {
         let mut game = Game::new(START_FEN).unwrap();
         assert!(state_json(&game).contains(r#""positionExplanation":"Neither side"#));
@@ -314,5 +342,14 @@ mod position_tests {
         assert!(state_json(&game).contains(r#""positionExplanation":"White has the positional edge"#));
         game.agree_draw();
         assert!(state_json(&game).contains(r#""positionExplanation":null"#));
+    }
+}
+
+/// Returns an owned diagnostic, or null for a consistent editor position.
+#[no_mangle]
+pub unsafe extern "C" fn ec_setup_error(fen: *const c_char) -> *mut c_char {
+    match crate::setup::validate(&read(fen).unwrap_or_default()) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(reason) => give(reason),
     }
 }

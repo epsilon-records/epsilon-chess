@@ -24,3 +24,4 @@ pub use search::{Limits, SearchLine, Searcher};
 pub use types::Move;
 
 mod quality;
+mod setup;

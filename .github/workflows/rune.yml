@@ -1,0 +1,41 @@
+name: Rune desktop
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'Sources/**'
+      - 'Tests/EpsilonChessAppTests/**'
+      - 'scripts/bundle-app.sh'
+      - 'scripts/build-rune.sh'
+      - 'scripts/verify-mac-zip.py'
+      - 'scripts/check-rune-mac.py'
+      - '.github/workflows/rune.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
+      - run: scripts/build-engine.sh
+      - run: swift test --filter 'RuneSessionTests|CommentaryTests|GameAudioTests|TournamentToolsTests'
+      - run: scripts/bundle-app.sh
+        env:
+          RUNE_TEST_TOOLING: "1"
+      - name: Play, check both windows, reject competing writers and recover after crashes
+        timeout-minutes: 6
+        env:
+          CHECK_RUNNER: ${{ runner.environment }}
+        run: python3 scripts/check-rune-mac.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rune-render
+          path: |
+            build/rune.png
+            build/restored.png
+            build/rune.json
+            build/restored.json

@@ -4,8 +4,9 @@ import ChessCore
 
 enum GameAction {
     case match, tournament, gallery, library, importPGN, loadFEN
+    case pastePGN
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
-    case analyze, explore, repertoire, resign
+    case analyze, explore, repertoire, resign, editBoard
 }
 
 struct GameContext {
@@ -42,6 +43,8 @@ struct NewGameChoices: View {
         Button("Play as Black") { game?.model.newGame(as: .black) }
             .keyboardShortcut("n", modifiers: [.command, .shift])
         Button("Local Two-Player Game") { game?.model.newLocalGame() }
+        Button("Board Editor…") { game?.present(.editBoard) }
+            .disabled(game?.model.editorSession == nil)
         Button("Computer vs Computer…") { game?.present(.match) }
     }
 }
@@ -79,8 +82,10 @@ struct GameCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
-                Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
-                Button("Load FEN Position…") { game?.present(.loadFEN) }
+                Group {
+                    Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
+                    Button("Load FEN Position…") { game?.present(.loadFEN) }
+                }.disabled(model?.canImportGame != true)
                 Button("Game Library…") { game?.present(.library) }
                 Divider()
                 Button("Export PGN…") { game?.present(.savePGN) }
@@ -93,6 +98,8 @@ struct GameCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Button("Copy PGN") { game?.present(.copyPGN) }.disabled(game == nil)
+            Button("Paste PGN") { game?.present(.pastePGN) }
+                .disabled(model?.canImportGame != true)
             Button("Copy FEN") { game?.present(.copyFEN) }.disabled(game == nil)
         }
         CommandMenu("Game") {

@@ -75,6 +75,7 @@ fn replay_pilot_and_check_split() {
                 positions[split].insert(Features::extract(game.current()));
             }
             assert!(game.play_uci(mv));
+            game.claim_draw(None);
         }
         let result = game.result().unwrap();
         assert_eq!(result.key(), fields[2]);
