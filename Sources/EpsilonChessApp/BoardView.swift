@@ -482,12 +482,12 @@ struct BoardView: View {
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .onTapGesture { activateSquare(s) }
-            .accessibilityElement()
-            .accessibilityFocused($spokenSquare, equals: s)
-            .accessibilityLabel(squareLabel(s))
-            .accessibilityValue(squareValue(s, marks: marks))
-            .accessibilityHint(squareHint(s, marks: marks))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default) { activateSquare(s) }
+            // Keep the native focus control out of the artwork rendered by ImageRenderer.
+            .accessibilityRepresentation {
+                Button(squareLabel(s)) { activateSquare(s) }
+                    .accessibilityFocused($spokenSquare, equals: s)
+                    .accessibilityValue(squareValue(s, marks: marks))
+                    .accessibilityHint(squareHint(s, marks: marks))
+            }
     }
 }
