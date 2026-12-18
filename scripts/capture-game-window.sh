@@ -16,7 +16,7 @@ for width in 1240 960; do
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   marker="$out/$width-frame.txt"
-  EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
+  EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess --swiftui &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   for _ in {1..30}; do
