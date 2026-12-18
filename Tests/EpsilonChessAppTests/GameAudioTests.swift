@@ -92,6 +92,34 @@ final class GameAudioTests: XCTestCase {
         XCTAssertEqual(model.displayedQuality?.label, "Brilliant")
     }
 
+    @MainActor
+    func testImmediateReplyDoesNotSwallowBrilliant() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.liveQuality, settings.learnOpeningMoves)
+        defer { (settings.liveQuality, settings.learnOpeningMoves) = saved }
+        settings.liveQuality = true
+        settings.learnOpeningMoves = false
+        let start = try XCTUnwrap(Position(fen: "5r1k/6pp/7N/3Q4/8/8/8/K7 w - - 0 1"))
+        let move = try XCTUnwrap(start.legalMoves().first { $0.uci == "d5g8" })
+        var game = GameRecord(start: start)
+        XCTAssertTrue(game.play(move))
+        let reply = try XCTUnwrap(game.current.legalMoves().first)
+        let decision = Decision(move: reply, san: game.current.san(reply), source: .defense,
+                                summary: "", notes: [], line: "", evaluation: nil)
+        let model = GameModel(competitive: false, record: GameRecord(start: start), human: .white,
+                              requestReply: { finish in finish(decision) })
+        model.commentary.stop()
+        var cues: [GameTrack] = []
+        model.playReaction = { cues.append($0) }
+        model.play(move)
+        XCTAssertEqual(model.record.moves.count, 2)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while model.qualities[1] == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(cues.filter { $0 == .applause }.count, 1)
+    }
+
     func testUndoBeforeEvaluationAndIdenticalReplay() throws {
         for label in ["Blunder", "Brilliant"] {
             var history = ReactionHistory()
@@ -167,6 +195,13 @@ final class GameAudioTests: XCTestCase {
         XCTAssertEqual(audio.preferences.level(for: .music), 0)
         audio.preferences.music = true
         audio.preferences.applause = true
+        // Game over stops the soundtrack while the classifier finishes.
+        audio.gameVisible = true
+        audio.musicActive = false
+        XCTAssertFalse(audio.canPlay(.music))
+        XCTAssertTrue(audio.canPlay(.applause))
+        audio.gameVisible = false
+        XCTAssertFalse(audio.canPlay(.applause))
         audio.preferences.muted = true
         let restored = GameAudio(defaults: defaults)
         XCTAssertEqual(restored.preferences, audio.preferences)

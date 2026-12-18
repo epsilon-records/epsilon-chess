@@ -50,11 +50,11 @@ enum BoardTool: Equatable {
 struct BoardView: View {
     let model: GameModel
     var showsAnnotationControls = true
+    @State private var boardWidth: CGFloat?
 
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
-    @State private var boardWidth: CGFloat?
     @State private var tool = BoardTool.move
     @State private var showingNoteEditor = false
     @State private var noteDraft = ""

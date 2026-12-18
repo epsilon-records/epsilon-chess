@@ -80,8 +80,12 @@ final class GameAudio {
         } ?? GameAudioPreferences()
     }
 
+    func canPlay(_ track: GameTrack) -> Bool {
+        gameVisible && (track != .music || musicActive) && preferences.level(for: track) > 0
+    }
+
     func react(_ track: GameTrack) {
-        guard track != .music, gameVisible, preferences.level(for: track) > 0 else { return }
+        guard track != .music, canPlay(track) else { return }
         players[track]?.stop()
         play(track)
     }
@@ -89,7 +93,7 @@ final class GameAudio {
     private func update() {
         for track in GameTrack.allCases {
             let level = preferences.level(for: track)
-            if !gameVisible || level == 0 || (track == .music && !musicActive) {
+            if !canPlay(track) {
                 players.removeValue(forKey: track)?.stop()
             } else if let player = players[track] {
                 player.volume = level
