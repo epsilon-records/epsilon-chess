@@ -57,12 +57,14 @@ final class RuneSession {
             return
         }
         let ply = game.reviewPly ?? game.record.moves.count
-        if action.hasPrefix("drop "), game.promotionChoices == nil, game.pendingMove == nil {
-            let path = action.dropFirst(5)
-            if path.count == 4, let from = Sq.parse(String(path.prefix(2))),
-               let to = Sq.parse(String(path.suffix(2))), game.beginDrag(from) {
-                game.drop(from: from, to: to)
-            }
+        if action.hasPrefix("drop ") || action.hasPrefix("arrow ") {
+            let arrow = action.hasPrefix("arrow ")
+            let path = action.dropFirst(arrow ? 6 : 5)
+            guard game.promotionChoices == nil, game.pendingMove == nil, path.count == 4,
+                  let from = Sq.parse(String(path.prefix(2))),
+                  let to = Sq.parse(String(path.suffix(2))) else { return }
+            if arrow { game.addAnnotationArrow(from: from, to: to) }
+            else if game.beginDrag(from) { game.drop(from: from, to: to) }
             return
         }
         if action.hasPrefix("mark "), let square = Sq.parse(String(action.dropFirst(5))) {
@@ -145,6 +147,11 @@ final class RuneSession {
         let coach = [review?.classification, review?.evaluation, review?.bestMove,
                      decision?.san, decision?.evaluation, decision?.line, decision?.summary]
             .compactMap { $0 }.joined(separator: "  ")
+        let draggable = game.draggableColor
+        let origins = game.position.board.enumerated().compactMap { (index, piece) -> Int? in
+            guard let piece, piece.color == draggable else { return nil }
+            return index
+        }
         let pieces = game.position.board.map { piece -> String in
             guard let piece else { return "" }
             return piece.color.name + " " + piece.kind.name
@@ -160,6 +167,7 @@ final class RuneSession {
             "caption": game.permitsCommentary ? game.commentary.caption : "",
             "commentary": game.commentary.enabled,
             "badge": quality?.symbol ?? "", "explanation": quality?.explanation ?? "",
+            "arrows": game.annotationArrows.map { [$0.from, $0.to] }, "origins": origins,
             "marks": game.annotationSquares.sorted(), "pieces": pieces, "white": game.whiteAtBottom,
             "selected": game.selected ?? -1, "targets": game.legalTargets.sorted(),
             "last": game.lastMove.map { [$0.from, $0.to] } ?? [],

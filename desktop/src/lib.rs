@@ -1,5 +1,9 @@
 //! Native Rune view for the macOS GameModel. No second rules implementation.
-use rune::{AppSpec, Color, Cx, El, Key, KeyEvent, Phase, Tx, col, el, row, text};
+mod menu;
+mod overlays;
+use rune::{
+    App, AppSpec, Color, Cx, El, Key, KeyEvent, Phase, PointerButton, Tx, col, el, row, text,
+};
 use serde::Deserialize;
 use std::{
     ffi::{CStr, CString, c_char},
@@ -19,6 +23,8 @@ struct Game {
     last: Vec<usize>,
     queued: Vec<usize>,
     marks: Vec<usize>,
+    origins: Vec<usize>,
+    arrows: Vec<[usize; 2]>,
     promotions: Vec<String>,
     pending: String,
     caption: String,
@@ -41,6 +47,7 @@ struct State {
     cursor: Option<usize>,
     confirm: Option<String>,
     tools: bool,
+    preview: Option<overlays::Preview>,
 }
 
 impl State {
@@ -54,6 +61,9 @@ impl State {
         assert_eq!(next.pieces.len(), 64);
         if next == self.game {
             return false;
+        }
+        if next.white != self.game.white || next.pieces != self.game.pieces {
+            self.preview = None;
         }
         self.game = next;
         true
@@ -99,6 +109,7 @@ fn key(s: &mut State, e: &KeyEvent, _: &mut Tx) -> bool {
         Key::Down => s.cursor = Some(if i < 56 { i + 8 } else { i }),
         Key::Left => s.cursor = Some(if i % 8 > 0 { i - 1 } else { i }),
         Key::Right => s.cursor = Some(if i % 8 < 7 { i + 1 } else { i }),
+        Key::Text(ref t) if t == " " && s.cursor.is_some() => s.act(&name(square(i, s.game.white))),
         Key::Enter if s.cursor.is_some() => s.act(&name(square(i, s.game.white))),
         Key::Escape => {
             s.cursor = None;
@@ -182,14 +193,36 @@ fn board(s: &State) -> El {
                         s.act(&format!("mark {}", name(sq)));
                     }
                 })
-                .on_drag(move |s: &mut State, d, _| {
-                    if matches!(d.phase, Phase::Up)
-                        && !d.cancelled()
-                        && s.confirm.is_none()
-                        && let Some(to) = coordinates::destination(i, d.x, d.y, s.game.white)
-                    {
-                        s.cursor = None;
-                        s.act(&format!("drop {}{}", name(sq), name(to)));
+                .pointer_buttons([PointerButton::Secondary])
+                .on_drag(move |s: &mut State, d, tx| {
+                    let arrow = tx.button() == PointerButton::Secondary;
+                    let blocked = s.confirm.is_some()
+                        || square(i, s.game.white) != sq
+                        || !s.game.promotions.is_empty()
+                        || !s.game.pending.is_empty();
+                    match d.phase {
+                        Phase::Down => s.preview = None,
+                        Phase::Move if !blocked && (arrow || s.game.origins.contains(&sq)) => {
+                            let [x, y] = overlays::center(i);
+                            s.preview = Some(overlays::Preview {
+                                from: sq,
+                                point: [x + d.x - 36., y + d.y - 36.],
+                                arrow,
+                            });
+                        }
+                        Phase::Move => s.preview = None,
+                        Phase::Up => {
+                            s.preview = None;
+                            if !d.cancelled()
+                                && !blocked
+                                && let Some(to) =
+                                    coordinates::destination(i, d.x, d.y, s.game.white)
+                            {
+                                s.cursor = None;
+                                let verb = if arrow { "arrow" } else { "drop" };
+                                s.act(&format!("{verb} {}{}", name(sq), name(to)));
+                            }
+                        }
                     }
                 })
                 .on_press(move |s: &mut State| {
@@ -197,9 +230,13 @@ fn board(s: &State) -> El {
                     s.act(&id)
                 })
                 .child(
-                    text(piece(p))
-                        .font(rune::TextStyle::new(46., 400.))
-                        .color(color(0x10232b)),
+                    text(if s.preview.is_some_and(|d| !d.arrow && d.from == sq) {
+                        ""
+                    } else {
+                        piece(p)
+                    })
+                    .font(rune::TextStyle::new(46., 400.))
+                    .color(color(0x10232b)),
                 )
                 .child(
                     text(name(sq))
@@ -225,7 +262,7 @@ fn board(s: &State) -> El {
         }
         grid = grid.child(line);
     }
-    grid
+    overlays::draw(grid, s)
 }
 
 fn buttons(actions: &[&str]) -> El {
@@ -354,7 +391,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 pub unsafe extern "C" fn epsilon_run(dispatch: Dispatch) {
     DISPATCH.set(dispatch).unwrap();
     let size = (1024., 640.);
-    rune::run(AppSpec {
+    let app = App::new(AppSpec {
         min_size: Some(size),
         on_key: Some(key),
         poll: Some(|s: &mut State, _, tx| {
@@ -372,12 +409,58 @@ pub unsafe extern "C" fn epsilon_run(dispatch: Dispatch) {
             view,
         )
     });
+    menu::items().into_iter().fold(app, App::menu_item).run();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+
+    #[test]
+    fn native_menu_shortcuts_parse() {
+        let items = menu::items();
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| item.key_equivalent_shortcut().is_some())
+                .count(),
+            9
+        );
+    }
+
+    #[test]
+    fn drag_preview_tracks_pointer_and_cancel_restores_the_piece() {
+        let mut s = State::default();
+        s.game.white = true;
+        s.game.pieces = vec![String::new(); 64];
+        s.game.pieces[12] = "White pawn".into();
+        s.game.origins.push(12);
+        s.game.arrows.push([6, 21]);
+        let mut rt = Runtime::new(s, view, (1024., 640.), Env::new(true, 1.));
+        rt.frame(0.);
+        let (x, y) = rt.find("e2").unwrap();
+        let (ex, ey) = rt.find("e4").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(ex, ey);
+        rt.frame(1. / 60.);
+        assert!(rt.find("annotations").is_some());
+        let (px, py) = rt.find("drag-piece").unwrap();
+        assert!((px - ex).abs() < 1. && (py - ey).abs() < 1.);
+        rt.cancel_pointer();
+        rt.frame(1. / 60.);
+        assert!(rt.state.preview.is_none());
+        assert!(rt.find("drag-piece").is_none());
+
+        // The overlay must not intercept the next gesture on an empty square.
+        rt.secondary_down(ex, ey);
+        rt.pointer_move(x, y);
+        rt.frame(1. / 60.);
+        assert!(rt.state.preview.is_some_and(|p| p.arrow && p.from == 28));
+        rt.cancel_pointer();
+        rt.frame(1. / 60.);
+        assert!(rt.state.preview.is_none());
+    }
 
     #[test]
     fn both_orientations_have_all_squares_and_correct_hit_regions() {

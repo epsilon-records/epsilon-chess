@@ -54,14 +54,17 @@ accessory panels with the same GameModel. Close Board to return to Rune.
 | Area | Rune controls | Native accessory |
 | --- | --- | --- |
 | Play | White or Black vs configured engine, Local, flip, undo, draw, resign, promotion, move confirmation | Settings for engine, themes and sound |
-| Board | Right-click to mark a square. Click or drag, arrows and Enter, Tab for actions, Escape to cancel. Green marks legal targets. Queue during search. | Board for 3D perspectives, notes, squares, arrows and accessible square navigation |
+| Board | Right-click to mark a square. Right-drag to draw an arrow or repeat to erase it. Click or drag a piece, or use arrows and Enter or Space. Tab reaches actions and Escape cancels. Green marks legal targets. Queue during search. | Board for 3D perspectives, notes, squares, arrows and accessible square navigation |
 | Time | Clock cycles presets for the next game. Both clocks display remaining time. | Settings for custom controls |
 | Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Setup for engine choices, clocks and reports, Event for tournaments, Gallery for engine details |
 | Records | Copy and paste PGN or FEN, copy share links, First, Back, Next and Live | Open and Save dialogs, searchable Library |
 | Coaching | Hint, Analyze, Halt, destination badge, evaluation, engine line and summary, Tools → Captions for untimed solo practice | Coach for graphs and move analysis, Board for reasoning and optional voice setup, Explorer and Repertoire for openings |
 
-Remaining gaps include in-board drag preview, drawing arrows
-on the Rune board itself, native menu shortcut parity, and VoiceOver validation.
+Use File, Game and Analysis for native shortcuts. Command-N starts a new
+game as White and Shift-Command-N selects Black. Command-O opens a PGN.
+Option-Command-Z, F and R take back, flip and resign. Shift-Command-H
+and A request a hint and open analysis. Command-comma opens Settings.
+Use the Board panel for notes, 3D views and additional VoiceOver controls.
 The accessory panels still use SwiftUI. Settings controls optional music and
 reactions. Board shows the move legend and detailed reasoning. The bundler
 checks packaged audio, calibration and nested signatures. Its ZIP verifier

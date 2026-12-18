@@ -19,6 +19,27 @@ final class RuneSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testArrowGestureTogglesOnlyTheReviewedPosition() async throws {
+        let defaults = UserDefaults.standard
+        let key = "boardAnnotations.v1"
+        let original = defaults.data(forKey: key)
+        defer { defaults.set(original, forKey: key) }
+        let record = try PGNImporter.importGame("1. e4 e5 *").game
+        let session = RuneSession(GameModel(competitive: false, record: record))
+        session.dispatch("Back")
+        session.dispatch("arrow g1f3")
+        let snapshot = try XCTUnwrap(JSONSerialization.jsonObject(with: session.snapshot()) as? [String: Any])
+        XCTAssertEqual(snapshot["arrows"] as? [[Int]], [[6, 21]])
+        XCTAssertTrue(session.game.annotatedPGN.contains("[%cal Gg1f3]"))
+        XCTAssertEqual(session.game.record.sanMoves, ["e4", "e5"])
+        session.dispatch("Live")
+        XCTAssertTrue(session.game.annotationArrows.isEmpty)
+        session.dispatch("Back")
+        session.dispatch("arrow g1f3")
+        XCTAssertTrue(session.game.annotationArrows.isEmpty)
+    }
+
+    @MainActor
     func testExclusiveWriterReleasesWithoutUnlinking() async throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
