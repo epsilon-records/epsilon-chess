@@ -1,5 +1,5 @@
 #if os(macOS)
-import ChessCore
+@testable import ChessCore
 import XCTest
 @testable import EpsilonChessApp
 
@@ -16,6 +16,15 @@ final class CommentaryTests: XCTestCase {
         let book = Decision(move: move, san: "e4", source: .book, summary: "PRIVATE",
                             notes: [], line: "PRIVATE", evaluation: "PRIVATE")
         return try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(book)))
+    }
+
+    func testNeuralMoveOnlyDescribesBoardFactsEvenWithStrayProcedureNote() throws {
+        let stray = StepNote(step: .fork, text: "PRIVATE", decisive: true)
+        let decision = Decision(move: move, san: "e4", source: .neural, summary: "PRIVATE",
+                                notes: [stray], line: "PRIVATE", evaluation: "PRIVATE")
+        let script = try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(decision)))
+        let call = "Epsilon Neural moves White's pawn from e2 to e4!"
+        XCTAssertEqual(script.choices, [call, "Eyes on e4! " + call, "And here we go! " + call])
     }
 
     func testBoundToLegalMoveAndActor() throws {
