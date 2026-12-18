@@ -254,7 +254,7 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         },
     );
     // With "infinite" or while pondering, bestmove waits for "stop" or "ponderhit".
-    while (g.infinite || control.pondering.load(Ordering::Relaxed)) && !halt.load(Ordering::Relaxed) {
+    while (g.infinite || control.is_pondering()) && !halt.load(Ordering::Relaxed) {
         thread::sleep(Duration::from_millis(1));
     }
     if lines.is_empty() {
@@ -468,7 +468,6 @@ fn main() {
     let finish = |worker: &mut Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)>| {
         if let Some((handle, control, halt)) = worker.take() {
             halt.store(true, Ordering::Relaxed);
-            control.pondering.store(false, Ordering::Relaxed);
             control.stop.store(true, Ordering::Relaxed);
             let _ = handle.join();
         }
@@ -504,8 +503,7 @@ fn main() {
                     continue;
                 }
                 let g = parse_go(&tokens, &mut board, &o);
-                let control = SearchControl::new(&g.limits);
-                control.pondering.store(g.ponder, Ordering::Relaxed);
+                let control = SearchControl::with_ponder(&g.limits, g.ponder);
                 let halt = Arc::new(AtomicBool::new(false));
                 let (b, oo, t, c, h) = (board.clone(), o.clone(), tt.clone(), control.clone(), halt.clone());
                 let handle = thread::Builder::new().stack_size(32 << 20).spawn(move || go(b, g, oo, t, c, h)).expect("search thread");
@@ -515,7 +513,7 @@ fn main() {
             "ponderhit" => {
                 // The opponent played the expected move: the clock starts now.
                 if let Some((_, control, _)) = &worker {
-                    control.pondering.store(false, Ordering::Relaxed);
+                    control.ponderhit();
                 }
             }
             "setoption" => {
