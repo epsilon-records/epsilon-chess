@@ -122,6 +122,8 @@ fn main() {
             s.reset(SearchControl::new(&Limits::depth(DEPTH)));
             let line = s.best_line(game.current_mut(), DEPTH, |_| {}).unwrap();
             assert!(game.play(line.mv));
+            // Preserve the pilot policy under the explicit draw-claim rules.
+            game.claim_draw(None);
         }
         let Some(result) = game.result() else {
             continue;
