@@ -56,6 +56,13 @@ struct State {
 }
 
 impl State {
+    fn allows_board_gesture(&self, index: usize, sq: usize) -> bool {
+        self.confirm.is_none()
+            && self.game.promotions.is_empty()
+            && self.game.pending.is_empty()
+            && square(index, self.game.white) == sq
+    }
+
     fn send(&mut self, action: &str) -> bool {
         let input = CString::new(action).unwrap();
         let ptr = DISPATCH.get().unwrap()(input.as_ptr());
@@ -194,17 +201,14 @@ fn board(s: &State) -> El {
                 .center()
                 .fill(color(if s.cursor == Some(i) { 0x75baff } else { fill }))
                 .on_secondary_press(move |s: &mut State, _, _| {
-                    if s.confirm.is_none() {
+                    if s.allows_board_gesture(i, sq) {
                         s.act(&format!("mark {}", name(sq)));
                     }
                 })
                 .pointer_buttons([PointerButton::Secondary])
                 .on_drag(move |s: &mut State, d, tx| {
                     let arrow = tx.button() == PointerButton::Secondary;
-                    let blocked = s.confirm.is_some()
-                        || square(i, s.game.white) != sq
-                        || !s.game.promotions.is_empty()
-                        || !s.game.pending.is_empty();
+                    let blocked = !s.allows_board_gesture(i, sq);
                     match d.phase {
                         Phase::Down => s.preview = None,
                         Phase::Move if !blocked && (arrow || s.game.origins.contains(&sq)) => {
@@ -553,6 +557,38 @@ mod tests {
                 .count(),
             9
         );
+    }
+
+    #[test]
+    fn secondary_press_waits_for_promotion_and_confirmation() {
+        for white in [true, false] {
+            let mut s = State::default();
+            s.game.white = white;
+            s.game.pieces = vec![String::new(); 64];
+            let index = square(28, white);
+            assert!(s.allows_board_gesture(index, 28));
+            assert!(!s.allows_board_gesture(63 - index, 28));
+
+            s.game.promotions.push("knight".into());
+            let mut rt = Runtime::new(s, view, (1024., 640.), Env::new(true, 1.));
+            rt.frame(0.);
+            let (x, y) = rt.find("e4").unwrap();
+            // The test runtime has no Swift dispatcher. A leaked mark would call it.
+            assert!(!rt.state.allows_board_gesture(index, 28));
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+            rt.frame(1. / 60.);
+            rt.state.game.promotions.clear();
+            rt.state.game.pending = "a7a8n".into();
+            assert!(!rt.state.allows_board_gesture(index, 28));
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+            rt.frame(1. / 60.);
+            rt.state.game.pending.clear();
+            assert!(rt.state.allows_board_gesture(index, 28));
+            rt.state.confirm = Some("Local".into());
+            assert!(!rt.state.allows_board_gesture(index, 28));
+        }
     }
 
     #[test]

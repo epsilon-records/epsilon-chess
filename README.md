@@ -38,7 +38,8 @@ for build instructions, controls and remaining differences.
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
-- **Analysis arrows:** right-drag on the Rune board to draw an arrow. Repeat the gesture to remove it. In Board, use the arrow tool and tap two squares.
+- **Board annotations** On the Rune board, in the Board panel or in the SwiftUI fallback, right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. The Board panel and SwiftUI fallback also support the highlight and arrow tools with the keyboard and VoiceOver. Press Escape or release off the board to cancel an annotation drag there.
+- **Move animation** The Board panel and SwiftUI fallback animate committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.

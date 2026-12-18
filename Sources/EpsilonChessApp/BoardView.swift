@@ -14,6 +14,9 @@ struct BoardOverlayState {
     let hintSquares: Set<Int>
     let arrows: [(from: Int, to: Int)]
     let annotationSquares: Set<Int>
+    let annotationTarget: BoardAnnotationTarget?
+    let motion: BoardMotion?
+    let reduceMotion: Bool
 }
 
 /// One activation path for pointer, keyboard and accessibility actions.
@@ -55,6 +58,10 @@ struct BoardView: View {
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var moving: BoardMotion?
+    @State private var droppedMove: UUID?
+    @State private var preview: BoardAnnotationArrow?
     @State private var tool = BoardTool.move
     @State private var showingNoteEditor = false
     @State private var noteDraft = ""
@@ -66,7 +73,16 @@ struct BoardView: View {
     private let settings = AppSettings.shared
     private var light: Color { settings.boardTheme.light }
     private var dark: Color { settings.boardTheme.dark }
-    private var displayArrows: [(from: Int, to: Int)] { model.annotationArrows.map { (from: $0.from, to: $0.to) } }
+    private var displayArrows: [(from: Int, to: Int)] {
+        var arrows = model.annotationArrows
+        if let preview, !arrows.contains(preview) { arrows.append(preview) }
+        return arrows.map { (from: $0.from, to: $0.to) }
+    }
+
+    private var annotationTarget: BoardAnnotationTarget? {
+        guard showsAnnotationControls, BoardAnnotationTarget.isEnabled(on: model), dragFrom == nil else { return nil }
+        return BoardAnnotationTarget(model: model) { preview = $0 }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -98,8 +114,31 @@ struct BoardView: View {
                 Text("Keyboard square: \(Sq.name(keyboardSquare))")
                     .font(.caption.weight(.semibold))
             }
-            boardGrid
+            interactiveBoard
         }
+    }
+
+    private var interactiveBoard: some View {
+        animatedBoard
+            // Entering final-ply review can leave the position itself unchanged.
+            .onChange(of: annotationTarget?.context) { _, _ in preview = nil }
+            .onChange(of: settings.boardPerspective) { _, _ in
+                moving = nil
+                preview = nil
+            }
+    }
+
+    private var animatedBoard: some View {
+        boardGrid
+            .onChange(of: model.boardMotion?.id) { _, _ in
+                guard settings.boardPerspective == .flat else { return }
+                moving = model.boardMotion?.playback(reduceMotion: reduceMotion, alreadyShown: droppedMove)
+            }
+            .onChange(of: model.whiteAtBottom) { _, _ in moving = nil }
+            .onChange(of: reduceMotion) { _, _ in moving = nil }
+            .onChange(of: dragFrom) { _, source in
+                if source != nil { moving = nil }
+            }
     }
 
     private var boardGrid: some View {
@@ -119,6 +158,17 @@ struct BoardView: View {
                         }
                     }
                     .frame(width: size, height: size)
+                    #if os(macOS)
+                    // Keep the coordinate view stable when input is disabled. Composite it
+                    // behind the opaque squares before antialiasing the rounded board edge.
+                    .background {
+                        FlatAnnotationInput(target: annotationTarget)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .compositingGroup()
+                    #endif
+                    .overlay { movingPieces(cell: cell) }
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
                     .coordinateSpace(name: "board")
@@ -131,7 +181,17 @@ struct BoardView: View {
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
                         perspective: settings.boardPerspective,
-                        overlays: BoardOverlayState(badgeSquare: model.lastMove?.to, badge: model.displayedQuality, selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil, legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves, lastMoveSquares: settings.highlightLastMove ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [], checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing, hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [], arrows: displayArrows, annotationSquares: model.annotationSquares),
+                        overlays: BoardOverlayState(
+                            badgeSquare: model.lastMove?.to, badge: model.displayedQuality,
+                            selectedSquare: model.selected, keyboardSquare: boardFocused ? keyboardSquare : nil,
+                            legalTargets: marks.targets, showLegalMoves: settings.showLegalMoves,
+                            lastMoveSquares: settings.highlightLastMove
+                                ? Set([model.lastMove?.from, model.lastMove?.to].compactMap { $0 }) : [],
+                            checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing,
+                            hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [],
+                            arrows: displayArrows, annotationSquares: model.annotationSquares,
+                            annotationTarget: annotationTarget, motion: model.boardMotion, reduceMotion: reduceMotion
+                        ),
                         onSquareTap: activateSquare,
                         onBeginDrag: { square in
                             guard tool == .move else { return false }
@@ -161,7 +221,7 @@ struct BoardView: View {
             .overlay {
                 if settings.boardPerspective == .flat {
                     qualityOverlay(cell: cell)
-                        .animation(.easeOut(duration: 0.16), value: model.displayedQuality)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.displayedQuality)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -244,7 +304,7 @@ struct BoardView: View {
                 get: { tool == .highlight },
                 set: { tool = $0 ? .highlight : .move }
             ))
-            .help("Highlight squares")
+            .help("Highlight squares, or right-click a square")
             Button("Edit Position Note", systemImage: "note.text") {
                 noteDraft = model.annotationNote
                 showingNoteEditor = true
@@ -259,7 +319,7 @@ struct BoardView: View {
                 get: { tool.drawsArrows },
                 set: { tool = $0 ? .arrow(from: nil) : .move }
             ))
-            .help("Draw move arrows")
+            .help("Draw move arrows, or right-drag between squares")
         }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
@@ -301,8 +361,26 @@ struct BoardView: View {
             .onEnded { value in
                 defer { dragFrom = nil }
                 guard tool == .move, let from = dragFrom else { return }
-                model.drop(from: from, to: square(at: value.location, cell: cell))
+                let to = square(at: value.location, cell: cell)
+                model.drop(from: from, to: to)
+                // A flat drag has already carried the piece to its destination.
+                if let leg = model.boardMotion?.legs.first, leg.from == from, leg.to == to {
+                    droppedMove = model.boardMotion?.id
+                }
             }
+    }
+
+    @ViewBuilder
+    private func movingPieces(cell: CGFloat) -> some View {
+        if let moving {
+            MovingPieces(motion: moving, cell: cell, style: settings.pieceStyle,
+                         center: { center(of: $0, cell: cell) }) {
+                if self.moving?.id == moving.id { self.moving = nil }
+            }
+            .id(moving.id)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     /// The dragged piece, drawn under the pointer, and an outline on the square it would land on.
@@ -420,7 +498,7 @@ struct BoardView: View {
                     .stroke(Color.red, lineWidth: max(2, cell * 0.025))
                     .padding(cell * 0.015)
             }
-            if let piece {
+            if let piece, moving?.legs.contains(where: { $0.to == s }) != true {
                 // While dragged, the piece leaves a faint ghost on its square.
                 glyph(piece, cell: cell)
                     .opacity(dragFrom == s ? 0.25 : 1)

@@ -40,6 +40,46 @@ final class RuneSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testMarksWaitForPromotionAndMoveConfirmation() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.autoQueen, settings.confirmMove)
+        let defaults = UserDefaults.standard
+        let keys = ["boardAnnotations.v1", "autoQueen", "confirmMove"]
+        let original = keys.map { defaults.object(forKey: $0) }
+        defer {
+            (settings.autoQueen, settings.confirmMove) = saved
+            for (key, value) in zip(keys, original) { defaults.set(value, forKey: key) }
+        }
+        settings.autoQueen = false
+        settings.confirmMove = true
+        let start = try XCTUnwrap(Position(fen: "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"))
+        let game = GameModel(competitive: true, record: GameRecord(start: start))
+        let session = RuneSession(game)
+        let e4 = try XCTUnwrap(Sq.parse("e4"))
+        session.dispatch("mark e4")
+        XCTAssertEqual(game.annotationSquares, [e4])
+        let persisted = try XCTUnwrap(defaults.data(forKey: "boardAnnotations.v1"))
+
+        session.dispatch("drop a7a8")
+        let picker = try XCTUnwrap(game.promotionChoices)
+        session.dispatch("mark e4")
+        XCTAssertEqual(game.promotionChoices?.id, picker.id)
+        XCTAssertEqual(game.annotationSquares, [e4])
+        XCTAssertEqual(defaults.data(forKey: "boardAnnotations.v1"), persisted)
+
+        session.dispatch("knight")
+        session.dispatch("mark d4")
+        XCTAssertEqual(game.pendingMove?.uci, "a7a8n")
+        XCTAssertEqual(game.annotationSquares, [e4])
+        XCTAssertEqual(defaults.data(forKey: "boardAnnotations.v1"), persisted)
+
+        session.dispatch("Cancel")
+        session.dispatch("mark e4")
+        XCTAssertTrue(game.annotationSquares.isEmpty)
+        XCTAssertTrue(game.record.moves.isEmpty)
+    }
+
+    @MainActor
     func testExclusiveWriterReleasesWithoutUnlinking() async throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }

@@ -14,6 +14,18 @@ private typealias ScenePlatformColor = UIColor
 final class BoardProjection {
     weak var view: SCNView?
 
+    /// Intersect the camera ray with the tile tops, independent of pieces and overlays.
+    static func annotationSquare(near: SCNVector3, far: SCNVector3, whiteAtBottom: Bool) -> Int? {
+        let dy = far.y - near.y
+        guard dy != 0 else { return nil }
+        let t = (0.06 - near.y) / dy
+        guard (0...1).contains(t) else { return nil }
+        let x = near.x + t * (far.x - near.x)
+        let z = near.z + t * (far.z - near.z)
+        guard (-4..<4).contains(x), (-4..<4).contains(z) else { return nil }
+        return BoardCoordinates.square(row: Int(z + 4), column: Int(x + 4), whiteAtBottom: whiteAtBottom)
+    }
+
     func center(_ square: BoardGridCoordinate, size: CGFloat) -> CGPoint? {
         guard let view, view.bounds.width > 0, view.bounds.height > 0 else { return nil }
         let point = view.projectPoint(SCNVector3(Float(square.column) - 3.5, 0.06, Float(square.row) - 3.5))
@@ -102,7 +114,7 @@ private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom
 }
 
 #if os(macOS)
-private struct SceneKitBoardRepresentable: NSViewRepresentable {
+struct SceneKitBoardRepresentable: NSViewRepresentable {
     let projection: BoardProjection
     let pieces: [Piece?]
     let whiteAtBottom: Bool
@@ -128,6 +140,18 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         let drag = NSPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDrag(_:)))
         drag.delegate = context.coordinator
         view.addGestureRecognizer(drag)
+        let input = BoardMouseInput()
+        input.attach(to: view) { point, host, whiteAtBottom in
+            guard let scene = host as? SCNView else { return nil }
+            let x = Float(point.x), y = Float(point.y)
+            return BoardProjection.annotationSquare(
+                near: scene.unprojectPoint(SCNVector3(x, y, 0)),
+                far: scene.unprojectPoint(SCNVector3(x, y, 1)),
+                whiteAtBottom: whiteAtBottom
+            )
+        }
+        input.target = overlays.annotationTarget
+        context.coordinator.input = input
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.onBeginDrag = onBeginDrag
         context.coordinator.onDrop = onDrop
@@ -141,7 +165,12 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         return view
     }
 
+    static func dismantleNSView(_ view: SCNView, coordinator: Coordinator) {
+        coordinator.input?.detach()
+    }
+
     func updateNSView(_ view: SCNView, context: Context) {
+        context.coordinator.input?.target = overlays.annotationTarget
         context.coordinator.onSquareTap = onSquareTap
         context.coordinator.onBeginDrag = onBeginDrag
         context.coordinator.onDrop = onDrop
@@ -150,7 +179,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
-    private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
+    func updatePieces(in root: SCNNode, coordinator: Coordinator) {
         if coordinator.lastThemeRawValue != theme.rawValue {
             SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
             coordinator.lastThemeRawValue = theme.rawValue
@@ -160,8 +189,18 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
             coordinator.contextPerspective = perspective
         }
         let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
-        guard coordinator.lastPieceSignature != pieceSignature else { return }
-        root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
+        let motion = overlays.motion?.playback(reduceMotion: overlays.reduceMotion || coordinator.lastPieceSignature == nil,
+                                               alreadyShown: coordinator.lastMotionID)
+        // Final-ply review clears travel without necessarily changing any squares.
+        let motionCleared = coordinator.lastMotionID != nil && overlays.motion == nil
+        coordinator.lastMotionID = overlays.motion?.id
+        let motionPreferenceChanged = coordinator.reduceMotion != overlays.reduceMotion
+        coordinator.reduceMotion = overlays.reduceMotion
+        guard coordinator.lastPieceSignature != pieceSignature || motionPreferenceChanged || motionCleared else { return }
+        for node in root.childNodes where node.name?.hasPrefix("piece_") == true {
+            node.removeAllActions()
+            node.removeFromParentNode()
+        }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
@@ -171,11 +210,33 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
             node.name = "piece_\(row)_\(column)"
             node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
+            if let leg = motion?.legs.first(where: { $0.to == index }),
+               let origin = BoardCoordinates.displayPosition(for: leg.from, whiteAtBottom: whiteAtBottom) {
+                let travel = SCNAction.move(to: node.position, duration: BoardMotion.duration)
+                travel.timingMode = .easeInEaseOut
+                let start = SCNVector3(Float(origin.column) - 3.5, 0.06, Float(origin.row) - 3.5)
+                if leg.piece == piece {
+                    node.position = start
+                    node.runAction(travel)
+                } else {
+                    // Travel as a pawn and reveal the promoted piece at the destination.
+                    let pawn = SceneKitBoardRepresentable.makePiece(leg.piece)
+                    pawn.name = node.name
+                    pawn.position = start
+                    root.addChildNode(pawn)
+                    node.opacity = 0
+                    node.runAction(.sequence([.wait(duration: BoardMotion.duration), .fadeIn(duration: 0)]))
+                    pawn.runAction(.sequence([travel, .removeFromParentNode()]))
+                }
+            }
         }
         coordinator.lastPieceSignature = pieceSignature
     }
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
+        var input: BoardMouseInput?
+        var lastMotionID: UUID?
+        var reduceMotion = false
         let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
         var onSquareTap: ((Int) -> Void)?
         var onBeginDrag: ((Int) -> Bool)?
@@ -358,6 +419,7 @@ private extension SceneKitBoardRepresentable {
         whiteAtBottom: Bool
     ) {
         var signatureParts: [String] = []
+        signatureParts.append(overlays.reduceMotion ? "static" : "animated")
         signatureParts.append(overlays.badge?.label ?? "")
         signatureParts.append(String(overlays.badgeSquare ?? -1))
         signatureParts.append(String(overlays.selectedSquare ?? -1))
@@ -446,8 +508,10 @@ private extension SceneKitBoardRepresentable {
                 glyph.renderingOrder = 101
                 badge.addChildNode(glyph)
                 root.addChildNode(badge)
-                badge.opacity = 0
-                badge.runAction(.fadeIn(duration: 0.16))
+                if !overlays.reduceMotion {
+                    badge.opacity = 0
+                    badge.runAction(.fadeIn(duration: 0.16))
+                }
             }
             // Layer in the same order as the 2D board so independent overlays can coexist.
             let highlights: [(Bool, ScenePlatformColor, String)] = [

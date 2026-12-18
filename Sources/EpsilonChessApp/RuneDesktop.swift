@@ -67,15 +67,16 @@ final class RuneSession {
         if action.isEmpty { return }
         syncVoice()
         notice = ""
+        let boardInputAllowed = game.promotionChoices == nil && game.pendingMove == nil
         if let square = Sq.parse(action) {
-            if game.promotionChoices == nil && game.pendingMove == nil { game.tap(square) }
+            if boardInputAllowed { game.tap(square) }
             return
         }
         let ply = game.reviewPly ?? game.record.moves.count
         if action.hasPrefix("drop ") || action.hasPrefix("arrow ") {
             let arrow = action.hasPrefix("arrow ")
             let path = action.dropFirst(arrow ? 6 : 5)
-            guard game.promotionChoices == nil, game.pendingMove == nil, path.count == 4,
+            guard boardInputAllowed, path.count == 4,
                   let from = Sq.parse(String(path.prefix(2))),
                   let to = Sq.parse(String(path.suffix(2))) else { return }
             if arrow { game.addAnnotationArrow(from: from, to: to) }
@@ -83,7 +84,7 @@ final class RuneSession {
             return
         }
         if action.hasPrefix("mark "), let square = Sq.parse(String(action.dropFirst(5))) {
-            game.toggleAnnotationSquare(square)
+            if boardInputAllowed { game.toggleAnnotationSquare(square) }
             return
         }
         switch action {
