@@ -113,22 +113,31 @@ struct BoardView: View {
                 Text("Keyboard square: \(Sq.name(keyboardSquare))")
                     .font(.caption.weight(.semibold))
             }
-            boardGrid
-                .onChange(of: model.boardMotion?.id) {
-                    guard settings.boardPerspective == .flat else { return }
-                    moving = model.boardMotion?.playback(reduceMotion: reduceMotion, alreadyShown: droppedMove)
-                }
-                .onChange(of: model.whiteAtBottom) { moving = nil; preview = nil }
-                .onChange(of: settings.boardPerspective) { moving = nil; preview = nil }
-                .onChange(of: reduceMotion) { moving = nil }
-                .onChange(of: model.position) { preview = nil }
-                .onChange(of: model.gameID) { preview = nil }
-                .onChange(of: model.promotionChoices != nil) { preview = nil }
-                .onChange(of: dragFrom) {
-                    if dragFrom != nil { moving = nil }
-                    preview = nil
-                }
+            interactiveBoard
         }
+    }
+
+    private var interactiveBoard: some View {
+        animatedBoard
+            // Entering final-ply review can leave the position itself unchanged.
+            .onChange(of: annotationTarget?.context) { _, _ in preview = nil }
+            .onChange(of: settings.boardPerspective) { _, _ in
+                moving = nil
+                preview = nil
+            }
+    }
+
+    private var animatedBoard: some View {
+        boardGrid
+            .onChange(of: model.boardMotion?.id) { _, _ in
+                guard settings.boardPerspective == .flat else { return }
+                moving = model.boardMotion?.playback(reduceMotion: reduceMotion, alreadyShown: droppedMove)
+            }
+            .onChange(of: model.whiteAtBottom) { _, _ in moving = nil }
+            .onChange(of: reduceMotion) { _, _ in moving = nil }
+            .onChange(of: dragFrom) { _, source in
+                if source != nil { moving = nil }
+            }
     }
 
     private var boardGrid: some View {

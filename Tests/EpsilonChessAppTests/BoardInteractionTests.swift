@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import ChessCore
+import SceneKit
 import XCTest
 @testable import EpsilonChessApp
 
@@ -44,6 +45,65 @@ final class BoardInteractionTests: XCTestCase {
         settings.timeControl = nil
         settings.allowTakebacks = true
         try test()
+    }
+
+    @MainActor
+    func testStationarySecondaryClickOnE3DuringE2E4() async throws {
+        try withBoard {
+            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
+            let e3 = Sq.parse("e3")!, e4 = Sq.parse("e4")!
+            XCTAssertEqual(model.boardMotion?.legs.first?.to, e4)
+            let input = BoardMouseInput()
+            for flipped in [false, true] {
+                model.flipped = flipped
+                input.target = BoardAnnotationTarget(model: model) { _ in }
+                // The ray crosses e3 at tile height even while the e4 node is above it.
+                let sign: Float = flipped ? -1 : 1
+                let hit = BoardProjection.annotationSquare(
+                    near: SCNVector3(sign * 0.5, 1.06, sign * 2.5),
+                    far: SCNVector3(sign * 0.5, -0.94, sign * 0.5),
+                    whiteAtBottom: model.whiteAtBottom)
+                XCTAssertEqual(hit, e3)
+                XCTAssertTrue(input.handle(.rightMouseDown, at: hit))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: hit))
+                XCTAssertEqual(model.annotationSquares.contains(e3), !flipped)
+                // Even a changed hit without a drag event cannot create an arrow.
+                XCTAssertTrue(input.handle(.rightMouseDown, at: e4))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: e3))
+                XCTAssertFalse(model.annotationSquares.contains(e4))
+                XCTAssertTrue(model.annotationArrows.isEmpty)
+            }
+            XCTAssertNil(BoardProjection.annotationSquare(near: SCNVector3(0, 1, 0), far: SCNVector3(1, 1, 1),
+                                                         whiteAtBottom: true))
+            XCTAssertNil(BoardProjection.annotationSquare(near: SCNVector3(4, 1, 0), far: SCNVector3(4, -1, 0),
+                                                         whiteAtBottom: true))
+        }
+    }
+
+    @MainActor
+    func testFinalPlyReviewInvalidatesPreviewWithoutPositionChange() async throws {
+        try withBoard {
+            var game = try PGNImporter.importGame("1. e4 e5 *").game
+            game.agreeDraw()
+            let model = GameModel(competitive: true, record: game)
+            let live = model.position
+            let input = BoardMouseInput()
+            var preview: BoardAnnotationArrow?
+            let target = BoardAnnotationTarget(model: model) { preview = $0 }
+            input.target = target
+            XCTAssertTrue(input.handle(.rightMouseDown, at: 0))
+            XCTAssertTrue(input.handle(.rightMouseDragged, at: 8))
+            XCTAssertNotNil(preview)
+            model.reviewMove(game.moves.count)
+            XCTAssertEqual(model.position, live)
+            XCTAssertEqual(model.reviewPly, game.moves.count)
+            // BoardView observes this same context to clear the preview immediately.
+            XCTAssertNotEqual(target.context, BoardAnnotationTarget.Context(model))
+            XCTAssertFalse(input.handle(.rightMouseUp, at: 8))
+            XCTAssertNil(preview)
+            XCTAssertTrue(model.annotationArrows.isEmpty)
+        }
     }
 
     @MainActor
@@ -109,7 +169,9 @@ final class BoardInteractionTests: XCTestCase {
                 model.tap(destination)
                 let choice = try XCTUnwrap(model.promotionChoices)
                 XCTAssertFalse(target.isCurrent)
-                BoardAnnotationGesture(from: origin).finish(at: destination, on: model)
+                var drag = BoardAnnotationGesture(from: origin)
+                _ = drag.drag(to: destination)
+                drag.finish(at: destination, on: model)
                 BoardAnnotationGesture(from: destination).finish(at: destination, on: model)
                 XCTAssertTrue(model.annotationArrows.isEmpty)
                 XCTAssertTrue(model.annotationSquares.isEmpty)

@@ -14,6 +14,18 @@ private typealias ScenePlatformColor = UIColor
 final class BoardProjection {
     weak var view: SCNView?
 
+    /// Intersect the camera ray with the tile tops, independent of pieces and overlays.
+    static func annotationSquare(near: SCNVector3, far: SCNVector3, whiteAtBottom: Bool) -> Int? {
+        let dy = far.y - near.y
+        guard dy != 0 else { return nil }
+        let t = (0.06 - near.y) / dy
+        guard (0...1).contains(t) else { return nil }
+        let x = near.x + t * (far.x - near.x)
+        let z = near.z + t * (far.z - near.z)
+        guard (-4..<4).contains(x), (-4..<4).contains(z) else { return nil }
+        return BoardCoordinates.square(row: Int(z + 4), column: Int(x + 4), whiteAtBottom: whiteAtBottom)
+    }
+
     func center(_ square: BoardGridCoordinate, size: CGFloat) -> CGPoint? {
         guard let view, view.bounds.width > 0, view.bounds.height > 0 else { return nil }
         let point = view.projectPoint(SCNVector3(Float(square.column) - 3.5, 0.06, Float(square.row) - 3.5))
@@ -131,8 +143,12 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         let input = BoardMouseInput()
         input.attach(to: view) { point, host, whiteAtBottom in
             guard let scene = host as? SCNView else { return nil }
-            return scenePieceSquare(at: point, in: scene) ??
-                sceneBoardSquare(at: point, in: scene, whiteAtBottom: whiteAtBottom)
+            let x = Float(point.x), y = Float(point.y)
+            return BoardProjection.annotationSquare(
+                near: scene.unprojectPoint(SCNVector3(x, y, 0)),
+                far: scene.unprojectPoint(SCNVector3(x, y, 1)),
+                whiteAtBottom: whiteAtBottom
+            )
         }
         input.target = overlays.annotationTarget
         context.coordinator.input = input

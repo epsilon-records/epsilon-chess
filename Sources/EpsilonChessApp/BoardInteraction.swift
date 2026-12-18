@@ -52,6 +52,8 @@ struct BoardAnnotationGesture {
     func finish(at square: Int?, on model: GameModel) {
         guard let square, model.promotionChoices == nil else { return }
         if square != from {
+            // Different down/up hits alone do not establish a drag.
+            guard leftOrigin else { return }
             model.addAnnotationArrow(from: from, to: square)
         } else if !leftOrigin {
             model.toggleAnnotationSquare(square)
@@ -116,7 +118,7 @@ final class BoardMouseInput: NSObject {
                 return nil
             }
             let point = view.convert(event.locationInWindow, from: nil)
-            let hit = view.visibleRect.contains(point) ? square(point, view, target.whiteAtBottom) : nil
+            let hit = view.visibleRect.contains(point) ? square(point, view, target.context.whiteAtBottom) : nil
             return self.handle(event.type, at: hit) ? nil : event
         }
     }
@@ -169,25 +171,33 @@ final class BoardMouseInput: NSObject {
 /// Bind an in-progress annotation to the displayed position and orientation.
 @MainActor
 struct BoardAnnotationTarget {
+    struct Context: Equatable {
+        let game: Int
+        let ply: Int
+        let review: Int?
+        let whiteAtBottom: Bool
+
+        @MainActor
+        init(_ model: GameModel) {
+            game = model.gameID
+            ply = model.record.moves.count
+            review = model.reviewPly
+            whiteAtBottom = model.whiteAtBottom
+        }
+    }
+
     let model: GameModel
-    let whiteAtBottom: Bool
+    let context: Context
     let preview: (BoardAnnotationArrow?) -> Void
-    private let game: Int
-    private let ply: Int
-    private let review: Int?
 
     init(model: GameModel, preview: @escaping (BoardAnnotationArrow?) -> Void) {
         self.model = model
-        whiteAtBottom = model.whiteAtBottom
-        game = model.gameID
-        ply = model.record.moves.count
-        review = model.reviewPly
+        context = Context(model)
         self.preview = preview
     }
 
     var isCurrent: Bool {
-        game == model.gameID && ply == model.record.moves.count && review == model.reviewPly &&
-            whiteAtBottom == model.whiteAtBottom && model.promotionChoices == nil
+        context == Context(model) && model.promotionChoices == nil
     }
 }
 
