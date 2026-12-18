@@ -29,7 +29,7 @@
   "constant_half_log_loss": 0.6931471805599453,
   "legal_neural_start_move": "a2a4",
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-  "revision": "fab2debcd8067148d8b9eb90bd9d1a1b55762f49",
+  "revision": "19bec2cb792c8bdc0bbf016742da3d00617cfbbc",
   "sha256": {
     "model.bin": "bc35ae55ca7e2356de3cf8abe9896c5e5678ed5a29da9f1fa0f4e54ecd239b57",
     "games.tsv": "33174ef8b4fbe337eb68fc3c5a29efb97106b55d2c4b1e706588ac4877a26dc6"

@@ -1,8 +1,8 @@
 # Epsilon Neural v1 pilot
 
-This experimental build keeps native Epsilon search and substitutes a sparse
-network for static evaluation. Classical Epsilon remains the default in every
-build. The ordinary engine, FFI and Procedure path require no model. There is
+The separate Rust package uses Epsilon rules and a small iterative alpha-beta
+search with a sparse evaluator. It starts in classical mode using the original
+Epsilon searcher. The ordinary engine, FFI and Procedure path require no model. There is
 no online learning, model download, third-party label or external game input.
 
 ## Try it
@@ -10,8 +10,8 @@ no online learning, model download, third-party label or external game input.
 From the repository root, run
 
 ```sh
-cargo build --manifest-path engine/Cargo.toml --locked --release --features neural --bin epsilon-engine
-engine/target/release/epsilon-engine
+cargo build --manifest-path neural/Cargo.toml --locked --release --bin epsilon-neural
+neural/target/release/epsilon-neural
 ```
 
 Then enter
@@ -27,10 +27,11 @@ go depth 2
 
 Wait for bestmove before switching back with
 `setoption name EpsilonEvaluator value Classical`. A successful opt-in prints
-`info string EpsilonEvaluator Neural v1`. Switching stops search and clears
-the transposition table. Unknown selections or invalid embedded weights select
-Classical explicitly. Neural search bypasses OwnBook. Use the ordinary build
-for classical-only audits. Developer bench and speedtest remain classical.
+`info string EpsilonEvaluator Neural v1`. Switching stops search. Each search starts fresh. Unknown selections or invalid embedded weights select
+Classical explicitly. The host supports one PV, depth, movetime, basic clock
+budgeting and stop. Neither mode consults a book. Use the ordinary engine
+for classical-only audits and rated tests. The neural search has no
+quiescence or transposition table and uses twofold cycle avoidance.
 The network is embedded at build time from [model.bin](pilot-v1/model.bin).
 To try another v1 checkpoint, rebuild with that file in a scratch checkout.
 
@@ -51,15 +52,14 @@ exact pilot toolchain and revision). Choose a fresh output directory.
 python3 training/neural.py /tmp/epsilon-v1 --seed 286368 --attempts 20
 cmp /tmp/epsilon-v1/model.bin training/pilot-v1/model.bin
 cmp /tmp/epsilon-v1/games.tsv training/pilot-v1/games.tsv
-cd engine
-cargo test --locked -j1 --test neural_uci
-cargo test --locked -j1 --features neural --lib --bin epsilon-train --test neural_uci
+cd neural
+cargo test --locked -j1
 ```
 
 The manual Epsilon neural pilot workflow accepts 5–1000 attempts, checks
-reference bytes for the default inputs, then runs matched depth-8 searches
+reference bytes for the default inputs, then runs matched depth-5 searches
 with book off and a fresh process per position. It uploads logs, weights,
-games and manifest. NPS depends on the search tree and runner. This is a
+games and manifest. The modes use different searches, so NPS includes search differences. This is a
 throughput diagnostic only. Larger runs should use CI.
 
 ## Data and interpretation

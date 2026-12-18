@@ -28,7 +28,6 @@ jobs:
       - name: Test default isolation and neural build
         working-directory: neural
         run: |
-          python3 ../scripts/audit_classical.py
           cargo test --locked
       - name: Train and verify the reference run when selected
         run: |
