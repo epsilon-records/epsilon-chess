@@ -83,7 +83,10 @@ PLIST
 
 plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --deep --sign - "$APP"
+HELPER="$APP/Contents/MacOS/epsilon-engine"
+bash scripts/build-mac-uci.sh "$HELPER"
+codesign --force --sign - "$HELPER"
+codesign --force --sign - "$APP"
 ditto -c -k --keepParent "$APP" build/EpsilonChess.zip
 APP_REVISION="$(/usr/libexec/PlistBuddy -c "Print :EpsilonEngineSourceRevision" "$APP/Contents/Info.plist")"
 test "$APP_REVISION" = "$ENGINE_REVISION"
@@ -108,4 +111,5 @@ with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
         raise SystemExit("Pending calibration must not contain fitted coefficients")
     print("Verified packaged accuracy calibration:", model.get("status"))
 PY
+python3 scripts/verify-mac-zip.py build/EpsilonChess.zip "$VERSION"
 echo "Built $APP with ChessCore resources verified in ZIP"

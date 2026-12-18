@@ -18,15 +18,7 @@ smoke_test() {
 
 case "$platform" in
   macos)
-    rustup target add aarch64-apple-darwin x86_64-apple-darwin
-    for target in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build --locked --release --manifest-path engine/Cargo.toml --bin epsilon-engine --target "$target"
-    done
-    lipo -create \
-      engine/target/aarch64-apple-darwin/release/epsilon-engine \
-      engine/target/x86_64-apple-darwin/release/epsilon-engine \
-      -output dist/epsilon-engine-macos-universal
-    chmod +x dist/epsilon-engine-macos-universal
+    bash scripts/build-mac-uci.sh dist/epsilon-engine-macos-universal
     smoke_test dist/epsilon-engine-macos-universal
     shasum -a 256 dist/epsilon-engine-macos-universal > dist/epsilon-engine-macos-universal.sha256
     ;;

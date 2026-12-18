@@ -7,9 +7,42 @@ import SwiftUI
 @MainActor
 @Observable
 final class EngineTournamentController {
-    var epsilonPath = UserDefaults.standard.string(forKey: "match.epsilonPath") ?? "" { didSet { UserDefaults.standard.set(epsilonPath, forKey: "match.epsilonPath") } }
-    var opponentPath = UserDefaults.standard.string(forKey: "match.opponentPath") ?? "" { didSet { UserDefaults.standard.set(opponentPath, forKey: "match.opponentPath") } }
-    var cuteChessPath = UserDefaults.standard.string(forKey: "match.cuteChessPath") ?? "/opt/homebrew/bin/cutechess-cli" { didSet { UserDefaults.standard.set(cuteChessPath, forKey: "match.cuteChessPath") } }
+    private var paths: [TournamentTool: String] = [:]
+    private let defaults: UserDefaults
+    private let bundle: URL
+
+    init(defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL) {
+        self.defaults = defaults
+        self.bundle = bundle
+        for tool in TournamentTool.allCases {
+            paths[tool] = tool.selection(defaults: defaults, bundle: bundle)
+        }
+    }
+
+    subscript(tool: TournamentTool) -> String {
+        get { paths[tool] ?? "" }
+        set {
+            paths[tool] = newValue
+            defaults.set(newValue, forKey: tool.key)
+            error = nil
+        }
+    }
+
+    func automatic(_ tool: TournamentTool) {
+        defaults.removeObject(forKey: tool.key)
+        paths[tool] = tool.selection(defaults: defaults, bundle: bundle)
+        error = nil
+    }
+
+    var toolsReady: Bool {
+        TournamentTool.allCases.allSatisfy { TournamentTool.executable(self[$0]) }
+    }
+
+    var settingsValid: Bool {
+        (1...500).contains(pairs) && (1...86400).contains(secondsPerGame)
+            && (0...3600).contains(incrementSeconds)
+    }
+
     var pairs = max(1, UserDefaults.standard.object(forKey: "match.pairs") as? Int ?? 10) { didSet { UserDefaults.standard.set(pairs, forKey: "match.pairs") } }
     var secondsPerGame = max(1, UserDefaults.standard.object(forKey: "match.secondsPerGame") as? Int ?? 60) { didSet { UserDefaults.standard.set(secondsPerGame, forKey: "match.secondsPerGame") } }
     var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) { didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") } }
@@ -21,31 +54,23 @@ final class EngineTournamentController {
     private var process: Process?
     private var outputPipe: Pipe?
 
-    func selectExecutable(_ target: ExecutableTarget) {
+    func selectExecutable(_ target: TournamentTool) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose Executable"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        switch target {
-        case .epsilon: epsilonPath = url.path
-        case .opponent: opponentPath = url.path
-        case .cuteChess: cuteChessPath = url.path
-        }
+        self[target] = url.path
     }
-
-    enum ExecutableTarget { case epsilon, opponent, cuteChess }
 
     func start() {
         guard !isRunning else { return }
-        let paths = [epsilonPath, opponentPath, cuteChessPath]
-        guard paths.allSatisfy({ FileManager.default.isExecutableFile(atPath: $0) }) else {
+        guard toolsReady else {
             error = "Choose executable paths for Epsilon Engine, the opponent, and cutechess-cli."
             return
         }
-        guard (1...500).contains(pairs), (1...86400).contains(secondsPerGame),
-              (0...3600).contains(incrementSeconds) else {
+        guard settingsValid else {
             error = "Enter 1–500 pairs, 1–86400 seconds, and 0–3600 increment seconds."
             return
         }
@@ -65,10 +90,10 @@ final class EngineTournamentController {
         let file = folder.appendingPathComponent("match-\(UUID().uuidString).pgn")
         let p = Process()
         let pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: cuteChessPath)
+        p.executableURL = URL(fileURLWithPath: self[.cuteChess])
         p.arguments = [
-            "-engine", "name=Epsilon", "cmd=\(epsilonPath)", "proto=uci",
-            "-engine", "name=Opponent", "cmd=\(opponentPath)", "proto=uci",
+            "-engine", "name=Epsilon", "cmd=\(self[.epsilon])", "proto=uci",
+            "-engine", "name=Opponent", "cmd=\(self[.opponent])", "proto=uci",
             "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
             "-rounds", String(pairs), "-games", "2", "-repeat",
             "-concurrency", "1", "-recover", "-pgnout", file.path,
@@ -126,30 +151,38 @@ struct EngineTournamentView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var match = EngineTournamentController()
 
+    private func toolRow(_ tool: TournamentTool, _ label: String, _ hint: String) -> some View {
+        let path = match[tool]
+        let valid = TournamentTool.executable(path)
+        let name = (path as NSString).lastPathComponent
+        return LabeledContent(label) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(valid ? name : hint)
+                    .help(path)
+                    .font(.callout)
+                    .lineLimit(2)
+                HStack {
+                    TextField("Executable path", text: Binding(
+                        get: { match[tool] }, set: { match[tool] = $0 }
+                    ))
+                    .help(path)
+                    Button("Browse…") { match.selectExecutable(tool) }
+                    Button("Auto") { match.automatic(tool) }
+                        .help("Clear this override and search again")
+                }
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Engine matches").font(.title2.weight(.semibold))
             Text("Run Epsilon against Stockfish or any UCI engine using Cute Chess.")
                 .foregroundStyle(.secondary)
             Form {
-                LabeledContent("Epsilon executable") {
-                    HStack {
-                        TextField("Path", text: $match.epsilonPath)
-                        Button("Browse…") { match.selectExecutable(.epsilon) }
-                    }
-                }
-                LabeledContent("Opponent executable") {
-                    HStack {
-                        TextField("Path", text: $match.opponentPath)
-                        Button("Browse…") { match.selectExecutable(.opponent) }
-                    }
-                }
-                LabeledContent("Cute Chess CLI") {
-                    HStack {
-                        TextField("Path", text: $match.cuteChessPath)
-                        Button("Browse…") { match.selectExecutable(.cuteChess) }
-                    }
-                }
+                toolRow(.epsilon, "Epsilon", "Open the packaged app or choose an executable Epsilon UCI binary.")
+                toolRow(.opponent, "Opponent", "Install Stockfish (brew install stockfish) or choose another UCI executable.")
+                toolRow(.cuteChess, "Cute Chess", "Install Cute Chess with cutechess-cli or browse to its CLI executable.")
                 Stepper("Paired rounds: \(match.pairs) (\(match.pairs * 2) games)", value: $match.pairs, in: 1...500)
                 Stepper("Seconds per game: \(match.secondsPerGame)", value: $match.secondsPerGame, in: 1...86400)
                 Stepper("Increment: \(match.incrementSeconds) seconds", value: $match.incrementSeconds, in: 0...3600)
@@ -162,6 +195,7 @@ struct EngineTournamentView: View {
                     Button("Stop match", role: .destructive) { match.stop() }
                 } else {
                     Button("Start match") { match.start() }.buttonStyle(.borderedProminent)
+                        .disabled(!match.toolsReady || !match.settingsValid)
                 }
                 Button("Reveal PGN") { match.revealPGN() }
                     .disabled(match.lastPGN == nil)
