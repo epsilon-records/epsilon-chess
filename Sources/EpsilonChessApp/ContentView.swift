@@ -86,6 +86,7 @@ struct ContentView: View {
                     movePrompt
                     playerStrip
                     openingLineBanner
+                    CommentaryBar(model: model)
                     BoardView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
