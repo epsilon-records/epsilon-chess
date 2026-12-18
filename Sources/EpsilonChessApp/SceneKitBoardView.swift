@@ -40,8 +40,9 @@ struct SceneKitBoardView: View {
                     GridRow {
                         ForEach(0..<8, id: \.self) { column in
                             let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
+                            let badge = square == overlays.badgeSquare ? overlays.badge : nil
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
-                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty"))
+                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? ""))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }
                     }
@@ -402,7 +403,7 @@ private extension SceneKitBoardRepresentable {
             if square == overlays.badgeSquare, let quality = overlays.badge {
                 let badge = SCNNode(geometry: SCNPlane(width: 0.42, height: 0.42))
                 badge.name = "overlay_quality"
-                badge.geometry?.firstMaterial?.diffuse.contents = ScenePlatformColor.black
+                badge.geometry?.firstMaterial?.diffuse.contents = ScenePlatformColor(MoveLegend.color(quality.label))
                 badge.geometry?.firstMaterial?.lightingModel = .constant
                 badge.geometry?.firstMaterial?.readsFromDepthBuffer = false
                 badge.renderingOrder = 100

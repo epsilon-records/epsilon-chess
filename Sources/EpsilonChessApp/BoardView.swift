@@ -193,14 +193,7 @@ struct BoardView: View {
             let point = center(of: move.to, cell: cell)
             let diameter = MoveQuality.diameter(cell: cell)
             let offset = (cell - diameter) / 2
-            Text(quality.symbol)
-                .font(.system(size: diameter * 0.48, weight: .heavy))
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-                .foregroundStyle(.white)
-                .frame(width: diameter, height: diameter)
-                .background(Color.black, in: Circle())
-                .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+            QualityBadge(label: quality.label, diameter: diameter)
                 .position(x: point.x + offset, y: point.y - offset)
                 .transition(.scale.combined(with: .opacity))
         }
