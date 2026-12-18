@@ -99,29 +99,22 @@ public enum PGNImporter {
         }
 
         var game = GameRecord(start: start)
-        var uciMoves: [String] = []
         for san in sanTokens {
-            let legalMoves = game.current.legalMoves()
-            var matched: Move?
-            for move in legalMoves {
-                var candidate = GameRecord(start: start)
-                var validPrefix = true
-                for uci in uciMoves {
-                    guard let prior = candidate.current.legalMoves().first(where: { $0.uci == uci }),
-                          candidate.play(prior) else {
-                        validPrefix = false
-                        break
-                    }
-                }
-                guard validPrefix, candidate.play(move), let generated = candidate.sanMoves.last,
-                      normalizeSAN(generated) == normalizeSAN(san) else { continue }
-                matched = move
-                break
-            }
-            guard let move = matched, game.play(move) else {
+            // The bridge already supplies canonical SAN for every legal move.
+            // Keep the entire history in one record, including unclaimed draws.
+            guard let move = game.current.legalMoves().first(where: {
+                normalizeSAN(game.current.san($0)) == normalizeSAN(san)
+            }), game.play(move) else {
                 throw PGNImportError.illegalMove(san)
             }
-            uciMoves.append(move.uci)
+        }
+
+        if let value = headers["EpsilonDrawClaim"] {
+            guard resultToken == "1/2-1/2", headers["Result"].map({ $0 == resultToken }) ?? true,
+                  let claim = game.drawClaims.first(where: { $0.pgnValue == value }),
+                  game.claimDraw(claim) else {
+                throw PGNImportError.invalidHeader("EpsilonDrawClaim")
+            }
         }
 
         // The marker is optional, but when supplied the preceding legal move

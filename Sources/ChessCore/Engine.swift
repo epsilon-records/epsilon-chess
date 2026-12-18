@@ -35,6 +35,7 @@ private struct StateJSON: Decodable {
     let legal: [MoveJSON]
     let history: [MoveJSON]
     let result: ResultJSON?
+    let drawClaims: [DrawClaim]
     let adjudicated: Bool
     let position: String
     let positionExplanation: String?
@@ -156,6 +157,14 @@ extension Position: Equatable {
 
 // MARK: Game
 
+/// A validated claim for the player to move. A nil UCI means claim now.
+public struct DrawClaim: Decodable, Hashable, Sendable {
+    public let uci: String?
+    public let reason: String
+
+    var pgnValue: String { uci ?? "current" }
+}
+
 public struct GameResult: Equatable, Sendable {
     /// The engine's name for how the game ended, such as "checkmate" or "timeForfeit".
     public let kind: String
@@ -186,7 +195,9 @@ public struct GameRecord: Sendable {
     public private(set) var moves: [Move] = []
     public private(set) var sanMoves: [String] = []
     public private(set) var result: GameResult?
-    /// A result decided off the board: resignation, agreement or time.
+    public private(set) var drawClaims: [DrawClaim] = []
+    public private(set) var acceptedClaim: DrawClaim?
+    /// A result decided off the board, including a successful draw claim.
     public private(set) var adjudication: GameResult?
     /// The most specific named opening the game has reached, such as "C50 Italian Game".
     public private(set) var opening: Opening?
@@ -227,6 +238,8 @@ public struct GameRecord: Sendable {
         sanMoves = s.history.map(\.san)
         result = s.result.map { GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text) }
         adjudication = s.adjudicated ? result : nil
+        drawClaims = s.drawClaims
+        if !s.adjudicated { acceptedClaim = nil }
         opening = s.opening.map { Opening(eco: $0.eco, name: $0.name) }
     }
 
@@ -269,6 +282,19 @@ public struct GameRecord: Sendable {
         refresh()
     }
 
+    @discardableResult
+    public mutating func claimDraw(_ claim: DrawClaim) -> Bool {
+        guard drawClaims.contains(claim) else { return false }
+        if let uci = claim.uci {
+            guard ec_game_claim_draw(handle.pointer, uci) else { return false }
+        } else {
+            guard ec_game_claim_draw(handle.pointer, nil) else { return false }
+        }
+        acceptedClaim = claim
+        refresh()
+        return true
+    }
+
     public mutating func agreeDraw() {
         guard result == nil else { return }
         ec_game_agree_draw(handle.pointer)
@@ -282,7 +308,7 @@ public struct GameRecord: Sendable {
         refresh()
     }
 
-    /// Takes back the last move, or first a resignation, agreed draw or flag fall.
+    /// Takes back the last move, or first an off-board result.
     public mutating func undo() {
         ec_game_undo(handle.pointer)
         refresh()

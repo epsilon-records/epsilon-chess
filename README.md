@@ -50,8 +50,13 @@ The Settings window uses standard forms and saves changes as you make them.
 - PGN import retains main-line comments, annotation glyphs and the recorded score. A finished score closes the game without assuming a resignation or draw agreement. Epsilon writes an `EpsilonAdjudication` tag for known resignations, agreed draws and clock results. Alternative lines are skipped.
 - Share a read-only replay link or a single-position link from the Share menu. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
 - The computer opens from a book of sound theory (can be turned off in Settings), and the move list names the opening being played, with its ECO code.
-- Game end by checkmate, stalemate, threefold repetition, the fifty-move rule,
-  insufficient material, resignation, agreement or time.
+- On Mac, use **Game → Claim Draw** or the toolbar on your turn in a local game.
+  Claim threefold repetition or fifty moves in the current position, or select a
+  qualifying intended move before playing it. The claim ends the game without
+  adding that move. You can also keep playing.
+- Fivefold repetition and seventy-five moves without a pawn move or capture end
+  the game automatically. Checkmate takes priority. Stalemate, insufficient
+  material, resignation, agreement and time also end games.
 
 **Explanations**
 - After every computer move, the side panel walks through the seven steps and names the

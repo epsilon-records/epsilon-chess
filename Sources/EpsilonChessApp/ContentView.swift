@@ -162,6 +162,9 @@ struct ContentView: View {
                 .help("New Game")
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                if !model.availableClaims.isEmpty {
+                    DrawClaimMenu(model: model)
+                }
                 Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
                     .disabled(!model.canUndo).help("Take Back Move")
                 Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
