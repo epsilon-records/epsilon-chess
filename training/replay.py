@@ -63,6 +63,9 @@ class ReplayBuilder(chess.pgn.GameBuilder):
     def visit_move(self, board, move):
         if self.finished:
             self.handle_error(ValueError("Move after game result"))
+        # Check before pushing, while the parser still has repetition history.
+        if len(self.variation_stack) == 1 and (not board.is_legal(move) or board.is_game_over()):
+            self.handle_error(ValueError("Illegal mainline move or game already over"))
         super().visit_move(board, move)
 
     def visit_comment(self, comment):
@@ -103,7 +106,7 @@ def import_pgn(db, source, now):
             rejected_games += 1
             continue
         board = game.board()
-        if board.chess960 or not board.is_valid() or any(not move for move in game.mainline_moves()):
+        if board.chess960 or not board.is_valid():
             rejected_games += 1
             continue
         for node in game.mainline():

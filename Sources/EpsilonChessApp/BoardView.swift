@@ -83,7 +83,7 @@ struct BoardView: View {
             .frame(height: 40)
             .padding(.horizontal, 2)
 
-            if model.position.isInCheck && model.position.legalMoves().isEmpty {
+            if model.position.isCheckmate {
                 Text("CHECKMATE")
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -103,11 +103,7 @@ struct BoardView: View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
-            let marks = Marks(
-                targets: model.legalTargets,
-                checkedKing: model.position.isInCheck && !model.position.legalMoves().isEmpty ? model.position.kingSquare(of: model.position.sideToMove) : nil,
-                checkmateKing: model.position.isInCheck && model.position.legalMoves().isEmpty ? model.position.kingSquare(of: model.position.sideToMove) : nil
-            )
+            let marks = Marks(position: model.position, targets: model.legalTargets)
             Group {
                 if settings.boardPerspective == .flat {
                     VStack(spacing: 0) {
@@ -346,10 +342,23 @@ struct BoardView: View {
     }
 
     /// Board-wide highlights, computed once per render rather than once per square.
-    private struct Marks {
+    struct Marks {
         let targets: Set<Int>
         let checkedKing: Int?
         let checkmateKing: Int?
+
+        init(position: Position, targets: Set<Int>) {
+            self.targets = targets
+            let king = position.isInCheck ? position.kingSquare(of: position.sideToMove) : nil
+            checkedKing = position.isCheckmate ? nil : king
+            checkmateKing = position.isCheckmate ? king : nil
+        }
+
+        func checkAccessibilityValue(at square: Int) -> String? {
+            if checkmateKing == square { return "Checkmate" }
+            if checkedKing == square { return "King in check" }
+            return nil
+        }
     }
 
     @ViewBuilder
@@ -425,8 +434,7 @@ struct BoardView: View {
     private func squareValue(_ square: Int, marks: Marks) -> String {
         if model.selected == square { return "Selected" }
         if settings.showLegalMoves && marks.targets.contains(square) { return "Legal move destination" }
-        if marks.checkmateKing == square { return "Checkmate" }
-        if marks.checkedKing == square { return "King in check" }
+        if let check = marks.checkAccessibilityValue(at: square) { return check }
         if boardFocused && keyboardSquare == square { return "Keyboard focus" }
         return ""
     }

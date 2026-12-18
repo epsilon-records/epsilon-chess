@@ -2,8 +2,8 @@
 //!
 //! Standard commands: uci, isready, ucinewgame, setoption, position, go (wtime btime winc binc
 //! movestogo depth nodes mate movetime infinite ponder searchmoves), stop, ponderhit, quit.
-//! Developer commands, as in Stockfish: bench, speedtest, perft, go perft, d, eval, flip,
-//! compiler, export_net.
+//! Developer commands, as in Stockfish: bench, speedtest, perft, go perft, d, eval,
+//! evaljson, flip, compiler, audit, export_net.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, Write};
@@ -357,13 +357,14 @@ fn display(b: &Board) {
 }
 
 fn eval_command(b: &Board) {
-    let d = eval::breakdown(b);
-    send("     Term    |    White    |    Black    |    Total");
-    send("             |   MG    EG  |   MG    EG  |   MG    EG");
-    send(" ------------+-------------+-------------+------------");
+    let d = eval::detailed_breakdown(b);
+    let s = &d.summary;
+    send("        Term      |    White    |    Black    |    Total");
+    send("                  |   MG    EG  |   MG    EG  |   MG    EG");
+    send(" -----------------+-------------+-------------+------------");
     let row = |name: &str, v: &[eval::Score; 2]| {
         send(&format!(
-            " {name:>11} | {:5} {:5} | {:5} {:5} | {:5} {:5}",
+            " {name:<16} | {:5} {:5} | {:5} {:5} | {:5} {:5}",
             v[0].0,
             v[0].1,
             v[1].0,
@@ -372,14 +373,76 @@ fn eval_command(b: &Board) {
             v[0].1 - v[1].1
         ))
     };
-    row("Material", &d.material);
-    row("Position", &d.position);
-    row("Mobility", &d.mobility);
-    row("Pawns", &d.pawns);
-    row("Pieces", &d.pieces);
-    row("King safety", &d.king);
-    send(&format!("\nPhase: {}/24  Endgame scale: {}/64", d.phase, d.scale));
-    send(&format!("Final evaluation: {:+.2} (white side), hand-written evaluation", d.total as f64 / 100.0));
+    row("Material", &s.material);
+    row("Position", &s.position);
+    row("Mobility", &s.mobility);
+    row("Pawns (total)", &s.pawns);
+    row("  Doubled", &d.doubled_pawns);
+    row("  Isolated", &d.isolated_pawns);
+    row("  Passed", &d.passed_pawns);
+    row("  Connected", &d.connected_pawns);
+    row("Pieces (total)", &s.pieces);
+    row("  Bishop pair", &d.bishop_pair);
+    row("  Rook open", &d.rook_open_file);
+    row("  Rook semi-open", &d.rook_semi_open_file);
+    row("  Rook 7th", &d.rook_seventh);
+    row("King (total)", &s.king);
+    row("  Shelter", &d.king_shelter);
+    row("  Zone attacks", &d.king_attacks);
+    send(" -----------------+-------------+-------------+------------");
+    send(&format!(" Phase: {}/{}  MG: {:+} cp  EG: {:+} cp  Scale: {}/64  Scaled EG: {:+} cp", s.phase, eval::MAX_PHASE, d.mg, d.eg, s.scale, d.scaled_eg));
+    send(&format!(" Tempo (White POV): {:+} cp ({:+} cp for side to move)", d.tempo, eval::TEMPO));
+    send(&format!(" Final evaluation: {:+.2} ({:+} cp, white side), hand-written evaluation", s.total as f64 / 100.0, s.total));
+    send(&format!(" Static eval (side to move): {:+} cp ({:+.2})", d.side_to_move_total, d.side_to_move_total as f64 / 100.0));
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn compiler_command() {
+    send(&format!("Compiled by       : {}", env!("EPSILON_RUSTC")));
+    send(&format!("Compilation target: {}", env!("EPSILON_TARGET")));
+    send(&format!("Build profile     : {}", env!("EPSILON_PROFILE")));
+    send(&format!("Build commit      : {}", env!("EPSILON_GIT_HASH")));
+    send(&format!("Build dirty       : {}", env!("EPSILON_GIT_DIRTY")));
+    send(&format!("Cargo features    : {}", env!("EPSILON_CARGO_FEATURES")));
+    send(&format!("Evaluation        : {}", env!("EPSILON_EVAL_KIND")));
+    send(&format!("Tablebase policy  : {}", env!("EPSILON_TB_POLICY")));
+}
+
+fn audit_json() -> String {
+    let dirty = match env!("EPSILON_GIT_DIRTY") {
+        "true" => "true",
+        "false" => "false",
+        _ => "null",
+    };
+    format!(
+        "{{\"package\":{},\"version\":{},\"commit\":{},\"dirty\":{dirty},\"rustc\":{},\"target\":{},\"profile\":{},\"features\":{},\"evalKind\":{},\"neuralNetwork\":false,\"externalMoveDelegation\":false,\"networkLoading\":false,\"tablebasePolicy\":{},\"ownBookCompiled\":true}}",
+        json_escape(env!("CARGO_PKG_NAME")),
+        json_escape(env!("CARGO_PKG_VERSION")),
+        json_escape(env!("EPSILON_GIT_HASH")),
+        json_escape(env!("EPSILON_RUSTC")),
+        json_escape(env!("EPSILON_TARGET")),
+        json_escape(env!("EPSILON_PROFILE")),
+        json_escape(env!("EPSILON_CARGO_FEATURES")),
+        json_escape(env!("EPSILON_EVAL_KIND")),
+        json_escape(env!("EPSILON_TB_POLICY")),
+    )
 }
 
 // MARK: Main loop
@@ -498,12 +561,10 @@ fn main() {
             "perft" => perft(&mut board, tokens.get(1).and_then(|d| d.parse().ok()).unwrap_or(5)),
             "d" => display(&board),
             "eval" => eval_command(&board),
+            "evaljson" => send(&eval::detailed_breakdown(&board).to_json(&board)),
             "flip" => board = board.flipped(),
-            "compiler" => {
-                send(&format!("Compiled by       : {}", env!("EPSILON_RUSTC")));
-                send(&format!("Compilation target: {}", env!("EPSILON_TARGET")));
-                send(&format!("Build profile     : {}", env!("EPSILON_PROFILE")));
-            }
+            "compiler" => compiler_command(),
+            "audit" => send(&audit_json()),
             "export_net" => send("info string This engine has no neural network: it uses a hand-written evaluation."),
             "quit" => {
                 finish(&mut worker);
@@ -595,5 +656,16 @@ mod time_management_tests {
         let g = parse_go(&["wtime", "30000", "winc", "0", "movestogo", "30"], &mut board, &options);
         assert!(g.times.is_none());
         assert!(g.limits.nodes.unwrap() > 0);
+    }
+
+    #[test]
+    fn classical_audit_json_reports_build_metadata() {
+        let j = audit_json();
+        assert!(j.contains("\"package\":\"epsilon-engine\""), "{j}");
+        assert!(j.contains("\"evalKind\":\"classical-only\""), "{j}");
+        assert!(j.contains("\"neuralNetwork\":false"), "{j}");
+        assert!(j.contains("\"externalMoveDelegation\":false"), "{j}");
+        assert!(j.contains("\"networkLoading\":false"), "{j}");
+        assert!(j.contains("\"features\":\"none\""), "{j}");
     }
 }
