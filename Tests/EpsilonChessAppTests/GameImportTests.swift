@@ -150,6 +150,63 @@ final class GameImportTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyLegacyLibraryAcceptsPairNumberingFromBlackFEN() async throws {
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        let header = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 b - - 0 7\"]\n\n"
+        for moves in ["1. Kd7 1-0", "1. Kd7 e4 2. Ke6 e5 1-0"] {
+            let pgn = header + moves
+            XCTAssertThrowsError(try PGNImporter.importGame(pgn))
+            XCTAssertThrowsError(try model.importPGN(read: { pgn }, confirm: {
+                XCTFail("Untrusted PGN must fail before replacement"); return true
+            }))
+            let legacy = ArchivedGame(id: "legacy", playedAt: Date(), result: "White wins.",
+                                      timeControl: nil, pgn: pgn)
+            model.loadArchivedGame(legacy)
+            XCTAssertEqual(model.record.sanMoves.first, "Kd7")
+            XCTAssertEqual(model.result?.winner, .white)
+            XCTAssertTrue(model.annotatedPGN.contains("7... Kd7"))
+            XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).game.current.fen, model.position.fen)
+        }
+        XCTAssertEqual(model.record.sanMoves, ["Kd7", "e4", "Ke6", "e5"])
+        XCTAssertTrue(model.annotatedPGN.contains("7... Kd7 8. e4 Ke6 9. e5"))
+        let before = model.position.fen
+        for (moves, version) in [("1. Kd7 1-0", 2 as Int?), ("1. Kd5 1-0", nil),
+                                 ("1. Kd7 e4 3. Ke6 1-0", nil), ("1. Kd7 8. e4 1-0", nil)] {
+            let entry = ArchivedGame(id: "invalid", playedAt: Date(), result: "White wins.",
+                                     timeControl: nil, pgn: header + moves, pgnVersion: version)
+            model.loadArchivedGame(entry)
+            XCTAssertNotNil(model.storageError)
+            XCTAssertEqual(model.position.fen, before)
+        }
+    }
+
+    @MainActor
+    func testLegacyDrawNeedsVerifiedReasonAndRespectsExplicitOutcome() async throws {
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        func archive(_ pgn: String) -> ArchivedGame {
+            ArchivedGame(id: UUID().uuidString, playedAt: Date(), result: "Draw by threefold repetition.",
+                         timeControl: nil, pgn: pgn)
+        }
+        let repetition = "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8 1/2-1/2"
+        model.loadArchivedGame(archive(repetition))
+        XCTAssertEqual(model.result?.kind, "threefoldRepetition")
+        XCTAssertNil(model.flaggedColor)
+        XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).game.result, model.result)
+
+        let unverified = "1.e4 e5 1/2-1/2"
+        model.loadArchivedGame(archive(unverified))
+        XCTAssertEqual(model.result?.kind, "recorded")
+        XCTAssertFalse(model.isHumanTurn)
+        XCTAssertNil(model.flaggedColor)
+        XCTAssertEqual(try PGNImporter.importGame(unverified).game.result?.kind, "recorded")
+        model.loadArchivedGame(archive("[EpsilonAdjudication \"drawAgreed\"]\n" + unverified))
+        XCTAssertEqual(model.result?.kind, "drawAgreed")
+        model.loadArchivedGame(archive("1.e4 e5 1-0"))
+        XCTAssertEqual(model.result?.winner, .white)
+        XCTAssertEqual(model.result?.kind, "recorded")
+    }
+
+    @MainActor
     func testRealLibraryStoresDistinctScoresAndNativeResignation() async throws {
         let defaults = UserDefaults.standard
         let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1"]

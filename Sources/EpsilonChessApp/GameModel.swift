@@ -23,6 +23,7 @@ struct ArchivedGame: Codable, Identifiable, Sendable {
     let timeControl: String?
     let pgn: String
     var engineMatch: Bool? = nil
+    var pgnVersion: Int? = nil
 
     // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
     var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
@@ -411,7 +412,8 @@ final class GameModel {
             result: result.description,
             timeControl: timeControl?.label,
             pgn: pgn,
-            engineMatch: isEngineMatchRunning
+            engineMatch: isEngineMatchRunning,
+            pgnVersion: 2
         )
         entries.insert(entry, at: 0)
         // Autoplay must never evict a game from the ordinary library.
@@ -453,7 +455,8 @@ final class GameModel {
         } else {
             legacyKind = entry.id.split(separator: "|").last.map(String.init)
         }
-        guard let imported = try? PGNImporter.importGame(entry.pgn, archivedAdjudication: legacyKind) else {
+        guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
+                                                            result: entry.result, adjudication: legacyKind) else {
             storageError = "This archived PGN could not be reopened."
             return
         }
@@ -1058,6 +1061,10 @@ final class GameModel {
         matchHeaders = [:]
         if archive?.isMatch == true {
             matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
+        }
+        if archive != nil {
+            do { try imported.finishArchivedDraw(in: &record) }
+            catch { storageError = "This archived draw could not be restored." }
         }
         if record.result?.kind == "timeForfeit" {
             flaggedColor = record.result?.winner?.opposite

@@ -4,6 +4,14 @@ public struct ImportedPGN: Sendable {
     public let headers: [String: String]
     public let game: GameRecord
     public let resultToken: String
+
+    /// A legacy claim must be checked on the unfinished replay. If the
+    /// archive's explanation could not be verified, keep just the score.
+    public func finishArchivedDraw(in replay: inout GameRecord) throws {
+        if resultToken == "1/2-1/2", replay.result == nil {
+            try replay.recordScore(resultToken)
+        }
+    }
 }
 
 public enum PGNImportError: LocalizedError, Equatable {
@@ -41,7 +49,19 @@ public enum PGNImporter {
     private static let scores = ["1-0", "0-1", "1/2-1/2", "*"]
 
     /// Read one main line. Tag pairs are only legal before movetext.
-    public static func importGame(_ source: String, archivedAdjudication: String? = nil) throws -> ImportedPGN {
+    public static func importGame(_ source: String) throws -> ImportedPGN {
+        try parse(source, legacyNumbering: false, archivedResult: nil, archivedAdjudication: nil)
+    }
+
+    /// Only local library entries supply archival metadata. Unversioned
+    /// records may predate FEN-aware numbering.
+    public static func replayArchive(_ source: String, version: Int?, result: String,
+                                     adjudication: String?) throws -> ImportedPGN {
+        try parse(source, legacyNumbering: version == nil, archivedResult: result, archivedAdjudication: adjudication)
+    }
+
+    private static func parse(_ source: String, legacyNumbering: Bool, archivedResult: String?,
+                              archivedAdjudication: String?) throws -> ImportedPGN {
         let regex = try NSRegularExpression(pattern: #"^\[([A-Za-z0-9_]+)\s+\"((?:\\.|[^\"])*)\"\]$"#)
         var headers: [String: String] = [:]
         var body = source[...]
@@ -68,7 +88,7 @@ public enum PGNImporter {
             start = .start
         }
 
-        let line = try MainLine(body, start: start)
+        let line = try MainLine(body, start: start, legacyArchive: legacyNumbering)
         let sanTokens = line.moves
         let resultToken = line.score ?? headers["Result"] ?? "*"
         guard scores.contains(resultToken), headers["Result"].map({ $0 == resultToken }) ?? true else {
@@ -115,7 +135,12 @@ public enum PGNImporter {
 
         let explicit = headers["EpsilonAdjudication"]
         let legacy = archivedAdjudication.flatMap { GameResult.pgnAdjudications.contains($0) ? $0 : nil }
-        if game.result == nil, resultToken != "*" {
+        // Old local games could end on a claimable position. Let the library
+        // verify the stored reason before sealing the native game with a score.
+        let pendingClaim = game.result == nil && resultToken == "1/2-1/2" &&
+            explicit == nil && legacy == nil && headers["EpsilonDrawClaim"] == nil &&
+            (archivedResult == "Draw by threefold repetition." || archivedResult == "Draw by the fifty-move rule.")
+        if game.result == nil, resultToken != "*", !pendingClaim {
             let winner: PieceColor? = resultToken == "1-0" ? .white : resultToken == "0-1" ? .black : nil
             switch explicit ?? legacy {
             case "resignation":
@@ -131,7 +156,7 @@ public enum PGNImporter {
         if let explicit, !GameResult.pgnAdjudications.contains(explicit) || game.adjudication?.kind != explicit {
             throw PGNImportError.invalidHeader("EpsilonAdjudication")
         }
-        let actual = game.result?.pgnScore ?? "*"
+        let actual = pendingClaim ? resultToken : (game.result?.pgnScore ?? "*")
         if line.score != nil || headers["Result"] != nil {
             guard actual == resultToken else { throw PGNImportError.invalidHeader("Result") }
         }
@@ -151,9 +176,12 @@ public enum PGNImporter {
         var score: String?
         var enPassant: Set<Int> = []
         private let initialPly: Int
+        private let legacyArchive: Bool
+        private var legacyNumbering = false
         private var expectsMove = false
 
-        init(_ text: Substring, start: Position) throws {
+        init(_ text: Substring, start: Position, legacyArchive: Bool) throws {
+            self.legacyArchive = legacyArchive
             initialPly = (start.fullmoveNumber - 1) * 2 + (start.sideToMove == .black ? 1 : 0)
             var rest = text
             var depth = 0
@@ -210,13 +238,27 @@ public enum PGNImporter {
                 guard !expectsMove, let n = Int(number), n > 0 else { throw PGNImportError.malformedMovetext }
                 token = token.dropFirst(number.count)
                 let dots = token.prefix { $0 == "." }.count
-                let ply = initialPly + moves.count
-                guard n == ply / 2 + 1, dots == (ply.isMultiple(of: 2) ? 1 : 3) else {
-                    throw PGNImportError.malformedMovetext
+                // The old writer emitted 1. before the first move and
+                // numbered each subsequent pair regardless of the FEN.
+                if moves.isEmpty, legacyArchive, initialPly != 0, n == 1, dots == 1 {
+                    legacyNumbering = true
+                }
+                if legacyNumbering {
+                    guard moves.count.isMultiple(of: 2), n == moves.count / 2 + 1, dots == 1 else {
+                        throw PGNImportError.malformedMovetext
+                    }
+                } else {
+                    let ply = initialPly + moves.count
+                    guard n == ply / 2 + 1, dots == (ply.isMultiple(of: 2) ? 1 : 3) else {
+                        throw PGNImportError.malformedMovetext
+                    }
                 }
                 token = token.dropFirst(dots)
                 expectsMove = true
                 if token.isEmpty { return }
+            }
+            if legacyNumbering, moves.count.isMultiple(of: 2), !expectsMove {
+                throw PGNImportError.malformedMovetext
             }
             let glyph = String(token.reversed().prefix { "!?".contains($0) }.reversed())
             if !glyph.isEmpty {
