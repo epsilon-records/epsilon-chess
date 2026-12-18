@@ -654,6 +654,8 @@ final class GameModel {
 
     /// Navigate the recorded main line without mutating the live game or its clocks.
     func reviewMove(_ ply: Int?) {
+        // A queued history action must not dismiss a promotion, even at the latest ply.
+        guard promotionChoices == nil else { return }
         guard !isEngineMatchRunning else { return }
         guard let ply else {
             promotionChoices = nil
@@ -1471,7 +1473,8 @@ final class GameModel {
     var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }
 
     var canOpenAnalysis: Bool {
-        (!competitive || result != nil) && !isEngineMatchRunning && !record.moves.isEmpty && !isThinking && !isConsideringDraw
+        promotionChoices == nil && (!competitive || result != nil) && !isEngineMatchRunning &&
+            !record.moves.isEmpty && !isThinking && !isConsideringDraw
     }
 
     func requestHint() {
@@ -1511,7 +1514,7 @@ final class GameModel {
         let id = thinkingID
         let start = position
 
-        if requestReply == nil, !isEngineMatchRunning, settings.learnOpeningMoves,
+        if requestReply == nil, !isEngineMatchRunning, settings.engineChoice != .neural, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(
@@ -1574,7 +1577,8 @@ final class GameModel {
                 }
                 return
             }
-            guard self.commit(decision.move, speaker: nativeReply ? .epsilon(decision) : .external) else { self.cancelPremove(); return }
+            let speaker: MoveSpeaker = (nativeReply || decision.source == .neural) ? .epsilon(decision) : .external
+            guard self.commit(decision.move, speaker: speaker) else { self.cancelPremove(); return }
             self.lastDecision = decision
             self.hint = nil
             if self.isEngineMatchRunning {

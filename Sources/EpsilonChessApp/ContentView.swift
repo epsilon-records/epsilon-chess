@@ -622,8 +622,7 @@ struct SidePanel: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
-                             isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+                    MoveList(model: model)
                     if AppSettings.shared.showExplanations || model.hint != nil {
                         PositionExplanationView(explanation: model.displayedPositionExplanation)
                     }
@@ -631,7 +630,7 @@ struct SidePanel: View {
                         DecisionView(title: "Your best move", decision: hint)
                     }
                     if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
-                        DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
+                        DecisionView(title: decision.source == .neural ? "Neural search · \(decision.san)" : "Engine reasoning · \(decision.san)", decision: decision)
                     } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)
@@ -696,8 +695,7 @@ struct AnalysisScreen: View {
 
     private var analysisDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
-                     isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+            MoveList(model: model)
             if AppSettings.shared.showExplanations {
                 PositionExplanationView(explanation: model.displayedPositionExplanation)
             }
@@ -792,11 +790,40 @@ struct DecisionView: View {
 }
 
 struct MoveList: View {
-    let sanMoves: [String]
-    let qualities: [Int: MoveQuality]
+    let model: GameModel
+    private var sanMoves: [String] { model.record.sanMoves }
+    private var currentPly: Int { model.reviewPly ?? sanMoves.count }
+
+    #if os(macOS)
+    @FocusState private var historyFocused: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    @MainActor
+    static func step(_ key: KeyEquivalent, modifiers: EventModifiers, voiceOver: Bool, model: GameModel) -> Bool {
+        // Arrow events can carry the numeric pad flag even on a laptop keyboard.
+        guard !voiceOver, modifiers.subtracting(.numericPad).isEmpty,
+              model.canOpenAnalysis else { return false }
+        let count = model.record.moves.count
+        let ply = model.reviewPly ?? count
+        switch key {
+        case .leftArrow where ply > 0: model.reviewMove(ply - 1)
+        case .rightArrow where ply < count: model.reviewMove(ply + 1)
+        default: return false
+        }
+        return true
+    }
+    #endif
+
+    private func onSelect(_ ply: Int) {
+        guard model.promotionChoices == nil else { return }
+        #if os(macOS)
+        if !voiceOver { historyFocused = true }
+        #endif
+        model.reviewMove(ply)
+    }
 
     private func moveButton(_ ply: Int) -> some View {
-        let quality = qualities[ply]
+        let quality = model.qualities[ply]
         let san = sanMoves[ply - 1]
         return Button { onSelect(ply) } label: {
             HStack(spacing: 3) {
@@ -808,11 +835,6 @@ struct MoveList: View {
         .help(quality?.explanation ?? san)
         .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
     }
-    let currentPly: Int
-    let isReviewing: Bool
-    let onSelect: (Int) -> Void
-    let onResume: () -> Void
-
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -820,6 +842,13 @@ struct MoveList: View {
                 Spacer()
                 Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
             }
+            #if os(macOS)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if !voiceOver && model.promotionChoices == nil { historyFocused = true }
+            }
+            .help("Click Move History or a move, then use ← and → to step through the game.")
+            #endif
             MoveLegendView()
             HStack(spacing: 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
@@ -827,11 +856,11 @@ struct MoveList: View {
                 Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command])
                 Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 Spacer()
-                if isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
+                if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             .controlSize(.small)
-            if isReviewing {
-                Button(action: onResume) {
+            if model.isReviewing {
+                Button(action: { model.reviewMove(nil) }) {
                     Label("Resume Live Game", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
@@ -871,7 +900,18 @@ struct MoveList: View {
             }
         }
         .padding(8)
-
+        #if os(macOS)
+        .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
+        .focused($historyFocused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard historyFocused else { return .ignored }
+            return Self.step(press.key, modifiers: press.modifiers, voiceOver: voiceOver, model: model)
+                ? .handled : .ignored
+        }
+        // Keep both pointer clicks and button keyboard shortcuts out of the picker.
+        .disabled(model.promotionChoices != nil)
+        .allowsHitTesting(model.promotionChoices == nil)
+        #endif
     }
 }
 

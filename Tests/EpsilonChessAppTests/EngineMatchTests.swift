@@ -6,6 +6,70 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class EngineMatchTests: XCTestCase {
+    func testUCISignedMateAndCentipawnPresentation() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for (fen, best, score, expected) in [
+            ("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", "g6g7", "mate 1", "mate in 1"),
+            ("5rk1/6pp/7N/3Q4/8/8/8/6K1 b - - 0 1", "g8h8", "mate -2", "mated in 2"),
+            (Position.startFEN, "e2e4", "cp -37", "-0.37")
+        ] {
+            let position = try XCTUnwrap(Position(fen: fen))
+            let script = """
+            #!/bin/sh
+            while read -r line; do
+              case "$line" in
+                uci) echo uciok ;;
+                "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
+                isready) echo readyok ;;
+                go*) echo info depth 4 score \(score) pv \(best); echo bestmove \(best) ;;
+                quit) exit ;;
+              esac
+            done
+            """
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            for choice in [EngineChoice.external, .neural] {
+                let engine = AppChessEngine(limits: .fixed(depth: 4), choice: choice,
+                                            executablePath: file.path, multiPV: 1, fallbackOnExternalFailure: false)
+                let decision = try XCTUnwrap(engine.decide(position))
+                XCTAssertEqual(decision.evaluation, expected)
+                XCTAssertEqual(decision.variations.first?.evaluation, expected)
+            }
+        }
+    }
+
+    func testNeuralRequiresConfirmationAndUsesNoProcedureNotes() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let engine = AppChessEngine(limits: .fixed(depth: 1), choice: .neural, executablePath: file.path, multiPV: 1)
+        for confirmed in [false, true] {
+            let script = """
+            #!/bin/sh
+            while read -r line; do
+              case "$line" in
+                uci) echo uciok ;;
+                "setoption name EpsilonEvaluator value Neural") \(confirmed ? "echo info string EpsilonEvaluator Neural v1" : ":") ;;
+                isready) echo readyok ;;
+                go*) echo bestmove e2e4 ;;
+                quit) exit ;;
+              esac
+            done
+            """
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            let decision = try XCTUnwrap(engine.decide(.start))
+            if confirmed {
+                XCTAssertEqual(decision.source, .neural)
+                XCTAssertTrue(decision.notes.isEmpty)
+                XCTAssertEqual(decision.move.uci, "e2e4")
+            } else {
+                XCTAssertNotEqual(decision.source, .neural)
+                XCTAssertTrue(decision.summary.contains("fallback"))
+            }
+        }
+    }
+
     func testCancellationBeforeProcessAttachmentTerminatesLateLaunch() throws {
         let token = EngineCancellationToken()
         token.cancel()

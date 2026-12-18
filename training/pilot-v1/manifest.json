@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "seed": 286368,
+  "attempts": 20,
+  "ply_cap": 512,
+  "source": "classical Epsilon vs Epsilon, independent single-thread 1 MiB tables, four seeded legal opening plies, terminal Game results",
+  "depth": 2,
+  "epochs": 8,
+  "games_train_held": [
+    16,
+    4
+  ],
+  "games_white_draw_black": [
+    12,
+    1,
+    7
+  ],
+  "positions_train": 1757,
+  "positions_held": 386,
+  "unique_train": 1747,
+  "unique_held": 384,
+  "split": "shuffled first move, every fifth group held out",
+  "train_occurrences_removed": 0,
+  "remaining_overlap": 0,
+  "cache_slots": 4096,
+  "cache_requests": 2143,
+  "cache_hits": 12,
+  "held_log_loss": 2.654147140757178,
+  "constant_half_log_loss": 0.6931471805599453,
+  "legal_neural_start_move": "a2a4",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "revision": "19bec2cb792c8bdc0bbf016742da3d00617cfbbc",
+  "sha256": {
+    "model.bin": "bc35ae55ca7e2356de3cf8abe9896c5e5678ed5a29da9f1fa0f4e54ecd239b57",
+    "games.tsv": "33174ef8b4fbe337eb68fc3c5a29efb97106b55d2c4b1e706588ac4877a26dc6"
+  }
+}

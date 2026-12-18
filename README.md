@@ -36,6 +36,7 @@ for build instructions, controls and remaining differences.
 
 ## Game controls
 
+- **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Analysis arrows:** right-drag on the Rune board to draw an arrow. Repeat the gesture to remove it. In Board, use the arrow tool and tap two squares.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
