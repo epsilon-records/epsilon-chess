@@ -596,6 +596,11 @@ impl Searcher {
         gravity(&mut self.h.capture[i], delta);
     }
 
+    // A mating move ends the game before the halfmove clock can trigger a draw.
+    fn halfmove_score(b: &mut Board, in_check: bool, ply: usize) -> i32 {
+        if in_check && !b.has_legal_move() { -(MATE - ply as i32) } else { 0 }
+    }
+
     // MARK: Alpha-beta
 
     #[allow(clippy::too_many_arguments)]
@@ -618,7 +623,10 @@ impl Searcher {
         }
 
         if !root {
-            if b.halfmove >= 100 || b.is_repetition() || b.has_insufficient_material() {
+            if b.halfmove >= 100 {
+                return Self::halfmove_score(b, in_check, ply);
+            }
+            if b.is_repetition() || b.has_insufficient_material() {
                 return 0;
             }
             // Mate distance pruning.
@@ -963,7 +971,11 @@ impl Searcher {
         if ply >= MAX_PLY - 1 {
             return self.corrected_eval(b, evaluate(b));
         }
-        if b.halfmove >= 100 || b.is_repetition() {
+        if b.halfmove >= 100 {
+            let in_check = b.in_check();
+            return Self::halfmove_score(b, in_check, ply);
+        }
+        if b.is_repetition() {
             return 0;
         }
         let pv_node = beta - alpha > 1;
@@ -1451,6 +1463,49 @@ pub fn search_threads(
         control.stop.store(true, Ordering::Relaxed);
         lines
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{Game, GameResult};
+
+    #[test]
+    fn mate_precedes_halfmove_draw_in_both_searches() {
+        let mut searcher = Searcher::new(&Limits::depth(2));
+        for (position, mv) in [("7k/8/5KQ1/8/8/8/8/8 w", "g6g7"), ("8/8/8/8/8/5kq1/8/7K b", "g3g2")] {
+            for clock in [98, 99, 148, 149] {
+                let mut b = Board::from_fen(&format!("{position} - - {clock} 76")).unwrap();
+                let winner = b.side;
+                let m = b.parse_uci(mv).unwrap();
+                b.make(m);
+                assert_eq!(b.halfmove, clock + 1);
+                assert_eq!(Game::new(&b.to_fen()).unwrap().result(), Some(GameResult::Checkmate { winner }));
+                assert_eq!(searcher.search(&mut b, 1, -INFINITY, INFINITY, 1, &mut Vec::new(), false), 1 - MATE);
+                assert_eq!(searcher.quiescence(&mut b, -INFINITY, INFINITY, 1), 1 - MATE);
+            }
+        }
+    }
+
+    #[test]
+    fn halfmove_draw_with_legal_moves_even_in_check() {
+        let mut searcher = Searcher::new(&Limits::depth(2));
+        for (position, checked) in [
+            ("7k/8/4K3/8/8/8/8/Q7 b", true),
+            ("q7/8/8/8/8/4k3/8/7K w", true),
+            ("7k/8/5K2/8/8/8/8/1Q6 b", false),
+            ("1q6/8/8/8/8/5k2/8/7K w", false),
+        ] {
+            for (clock, fullmove) in [(100, 76), (150, 76), (u16::MAX, 76), (100, u16::MAX)] {
+                let mut b = Board::from_fen(&format!("{position} - - {clock} {fullmove}")).unwrap();
+                assert_eq!(b.in_check(), checked);
+                assert!(b.has_legal_move());
+                assert_eq!(searcher.search(&mut b, 1, -INFINITY, INFINITY, 1, &mut Vec::new(), false), 0);
+                assert_eq!(searcher.quiescence(&mut b, -INFINITY, INFINITY, 1), 0);
+                assert_eq!((b.halfmove, b.fullmove), (clock, fullmove));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
