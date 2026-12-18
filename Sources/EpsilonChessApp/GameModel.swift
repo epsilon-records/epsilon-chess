@@ -989,6 +989,28 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
+    var canImportGame: Bool {
+        !competitive && !isEngineMatchRunning && promotionChoices == nil && pendingMove == nil
+    }
+
+    func permitsReplacement(confirm: () -> Bool) -> Bool {
+        guard canImportGame else { return false }
+        let ongoing = result == nil && (!record.moves.isEmpty || record.start.fen != Position.startFEN ||
+                                       isThinking || timeControl != nil || isLocalTwoPlayer)
+        guard ongoing else { return true }
+        // A modal confirmation can run the event loop while a clock or reply is pending.
+        let originalGame = gameID
+        return confirm() && gameID == originalGame && canImportGame
+    }
+
+    func importPGN(read: () throws -> String?, confirm: () -> Bool) throws {
+        guard canImportGame else { return }
+        guard let source = try read() else { throw PGNImportError.emptyGame }
+        let imported = try PGNImporter.importGame(source)
+        guard permitsReplacement(confirm: confirm) else { return }
+        loadImportedGame(imported)
+    }
+
     /// Replace the current game with a validated PGN main line.
     func loadImportedGame(_ imported: ImportedPGN, archive: ArchivedGame? = nil) {
         if isEngineMatchRunning { stopEngineMatch() }
@@ -1030,8 +1052,7 @@ final class GameModel {
         if archive == nil { persistGame() }
     }
 
-    func loadPosition(fen: String) -> Bool {
-        guard let start = Position(fen: fen) else { return false }
+    func loadPosition(_ start: Position) {
         if isEngineMatchRunning { stopEngineMatch() }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -1063,7 +1084,6 @@ final class GameModel {
         if timeControl != nil { startClockTask() }
         persistGame()
         engineMoveIfNeeded()
-        return true
     }
 
     @discardableResult

@@ -6,10 +6,22 @@ public struct ImportedPGN: Sendable {
     public let resultToken: String
 }
 
-public enum PGNImportError: Error, Equatable {
+public enum PGNImportError: LocalizedError, Equatable {
+    case emptyGame
+    case malformedMovetext
     case invalidHeader(String)
     case invalidFEN
     case illegalMove(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptyGame: return "Provide PGN text containing a game."
+        case .malformedMovetext: return "Check the PGN comments, variations and game ending."
+        case .invalidHeader: return "Check the PGN headers."
+        case .invalidFEN: return "The PGN starting position is invalid."
+        case .illegalMove: return "The PGN contains an illegal or unrecognized move."
+        }
+    }
 }
 
 public enum PGNImporter {
@@ -31,16 +43,19 @@ public enum PGNImporter {
         var movetext = regex.stringByReplacingMatches(
             in: source, range: NSRange(location: 0, length: nsSource.length), withTemplate: " "
         )
-        movetext = removingCommentsAndVariations(from: movetext)
+        movetext = try removingCommentsAndVariations(from: movetext)
         let rawTokens = movetext.split(whereSeparator: \.isWhitespace).map(String.init)
         var sanTokens: [String] = []
         var resultToken = headers["Result"] ?? "*"
 
+        var ended = false
         for raw in rawTokens {
+            guard !ended else { throw PGNImportError.malformedMovetext }
             if raw.hasPrefix("$") { continue }
             if ["1-0", "0-1", "1/2-1/2", "*"].contains(raw) {
                 resultToken = raw
-                break
+                ended = true
+                continue
             }
             if raw == "e.p." || raw == "ep" { continue }
             var token = raw
@@ -52,6 +67,12 @@ public enum PGNImporter {
                 .replacingOccurrences(of: "0-0", with: "O-O")
             while let last = token.last, "+#!?".contains(last) { token.removeLast() }
             if !token.isEmpty { sanTokens.append(token) }
+        }
+
+        // Preserve zero-move exports (including custom setups), but never turn
+        // a blank clipboard, lone move number or comment into a new game.
+        guard !sanTokens.isEmpty || ended || headers["FEN"] != nil else {
+            throw PGNImportError.emptyGame
         }
 
         let start: Position
@@ -97,25 +118,31 @@ public enum PGNImporter {
         return value.replacingOccurrences(of: "e.p.", with: "")
     }
 
-    private static func removingCommentsAndVariations(from source: String) -> String {
+    private static func removingCommentsAndVariations(from source: String) throws -> String {
         var output = ""
         var braceDepth = 0
         var variationDepth = 0
         var inLineComment = false
         for character in source {
-            if character == "\n" || character == "\r" { inLineComment = false }
+            if character.isNewline { inLineComment = false }
             if inLineComment { continue }
             if braceDepth > 0 {
                 if character == "{" { braceDepth += 1 }
                 if character == "}" { braceDepth -= 1 }
                 continue
             }
-            if character == "{" { braceDepth = 1; continue }
+            if character == "}" { throw PGNImportError.malformedMovetext }
+            if character == "{" { output.append(" "); braceDepth = 1; continue }
             if character == ";" { inLineComment = true; continue }
-            if character == "(" { variationDepth += 1; continue }
-            if character == ")" { variationDepth = max(0, variationDepth - 1); continue }
+            if character == "(" { output.append(" "); variationDepth += 1; continue }
+            if character == ")" {
+                guard variationDepth > 0 else { throw PGNImportError.malformedMovetext }
+                variationDepth -= 1
+                continue
+            }
             if variationDepth == 0 { output.append(character) }
         }
+        guard braceDepth == 0, variationDepth == 0 else { throw PGNImportError.malformedMovetext }
         return output
     }
 }
