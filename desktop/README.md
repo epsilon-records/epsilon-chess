@@ -58,15 +58,22 @@ accessory panels with the same GameModel. Close Board to return to Rune.
 | Time | Clock cycles presets for the next game. Both clocks display remaining time. | Settings for custom controls |
 | Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Setup for engine choices, clocks and reports, Event for tournaments, Gallery for engine details |
 | Records | Copy and paste PGN or FEN, copy share links, First, Back, Next and Live | Open and Save dialogs, searchable Library |
-| Coaching | Hint, Analyze, Halt, destination badge, evaluation, engine line and summary, Tools → Captions for untimed solo practice | Coach for graphs and move analysis, Board for reasoning and optional voice setup, Explorer and Repertoire for openings |
+| Coaching | Hint, Analyze, Halt, destination badge, evaluation, engine line and summary, automatic offline voice in untimed solo practice, Silence or Speak above the board, Tools → Captions for text only | Coach for graphs and move analysis, Board for reasoning and optional voice setup, Explorer and Repertoire for openings |
 
 Use File, Game and Analysis for native shortcuts. Command-N starts a new
 game as White and Shift-Command-N selects Black. Command-O opens a PGN.
 Option-Command-Z, F and R take back, flip and resign. Shift-Command-H
 and A request a hint and open analysis. Command-comma opens Settings.
 Use the Board panel for notes, 3D views and additional VoiceOver controls.
-The accessory panels still use SwiftUI. Settings controls optional music and
-reactions. Board shows the move legend and detailed reasoning. The bundler
+The accessory panels still use SwiftUI. Settings controls automatic speech, optional music and reactions.
+Rune groups captured pieces by kind for each side at the displayed ply. The
+nine move symbols appear beside their meanings. Scroll below the legend for
+captions, move quality and the recorded decision with position context.
+The practice header shows whether commentary is off, captions only, offline
+voice or paid cloud voice. Displayed position describes the board on screen.
+The before and after labels refer to the recorded engine move, even after
+the next human move. Use Board for detailed Procedure notes and explicit
+per-game cloud voice setup. The bundler
 checks packaged audio, calibration and nested signatures. Its ZIP verifier
 checks the host architecture against the Rune library and runs an eight-ply
 match between two copies of the bundled universal UCI engine.
@@ -83,5 +90,7 @@ It plays a local opening, sets known clock values on the resulting save,
 checks that both clients resume the clock, tests contention in both directions
 and forcibly terminates each owner before verifying restoration in Rune.
 The standard ZIP also runs the launch and recovery checks without CLI automation.
-The gameplay workflow captures both renders. These checks do not establish interactive
+The gameplay workflow captures the opening, restoration and a two-sided capture in feedback.png.
+The practice.png render checks the offline voice label and position context
+at 1024 × 640. These checks do not establish interactive
 parity, audio quality, VoiceOver behavior or appearance on physical displays.

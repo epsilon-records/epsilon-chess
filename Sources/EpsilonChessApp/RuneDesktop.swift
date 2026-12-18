@@ -11,6 +11,7 @@ final class RuneSession {
     private let panels = RunePanels()
 
     func importText(_ text: String, fen: Bool) {
+        guard game.canImportGame else { return }
         if fen {
             notice = game.loadPosition(fen: text.trimmingCharacters(in: .whitespacesAndNewlines)) ? "" : "Invalid FEN"
         } else {
@@ -42,6 +43,19 @@ final class RuneSession {
         } catch { notice = error.localizedDescription }
     }
 
+    private var automatic = Commentary.automatic
+
+    // Rune polls the shared settings even when its native Settings sheet is open.
+    private func syncVoice() {
+        let preference = Commentary.automatic
+        if preference != automatic {
+            automatic = preference
+            if preference { game.commentary.resetGame() }
+            else { game.commentary.stop() }
+        }
+        if game.permitsCommentary && game.result == nil { game.commentary.startIfAutomatic() }
+    }
+
     private var qualityEnabled = AppSettings.shared.liveQuality
 
     init(_ game: GameModel) {
@@ -51,6 +65,7 @@ final class RuneSession {
 
     func dispatch(_ action: String) {
         if action.isEmpty { return }
+        syncVoice()
         notice = ""
         if let square = Sq.parse(action) {
             if game.promotionChoices == nil && game.pendingMove == nil { game.tap(square) }
@@ -94,10 +109,9 @@ final class RuneSession {
         case "Back": game.reviewMove(max(0, ply - 1))
         case "Next": game.reviewMove(min(game.record.moves.count, ply + 1))
         case "Live": game.reviewMove(nil)
-        case "Captions":
-            if game.commentary.enabled { game.commentary.stop() }
-            else if game.permitsCommentary { game.commentary.start() }
-            else { notice = "Captions require untimed solo practice." }
+        case "Silence": game.commentary.stop()
+        case "Speak" where game.permitsCommentary: game.commentary.start()
+        case "Captions" where game.permitsCommentary: game.commentary.start(speak: false)
         case "Hint": game.requestHint()
         case "Analyze": game.startAnalysis()
         case "Halt": game.stopAnalysis()
@@ -142,10 +156,33 @@ final class RuneSession {
         }
         let ply = game.reviewPly ?? game.record.moves.count
         let review = game.moveAnalysis.first { $0.ply == ply }
-        let decision = game.hint ?? (game.isReviewing ? nil : game.lastDecision)
-        let coach = [review?.classification, review?.evaluation, review?.bestMove,
-                     decision?.san, decision?.evaluation, decision?.line, decision?.summary]
-            .compactMap { $0 }.joined(separator: "  ")
+        let settings = AppSettings.shared
+        let choice = settings.showExplanations ? game.lastChoice : nil
+        let hint = game.isReviewing ? nil : game.hint
+        let decision = hint ?? choice?.decision
+        var coach = [review?.classification, review?.evaluation, review?.bestMove].compactMap { $0 }
+        if let decision {
+            let heading = hint == nil ? "Engine reasoning" : "Hint"
+            coach.append("\(heading) · \(decision.san)")
+            coach.append(decision.summary)
+            if let choice, hint == nil {
+                coach.append(choice.explanation)
+                if let before = choice.before { coach.append("Before \(decision.san) · " + before) }
+                if let after = choice.after { coach.append("After \(decision.san) · " + after) }
+                if let verification = decision.notes.first(where: { $0.step == .verification }) {
+                    coach.append(verification.text)
+                }
+            }
+            if !decision.line.isEmpty { coach.append("Line · " + decision.line) }
+            if let score = decision.evaluation { coach.append("Mover’s score · " + score) }
+        }
+        // The player may already have moved again since the recorded decision.
+        // Keep the displayed board independent of that earlier pair of positions.
+        let positionContext = settings.showExplanations ? game.displayedPositionExplanation : nil
+        let captures = [PieceColor.white, .black].map { side in
+            game.record.captured(by: side, through: ply).map { $0.color.name + " " + $0.kind.name }
+        }
+        let legend = MoveLegend.entries.map { [MoveQuality.symbol(for: $0.label), $0.label, $0.meaning] }
         let draggable = game.draggableColor
         let origins = game.position.board.enumerated().compactMap { (index, piece) -> Int? in
             guard let piece, piece.color == draggable else { return nil }
@@ -155,8 +192,11 @@ final class RuneSession {
             guard let piece else { return "" }
             return piece.color.name + " " + piece.kind.name
         }
-        let playing = game.result == nil && !game.isReviewing
-        if GameAudio.shared.gameVisible != playing { GameAudio.shared.gameVisible = playing }
+        syncVoice()
+        let audio = GameAudio.shared
+        if audio.musicActive != (game.result == nil) { audio.musicActive = game.result == nil }
+        let visible = !game.isReviewing
+        if audio.gameVisible != visible { audio.gameVisible = visible }
         if qualityEnabled != AppSettings.shared.liveQuality {
             qualityEnabled = AppSettings.shared.liveQuality
             game.qualityPreferenceChanged()
@@ -164,7 +204,11 @@ final class RuneSession {
         let quality = game.displayedQuality
         let state: [String: Any] = [
             "caption": game.permitsCommentary ? game.commentary.caption : "",
-            "commentary": game.commentary.enabled,
+            "voice_allowed": game.permitsCommentary,
+            "voice_mode": game.permitsCommentary ? game.commentary.modeLabel : "",
+            "position_context": positionContext ?? "",
+            "commentary": game.permitsCommentary && game.commentary.enabled,
+            "captures": captures, "legend": legend,
             "badge": quality?.symbol ?? "", "explanation": quality?.explanation ?? "",
             "arrows": game.annotationArrows.map { [$0.from, $0.to] }, "origins": origins,
             "marks": game.annotationSquares.sorted(), "pieces": pieces, "white": game.whiteAtBottom,
@@ -178,7 +222,7 @@ final class RuneSession {
             "control": game.preferredTimeControl?.label ?? "Untimed",
             "moves": game.record.sanMoves.prefix(ply).suffix(10).joined(separator: "  "),
             "match_running": game.isEngineMatchRunning, "analyzing": game.isAnalyzing,
-            "analysis": game.isAnalyzing ? "Analyzing \(game.analysisProgress)/\(game.analysisTotal)" : coach
+            "analysis": game.isAnalyzing ? "Analyzing \(game.analysisProgress)/\(game.analysisTotal)" : coach.joined(separator: "\n")
         ]
         return try JSONSerialization.data(withJSONObject: state)
     }

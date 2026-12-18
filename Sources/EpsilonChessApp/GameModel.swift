@@ -70,7 +70,9 @@ final class GameModel {
     private(set) var record = GameRecord() {
         didSet {
             #if os(macOS)
-            commentary.invalidate()
+            // Preserve queued offline speech across a quick reply. Other mutations
+            // (including undo and adjudication) immediately silence the broadcast.
+            if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
             #endif
         }
     }
@@ -101,7 +103,12 @@ final class GameModel {
     }
     private(set) var promotionChoices: Promotion?
     /// The engine's explanation of its last move.
-    private(set) var lastDecision: Decision?
+    private var recordedChoice: RecordedChoice?
+    var lastChoice: RecordedChoice? {
+        guard !isReviewing, !competitive || result != nil else { return nil }
+        return recordedChoice
+    }
+    var lastDecision: Decision? { lastChoice?.decision }
     /// The procedure run for the player's side, on request.
     private(set) var hint: Decision?
     private(set) var isThinking = false
@@ -182,14 +189,15 @@ final class GameModel {
             activeDrawOffer = nil
             rewindQuality(to: 0)
             #if os(macOS)
-            commentary.stop()
+            commentary.resetGame()
+            reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
         }
     }
     #if os(macOS)
     @ObservationIgnored private var reactions = ReactionHistory()
-    @ObservationIgnored var playReaction: @MainActor (GameTrack) -> Void = { GameAudio.shared.react($0) }
+    @ObservationIgnored var reactionAudio = GameAudio.shared
     #endif
     private var qualityHistory = QualityHistory()
     @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
@@ -237,7 +245,7 @@ final class GameModel {
     private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
         #if os(macOS)
         // Remember the attempt even when evaluations are disabled or later cancelled.
-        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci) : nil
+        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
         #endif
         guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
@@ -247,10 +255,10 @@ final class GameModel {
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
-            if let reaction, self.record.moves.count == ply, let accepted = self.qualities[ply],
-               let track = self.reactions.consume(ticket: reaction, classification: accepted.label,
+            if let reaction,
+               let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
-                self.playReaction(track)
+                self.reactionAudio.react(track)
             }
             #endif
         }
@@ -689,7 +697,7 @@ final class GameModel {
         pendingMove = nil
         premove = nil
         promotionChoices = nil
-        lastDecision = nil
+        recordedChoice = nil
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
@@ -799,11 +807,11 @@ final class GameModel {
     var timeoutMessage: String? {
         guard let flaggedColor, let result else { return nil }
         if result.kind == "timeForfeit" {
-            let winner = flaggedColor.opposite
-            return "\(flaggedColor.name) ran out of time — \(winner.name) wins."
+            guard let winner = result.winner else { return result.description }
+            return "\(winner.name) wins on time. \(flaggedColor.name)’s clock expired."
         }
         if result.kind == "timeoutWithInsufficientMaterial" {
-            return "\(flaggedColor.name) ran out of time — draw (insufficient mating material)."
+            return "Draw on time. \(flaggedColor.name)’s clock expired, but \(flaggedColor.opposite.name) cannot checkmate."
         }
         return nil
     }
@@ -971,7 +979,8 @@ final class GameModel {
         activeDrawOffer = nil
         drawOfferedAt = nil
         #if os(macOS)
-        if permitsCommentary && commentary.enabled {
+        if permitsCommentary {
+            commentary.startIfAutomatic()
             commentary.call(before: positionBefore, move: move, speaker: speaker)
         }
         #endif
@@ -1228,7 +1237,7 @@ final class GameModel {
         pendingMove = nil
         premove = nil
         promotionChoices = nil
-        lastDecision = nil
+        recordedChoice = nil
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
@@ -1259,7 +1268,7 @@ final class GameModel {
         pendingMove = nil
         premove = nil
         promotionChoices = nil
-        lastDecision = nil
+        recordedChoice = nil
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
@@ -1328,7 +1337,7 @@ final class GameModel {
             timeControl = nil
             remaining = [:]
             flaggedColor = nil
-            lastDecision = nil
+            recordedChoice = nil
             restoreSavedGame()
             loadPositionAnnotations()
             return
@@ -1364,7 +1373,7 @@ final class GameModel {
         pendingMove = nil
         premove = nil
         promotionChoices = nil
-        lastDecision = nil
+        recordedChoice = nil
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
@@ -1446,7 +1455,7 @@ final class GameModel {
         pendingMove = nil
         premove = nil
         promotionChoices = nil
-        lastDecision = nil
+        recordedChoice = nil
         hint = nil
         drawOfferReply = nil
         drawOfferedAt = nil
@@ -1481,7 +1490,7 @@ final class GameModel {
             }
             selected = nil
             hint = nil
-            lastDecision = nil
+            recordedChoice = nil
         }
         rewindQuality(to: record.moves.count)
         persistGame()
@@ -1634,7 +1643,7 @@ final class GameModel {
                 evaluation: nil
             )
             guard commit(bookMove, speaker: .epsilon(decision), learnMove: false) else { return }
-            lastDecision = decision
+            recordedChoice = RecordedChoice(decision: decision, before: start, after: record.current)
             hint = nil
             executePremoveIfPossible()
             return
@@ -1686,7 +1695,7 @@ final class GameModel {
             }
             let speaker: MoveSpeaker = (nativeReply || decision.source == .neural) ? .epsilon(decision) : .external
             guard self.commit(decision.move, speaker: speaker) else { self.cancelPremove(); return }
-            self.lastDecision = decision
+            self.recordedChoice = RecordedChoice(decision: decision, before: start, after: self.record.current)
             self.hint = nil
             if self.isEngineMatchRunning {
                 if self.result != nil {

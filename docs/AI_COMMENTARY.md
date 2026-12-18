@@ -1,6 +1,10 @@
 # AI commentary for Mac practice
 
-In the SwiftUI app, start an untimed game against the computer. Choose **AI commentary** above the board. Local captions need no account or network. Commentary starts with the next committed move. Competitive games, clocks, two-player games, engine matches and review are excluded. Never use commentary to assist with an outside game.
+Untimed solo games speak committed moves automatically using the Mac speech synthesizer, including the first computer move. Offline speech and captions need no account or network. **Stop** silences this game. **Voice settings** offers offline speech, captions only or explicit cloud setup. Turn off automatic commentary in **Settings → Game** to stay silent across games. A new game discards cloud credentials and follows the offline preference. Competitive games, clocks, two-player games, engine matches and review are excluded. Never use commentary to assist with an outside game.
+
+In Rune, use **Silence** above the board to stop commentary for the game,
+**Speak** to resume locally, or **Tools → Captions** for silent text. Open
+**Board → Voice settings** for the same provider controls as SwiftUI.
 
 ## Optional cloud speech
 
@@ -10,7 +14,7 @@ In the SwiftUI app, start an untimed game against the computer. Choose **AI comm
 
 Keys are entered in secure fields for the session, never saved by the app. Each goes only to its own provider over HTTPS. The app rejects redirects. ElevenLabs receives a voice lookup and then the selected script for eleven_multilingual_v2. OpenAI receives a fixed direction and three locally constructed script choices about one move with storage disabled. Neither receives a FEN, full history, clock, account name, notes, engine path, raw analysis or score. Consecutive requests may reveal moves over time. Provider retention and billing terms apply.
 
-The model directs delivery by selecting an approved script. Only local text can become a caption or speech. Epsilon explanations use the committed decision source and optionally its decisive Procedure step, with move facts from the legal pre-move position. Human moves and externally configured replies (including possible fallback) get play-by-play only. Quick replies may replace a caption before speech starts. Provider, validation or playback startup failure leaves local captions on and disables cloud requests until re-enabled.
+The model directs delivery by selecting an approved script. Only local text can become a caption or speech. Epsilon explanations use the committed decision source and optionally its decisive Procedure step, with move facts from the legal pre-move position. Human moves and externally configured replies (including possible fallback) get play-by-play only. Quick replies queue offline speech and replace the caption. They can cancel pending cloud work before a request starts. Provider, validation or playback startup failure leaves local captions on and disables cloud requests until re-enabled.
 
 ## Verification
 

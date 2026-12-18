@@ -9,23 +9,21 @@ struct CommentaryBar: View {
         let commentary = model.commentary
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Button("AI commentary", systemImage: "waveform") { configuring = true }
+                Button("Voice settings", systemImage: "speaker.wave.2") { configuring = true }
                     .disabled(!model.permitsCommentary)
                     .popover(isPresented: $configuring) { CommentarySetup(model: model) }
-                if commentary.enabled {
+                if commentary.enabled && model.permitsCommentary {
                     Text(commentary.status).foregroundStyle(.secondary)
                     Spacer()
                     Button("Stop", systemImage: "stop.fill") { commentary.stop() }
-                } else if !model.permitsCommentary {
-                    Text("Untimed practice against the computer only").foregroundStyle(.secondary)
                 }
             }
             if !commentary.caption.isEmpty {
                 Text(commentary.caption).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.callout)
-        .onDisappear { commentary.stop() }
+        .font(.system(size: 15))
+        .onAppear { if model.permitsCommentary { commentary.startIfAutomatic() } }
     }
 }
 
@@ -40,10 +38,14 @@ private struct CommentarySetup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("AI chess broadcaster").font(.headline)
+            Text("Practice commentary").font(.headline)
             Text("For untimed solo practice only. Never use for competitive play or outside games.")
-            Button("Start local captions · offline") {
+            Button("Speak offline") {
                 model.commentary.start()
+                dismiss()
+            }
+            Button("Captions only") {
+                model.commentary.start(speak: false)
                 dismiss()
             }
             Divider()

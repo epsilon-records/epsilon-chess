@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
       - run: scripts/build-engine.sh
-      - run: swift test --filter 'RuneSessionTests|CommentaryTests|GameAudioTests|TournamentToolsTests'
+      - run: swift test --filter 'RuneSessionTests|GameFeedbackTests|CommentaryTests|GameAudioTests|TournamentToolsTests'
       - run: scripts/bundle-app.sh
         env:
           RUNE_TEST_TOOLING: "1"
@@ -37,5 +37,9 @@ jobs:
           path: |
             build/rune.png
             build/restored.png
+            build/feedback.png
+            build/feedback.json
+            build/practice.png
+            build/practice.json
             build/rune.json
             build/restored.json

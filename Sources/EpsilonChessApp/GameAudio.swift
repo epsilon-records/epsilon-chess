@@ -20,21 +20,21 @@ enum GameTrack: String, CaseIterable {
 
 /// A takeback cancels the pending cue, but cannot undo the first attempt.
 struct ReactionHistory {
-    private var pending: UUID?
+    private var pending = Set<UUID>()
     private var committed = Set<String>()
 
-    mutating func commit(position: String, move: String) -> UUID? {
-        // Even a replay supersedes the previous move's in-flight analysis.
-        pending = committed.insert(position + "|" + move).inserted ? UUID() : nil
-        return pending
+    mutating func commit(position: String, move: String, eligible: Bool = true) -> UUID? {
+        guard committed.insert(position + "|" + move).inserted, eligible else { return nil }
+        let ticket = UUID()
+        pending.insert(ticket)
+        return ticket
     }
 
-    mutating func cancel() { pending = nil }
+    mutating func cancel() { pending.removeAll() }
 
     mutating func consume(ticket: UUID, classification: String,
                           competitive: Bool, reviewing: Bool) -> GameTrack? {
-        guard pending == ticket else { return nil }
-        pending = nil
+        guard pending.remove(ticket) != nil else { return nil }
         guard !competitive, !reviewing else { return nil }
         return GameTrack(classification: classification)
     }
@@ -42,8 +42,8 @@ struct ReactionHistory {
 
 struct GameAudioPreferences: Codable, Equatable {
     var music = false
-    var laugh = false
-    var applause = false
+    var laugh = true
+    var applause = true
     var muted = false
     var volume = 0.4
 
@@ -58,38 +58,62 @@ struct GameAudioPreferences: Codable, Equatable {
     }
 }
 
+@MainActor
+protocol GameTrackPlayer: AnyObject {
+    var volume: Float { get set }
+    var numberOfLoops: Int { get set }
+    func play() -> Bool
+    func stop()
+}
+
+extension AVAudioPlayer: GameTrackPlayer {}
+
 @MainActor @Observable
 final class GameAudio {
     static let shared = GameAudio()
     private static let key = "gameAudio.v1"
     private let defaults: UserDefaults
-    @ObservationIgnored private var players: [GameTrack: AVAudioPlayer] = [:]
+    private let makePlayer: @MainActor (GameTrack, URL) -> (any GameTrackPlayer)?
+    @ObservationIgnored private var players: [GameTrack: any GameTrackPlayer] = [:]
     var preferences: GameAudioPreferences {
         didSet {
             defaults.set(try? JSONEncoder().encode(preferences), forKey: Self.key)
             update()
         }
     }
+    var musicActive = false { didSet { update() } }
     var gameVisible = false { didSet { update() } }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard,
+         makePlayer: @escaping @MainActor (GameTrack, URL) -> (any GameTrackPlayer)? = { _, url in
+             try? AVAudioPlayer(contentsOf: url)
+         }) {
+        self.makePlayer = makePlayer
         self.defaults = defaults
         preferences = defaults.data(forKey: Self.key).flatMap {
             try? JSONDecoder().decode(GameAudioPreferences.self, from: $0)
         } ?? GameAudioPreferences()
     }
 
+    func canPlay(_ track: GameTrack) -> Bool {
+        gameVisible && (track != .music || musicActive) && preferences.level(for: track) > 0
+    }
+
     func react(_ track: GameTrack) {
-        guard track != .music, gameVisible, preferences.level(for: track) > 0 else { return }
-        players[.laugh]?.stop()
-        players[.applause]?.stop()
+        guard track != .music, canPlay(track) else { return }
+        players[track]?.stop()
         play(track)
+    }
+
+    func stopReactions() {
+        players.removeValue(forKey: .laugh)?.stop()
+        players.removeValue(forKey: .applause)?.stop()
     }
 
     private func update() {
         for track in GameTrack.allCases {
             let level = preferences.level(for: track)
-            if !gameVisible || level == 0 {
+            if !canPlay(track) {
                 players.removeValue(forKey: track)?.stop()
             } else if let player = players[track] {
                 player.volume = level
@@ -100,7 +124,7 @@ final class GameAudio {
     }
 
     private func play(_ track: GameTrack) {
-        guard let url = track.url, let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        guard let url = track.url, let player = makePlayer(track, url) else { return }
         player.volume = preferences.level(for: track)
         player.numberOfLoops = track == .music ? -1 : 0
         if player.play() { players[track] = player }
@@ -109,9 +133,11 @@ final class GameAudio {
 
 @MainActor
 struct GameAudioControls: View {
+    @AppStorage("automaticCommentary") private var automatic = true
     @Bindable private var audio = GameAudio.shared
 
     var body: some View {
+        Toggle("Automatic offline commentary in untimed solo games", isOn: $automatic)
         Section("Soundtrack and reactions") {
             Toggle("Play Quiet Files during games", isOn: $audio.preferences.music)
             Toggle("Laugh on Blunder (??)", isOn: $audio.preferences.laugh)

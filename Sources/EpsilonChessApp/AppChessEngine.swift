@@ -202,8 +202,6 @@ private struct UCIProcessEngine {
                 try send("go depth \(max(1, limits.maxDepth))")
             }
 
-            var evaluation: String?
-            var pv: [String] = []
             var rankedLines: [Int: (evaluation: String?, pv: [String])] = [:]
             let searchTimeout = max(30, (limits.timeLimit ?? 0) + 15)
             let searchDeadline = Date().addingTimeInterval(searchTimeout)
@@ -212,10 +210,12 @@ private struct UCIProcessEngine {
                   let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow)) {
                 let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
                 guard let first = tokens.first else { continue }
-                if first == "info" {
+                if first == "info", !tokens.contains("string") {
                     let rank = tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil } ?? 1
                     var lineEvaluation: String?
-                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
+                    // A bound still carries a usable PV, but gives no exact evaluation.
+                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count,
+                       !tokens.contains("lowerbound"), !tokens.contains("upperbound") {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
                             lineEvaluation = String(format: "%.2f", cp / 100)
                         } else if tokens[score + 1] == "mate", let moves = Int32(tokens[score + 2]) {
@@ -225,7 +225,6 @@ private struct UCIProcessEngine {
                     if let pvIndex = tokens.firstIndex(of: "pv"), pvIndex + 1 < tokens.count {
                         let linePV = Array(tokens[(pvIndex + 1)...])
                         rankedLines[rank] = (lineEvaluation, linePV)
-                        if rank == 1 { evaluation = lineEvaluation; pv = linePV }
                     }
                 } else if first == "bestmove", tokens.count > 1 {
                     bestMove = tokens[1]
@@ -236,11 +235,6 @@ private struct UCIProcessEngine {
                 return nil
             }
 
-            var pvGame = GameRecord(start: position)
-            for token in pv {
-                guard let next = pvGame.current.legalMoves().first(where: { $0.uci == token }),
-                      pvGame.play(next) else { break }
-            }
             let variations = rankedLines.keys.sorted().compactMap { rank -> AnalysisVariation? in
                 guard let entry = rankedLines[rank] else { return nil }
                 var lineGame = GameRecord(start: position)
@@ -252,10 +246,13 @@ private struct UCIProcessEngine {
                 guard !sanLine.isEmpty else { return nil }
                 return AnalysisVariation(rank: rank, evaluation: entry.evaluation, line: sanLine)
             }
+            // A UCI engine may choose a lower-ranked move or report no PV for
+            // bestmove. Only use a legally replayed line with the exact root UCI.
+            let chosen = variations.first { rankedLines[$0.rank]?.pv.first == uci }
             return Decision(move: move, san: position.san(move), source: neural ? .neural : .quiet,
-                            summary: neural ? "Epsilon Neural v1 search. Experimental score." : "Selected by \(engineName).", notes: [],
-                            line: pvGame.sanMoves.joined(separator: " "), evaluation: evaluation,
-                            variations: variations)
+                            summary: neural ? "Epsilon Neural v1 experimental search." : "Selected by \(engineName).", notes: [],
+                            line: chosen?.line ?? "", evaluation: chosen?.evaluation,
+                            variations: chosen == nil ? [] : variations)
         } catch {
             return nil
         }

@@ -29,6 +29,11 @@ struct Game {
     pending: String,
     caption: String,
     commentary: bool,
+    voice_allowed: bool,
+    voice_mode: String,
+    position_context: String,
+    captures: [Vec<String>; 2],
+    legend: Vec<[String; 3]>,
     badge: String,
     explanation: String,
     status: String,
@@ -269,19 +274,26 @@ fn buttons(actions: &[&str]) -> El {
     let mut bar = row().gap(6.);
     for &a in actions {
         let action = a.to_owned();
+        let title = match a {
+            "First" => "⇤ First",
+            "Back" => "← Back",
+            "Next" => "Next →",
+            "Live" => "Live ⇥",
+            _ => a,
+        };
         bar = bar.child(
             el().key(a.to_owned())
                 .role("button")
                 .label(a.to_owned())
                 .focusable(true)
-                .size(87., 32.)
+                .size(91., 32.)
                 .radius(6.)
                 .fill(color(0x32424e))
                 .center()
                 .on_press(move |s: &mut State| s.act(&action))
                 .child(
-                    text(a.to_owned())
-                        .font(rune::TextStyle::new(14., 400.))
+                    text(title.to_owned())
+                        .font(rune::TextStyle::new(16., 400.))
                         .color(color(0xffffff)),
                 ),
         );
@@ -289,27 +301,108 @@ fn buttons(actions: &[&str]) -> El {
     bar
 }
 
+fn note(value: &str) -> El {
+    text(value.to_owned())
+        .font(rune::TextStyle::new(17., 400.))
+        .w_full()
+        .wrap()
+        .color(color(0xe1e9ed))
+}
+
+// Group equal victims so all five capturable kinds fit even after promotions.
+// The host sends actual pieces in capture order, indexed by the capturing side.
+fn captures(side: &str, taken: &[String]) -> El {
+    let mut line = row().size(390., 54.).gap(3.);
+    line = line.child(
+        el().size(106., 54.).center().child(
+            text(format!("{side} took"))
+                .font(rune::TextStyle::new(17., 600.))
+                .color(color(0xe1e9ed)),
+        ),
+    );
+    for (i, label) in taken.iter().enumerate() {
+        if taken[..i].contains(label) {
+            continue;
+        }
+        let count = taken.iter().filter(|p| *p == label).count();
+        let mut group = row()
+            .size(53., 54.)
+            .center()
+            .label(format!("{side} captured {count} {label}"))
+            .radius(5.)
+            .fill(color(0xdce6e6))
+            .child(
+                text(piece(label))
+                    .font(rune::TextStyle::new(42., 400.))
+                    .color(color(0x10232b)),
+            );
+        if count > 1 {
+            group = group.child(
+                text(count.to_string())
+                    .font(rune::TextStyle::new(16., 600.))
+                    .color(color(0x10232b)),
+            );
+        }
+        line = line.child(group);
+    }
+    line
+}
+
+fn legend(entries: &[[String; 3]]) -> El {
+    let mut grid = col().key("move-legend").gap(3.);
+    for chunk in entries.chunks(3) {
+        let mut line = row().gap(3.);
+        for [symbol, label, meaning] in chunk {
+            line = line.child(
+                el().size(128., 25.)
+                    .center()
+                    .radius(4.)
+                    .fill(color(0x233541))
+                    .label(format!("{symbol} {label}. {meaning}"))
+                    .child(
+                        text(format!("{symbol}  {label}"))
+                            .font(rune::TextStyle::new(16., 500.))
+                            .color(color(0xf3e7c7)),
+                    ),
+            );
+        }
+        grid = grid.child(line);
+    }
+    grid
+}
+
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let g = &s.game;
-    let note = |v: &str| {
-        text(v.to_owned())
-            .font(rune::TextStyle::new(15., 400.))
-            .w_full()
-            .wrap()
-            .color(color(0xd0dce1))
+    let mut navigation = vec!["First", "Back", "Next", "Live", "Flip"];
+    if g.voice_allowed {
+        navigation.push(if g.commentary { "Silence" } else { "Speak" });
+    }
+    let controls = if s.confirm.is_some() || !g.promotions.is_empty() || !g.pending.is_empty() {
+        el().size(576., 32.)
+    } else {
+        buttons(&navigation)
+    };
+    let board_column = col()
+        .size(576., 614.)
+        .gap(6.)
+        .child(controls)
+        .child(board(s));
+    // Eligible practice is always untimed. Keep the actual output mode
+    // visible even while the user scrolls through a long recorded line.
+    let header = if g.voice_allowed {
+        format!("Untimed  ·  {}", g.voice_mode)
+    } else {
+        format!("White   {}          Black   {}", g.clocks[0], g.clocks[1])
     };
     let mut panel = col()
-        .size(370., 576.)
-        .gap(10.)
+        .size(394., 614.)
+        .gap(6.)
         .child(
-            text("Epsilon Chess")
-                .font(rune::TextStyle::new(25., 400.))
+            text(header)
+                .key("game-header")
+                .font(rune::TextStyle::new(20., 600.))
                 .color(color(0xffffff)),
         )
-        .child(note(&format!(
-            "White   {}          Black   {}",
-            g.clocks[0], g.clocks[1]
-        )))
         .child(note(&g.status));
     if let Some(action) = &s.confirm {
         panel = panel
@@ -330,57 +423,90 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         panel = panel
             .child(note("Files and saved games"))
             .child(buttons(&["Open PGN", "Save PGN", "Open FEN", "Save FEN"]))
-            .child(buttons(&["PGN link", "FEN link", "Captions"]))
+            .child(buttons(&["PGN link", "FEN link"]))
             .child(buttons(&["Library", "Board", "Settings", "Play"]))
             .child(note("Match setup, tournaments and engines"))
             .child(buttons(&["Setup", "Event", "Gallery"]))
             .child(note("Analysis, openings and annotations"))
             .child(buttons(&["Coach", "Explorer", "Repertoire"]));
     } else if g.match_running {
-        panel = panel.child(buttons(&["Stop", "Flip", "Copy PGN"]));
+        panel = panel.child(buttons(&["Stop", "Copy PGN"]));
     } else {
         panel = panel
             .child(note(&format!("New game   ·   {}", g.control)))
             .child(buttons(&["White", "Black", "Local", "Clock"]))
             .child(buttons(&["Match", "Undo", "Draw", "Resign"]))
             .child(buttons(&[
-                "Flip",
+                "Tools",
                 "Hint",
                 if g.analyzing { "Halt" } else { "Analyze" },
                 "Cancel",
             ]))
             .child(buttons(&["Paste PGN", "Copy PGN", "Paste FEN", "Copy FEN"]))
-            .child(buttons(&["First", "Back", "Next", "Live"]))
-            .child(buttons(&["Tools", "Board", "Library", "Settings"]));
+            .child(buttons(&["Board", "Library", "Settings"]));
     }
-    panel = panel
-        .child(note(&g.notice))
-        .child(note(&g.moves))
-        .child(note(&if let Some(i) = s.cursor {
-            let sq = square(i, g.white);
-            format!("{}  {}  ·  Enter selects", name(sq), g.pieces[sq])
-        } else {
-            "Arrows move  ·  Enter selects  ·  Esc cancels".into()
-        }))
-        .child(note(
-            &if g.commentary {
-                format!("Captions · {}", g.caption)
-            } else if !g.explanation.is_empty() {
-                format!("{} · {}", g.explanation, g.analysis)
-            } else {
-                g.analysis.clone()
+    if g.voice_allowed
+        && s.tools
+        && s.confirm.is_none()
+        && g.promotions.is_empty()
+        && g.pending.is_empty()
+    {
+        panel = panel.child(buttons(&["Captions"]));
+    }
+    if !s.tools || g.match_running {
+        for (side, taken) in ["White", "Black"].into_iter().zip(&g.captures) {
+            if !taken.is_empty() {
+                panel = panel.child(captures(side, taken));
             }
-            .chars()
-            .take(150)
-            .collect::<String>(),
-        ));
+        }
+    }
+    panel = panel.child(legend(&g.legend));
+    let mut details = col().w_full().gap(6.);
+    if let Some(i) = s.cursor {
+        let sq = square(i, g.white);
+        details = details.child(note(&format!(
+            "{}  {}  ·  Enter selects",
+            name(sq),
+            g.pieces[sq]
+        )));
+    }
+    for value in [&g.notice, &g.moves] {
+        if !value.is_empty() {
+            details = details.child(note(value));
+        }
+    }
+    if !g.position_context.is_empty() {
+        details = details.child(
+            note(&format!(
+                "Displayed position · {}\nStatic centipawns · + favors White",
+                g.position_context
+            ))
+            .key("displayed-position"),
+        );
+    }
+    for value in [&g.caption, &g.explanation, &g.analysis] {
+        if !value.is_empty() {
+            details = details.child(note(value));
+        }
+    }
+    details = details.child(note("Arrows move  ·  Enter selects  ·  Esc cancels"));
+    panel = panel.child(
+        col()
+            .key("feedback")
+            .w_full()
+            .grow(1.)
+            .shrink()
+            .min_h(0.)
+            .scroll(rune::ScrollSpec::default())
+            .child(details),
+    );
     row()
         .w_full()
         .h_full()
         .center()
-        .gap(28.)
+        .gap(22.)
         .fill(color(0x15212b))
-        .child(board(s))
+        .child(board_column)
         .child(panel)
 }
 
@@ -490,5 +616,35 @@ mod tests {
             rt.frame(1. / 60.);
             assert_eq!(rt.state.confirm.as_deref(), Some("Local"));
         }
+    }
+
+    #[test]
+    fn history_starts_at_board_edge_with_captures_and_voice() {
+        let mut s = State::default();
+        s.game.white = true;
+        s.game.pieces = vec![String::new(); 64];
+        s.game.voice_allowed = true;
+        s.game.commentary = true;
+        s.game.voice_mode = "Paid cloud voice".into();
+        s.game.position_context = "White has the positional edge.".into();
+        s.game.moves = "e4  e5  Nf3  Nc6  Nxe5  Nxe5".into();
+        s.game.caption = "Move commentary ".repeat(20);
+        s.game.captures = [vec!["Black pawn".into(); 8], vec!["White knight".into()]];
+        s.game.legend = vec![["??".into(), "Blunder".into(), "Large loss".into()]; 9];
+        s.game.analysis = "Recorded move evidence ".repeat(100);
+        let mut rt = Runtime::new(s, view, (1024., 640.), Env::new(true, 1.));
+        rt.frame(0.);
+        let (first, top) = rt.find("First").unwrap();
+        let (file, rank) = rt.find("a8").unwrap();
+        assert!(((first - 45.5) - (file - 36.)).abs() < 1.);
+        assert!(top < rank);
+        assert!(rt.find("Silence").is_some());
+        assert!(rt.find("move-legend").is_some());
+        let (_, header) = rt.find("game-header").unwrap();
+        let (_, legend) = rt.find("move-legend").unwrap();
+        let (x, position) = rt.find("displayed-position").unwrap();
+        assert!(0. < header && header < legend && legend < position && position < 640.);
+        assert!(file + 7.5 * 72. < x && x < 1024.);
+        assert!(rt.find("feedback").is_some());
     }
 }

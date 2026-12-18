@@ -193,6 +193,16 @@ public struct GameRecord: Sendable {
     public let start: Position
     public private(set) var current: Position
     public private(set) var moves: [Move] = []
+    // One entry per committed ply. Missing material in a custom start is never a capture.
+    private var captures: [Piece?] = []
+
+    public func captured(by side: PieceColor, through ply: Int) -> [Piece] {
+        captures.prefix(max(0, ply)).compactMap { piece in
+            guard let piece, piece.color != side else { return nil }
+            return piece
+        }
+    }
+
     public private(set) var sanMoves: [String] = []
     public private(set) var result: GameResult?
     public private(set) var drawClaims: [DrawClaim] = []
@@ -272,7 +282,13 @@ public struct GameRecord: Sendable {
     public mutating func play(_ m: Move) -> Bool {
         guard result == nil else { return false }
         let played = ec_game_play(handle.pointer, m.uci)
-        if played { refresh() }
+        if played {
+            // Callers may supply UCI coordinates without the en passant flag.
+            let diagonalPawn = current.board[m.from]?.kind == .pawn && m.from % 8 != m.to % 8
+            let victim = current.board[m.to] ?? (diagonalPawn ? current.board[m.from / 8 * 8 + m.to % 8] : nil)
+            captures.append(victim)
+            refresh()
+        }
         return played
     }
 
@@ -312,6 +328,7 @@ public struct GameRecord: Sendable {
     public mutating func undo() {
         ec_game_undo(handle.pointer)
         refresh()
+        if captures.count > moves.count { captures.removeLast(captures.count - moves.count) }
         pgnAnnotations = pgnAnnotations.filter { $0.key <= moves.count }
     }
 

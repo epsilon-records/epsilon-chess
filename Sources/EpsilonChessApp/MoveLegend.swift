@@ -56,7 +56,18 @@ struct QualityBadge: View {
 
 struct MoveLegendView: View {
     var body: some View {
-        DisclosureGroup("Move quality legend") {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 106), alignment: .leading)], spacing: 5) {
+            ForEach(MoveLegend.entries, id: \.label) { entry in
+                HStack(spacing: 4) {
+                    QualityBadge(label: entry.label, diameter: 25)
+                    Text(entry.label).font(.body)
+                }
+                .help(entry.meaning)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(MoveQuality.symbol(for: entry.label)) \(entry.label). \(entry.meaning)")
+            }
+        }
+        DisclosureGroup("Move quality legend · details") {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Live badges compare moves at depth 3. One pawn is 100 centipawns (cp). Numeric scores are capped at ±1,000 cp and mates count as ±1,300 cp.")
                 ForEach(MoveLegend.entries, id: \.label) { entry in

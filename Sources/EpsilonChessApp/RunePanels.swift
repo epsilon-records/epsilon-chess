@@ -48,7 +48,7 @@ private struct RunePanel: View {
                     Button(action) { presented = true }
                 }
             }
-            if action == "Board" { CommentaryBar(model: game) }
+            if action == "Board" && game.permitsCommentary { CommentaryBar(model: game) }
             HStack {
                 BoardView(model: game)
                 SidePanel(model: game).frame(width: 310)

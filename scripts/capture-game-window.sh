@@ -12,11 +12,14 @@ check_dimensions() {
   }
 }
 
-for width in 1240 960; do
+for sample in 1240 960 reasoning; do
+  width="$sample"
+  reasoning=0
+  if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
-  marker="$out/$width-frame.txt"
-  EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess --swiftui &
+  marker="$out/$sample-frame.txt"
+  EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess --swiftui &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   for _ in {1..30}; do
@@ -30,8 +33,8 @@ for width in 1240 960; do
     echo "::error::Unexpected or clipped frame $region"
     exit 1
   }
-  screencapture -x -o -l "$window" "$out/$width-game.png"
-  check_dimensions "$out/$width-game.png"
+  screencapture -x -o -l "$window" "$out/$sample-game.png"
+  check_dimensions "$out/$sample-game.png"
   touch "$marker.open"
   for _ in {1..15}; do
     if [[ -f "$marker.tracking" ]]; then break; fi
@@ -40,8 +43,8 @@ for width in 1240 960; do
   done
   test -f "$marker.tracking"
   sleep 1
-  screencapture -x -R "$region" "$out/$width-menu.png"
-  check_dimensions "$out/$width-menu.png"
+  screencapture -x -R "$region" "$out/$sample-menu.png"
+  check_dimensions "$out/$sample-menu.png"
   kill "$pid"
   wait "$pid" || true
   trap - EXIT

@@ -68,6 +68,7 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
+    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var editorSession: GameModel.EditorSession?
     @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
@@ -103,9 +104,9 @@ struct ContentView: View {
                 VStack(spacing: 5) {
                     header
                     movePrompt
-                    playerStrip
+                    capturedStrip
                     openingLineBanner
-                    CommentaryBar(model: model)
+                    if model.permitsCommentary { CommentaryBar(model: model) }
                     BoardView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
@@ -117,10 +118,24 @@ struct ContentView: View {
                     .padding(.vertical, 6)
                     .padding(.trailing, 6)
             }
-            .onChange(of: model.result == nil && !model.isReviewing, initial: true) { _, playing in
-                GameAudio.shared.gameVisible = playing
+            .onChange(of: model.result == nil, initial: true) { _, active in
+                GameAudio.shared.musicActive = active
             }
-            .onDisappear { GameAudio.shared.gameVisible = false }
+            .onChange(of: !model.isReviewing, initial: true) { _, visible in
+                GameAudio.shared.gameVisible = visible
+            }
+            .onChange(of: automaticCommentary) { _, on in
+                if on {
+                    model.commentary.resetGame()
+                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
+                } else {
+                    model.commentary.stop()
+                }
+            }
+            .onDisappear {
+                GameAudio.shared.gameVisible = false
+                model.commentary.stop()
+            }
             #else
             if horizontalSizeClass == .regular {
                 HStack(alignment: .top, spacing: 8) {
@@ -314,6 +329,39 @@ struct ContentView: View {
         .padding(.vertical, 6)
     }
 
+    #if os(macOS)
+    private var capturedStrip: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(PieceColor.allCases, id: \.self) { side in
+                let pieces = model.record.captured(by: side, through: model.reviewPly ?? model.record.moves.count)
+                let player = model.isEngineMatchRunning
+                    ? (side == .white ? model.engineMatchWhiteName : model.engineMatchBlackName)
+                    : (model.isLocalTwoPlayer ? "" : (model.humanColor == side ? "You" : "Computer"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    if !pieces.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(pieces.indices, id: \.self) { index in
+                                    PieceView(piece: pieces[index], style: .classic, size: 70)
+                                        .fixedSize()
+                                        .frame(width: 56, height: 62)
+                                }
+                            }
+                        }
+                        .frame(height: 62)
+                        .background(Color.gray.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    #endif
+
     private var playerStrip: some View {
         HStack {
             if model.isEngineMatchRunning {
@@ -347,7 +395,7 @@ struct ContentView: View {
             }
             Spacer()
         }
-        .font(.subheadline)
+        .font(.system(size: 15))
     }
 
     #if os(macOS)
@@ -655,24 +703,24 @@ struct SidePanel: View {
                     ClockView(model: model, color: top, title: clockTitle(top))
                     ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
                     Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: 14)).foregroundStyle(.secondary)
                 }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     MoveList(model: model)
-                    if AppSettings.shared.showExplanations || model.hint != nil {
-                        PositionExplanationView(explanation: model.displayedPositionExplanation)
-                    }
                     if let hint = model.hint, !model.isReviewing {
                         DecisionView(title: "Your best move", decision: hint)
                     }
-                    if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
-                        DecisionView(title: decision.source == .neural ? "Neural search · \(decision.san)" : "Engine reasoning · \(decision.san)", decision: decision)
+                    if let choice = model.lastChoice, AppSettings.shared.showExplanations {
+                        DecisionView(title: choice.decision.source == .neural ? "Neural search · \(choice.decision.san)" : "Engine reasoning · \(choice.decision.san)", decision: choice.decision, choice: choice)
                     } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                    }
+                    if AppSettings.shared.showExplanations || model.hint != nil {
+                        PositionExplanationView(explanation: model.displayedPositionExplanation)
                     }
                 }
             }
@@ -750,9 +798,9 @@ private struct PositionExplanationView: View {
         if let explanation {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Position").font(.headline)
-                Text(explanation).fixedSize(horizontal: false, vertical: true)
+                Text(explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
                 Text("Static estimates in centipawns. + favors White, − favors Black. Before draw scaling and the side-to-move bonus.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(8)
@@ -763,17 +811,29 @@ private struct PositionExplanationView: View {
 struct DecisionView: View {
     let title: String
     let decision: Decision
+    var choice: RecordedChoice? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 15, weight: .semibold))
-            HStack(spacing: 8) {
-                Text(decision.source.label)
-                    .font(.system(size: 9, weight: .bold))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(choice?.sourceLabel ?? decision.source.label)
+                    .font(.system(size: 13, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(EpsilonPalette.amber.opacity(0.16), in: Capsule())
                     .foregroundStyle(EpsilonPalette.amber)
-                Text(decision.summary).font(.system(size: 11))
+                Text(decision.summary).font(.system(size: 14))
+            }
+            if let choice {
+                Text(choice.explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Position around \(decision.san)") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let before = choice.before { Text("Before · " + before) }
+                        if let after = choice.after { Text("After · " + after) }
+                        Text("Static estimates in centipawns. Positive favors White.").foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if !decision.line.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -786,21 +846,21 @@ struct DecisionView: View {
             }
             if decision.evaluation != nil && !decision.line.isEmpty {
                 Text("Numeric search scores are in pawns. Positive favors the player who starts the line.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top Lines").font(.subheadline.bold()).foregroundStyle(EpsilonPalette.muted)
+                    Text("Top Lines").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Text("\(variation.rank)").font(.system(.caption, design: .monospaced).bold())
+                            Text("\(variation.rank)").font(.system(size: 14, design: .monospaced).bold())
                                 .foregroundStyle(EpsilonPalette.amber).frame(width: 12, alignment: .leading)
-                            Text(variation.line).font(.system(.caption, design: .monospaced))
+                            Text(variation.line).font(.system(size: 14, design: .monospaced))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
                             if let score = variation.evaluation {
-                                Text(score).font(.system(.caption, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                                Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
                             }
                         }
                     }
@@ -810,13 +870,13 @@ struct DecisionView: View {
                 ForEach(decision.notes) { note in
                     HStack(alignment: .top, spacing: 8) {
                         Text("\(note.step.rawValue)")
-                            .font(.system(.caption, design: .monospaced).bold())
+                            .font(.system(size: 14, design: .monospaced).bold())
                             .frame(width: 19, height: 19)
                             .background(note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle())
                             .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.step.title).font(.subheadline.bold())
-                            Text(note.text).font(.body).foregroundStyle(EpsilonPalette.muted)
+                            Text(note.step.title).font(.system(size: 15, weight: .semibold))
+                            Text(note.text).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -866,7 +926,7 @@ struct MoveList: View {
         return Button { onSelect(ply) } label: {
             HStack(spacing: 3) {
                 Text(san)
-                if let quality { QualityBadge(label: quality.label, diameter: 18) }
+                if let quality { QualityBadge(label: quality.label, diameter: 23) }
             }
         }
         .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
@@ -876,9 +936,9 @@ struct MoveList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Move History").font(.headline)
+                Text("Move History").font(.system(size: 17, weight: .semibold))
                 Spacer()
-                Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
+                Text("\(sanMoves.count) ply").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
             }
             #if os(macOS)
             .contentShape(Rectangle())
@@ -896,7 +956,7 @@ struct MoveList: View {
                 Spacer()
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
-            .controlSize(.small)
+            .controlSize(.regular)
             if model.isReviewing {
                 Button(action: { model.reviewMove(nil) }) {
                     Label("Resume Live Game", systemImage: "play.fill")
@@ -906,7 +966,7 @@ struct MoveList: View {
                 .controlSize(.large)
             }
             if sanMoves.isEmpty {
-                Text("No moves yet.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+                Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -923,7 +983,7 @@ struct MoveList: View {
                                     .buttonStyle(.borderless)
                             } else { Text("") }
                         }
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .font(.system(size: 16, weight: .medium, design: .monospaced))
                         .id(i)
                     }
                         }
@@ -978,7 +1038,7 @@ struct ClockView: View {
             Text(title).font(.body).lineLimit(1)
             Spacer()
             if model.flaggedColor == color && model.timeoutMessage != nil {
-                Label("FLAG", systemImage: "flag.fill")
+                Label("Out of time", systemImage: "flag.fill")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.red)
             }
