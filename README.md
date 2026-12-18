@@ -47,6 +47,8 @@ The Settings window uses standard forms and saves changes as you make them.
   presets with increment. A flag falling loses, or draws if the opponent cannot checkmate.
 - Offer a draw (the computer accepts when it stands worse, or when level after move 30),
   resign, take back (untimed games), flip the board, and ask for a hint.
+- On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Export PGN or Import PGN (⌘O) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps the latest 200 completed games and a separate 200 engine games.
+- PGN import retains main-line comments, annotation glyphs and the recorded score. A finished score closes the game without assuming a resignation or draw agreement. Epsilon writes an `EpsilonAdjudication` tag for known resignations, agreed draws and clock results. Alternative lines are skipped.
 - Share a read-only replay link or a single-position link from the Share menu. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
 - The computer opens from a book of sound theory (can be turned off in Settings), and the move list names the opening being played, with its ECO code.
 - On Mac, use **Game → Claim Draw** or the toolbar on your turn in a local game.
