@@ -12,7 +12,7 @@ on:
 jobs:
   macos:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -59,6 +59,12 @@ jobs:
 
       - name: Bundle Epsilon Chess.app
         run: scripts/bundle-app.sh
+
+      - name: Verify default Rune startup, SwiftUI fallback and recovery in the standard ZIP
+        timeout-minutes: 5
+        env:
+          CHECK_RUNNER: ${{ runner.environment }}
+        run: python3 scripts/check-rune-mac.py --windows-only
 
       - name: Upload app
         uses: actions/upload-artifact@v4

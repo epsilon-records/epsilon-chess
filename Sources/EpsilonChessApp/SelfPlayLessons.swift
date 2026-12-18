@@ -32,13 +32,13 @@ struct SelfPlayLessons: Codable, Sendable {
         return "Recheck White: \(white) · Black after \(latest.white): \(black)"
     }
 
-    static func load(from defaults: UserDefaults = .chessData) -> Self {
+    static func load(from defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: key),
               let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         return value
     }
 
-    func save(to defaults: UserDefaults = .chessData) throws {
+    func save(to defaults: UserDefaults = .standard) throws {
         defaults.set(try JSONEncoder().encode(self), forKey: Self.key)
     }
 

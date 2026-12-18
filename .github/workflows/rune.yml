@@ -5,7 +5,9 @@ on:
       - 'desktop/**'
       - 'Sources/**'
       - 'Tests/EpsilonChessAppTests/**'
-      - 'scripts/bundle*.sh'
+      - 'scripts/bundle-app.sh'
+      - 'scripts/build-rune.sh'
+      - 'scripts/verify-mac-zip.py'
       - 'scripts/check-rune-mac.py'
       - '.github/workflows/rune.yml'
   workflow_dispatch:
@@ -19,14 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
       - run: scripts/build-engine.sh
-      - run: |
-          if [[ -f Sources/EpsilonChessApp/GameAudio.swift ]]; then
-            swift test -Xswiftc -DRUNE_GAME_AUDIO --filter 'RuneSessionTests|CommentaryTests|GameAudioTests'
-          else
-            swift test --filter 'RuneSessionTests|CommentaryTests'
-          fi
+      - run: swift test --filter 'RuneSessionTests|CommentaryTests|GameAudioTests|TournamentToolsTests'
       - run: scripts/bundle-app.sh
-      - run: scripts/bundle-rune.sh
         env:
           RUNE_TEST_TOOLING: "1"
       - name: Play, check both windows, reject competing writers and recover after crashes

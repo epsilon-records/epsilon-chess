@@ -5,16 +5,25 @@ import AppKit
 #endif
 
 #if os(macOS)
-#if !RUNE_DESKTOP
 @main
 @MainActor
-enum ShippingDesktop {
+enum DesktopLauncher {
+    enum Interface: Equatable {
+        case rune, swiftUI
+
+        init(arguments: [String]) {
+            self = arguments.contains("--swiftui") ? .swiftUI : .rune
+        }
+    }
+
     static func main() {
         DesktopSession.start()
-        EpsilonChessApp.main()
+        switch Interface(arguments: CommandLine.arguments) {
+        case .rune: RuneDesktop.run()
+        case .swiftUI: EpsilonChessApp.main()
+        }
     }
 }
-#endif
 #endif
 #if !os(macOS)
 @main

@@ -149,10 +149,8 @@ final class RuneSession {
             guard let piece else { return "" }
             return piece.color.name + " " + piece.kind.name
         }
-        #if RUNE_GAME_AUDIO
         let playing = game.result == nil && !game.isReviewing
         if GameAudio.shared.gameVisible != playing { GameAudio.shared.gameVisible = playing }
-        #endif
         if qualityEnabled != AppSettings.shared.liveQuality {
             qualityEnabled = AppSettings.shared.liveQuality
             game.qualityPreferenceChanged()
@@ -179,8 +177,6 @@ final class RuneSession {
     }
 }
 
-#if RUNE_DESKTOP
-@main
 @MainActor
 struct RuneDesktop {
     typealias Callback = @convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>?
@@ -189,11 +185,25 @@ struct RuneDesktop {
     // Borrowed by Rune only until the next synchronous call on the UI thread.
     static var response: NSString = ""
 
-    static func main() {
-        DesktopSession.start()
-        let path = Bundle.main.privateFrameworksURL!.appendingPathComponent("libepsilon_desktop.dylib")
+    static func libraryURL(bundle: URL, source: String = #filePath) -> URL {
+        if bundle.pathExtension == "app" {
+            return bundle.appendingPathComponent("Contents/Frameworks/libepsilon_desktop.dylib")
+        }
+        // SwiftPM executables have no app bundle. Use the build checkout,
+        // never the current directory or an environment-controlled path.
+        return URL(fileURLWithPath: source).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("desktop/target/release/libepsilon_desktop.dylib")
+    }
+
+    static func run() {
+        let path = libraryURL(bundle: Bundle.main.bundleURL)
         guard let library = dlopen(path.path, RTLD_NOW | RTLD_LOCAL),
-              let symbol = dlsym(library, "epsilon_run") else { fatalError(String(cString: dlerror())) }
+              let symbol = dlsym(library, "epsilon_run") else {
+            let reason = dlerror().map { String(cString: $0) } ?? "Missing Rune entry point"
+            fputs("Cannot load Rune. Run scripts/build-rune.sh for a development build, or launch with --swiftui.\n\(reason)\n", stderr)
+            exit(EXIT_FAILURE)
+        }
         let run = unsafeBitCast(symbol, to: Run.self)
         let callback: Callback = { action in
             MainActor.assumeIsolated {
@@ -206,5 +216,4 @@ struct RuneDesktop {
         run(callback)
     }
 }
-#endif
 #endif

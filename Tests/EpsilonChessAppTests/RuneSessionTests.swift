@@ -6,6 +6,19 @@ import Darwin
 
 final class RuneSessionTests: XCTestCase {
     @MainActor
+    func testDefaultAndFallbackUseOneHost() async {
+        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess"]), .rune)
+        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess", "--tree", "game.json"]), .rune)
+        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess", "--swiftui"]), .swiftUI)
+        let app = URL(fileURLWithPath: "/Moved app/Epsilon Chess.app")
+        XCTAssertEqual(RuneDesktop.libraryURL(bundle: app).path,
+                       "/Moved app/Epsilon Chess.app/Contents/Frameworks/libepsilon_desktop.dylib")
+        let dev = RuneDesktop.libraryURL(bundle: URL(fileURLWithPath: "/tmp/debug"),
+                                        source: "/repo/Sources/EpsilonChessApp/RuneDesktop.swift")
+        XCTAssertEqual(dev.path, "/repo/desktop/target/release/libepsilon_desktop.dylib")
+    }
+
+    @MainActor
     func testExclusiveWriterReleasesWithoutUnlinking() async throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
@@ -43,13 +56,11 @@ final class RuneSessionTests: XCTestCase {
         settings.liveQuality = true
         let record = try PGNImporter.importGame("1. e4 e5 *").game
         let session = RuneSession(GameModel(competitive: false, record: record))
-        #if RUNE_GAME_AUDIO
         let audio = GameAudio.shared
         let playing = audio.gameVisible
         defer { audio.gameVisible = playing }
         _ = try session.snapshot()
         XCTAssertTrue(audio.gameVisible)
-        #endif
         session.dispatch("Back")
         let deadline = ContinuousClock.now + .seconds(5)
         while session.game.displayedQuality == nil && ContinuousClock.now < deadline {
@@ -59,9 +70,7 @@ final class RuneSessionTests: XCTestCase {
         XCTAssertEqual(state["badge"] as? String, session.game.displayedQuality?.symbol)
         XCTAssertTrue((state["explanation"] as? String)?.contains("Book") == true)
         XCTAssertEqual((state["last"] as? [Int])?.last, Sq.parse("e4"))
-        #if RUNE_GAME_AUDIO
         XCTAssertFalse(audio.gameVisible)
-        #endif
         settings.liveQuality = false
         let hidden = try XCTUnwrap(JSONSerialization.jsonObject(with: session.snapshot()) as? [String: Any])
         XCTAssertEqual(hidden["badge"] as? String, "")

@@ -1,20 +1,5 @@
 import Foundation
 
-extension UserDefaults {
-    /// Keep the shipping data in place. The preview has its own preference
-    /// domain, but explicitly reads and writes the original game store.
-    static let chessData: UserDefaults = {
-        #if os(macOS) && RUNE_DESKTOP
-        guard let shared = UserDefaults(suiteName: "com.epsilonrecords.chess") else {
-            fatalError("Cannot open the Epsilon Chess game store")
-        }
-        return shared
-        #else
-        return .standard
-        #endif
-    }()
-}
-
 #if os(macOS)
 import AppKit
 import Darwin

@@ -1,44 +1,49 @@
 # Epsilon Chess for macOS with Rune
 
-This opt-in client uses anomalyco/rune at `92819f25cdc4095386f09e4dc01f67701f904b90`.
-The regular SwiftUI app remains the release and rollback path until parity and
-save restoration have been verified on Mac. No service or second engine is needed.
+The standard Mac app launches Rune. Its UI dependency is anomalyco/rune at
+`92819f25cdc4095386f09e4dc01f67701f904b90`. SwiftUI remains available in
+the same executable. Both interfaces use the same GameModel, ChessCore and
+native Epsilon engine.
 
 ## Build and run
 
-On macOS 14+ with Xcode and stable Rust, run from the repository root in a
-clean checkout. The existing bundle script refreshes the build directory.
+On macOS 14+ with Xcode and stable Rust, run from a clean checkout.
+The bundler refreshes the build directory.
 
 ```sh
 scripts/build-engine.sh
 swift test
 cargo test --locked --manifest-path desktop/Cargo.toml --lib
 scripts/bundle-app.sh
-scripts/bundle-rune.sh
-"build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess"
+open "build/Epsilon Chess.app"
 ```
 
-The script creates a host-architecture, ad hoc signed app and ZIP alongside
-the ordinary bundle. It copies resources and bundled tools from the baseline
-bundle so the engine packaging work in PR #186 can flow through unchanged.
-The Swift compiler flag RUNE_DESKTOP selects the new entry point only in a
-separate scratch build. Rune runs in-process, calls the main-actor session
-synchronously and reads owned JSON snapshots. GameModel, ChessCore and the
-native Epsilon engine still validate moves, search, charge clocks, handle
-cancellation and serialize games.
+For SwiftPM development, run `scripts/build-engine.sh` and
+`scripts/build-rune.sh` first, then `swift run EpsilonChess`. Rebuild the
+corresponding native library when changing the engine or desktop crate.
+The development executable finds Rune under the source checkout. The
+packaged app only loads its signed copy under Contents/Frameworks.
 
-**Quit one client before opening the other.** The preview uses
-`com.epsilonrecords.chess.rune-preview` and keeps UI preferences separate.
-Games, archives, match settings and reports, lessons, learned openings,
-annotations and repertoire stay in the shipping `com.epsilonrecords.chess`
-store. Neither client copies or replaces the entire preferences domain.
-For rollback quit Rune and launch
-`"build/Epsilon Chess.app/Contents/MacOS/EpsilonChess"`.
-Both builds acquire a per-user exclusive file lock before UI startup.
+## Rollback and recovery
+
+Quit Epsilon Chess, then launch the same executable with the fallback flag.
+
+```sh
+"build/Epsilon Chess.app/Contents/MacOS/EpsilonChess" --swiftui
+# For an installed copy
+open -na "/Applications/Epsilon Chess.app" --args --swiftui
+```
+
+The flag applies to one launch. For SwiftPM use `swift run EpsilonChess --swiftui`.
+The fallback skips the Rune library entirely. Quit and reopen normally to
+return to Rune. Both modes keep the original bundle identifier and defaults
+domain `com.epsilonrecords.chess`, including active games, archives, preferences,
+lessons and annotations. No conversion or copy is needed.
+
+Both modes acquire the same exclusive session lock before UI startup.
 A competing launch activates the owner and exits with status 75. A crash
-releases the lock automatically. Keep the lock file in place.
-Older releases do not participate in this lock. No schema migration or
-downgrade step is required.
+releases the lock automatically. Keep the lock file in place. Quit any older
+build that predates locking before opening the current app.
 
 ## Workflow inventory
 
@@ -57,22 +62,23 @@ accessory panels with the same GameModel. Close Board to return to Rune.
 
 Remaining gaps include in-board drag preview, drawing arrows
 on the Rune board itself, native menu shortcut parity, and VoiceOver validation.
-The accessory panels still use SwiftUI. The preview build enables the optional
-audio lifecycle only when GameAudio.swift is present. The music and reaction
-controls and move legend depend on #191. The bundle verifier compares every
-copied MacOS helper with the original, verifies nested signatures and checks
-the extracted resources. A bundled UCI executable depends on #186.
+The accessory panels still use SwiftUI. Settings controls optional music and
+reactions. Board shows the move legend and detailed reasoning. The bundler
+checks packaged audio, calibration and nested signatures. Its ZIP verifier
+checks the host architecture against the Rune library and runs an eight-ply
+match between two copies of the bundled universal UCI engine.
 
-## Cutover checks
+## Verification
 
 In a disposable Mac account play a timed local game through both first moves,
 quit, resume in Rune and compare FEN, clocks and PGN. Continue through a
-promotion and replay, then quit and resume in the ordinary client. Compare
+promotion and replay, then quit and resume in the SwiftUI fallback. Compare
 the archive and settings. Check the reverse direction, invalid PGN, flag fall,
 keyboard and VoiceOver, queuing during search and stopping a match.
 CI enables Rune's release tooling only for the disposable test build.
 It plays a local opening, sets known clock values on the resulting save,
 checks that both clients resume the clock, tests contention in both directions
 and forcibly terminates each owner before verifying restoration in Rune.
-The workflow captures both renders. These checks do not establish interactive
+The standard ZIP also runs the launch and recovery checks without CLI automation.
+The gameplay workflow captures both renders. These checks do not establish interactive
 parity, audio quality, VoiceOver behavior or appearance on physical displays.

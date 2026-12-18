@@ -1,6 +1,7 @@
 """Verify the shipped app after relocation, including two independent UCI players."""
 from contextlib import contextmanager
 import os
+import plistlib
 from pathlib import Path
 import signal
 import subprocess
@@ -44,6 +45,18 @@ def verify(archive, version):
     with tempfile.TemporaryDirectory(prefix="Moved app ") as directory:
         subprocess.run(["ditto", "-x", "-k", archive, directory], check=True)
         app = Path(directory) / "Epsilon Chess.app"
+        with (app / "Contents/Info.plist").open("rb") as info:
+            manifest = plistlib.load(info)
+        if (manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
+                or manifest["CFBundleExecutable"] != "EpsilonChess"):
+            raise RuntimeError("The shipping app identity changed")
+        rune = app / "Contents/Frameworks/libepsilon_desktop.dylib"
+        if rune.is_symlink() or not rune.is_file():
+            raise RuntimeError("Missing Rune desktop library in ZIP")
+        subprocess.run(["codesign", "--verify", "--strict", rune], check=True)
+        host = app / "Contents/MacOS/EpsilonChess"
+        for arch in subprocess.check_output(["lipo", "-archs", host], text=True).split():
+            subprocess.run(["lipo", rune, "-verify_arch", arch], check=True)
         binary = app / "Contents/MacOS/epsilon-engine"
         if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError("Missing executable engine in ZIP")

@@ -1027,7 +1027,7 @@ private struct SavedAnalysisVariation: Codable, Identifiable {
 struct OpeningExplorerView: View {
     @Bindable var model: GameModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("analysisVariations.v1", store: .chessData) private var storedVariations = "[]"
+    @AppStorage("analysisVariations.v1") private var storedVariations = "[]"
     @State private var variationName = ""
     @State private var activeParentID: UUID?
 
@@ -1276,7 +1276,7 @@ private struct RepertoireEntry: Codable, Identifiable {
 struct OpeningRepertoireView: View {
     @Bindable var model: GameModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("openingRepertoire.v1", store: .chessData) private var storedEntries = "[]"
+    @AppStorage("openingRepertoire.v1") private var storedEntries = "[]"
     @State private var entryName = ""
 
     private var entries: [RepertoireEntry] {
