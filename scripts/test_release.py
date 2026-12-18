@@ -152,6 +152,9 @@ class Policy(unittest.TestCase):
         events = workflow["on"]
         self.assertEqual(set(events), {"push", "pull_request", "workflow_dispatch"})
         self.assertEqual(events["push"], {"branches": ["main"]})
+        paths = events["pull_request"]["paths"]
+        self.assertIn("scripts/bundle-app.sh", paths)
+        self.assertIn("docs/releases/**", paths)
         inputs = events["workflow_dispatch"]["inputs"]
         for key in ("version", "sha"):
             self.assertEqual(inputs[key]["required"], "true")

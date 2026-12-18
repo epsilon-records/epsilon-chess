@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
+      - 'docs/releases/**'
+      - 'scripts/bundle-app.sh'
       - 'scripts/build-uci-release.sh'
       - 'engine/**'
       - 'scripts/release.py'
