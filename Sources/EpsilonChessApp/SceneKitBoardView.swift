@@ -114,7 +114,7 @@ private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom
 }
 
 #if os(macOS)
-private struct SceneKitBoardRepresentable: NSViewRepresentable {
+struct SceneKitBoardRepresentable: NSViewRepresentable {
     let projection: BoardProjection
     let pieces: [Piece?]
     let whiteAtBottom: Bool
@@ -179,7 +179,7 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
     }
 
-    private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
+    func updatePieces(in root: SCNNode, coordinator: Coordinator) {
         if coordinator.lastThemeRawValue != theme.rawValue {
             SceneKitBoardRepresentable.updateBoard(root: root, theme: theme)
             coordinator.lastThemeRawValue = theme.rawValue
@@ -191,11 +191,16 @@ private struct SceneKitBoardRepresentable: NSViewRepresentable {
         let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
         let motion = overlays.motion?.playback(reduceMotion: overlays.reduceMotion || coordinator.lastPieceSignature == nil,
                                                alreadyShown: coordinator.lastMotionID)
+        // Final-ply review clears travel without necessarily changing any squares.
+        let motionCleared = coordinator.lastMotionID != nil && overlays.motion == nil
         coordinator.lastMotionID = overlays.motion?.id
         let motionPreferenceChanged = coordinator.reduceMotion != overlays.reduceMotion
         coordinator.reduceMotion = overlays.reduceMotion
-        guard coordinator.lastPieceSignature != pieceSignature || motionPreferenceChanged else { return }
-        root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
+        guard coordinator.lastPieceSignature != pieceSignature || motionPreferenceChanged || motionCleared else { return }
+        for node in root.childNodes where node.name?.hasPrefix("piece_") == true {
+            node.removeAllActions()
+            node.removeFromParentNode()
+        }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8

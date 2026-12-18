@@ -50,7 +50,7 @@ struct BoardAnnotationGesture {
 
     @MainActor
     func finish(at square: Int?, on model: GameModel) {
-        guard let square, model.promotionChoices == nil else { return }
+        guard let square, BoardAnnotationTarget.isEnabled(on: model) else { return }
         if square != from {
             // Different down/up hits alone do not establish a drag.
             guard leftOrigin else { return }
@@ -203,8 +203,12 @@ struct BoardAnnotationTarget {
         self.preview = preview
     }
 
+    static func isEnabled(on model: GameModel) -> Bool {
+        model.promotionChoices == nil && model.pendingMove == nil
+    }
+
     var isCurrent: Bool {
-        context == Context(model) && model.promotionChoices == nil
+        context == Context(model) && Self.isEnabled(on: model)
     }
 }
 

@@ -79,7 +79,7 @@ struct BoardView: View {
     }
 
     private var annotationTarget: BoardAnnotationTarget? {
-        guard showsAnnotationControls, model.promotionChoices == nil, dragFrom == nil else { return nil }
+        guard showsAnnotationControls, BoardAnnotationTarget.isEnabled(on: model), dragFrom == nil else { return nil }
         return BoardAnnotationTarget(model: model) { preview = $0 }
     }
 

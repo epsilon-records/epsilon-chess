@@ -82,6 +82,91 @@ final class BoardInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testFinalPlyReviewClearsSceneTravelButOverlayRedrawKeepsIt() async throws {
+        try withBoard {
+            let start = try XCTUnwrap(Position(fen: "7k/P7/6K1/8/8/8/8/8 w - - 0 1"))
+            let model = GameModel(competitive: true, record: GameRecord(start: start), human: .white) { _ in }
+            let coordinator = SceneKitBoardRepresentable.Coordinator()
+            coordinator.scene.isPaused = true
+            let root = coordinator.scene.rootNode
+            @MainActor func redraw(selected: Int? = nil) {
+                let overlays = BoardOverlayState(
+                    badgeSquare: nil, badge: nil, selectedSquare: selected, keyboardSquare: nil,
+                    legalTargets: [], showLegalMoves: false, lastMoveSquares: [], checkedKing: nil,
+                    checkmateKing: nil, hintSquares: [], arrows: [], annotationSquares: [],
+                    annotationTarget: nil, motion: model.boardMotion, reduceMotion: false)
+                let board = SceneKitBoardRepresentable(
+                    projection: BoardProjection(), pieces: model.position.board, whiteAtBottom: true,
+                    theme: .green, perspective: .isometric, overlays: overlays,
+                    onSquareTap: { _ in }, onBeginDrag: { _ in false }, onDrop: { _, _ in })
+                board.updatePieces(in: root, coordinator: coordinator)
+            }
+            redraw()
+            // Promotion delivers mate, so reviewing this ply keeps the same board.
+            model.play(try XCTUnwrap(start.legalMoves().first { $0.uci == "a7a8q" }))
+            XCTAssertNotNil(model.result)
+            redraw()
+            let traveling = root.childNodes.filter { $0.name == "piece_7_0" }
+            XCTAssertEqual(traveling.count, 2)
+            XCTAssertTrue(traveling.contains { $0.opacity == 0 })
+            redraw(selected: Sq.parse("a8"))
+            XCTAssertTrue(traveling.allSatisfy { $0.parent === root })
+
+            let final = model.position
+            model.reviewMove(1)
+            XCTAssertEqual(model.reviewPly, 1)
+            XCTAssertEqual(model.position, final)
+            XCTAssertNil(model.boardMotion)
+            redraw()
+            XCTAssertTrue(traveling.allSatisfy { $0.parent == nil })
+            let committed = root.childNodes.filter { $0.name == "piece_7_0" }
+            XCTAssertEqual(committed.count, 1)
+            let queen = try XCTUnwrap(committed.first)
+            XCTAssertEqual(queen.opacity, 1)
+            XCTAssertEqual(queen.position.x, -3.5)
+            XCTAssertEqual(queen.position.z, -3.5)
+            redraw()
+            XCTAssertTrue(queen.parent === root)
+        }
+    }
+
+    @MainActor
+    func testConfirmationCancelsSecondaryDragAndBlocksMarksUntilDismissed() async throws {
+        withBoard {
+            AppSettings.shared.confirmMove = true
+            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let input = BoardMouseInput()
+            var preview: BoardAnnotationArrow?
+            input.target = BoardAnnotationTarget(model: model) { preview = $0 }
+            let from = Sq.parse("e2")!, to = Sq.parse("e4")!
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+            XCTAssertTrue(input.handle(.rightMouseDragged, at: to))
+            XCTAssertNotNil(preview)
+
+            model.tap(from)
+            model.tap(to)
+            XCTAssertFalse(BoardAnnotationTarget.isEnabled(on: model))
+            XCTAssertFalse(input.handle(.rightMouseUp, at: to))
+            XCTAssertNil(preview)
+            XCTAssertFalse(input.handle(.rightMouseDown, at: to))
+            BoardAnnotationGesture(from: to).finish(at: to, on: model)
+            var drag = BoardAnnotationGesture(from: from)
+            _ = drag.drag(to: to)
+            drag.finish(at: to, on: model)
+            XCTAssertEqual(model.pendingMove?.uci, "e2e4")
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertTrue(model.annotationArrows.isEmpty)
+
+            model.cancelPendingMove()
+            XCTAssertFalse(input.handle(.rightMouseUp, at: to))
+            XCTAssertTrue(input.handle(.rightMouseDown, at: to))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: to))
+            XCTAssertEqual(model.annotationSquares, [to])
+            XCTAssertTrue(model.record.moves.isEmpty)
+        }
+    }
+
+    @MainActor
     func testFinalPlyReviewInvalidatesPreviewWithoutPositionChange() async throws {
         try withBoard {
             var game = try PGNImporter.importGame("1. e4 e5 *").game
