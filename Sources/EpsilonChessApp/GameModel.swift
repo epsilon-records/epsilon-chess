@@ -949,9 +949,9 @@ final class GameModel {
     }
 
     /// Stops both clocks, charging the side to move for the time used.
-    private func stopClocks() {
+    private func stopClocks(at instant: Date = Date()) {
         if let turnStart, timeControl != nil {
-            remaining[record.current.sideToMove, default: 0] -= Date().timeIntervalSince(turnStart)
+            remaining[record.current.sideToMove, default: 0] -= instant.timeIntervalSince(turnStart)
         }
         turnStart = nil
     }
@@ -1007,7 +1007,7 @@ final class GameModel {
     }
 
     /// A delayed reply belongs only to this offer, even after undo or a repeated position.
-    func beginDrawOffer() -> (@MainActor (Bool) -> Void)? {
+    func beginDrawOffer(clock: @escaping () -> Date = { Date() }) -> (@MainActor (Bool) -> Void)? {
         guard canOfferDraw else { return nil }
         let id = UUID()
         activeDrawOffer = id
@@ -1018,7 +1018,15 @@ final class GameModel {
             self.activeDrawOffer = nil
             guard self.isHumanTurn else { return }
             if accepts {
-                self.stopClocks()
+                // A flag can fall between display ticks. Charge the same instant we checked.
+                let side = self.record.current.sideToMove
+                let instant = clock()
+                if let start = self.turnStart, let left = self.remaining[side],
+                   instant.timeIntervalSince(start) >= left {
+                    self.flagFall(side)
+                    return
+                }
+                self.stopClocks(at: instant)
                 self.selected = nil
                 self.hint = nil
                 self.promotionChoices = nil

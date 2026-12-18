@@ -211,6 +211,65 @@ final class PremoveTests: XCTestCase {
     }
 
     @MainActor
+    func testDrawAcceptanceBetweenClockTicks() async throws {
+        for offset in [-0.001, 0.0, 0.001] {
+            try withGame(Position.startFEN) { model, replies in
+                model.preferredTimeControl = TimeControl(minutes: 1, increment: 5)
+                model.newGame(as: .white)
+                model.play(try decision("e2e4", in: model).move)
+                let reply = try XCTUnwrap(replies().last)
+                reply(try decision("e7e5", in: model))
+                XCTAssertTrue(model.clockRunning(.white))
+                // No suspension on the main actor. Only the callback clock advances.
+                let displayed = try XCTUnwrap(model.timeLeft(.white))
+                XCTAssertGreaterThan(displayed, 0)
+                let deadline = model.now.addingTimeInterval(displayed)
+                let finish = try XCTUnwrap(model.beginDrawOffer(clock: { deadline.addingTimeInterval(offset) }))
+                finish(true)
+                XCTAssertEqual(model.result?.kind, offset < 0 ? "drawAgreed" : "timeForfeit")
+                XCTAssertEqual(model.flaggedColor, offset < 0 ? nil : PieceColor.white)
+                XCTAssertEqual(model.result?.winner, offset < 0 ? nil : PieceColor.black)
+                XCTAssertEqual(try XCTUnwrap(model.timeLeft(.white)), max(0, -offset), accuracy: 0.000001)
+                XCTAssertFalse(model.clockRunning(.white))
+                XCTAssertFalse(model.isConsideringDraw)
+                let terminal = model.result
+                finish(false)
+                finish(true)
+                XCTAssertEqual(model.result, terminal)
+                XCTAssertNil(model.drawOfferReply)
+            }
+        }
+    }
+
+    @MainActor
+    func testStaleDrawAcceptanceCannotFlagReplacementGame() async throws {
+        try withGame(Position.startFEN) { model, replies in
+            model.preferredTimeControl = TimeControl(minutes: 1)
+            model.newGame(as: .white)
+            model.play(try decision("e2e4", in: model).move)
+            let first = try XCTUnwrap(replies().last)
+            first(try decision("e7e5", in: model))
+            let stale = try XCTUnwrap(model.beginDrawOffer(clock: {
+                XCTFail("Stale reply consulted the replacement clock")
+                return Date.distantFuture
+            }))
+            model.newGame(as: .white)
+            model.play(try decision("e2e4", in: model).move)
+            let second = try XCTUnwrap(replies().last)
+            second(try decision("e7e5", in: model))
+            let current = try XCTUnwrap(model.beginDrawOffer())
+            let balance = model.timeLeft(.white)
+            stale(true)
+            XCTAssertTrue(model.isConsideringDraw)
+            XCTAssertTrue(model.clockRunning(.white))
+            XCTAssertEqual(model.timeLeft(.white), balance)
+            XCTAssertNil(model.result)
+            current(true)
+            XCTAssertEqual(model.result?.kind, "drawAgreed")
+        }
+    }
+
+    @MainActor
     func testAcceptedOfferDismissesUncommittedPromotionAndResignationInvalidatesReply() async throws {
         for resign in [false, true] {
             try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
@@ -224,7 +283,8 @@ final class PremoveTests: XCTestCase {
                 finish(true)
                 XCTAssertFalse(model.isConsideringDraw)
                 XCTAssertNil(model.promotionChoices)
-                XCTAssertNotNil(model.result)
+                XCTAssertNil(model.timeLeft(.black))
+                XCTAssertEqual(model.result?.kind, resign ? "resignation" : "drawAgreed")
                 XCTAssertEqual(model.result?.winner, resign ? PieceColor.white : nil)
                 model.choosePromotion(.queen, for: choice)
                 XCTAssertEqual(model.record.moves.count, 1)
