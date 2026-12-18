@@ -174,8 +174,9 @@ final class GameModel {
     /// The engine for untimed games, using the thinking time from Settings.
     private var engine: AppChessEngine { AppChessEngine(limits: settings.untimedLimits, choice: settings.engineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines) }
     private var thinkingID = 0
+    private(set) var boardMotion: BoardMotion?
     /// Changes on every new game, so results computed for an earlier game are dropped.
-    private var gameID = 0 {
+    private(set) var gameID = 0 {
         didSet {
             activeDrawOffer = nil
             rewindQuality(to: 0)
@@ -183,6 +184,7 @@ final class GameModel {
             commentary.stop()
             reactions = ReactionHistory()
             #endif
+            boardMotion = nil
         }
     }
     #if os(macOS)
@@ -658,6 +660,7 @@ final class GameModel {
         guard promotionChoices == nil else { return }
         guard !isEngineMatchRunning else { return }
         guard let ply else {
+            boardMotion = nil
             promotionChoices = nil
             reviewPly = nil
             reviewedPosition = nil
@@ -684,6 +687,7 @@ final class GameModel {
         commentary.invalidate()
         reactions.cancel()
         #endif
+        boardMotion = nil
         reviewPly = target
         reviewedPosition = historical
         requestDisplayedQuality()
@@ -918,6 +922,7 @@ final class GameModel {
             }
             ChessSoundEffects.shared.play(cue)
         }
+        boardMotion = BoardMotion(move: move, before: positionBefore)
         loadPositionAnnotations()
         if learnMove && !isEngineMatchRunning && settings.learnOpeningMoves {
             LearnedOpeningBookStore.shared.record(position: positionBefore, move: move)
@@ -1350,6 +1355,7 @@ final class GameModel {
 
     func undo() {
         guard canUndo else { return }
+        boardMotion = nil
         matchHeaders = [:]
         cancelPremove()
         pendingMove = nil
