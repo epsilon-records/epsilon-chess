@@ -7,6 +7,43 @@ import XCTest
 
 final class QualityBoardTests: XCTestCase {
     @MainActor
+    func testPositionExplanationPreservesAdjudicationInReview() async throws {
+        enum Ending: CaseIterable { case resignation, timeout, agreement }
+        for ending in Ending.allCases {
+            var game = try PGNImporter.importGame("1. e4 e5 *").game
+            switch ending {
+            case .resignation: game.resign(.white)
+            case .timeout: game.flagFell(.white)
+            case .agreement: game.agreeDraw()
+            }
+            let result = try XCTUnwrap(game.result)
+            let model = GameModel(competitive: true, record: game)
+            model.reviewMove(1)
+            let earlier = try XCTUnwrap(model.displayedPositionExplanation)
+            model.reviewMove(2)
+            XCTAssertEqual(model.reviewPly, 2)
+            XCTAssertTrue(model.status.contains(result.description))
+            XCTAssertFalse(model.position.hasLegalMove)
+            XCTAssertNil(model.displayedPositionExplanation)
+            model.reviewMove(1)
+            XCTAssertEqual(model.displayedPositionExplanation, earlier)
+            model.reviewMove(nil)
+            XCTAssertNil(model.displayedPositionExplanation)
+        }
+    }
+
+    @MainActor
+    func testPositionExplanationRespectsLiveCompetitiveRestrictions() async throws {
+        let game = try PGNImporter.importGame("1. e4 e5 *").game
+        let local = GameModel(competitive: false, record: game)
+        XCTAssertNotNil(local.displayedPositionExplanation)
+        let live = GameModel(competitive: true, record: game)
+        XCTAssertNil(live.displayedPositionExplanation)
+        live.reviewMove(1)
+        XCTAssertNil(live.displayedPositionExplanation)
+    }
+
+    @MainActor
     func testCompetitiveReviewIncludesFinalPly() async throws {
         let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
         let model = GameModel(competitive: true, record: game)

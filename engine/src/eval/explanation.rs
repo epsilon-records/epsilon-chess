@@ -216,6 +216,17 @@ mod tests {
     }
 
     #[test]
+    fn mixed_phase_truncates_material_and_position_independently() {
+        let board = Board::from_fen("4k3/6pp/2P5/8/8/8/8/R3K3 w - - 0 1").unwrap();
+        let d = breakdown(&board);
+        assert_eq!(d.phase, 2);
+        // Material (390, 415) and position (83, 102) each lose a
+        // fraction of a cp. Tapering their sum keeps one more cp.
+        assert_eq!(d.total, 513);
+        assert!(explain(&board).ends_with("Position +100 cp · Material +412 cp"));
+    }
+
+    #[test]
     fn passed_pawn_edge_reverses_with_colors_but_not_turn() {
         let read = |fen| explain(&Board::from_fen(fen).unwrap());
         let white = read("4k3/6pp/2P5/8/8/8/8/4K3 w - - 0 1");

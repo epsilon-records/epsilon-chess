@@ -627,7 +627,7 @@ struct SidePanel: View {
                     MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                              isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
                     if AppSettings.shared.showExplanations || model.hint != nil {
-                        PositionExplanationView(position: model.position)
+                        PositionExplanationView(explanation: model.displayedPositionExplanation)
                     }
                     if let hint = model.hint, !model.isReviewing {
                         DecisionView(title: "Your best move", decision: hint)
@@ -701,7 +701,7 @@ private struct AnalysisScreen: View {
             MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                      isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
             if AppSettings.shared.showExplanations {
-                PositionExplanationView(position: model.position)
+                PositionExplanationView(explanation: model.displayedPositionExplanation)
             }
             GameAnalysisPanel(model: model)
         }
@@ -710,10 +710,10 @@ private struct AnalysisScreen: View {
 }
 
 private struct PositionExplanationView: View {
-    let position: Position
+    let explanation: String?
 
     var body: some View {
-        if let explanation = position.positionExplanation {
+        if let explanation {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Position").font(.headline)
                 Text(explanation).fixedSize(horizontal: false, vertical: true)
