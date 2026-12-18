@@ -94,7 +94,7 @@ private func move(uci: String) -> Move? {
 public struct Position: Sendable {
     public let fen: String
     /// Static Procedure context for this board. Absent for finished games.
-    public let positionExplanation: String?
+    public private(set) var positionExplanation: String?
     public let board: [Piece?]
     public let sideToMove: PieceColor
     public let isInCheck: Bool
@@ -105,7 +105,12 @@ public struct Position: Sendable {
     /// The game so far as a UCI position command body ("fen … moves …"), so the engine
     /// sees repetitions.
     public let command: String
-    private let legal: [(move: Move, san: String)]
+    private var legal: [(move: Move, san: String)]
+
+    fileprivate mutating func finishRecordedGame() {
+        legal = []
+        positionExplanation = nil
+    }
 
     fileprivate init(_ s: StateJSON) {
         fen = s.fen
@@ -191,6 +196,9 @@ public struct GameRecord: Sendable {
     /// The most specific named opening the game has reached, such as "C50 Italian Game".
     public private(set) var opening: Opening?
 
+    // Only validated main-line comments and annotation glyphs, indexed by ply.
+    var pgnAnnotations: [Int: [String]] = [:]
+
     public init(start: Position = .start) {
         handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
         self.start = start
@@ -238,31 +246,45 @@ public struct GameRecord: Sendable {
     /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
     @discardableResult
     public mutating func play(_ m: Move) -> Bool {
+        guard result == nil else { return false }
         let played = ec_game_play(handle.pointer, m.uci)
         if played { refresh() }
         return played
     }
 
     public mutating func resign(_ color: PieceColor) {
+        guard result == nil else { return }
         ec_game_resign(handle.pointer, UInt32(color.rawValue))
         refresh()
     }
 
     public mutating func agreeDraw() {
+        guard result == nil else { return }
         ec_game_agree_draw(handle.pointer)
         refresh()
     }
 
     /// `color` ran out of time. It loses unless the opponent has no way to checkmate.
     public mutating func flagFell(_ color: PieceColor) {
+        guard result == nil else { return }
         ec_game_flag(handle.pointer, UInt32(color.rawValue))
         refresh()
     }
 
     /// Takes back the last move, or first a resignation, agreed draw or flag fall.
     public mutating func undo() {
-        ec_game_undo(handle.pointer)
+        // A PGN score without a cause has no corresponding native adjudication.
+        if adjudication?.kind != "recorded" { ec_game_undo(handle.pointer) }
         refresh()
+        pgnAnnotations = pgnAnnotations.filter { $0.key <= moves.count }
+    }
+
+    mutating func recordScore(winner: PieceColor?) {
+        guard result == nil else { return }
+        current.finishRecordedGame()
+        result = GameResult(kind: "recorded", winner: winner,
+                            description: winner.map { "\($0.name) wins." } ?? "Draw.")
+        adjudication = result
     }
 }
 

@@ -24,60 +24,55 @@ public enum PGNImportError: LocalizedError, Equatable {
     }
 }
 
+public extension Position {
+    /// The native FEN reader defaults missing or unparseable clocks. User input
+    /// must supply both counters and leave room for the engine to advance them.
+    init?(importFEN source: String) {
+        let fields = source.split(whereSeparator: \.isWhitespace)
+        guard fields.count == 6,
+              fields.suffix(2).allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let half = UInt16(fields[4]), half < UInt16.max,
+              let full = UInt16(fields[5]), full > 0, full < UInt16.max else { return nil }
+        self.init(fen: fields.joined(separator: " "))
+    }
+}
+
 public enum PGNImporter {
-    /// Parse a single PGN game. Comments, NAGs and nested variations are ignored;
-    /// the main line, tag pairs and result are retained.
-    public static func importGame(_ source: String) throws -> ImportedPGN {
-        let headerPattern = #"(?m)^\s*\[([A-Za-z0-9_]+)\s+\"((?:\\.|[^\"])*)\"\]\s*$"#
-        let regex = try NSRegularExpression(pattern: headerPattern)
-        let nsSource = source as NSString
+    private static let scores = ["1-0", "0-1", "1/2-1/2", "*"]
+
+    /// Read one main line. Tag pairs are only legal before movetext.
+    public static func importGame(_ source: String, archivedAdjudication: String? = nil) throws -> ImportedPGN {
+        let regex = try NSRegularExpression(pattern: #"^\[([A-Za-z0-9_]+)\s+\"((?:\\.|[^\"])*)\"\]$"#)
         var headers: [String: String] = [:]
-        for match in regex.matches(in: source, range: NSRange(location: 0, length: nsSource.length)) {
-            guard match.numberOfRanges == 3 else { continue }
-            let key = nsSource.substring(with: match.range(at: 1))
-            let raw = nsSource.substring(with: match.range(at: 2))
-            headers[key] = raw.replacingOccurrences(of: "\\\"", with: "\"")
+        var body = source[...]
+        while let first = body.first {
+            if first.isWhitespace || first == "\u{feff}" { body.removeFirst(); continue }
+            guard first == "[" else { break }
+            let line = String(body.prefix { !$0.isNewline }).trimmingCharacters(in: .whitespaces)
+            let ns = line as NSString
+            guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else {
+                throw PGNImportError.invalidHeader(line)
+            }
+            let key = ns.substring(with: match.range(at: 1))
+            guard headers[key] == nil else { throw PGNImportError.invalidHeader(key) }
+            headers[key] = ns.substring(with: match.range(at: 2))
+                .replacingOccurrences(of: "\\\"", with: "\"")
                 .replacingOccurrences(of: "\\\\", with: "\\")
+            body = body.drop(while: { !$0.isNewline })
         }
-
-        var movetext = regex.stringByReplacingMatches(
-            in: source, range: NSRange(location: 0, length: nsSource.length), withTemplate: " "
-        )
-        movetext = try removingCommentsAndVariations(from: movetext)
-        let rawTokens = movetext.split(whereSeparator: \.isWhitespace).map(String.init)
-        var sanTokens: [String] = []
-        var resultToken = headers["Result"] ?? "*"
-
-        var ended = false
-        for raw in rawTokens {
-            guard !ended else { throw PGNImportError.malformedMovetext }
-            if raw.hasPrefix("$") { continue }
-            if ["1-0", "0-1", "1/2-1/2", "*"].contains(raw) {
-                resultToken = raw
-                ended = true
-                continue
-            }
-            if raw == "e.p." || raw == "ep" { continue }
-            var token = raw
-            while let dot = token.firstIndex(of: "."), token[..<dot].allSatisfy(\.isNumber) {
-                token = String(token[token.index(after: dot)...])
-            }
-            if token.isEmpty || token == "..." { continue }
-            token = token.replacingOccurrences(of: "0-0-0", with: "O-O-O")
-                .replacingOccurrences(of: "0-0", with: "O-O")
-            while let last = token.last, "+#!?".contains(last) { token.removeLast() }
-            if !token.isEmpty { sanTokens.append(token) }
+        let line = try MainLine(body)
+        let sanTokens = line.moves
+        let resultToken = line.score ?? headers["Result"] ?? "*"
+        guard scores.contains(resultToken), headers["Result"].map({ $0 == resultToken }) ?? true else {
+            throw PGNImportError.invalidHeader("Result")
         }
-
-        // Preserve zero-move exports (including custom setups), but never turn
-        // a blank clipboard, lone move number or comment into a new game.
-        guard !sanTokens.isEmpty || ended || headers["FEN"] != nil else {
+        guard !sanTokens.isEmpty || line.score != nil || headers["FEN"] != nil else {
             throw PGNImportError.emptyGame
         }
 
         let start: Position
         if let fen = headers["FEN"] {
-            guard let position = Position(fen: fen) else { throw PGNImportError.invalidFEN }
+            guard let position = Position(importFEN: fen) else { throw PGNImportError.invalidFEN }
             start = position
         } else {
             start = .start
@@ -109,7 +104,30 @@ public enum PGNImporter {
             uciMoves.append(move.uci)
         }
 
-        return ImportedPGN(headers: headers, game: game, resultToken: resultToken)
+        let explicit = headers["EpsilonAdjudication"]
+        let legacy = archivedAdjudication.flatMap { GameResult.pgnAdjudications.contains($0) ? $0 : nil }
+        if game.result == nil, resultToken != "*" {
+            let winner: PieceColor? = resultToken == "1-0" ? .white : resultToken == "0-1" ? .black : nil
+            switch explicit ?? legacy {
+            case "resignation":
+                guard let winner else { throw PGNImportError.invalidHeader("Result") }
+                game.resign(winner.opposite)
+            case "drawAgreed": game.agreeDraw()
+            case "timeForfeit", "timeoutWithInsufficientMaterial":
+                game.flagFell(winner?.opposite ?? game.current.sideToMove)
+            case nil: game.recordScore(winner: winner)
+            default: throw PGNImportError.invalidHeader("EpsilonAdjudication")
+            }
+        }
+        if let explicit, !GameResult.pgnAdjudications.contains(explicit) || game.adjudication?.kind != explicit {
+            throw PGNImportError.invalidHeader("EpsilonAdjudication")
+        }
+        let actual = game.result?.pgnScore ?? "*"
+        if line.score != nil || headers["Result"] != nil {
+            guard actual == resultToken else { throw PGNImportError.invalidHeader("Result") }
+        }
+        game.pgnAnnotations = line.annotations
+        return ImportedPGN(headers: headers, game: game, resultToken: actual)
     }
 
     private static func normalizeSAN(_ san: String) -> String {
@@ -118,31 +136,84 @@ public enum PGNImporter {
         return value.replacingOccurrences(of: "e.p.", with: "")
     }
 
-    private static func removingCommentsAndVariations(from source: String) throws -> String {
-        var output = ""
-        var braceDepth = 0
-        var variationDepth = 0
-        var inLineComment = false
-        for character in source {
-            if character.isNewline { inLineComment = false }
-            if inLineComment { continue }
-            if braceDepth > 0 {
-                if character == "{" { braceDepth += 1 }
-                if character == "}" { braceDepth -= 1 }
-                continue
+    private struct MainLine {
+        var moves: [String] = []
+        var annotations: [Int: [String]] = [:]
+        var score: String?
+        private var expectsMove = false
+
+        init(_ text: Substring) throws {
+            var rest = text
+            var depth = 0
+            while let first = rest.popFirst() {
+                if first.isWhitespace { continue }
+                if first == "{" || first == ";" {
+                    let comment = rest.prefix { first == "{" ? $0 != "}" : !$0.isNewline }
+                    rest = rest.dropFirst(comment.count)
+                    if first == "{" && rest.popFirst() != "}" { throw PGNImportError.malformedMovetext }
+                    if depth == 0 {
+                        let safe = comment.replacingOccurrences(of: "{", with: "(")
+                            .replacingOccurrences(of: "}", with: ")")
+                        annotations[moves.count, default: []].append("{\(safe)}")
+                    }
+                    continue
+                }
+                guard score == nil else { throw PGNImportError.malformedMovetext }
+                if first == "(" { depth += 1; continue }
+                if first == ")" {
+                    guard depth > 0 else { throw PGNImportError.malformedMovetext }
+                    depth -= 1
+                    continue
+                }
+                if depth > 0 { continue }
+                let tail = rest.prefix { !$0.isWhitespace && !"{}();$".contains($0) }
+                rest = rest.dropFirst(tail.count)
+                try consume(String(first) + String(tail))
             }
-            if character == "}" { throw PGNImportError.malformedMovetext }
-            if character == "{" { output.append(" "); braceDepth = 1; continue }
-            if character == ";" { inLineComment = true; continue }
-            if character == "(" { output.append(" "); variationDepth += 1; continue }
-            if character == ")" {
-                guard variationDepth > 0 else { throw PGNImportError.malformedMovetext }
-                variationDepth -= 1
-                continue
-            }
-            if variationDepth == 0 { output.append(character) }
+            guard depth == 0, !expectsMove else { throw PGNImportError.malformedMovetext }
         }
-        guard braceDepth == 0, variationDepth == 0 else { throw PGNImportError.malformedMovetext }
-        return output
+
+        private mutating func consume(_ raw: String) throws {
+            if raw.first == "$" {
+                let digits = raw.dropFirst()
+                guard !moves.isEmpty, !expectsMove, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+                      UInt8(digits) != nil else { throw PGNImportError.malformedMovetext }
+                annotations[moves.count, default: []].append(raw)
+                return
+            }
+            if PGNImporter.scores.contains(raw) {
+                guard !expectsMove else { throw PGNImportError.malformedMovetext }
+                score = raw
+                return
+            }
+            if raw == "e.p." || raw == "ep" {
+                guard !moves.isEmpty, !expectsMove else { throw PGNImportError.malformedMovetext }
+                return
+            }
+            var token = raw[...]
+            let number = token.prefix { $0.isASCII && $0.isNumber }
+            if token.dropFirst(number.count).first == "." {
+                guard !expectsMove, let n = Int(number), n > 0 else { throw PGNImportError.malformedMovetext }
+                token = token.dropFirst(number.count)
+                let dots = token.prefix { $0 == "." }.count
+                guard dots == 1 || dots == 3 else { throw PGNImportError.malformedMovetext }
+                token = token.dropFirst(dots)
+                expectsMove = true
+                if token.isEmpty { return }
+            }
+            let glyph = String(token.reversed().prefix { "!?".contains($0) }.reversed())
+            if !glyph.isEmpty {
+                guard let index = ["!", "?", "!!", "??", "!?", "?!"].firstIndex(of: glyph) else {
+                    throw PGNImportError.malformedMovetext
+                }
+                token = token.dropLast(glyph.count)
+                if token.isEmpty && (moves.isEmpty || expectsMove) { throw PGNImportError.malformedMovetext }
+                annotations[moves.count + (token.isEmpty ? 0 : 1), default: []].append("$\(index + 1)")
+                if token.isEmpty { return }
+            }
+            moves.append(String(token).replacingOccurrences(of: "0-0-0", with: "O-O-O")
+                .replacingOccurrences(of: "0-0", with: "O-O"))
+            expectsMove = false
+        }
     }
 }

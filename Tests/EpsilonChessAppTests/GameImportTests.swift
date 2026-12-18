@@ -35,7 +35,11 @@ final class GameImportTests: XCTestCase {
         model.reviewMove(1)
         let before = model.position.fen
         let invalid: [String?] = [nil, "", " \r\n", "{only}", "1.", "1. e4 e4", "[FEN \"bad\"]\n*",
-                                  "1. e4 {unfinished", "1. e4 (1. d4", "1. e4 * garbage"]
+                                  "1. e4 {unfinished", "1. e4 (1. d4", "1. e4 * garbage",
+                                  "[Result \"1-0\"]\n1. e4 0-1", "1. f3 e5 2. g4 Qh4# 1-0",
+                                  "1. e4 1-0\n[Event \"Next\"]", "1.e4 1...", "1. e4 e5 2. *",
+                                  "1.e4 $", "1.e4 $256", "1.e4 $bad", "1.e4 $1a",
+                                  "[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - bad 1\"]\n*"]
         for source in invalid {
             XCTAssertThrowsError(try model.importPGN(read: { source }, confirm: {
                 XCTFail("Validate before asking to replace"); return true
@@ -52,6 +56,87 @@ final class GameImportTests: XCTestCase {
         XCTAssertEqual(prompts, 2)
         XCTAssertFalse(model.isReviewing)
         XCTAssertEqual(model.record.sanMoves, ["c4"])
+    }
+
+    @MainActor
+    func testPendingMoveBlocksReadAndPromptRevalidatesGame() async throws {
+        let settings = AppSettings.shared
+        let saved = settings.confirmMove
+        defer { settings.confirmMove = saved }
+        settings.confirmMove = true
+        let active = try PGNImporter.importGame("1. e4 e5 *").game
+        let model = GameModel(competitive: false, record: active, human: .white) { _ in }
+        let from = try XCTUnwrap(Sq.parse("g1"))
+        let to = try XCTUnwrap(Sq.parse("f3"))
+        try model.importPGN(read: { "1. c4 *" }, confirm: {
+            model.tap(from)
+            model.tap(to)
+            return true
+        })
+        XCTAssertNotNil(model.pendingMove)
+        XCTAssertFalse(model.canImportGame)
+        try model.importPGN(read: { XCTFail("Read with pending move"); return nil }, confirm: { true })
+        XCTAssertEqual(model.record.sanMoves, ["e4", "e5"])
+        model.cancelPendingMove()
+        try model.importPGN(read: { "1. c4 *" }, confirm: {
+            model.newLocalGame()
+            return true
+        })
+        XCTAssertTrue(model.isLocalTwoPlayer)
+        XCTAssertTrue(model.record.moves.isEmpty)
+    }
+
+    @MainActor
+    func testRealLibraryStoresDistinctScoresAndNativeResignation() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let model = GameModel(competitive: false)
+        for score in ["1-0", "0-1", "1/2-1/2"] {
+            try model.importPGN(read: { "1. e4 e5 " + score }, confirm: { true })
+            XCTAssertFalse(model.isHumanTurn)
+            XCTAssertEqual(model.result?.kind, "recorded")
+            XCTAssertNil(defaults.data(forKey: "savedCurrentGame"))
+        }
+        try model.importPGN(read: { "1. e4 e5 *" }, confirm: { true })
+        let snapshot = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
+        let library = defaults.data(forKey: "archivedGames.v1")
+        XCTAssertThrowsError(try model.importPGN(read: { "1. e4 e5 2." }, confirm: { true }))
+        try model.importPGN(read: { "1. d4 1-0" }, confirm: { false })
+        XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), snapshot)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v1"), library)
+        model.resign()
+        XCTAssertEqual(model.result?.kind, "resignation")
+        XCTAssertNil(defaults.data(forKey: "savedCurrentGame"))
+        let stored = try XCTUnwrap(defaults.data(forKey: "archivedGames.v1"))
+        let reopened = GameModel(competitive: false)
+        XCTAssertEqual(reopened.archivedGames.count, 4)
+        var scores = Set<String>()
+        for entry in reopened.archivedGames {
+            reopened.loadArchivedGame(entry)
+            XCTAssertFalse(reopened.isHumanTurn)
+            XCTAssertEqual(reopened.result?.description, entry.result)
+            XCTAssertEqual(reopened.record.sanMoves, ["e4", "e5"])
+            let exported = try PGNImporter.importGame(reopened.annotatedPGN)
+            XCTAssertEqual(exported.game.result, reopened.result)
+            if reopened.result?.kind == "recorded" {
+                scores.insert(exported.resultToken)
+            } else {
+                XCTAssertEqual(reopened.result, model.result)
+                XCTAssertEqual(exported.resultToken, "0-1")
+            }
+        }
+        XCTAssertEqual(scores, Set(["1-0", "0-1", "1/2-1/2"]))
+        let legacy = ArchivedGame(id: Position.startFEN + "|e2e4 e7e5|resignation",
+                                  playedAt: Date(), result: "White resigns. Black wins.",
+                                  timeControl: nil, pgn: "1. e4 e5 0-1")
+        reopened.loadArchivedGame(legacy)
+        XCTAssertEqual(reopened.result, model.result)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v1"), stored)
     }
 
     @MainActor

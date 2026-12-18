@@ -228,7 +228,7 @@ struct ContentView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Load") {
-                            guard let start = Position(fen: fenInput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                            guard let start = Position(importFEN: fenInput) else {
                                 fenError = "This FEN is invalid or describes a position the chess engine cannot load."
                                 return
                             }

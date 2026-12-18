@@ -16,14 +16,19 @@ public struct PGNVariation: Sendable, Equatable {
     }
 }
 
+extension GameResult {
+    var pgnScore: String {
+        guard let winner else { return "1/2-1/2" }
+        return winner == .white ? "1-0" : "0-1"
+    }
+
+    static let pgnAdjudications = ["resignation", "drawAgreed", "timeForfeit", "timeoutWithInsufficientMaterial"]
+}
+
 public extension GameRecord {
     /// Export this game as a PGN tag section and movetext.
     func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:], variations: [PGNVariation] = []) -> String {
-        let resultToken: String
-        if result == nil { resultToken = "*" }
-        else if result?.winner == .white { resultToken = "1-0" }
-        else if result?.winner == .black { resultToken = "0-1" }
-        else { resultToken = "1/2-1/2" }
+        let resultToken = result?.pgnScore ?? "*"
 
         var headers = [
             "Event": "Epsilon Chess game",
@@ -36,6 +41,9 @@ public extension GameRecord {
         ]
         for (key, value) in additionalHeaders where !key.isEmpty {
             headers[key] = value
+        }
+        headers["EpsilonAdjudication"] = adjudication.flatMap {
+            GameResult.pgnAdjudications.contains($0.kind) ? $0.kind : nil
         }
         headers["Result"] = resultToken
         if start.fen != Position.startFEN {
@@ -50,9 +58,10 @@ public extension GameRecord {
             "[\(key) \"\(Self.escapePGNHeader(headers[key] ?? ""))\"]"
         }.joined(separator: "\n")
 
-        var tokens: [String] = []
+        var tokens = pgnAnnotations[0] ?? []
         if let openingComment = commentsByPly[0], !openingComment.isEmpty {
-            tokens.append("{\(Self.escapePGNComment(openingComment))}")
+            let tag = "{\(Self.escapePGNComment(openingComment))}"
+            if !tokens.contains(tag) { tokens.append(tag) }
         }
         if sanMoves.isEmpty {
             for variation in variations where variation.startingPly == 0 {
@@ -64,6 +73,7 @@ public extension GameRecord {
         for (index, san) in sanMoves.enumerated() {
             if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
             tokens.append(san)
+            tokens += pgnAnnotations[index + 1] ?? []
             for variation in variations where variation.startingPly == index ||
                 (variation.startingPly == sanMoves.count && index == sanMoves.count - 1) {
                 if let movetext = pgnMovetext(for: variation) {
@@ -71,7 +81,8 @@ public extension GameRecord {
                 }
             }
             if let comment = commentsByPly[index + 1], !comment.isEmpty {
-                tokens.append("{\(Self.escapePGNComment(comment))}")
+                let tag = "{\(Self.escapePGNComment(comment))}"
+                if pgnAnnotations[index + 1]?.contains(tag) != true { tokens.append(tag) }
             }
         }
         tokens.append(resultToken)
