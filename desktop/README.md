@@ -31,18 +31,28 @@ cancellation and serialize games.
 identifier and defaults. Use the executable paths to disambiguate them.
 For rollback quit Rune and launch
 `"build/Epsilon Chess.app/Contents/MacOS/EpsilonChess"`.
-No schema migration or downgrade step is required.
+Both builds acquire an exclusive session lock before restoring the game.
+Older releases do not participate in this lock. No schema migration or
+downgrade step is required.
 
 ## Workflow inventory
 
-| Area | Rune controls | Still in the regular app |
+Rune owns the primary window. Tools opens the second page of actions.
+The Mac host presents AppKit file dialogs and reuses SwiftUI/SceneKit
+accessory panels with the same GameModel. Close Board to return to Rune.
+
+| Area | Rune controls | Native accessory |
 | --- | --- | --- |
-| Play | White or Black vs configured engine, Local, flip, undo, draw offer, resign, promotion and move confirmation | Drag gestures, 3D, themes and sound preferences |
-| Board | Click origin and target, or use arrows and Enter. Green marks legal targets. Queue a premove during search. Escape cancels. Tab reaches actions. | Arrow annotations, full VoiceOver and keyboard shortcut parity |
-| Time | Clock cycles presets for the next game. Both clocks display remaining time. | Custom control editor |
-| Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Engine gallery, configuration, reports and tournaments |
-| Records | Copy and paste PGN or FEN via clipboard. First, Back, Next and Live navigate the main line. | File pickers, library browsing, sharing links and notes |
-| Coaching | Hint, Analyze, Halt, current ply classification and evaluation, engine line and summary | Graphs, full reasoning, explorer, repertoire and lessons |
+| Play | White or Black vs configured engine, Local, flip, undo, draw, resign, promotion, move confirmation | Settings for engine, themes and sound |
+| Board | Right-click to mark a square. Click or drag, arrows and Enter, Tab for actions, Escape to cancel. Green marks legal targets. Queue during search. | Board for 3D perspectives, notes, squares, arrows and accessible square navigation |
+| Time | Clock cycles presets for the next game. Both clocks display remaining time. | Settings for custom controls |
+| Matches | Match starts the saved configuration, initially two Epsilon games. Stop preserves the current position. | Setup for engine choices, clocks and reports, Event for tournaments, Gallery for engine details |
+| Records | Copy and paste PGN or FEN, copy share links, First, Back, Next and Live | Open and Save dialogs, searchable Library |
+| Coaching | Hint, Analyze, Halt, current ply classification and evaluation, engine line and summary | Coach for graphs and move analysis, Board for reasoning, Explorer and Repertoire for openings |
+
+Remaining gaps include in-board drag preview, drawing arrows
+on the Rune board itself, native menu shortcut parity, and VoiceOver validation.
+The accessory panels still use SwiftUI.
 
 ## Cutover checks
 
@@ -51,5 +61,7 @@ quit, resume in Rune and compare FEN, clocks and PGN. Continue through a
 promotion and replay, then quit and resume in the ordinary client. Compare
 the archive and settings. Check the reverse direction, invalid PGN, flag fall,
 keyboard and VoiceOver, queuing during search and stopping a match.
-The CI launch check verifies both windows and captures a Rune render. It
-does not establish interactive parity or cross-launch save restoration.
+CI scripts a local opening on a disposable runner, checks the rendered move
+list, launches both packages and checks restoration in Rune. Swift tests
+exercise an additional move after each handoff. These checks do not establish
+interactive parity, clock accuracy or VoiceOver behavior.

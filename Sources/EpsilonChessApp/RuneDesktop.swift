@@ -8,6 +8,39 @@ import ChessCore
 final class RuneSession {
     let game: GameModel
     private var notice = ""
+    private let panels = RunePanels()
+
+    func importText(_ text: String, fen: Bool) {
+        if fen {
+            notice = game.loadPosition(fen: text.trimmingCharacters(in: .whitespacesAndNewlines)) ? "" : "Invalid FEN"
+        } else {
+            do {
+                let imported = try PGNImporter.importGame(text)
+                game.loadImportedGame(imported)
+                notice = ""
+            } catch { notice = "Invalid PGN" }
+        }
+    }
+
+    private func fileDialog(_ action: String) {
+        let fen = action.hasSuffix("FEN")
+        do {
+            if action.hasPrefix("Open") {
+                let panel = NSOpenPanel()
+                panel.allowsMultipleSelection = false
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                let input = try String(contentsOf: url, encoding: .utf8)
+                importText(input, fen: fen)
+            } else {
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = fen ? "position.fen" : "game.pgn"
+                let output = fen ? game.position.fen : game.annotatedPGN
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                try output.write(to: url, atomically: true, encoding: .utf8)
+                notice = "Saved " + url.lastPathComponent
+            }
+        } catch { notice = error.localizedDescription }
+    }
 
     init(_ game: GameModel) { self.game = game }
 
@@ -19,6 +52,18 @@ final class RuneSession {
             return
         }
         let ply = game.reviewPly ?? game.record.moves.count
+        if action.hasPrefix("drop "), game.promotionChoices == nil, game.pendingMove == nil {
+            let path = action.dropFirst(5)
+            if path.count == 4, let from = Sq.parse(String(path.prefix(2))),
+               let to = Sq.parse(String(path.suffix(2))), game.beginDrag(from) {
+                game.drop(from: from, to: to)
+            }
+            return
+        }
+        if action.hasPrefix("mark "), let square = Sq.parse(String(action.dropFirst(5))) {
+            game.toggleAnnotationSquare(square)
+            return
+        }
         switch action {
         case "Cancel":
             game.cancelPendingMove()
@@ -48,12 +93,25 @@ final class RuneSession {
         case "Halt": game.stopAnalysis()
         case "Paste PGN", "Paste FEN":
             let input = NSPasteboard.general.string(forType: .string) ?? ""
-            if action == "Paste FEN" {
-                if !game.loadPosition(fen: input) { notice = "Invalid FEN" }
-            } else {
-                do { game.loadImportedGame(try PGNImporter.importGame(input)) }
-                catch { notice = "Invalid PGN" }
+            importText(input, fen: action == "Paste FEN")
+        case "Open PGN", "Open FEN", "Save PGN", "Save FEN":
+            DispatchQueue.main.async { self.fileDialog(action) }
+        case "Board", "Setup", "Event", "Gallery", "Library", "Settings", "Coach", "Explorer", "Repertoire":
+            if action == "Coach" {
+                guard game.canOpenAnalysis else { notice = "Wait for a completed move to review."; return }
+                if game.moveAnalysis.isEmpty && !game.isAnalyzing { game.startAnalysis() }
             }
+            if action == "Explorer" { game.beginOpeningExplorer() }
+            DispatchQueue.main.async { self.panels.show(action, game: self.game) }
+        case "PGN link", "FEN link":
+            let replay = action == "PGN link"
+            guard let url = ContentView.shareLink(content: replay ? game.annotatedPGN : game.position.fen,
+                                                   key: replay ? "pgn" : "fen") else {
+                notice = "Cannot create link"
+                return
+            }
+            NSPasteboard.general.clearContents()
+            notice = NSPasteboard.general.setString(url, forType: .string) ? "Link copied" : "Copy failed"
         case "Copy PGN", "Copy FEN":
             let output = action == "Copy PGN" ? game.annotatedPGN : game.position.fen
             NSPasteboard.general.clearContents()
@@ -83,7 +141,7 @@ final class RuneSession {
             return piece.color.name + " " + piece.kind.name
         }
         let state: [String: Any] = [
-            "pieces": pieces, "white": game.whiteAtBottom,
+            "marks": game.annotationSquares.sorted(), "pieces": pieces, "white": game.whiteAtBottom,
             "selected": game.selected ?? -1, "targets": game.legalTargets.sorted(),
             "last": game.lastMove.map { [$0.from, $0.to] } ?? [],
             "queued": game.premove.map { [$0.from, $0.to] } ?? [],
@@ -106,7 +164,7 @@ final class RuneSession {
 struct RuneDesktop {
     typealias Callback = @convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>?
     typealias Run = @convention(c) (Callback) -> Void
-    static let session = RuneSession(GameModel(competitive: false))
+    static let session = RuneSession(DesktopSession.openGame())
     // Borrowed by Rune only until the next synchronous call on the UI thread.
     static var response: NSString = ""
 

@@ -23,7 +23,9 @@ jobs:
       - run: scripts/bundle-rune.sh
       - name: Render packaged Rune app and verify both native windows
         run: |
-          "build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess" --snap build/rune.png
+          rune="build/Epsilon Chess Rune.app/Contents/MacOS/EpsilonChess"
+          "$rune" --script desktop/gameplay.json --at 1.5 --tree build/played.json --snap build/rune.png
+          grep -qF 'e4  e5' build/played.json
           test -s build/rune.png
           for app in "Epsilon Chess Rune" "Epsilon Chess"; do
             "build/$app.app/Contents/MacOS/EpsilonChess" &
@@ -38,6 +40,8 @@ jobs:
             kill "$pid"
             wait "$pid" || true
           done
+          "$rune" --tree build/restored.json
+          grep -qF 'e4  e5' build/restored.json
       - uses: actions/upload-artifact@v4
         with:
           name: rune-render

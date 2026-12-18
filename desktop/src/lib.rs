@@ -1,5 +1,5 @@
 //! Native Rune view for the macOS GameModel. No second rules implementation.
-use rune::{AppSpec, Color, Cx, El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{AppSpec, Color, Cx, El, Key, KeyEvent, Phase, Tx, col, el, row, text};
 use serde::Deserialize;
 use std::{
     ffi::{CStr, CString, c_char},
@@ -18,6 +18,7 @@ struct Game {
     targets: Vec<usize>,
     last: Vec<usize>,
     queued: Vec<usize>,
+    marks: Vec<usize>,
     promotions: Vec<String>,
     pending: String,
     status: String,
@@ -35,6 +36,7 @@ struct State {
     game: Game,
     cursor: Option<usize>,
     confirm: Option<String>,
+    tools: bool,
 }
 
 impl State {
@@ -60,9 +62,21 @@ impl State {
             }
             return;
         }
+        if action == "Tools" || action == "Play" {
+            self.tools = !self.tools;
+            return;
+        }
         if matches!(
             action,
-            "Resign" | "White" | "Black" | "Local" | "Match" | "Paste PGN" | "Paste FEN"
+            "Resign"
+                | "White"
+                | "Black"
+                | "Local"
+                | "Match"
+                | "Open PGN"
+                | "Open FEN"
+                | "Paste PGN"
+                | "Paste FEN"
         ) {
             self.confirm = Some(action.into());
         } else {
@@ -136,6 +150,8 @@ fn board(s: &State) -> El {
                 0xe39090
             } else if legal {
                 0x87d9aa
+            } else if g.marks.contains(&sq) {
+                0xcaa7f3
             } else if g.last.contains(&sq) {
                 0xd4d57d
             } else if (rank + file) % 2 == 0 {
@@ -151,14 +167,33 @@ fn board(s: &State) -> El {
                 .size(72., 72.)
                 .center()
                 .fill(color(if s.cursor == Some(i) { 0x75baff } else { fill }))
+                .on_secondary_press(move |s: &mut State, _, _| {
+                    if s.confirm.is_none() {
+                        s.act(&format!("mark {}", name(sq)));
+                    }
+                })
+                .on_drag(move |s: &mut State, d, _| {
+                    if matches!(d.phase, Phase::Up)
+                        && !d.cancelled()
+                        && s.confirm.is_none()
+                        && let Some(to) = coordinates::destination(i, d.x, d.y, s.game.white)
+                    {
+                        s.cursor = None;
+                        s.act(&format!("drop {}{}", name(sq), name(to)));
+                    }
+                })
                 .on_press(move |s: &mut State| {
                     s.cursor = None;
                     s.act(&id)
                 })
-                .child(text(piece(p)).font(46.).color(color(0x10232b)))
+                .child(
+                    text(piece(p))
+                        .font(rune::TextStyle::new(46., 400.))
+                        .color(color(0x10232b)),
+                )
                 .child(
                     text(name(sq))
-                        .font(11.)
+                        .font(rune::TextStyle::new(11., 400.))
                         .color(color(0x233d40))
                         .absolute(3., 2.),
                 );
@@ -183,7 +218,11 @@ fn buttons(actions: &[&str]) -> El {
                 .fill(color(0x32424e))
                 .center()
                 .on_press(move |s: &mut State| s.act(&action))
-                .child(text(a.to_owned()).font(14.).color(color(0xffffff))),
+                .child(
+                    text(a.to_owned())
+                        .font(rune::TextStyle::new(14., 400.))
+                        .color(color(0xffffff)),
+                ),
         );
     }
     bar
@@ -193,7 +232,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let g = &s.game;
     let note = |v: &str| {
         text(v.to_owned())
-            .font(15.)
+            .font(rune::TextStyle::new(15., 400.))
             .w_full()
             .wrap()
             .color(color(0xd0dce1))
@@ -201,7 +240,11 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let mut panel = col()
         .size(370., 576.)
         .gap(10.)
-        .child(text("Epsilon Chess").font(25.).color(color(0xffffff)))
+        .child(
+            text("Epsilon Chess")
+                .font(rune::TextStyle::new(25., 400.))
+                .color(color(0xffffff)),
+        )
         .child(note(&format!(
             "White   {}          Black   {}",
             g.clocks[0], g.clocks[1]
@@ -222,6 +265,16 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         panel = panel
             .child(note(&g.pending))
             .child(buttons(&["Confirm", "Cancel"]));
+    } else if s.tools && !g.match_running {
+        panel = panel
+            .child(note("Files and saved games"))
+            .child(buttons(&["Open PGN", "Save PGN", "Open FEN", "Save FEN"]))
+            .child(buttons(&["PGN link", "FEN link"]))
+            .child(buttons(&["Library", "Board", "Settings", "Play"]))
+            .child(note("Match setup, tournaments and engines"))
+            .child(buttons(&["Setup", "Event", "Gallery"]))
+            .child(note("Analysis, openings and annotations"))
+            .child(buttons(&["Coach", "Explorer", "Repertoire"]));
     } else if g.match_running {
         panel = panel.child(buttons(&["Stop", "Flip", "Copy PGN"]));
     } else {
@@ -236,12 +289,18 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 "Cancel",
             ]))
             .child(buttons(&["Paste PGN", "Copy PGN", "Paste FEN", "Copy FEN"]))
-            .child(buttons(&["First", "Back", "Next", "Live"]));
+            .child(buttons(&["First", "Back", "Next", "Live"]))
+            .child(buttons(&["Tools", "Board", "Library", "Settings"]));
     }
     panel = panel
         .child(note(&g.notice))
         .child(note(&g.moves))
-        .child(note("Arrows move  ·  Enter selects  ·  Esc cancels"))
+        .child(note(&if let Some(i) = s.cursor {
+            let sq = square(i, g.white);
+            format!("{}  {}  ·  Enter selects", name(sq), g.pieces[sq])
+        } else {
+            "Arrows move  ·  Enter selects  ·  Esc cancels".into()
+        }))
         .child(note(&g.analysis.chars().take(150).collect::<String>()));
     row()
         .w_full()
@@ -310,6 +369,7 @@ mod tests {
             let (x, y) = rt.find("Local").unwrap();
             rt.pointer_down(x, y);
             rt.pointer_up(x, y);
+            rt.frame(1. / 60.);
             assert_eq!(rt.state.confirm.as_deref(), Some("Local"));
         }
     }

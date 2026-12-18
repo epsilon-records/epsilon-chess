@@ -8,7 +8,11 @@ import AppKit
 @main
 #endif
 struct EpsilonChessApp: App {
+    #if os(macOS)
+    @State private var model = DesktopSession.openGame()
+    #else
     @State private var model = GameModel(competitive: false)
+    #endif
     @State private var settings = AppSettings.shared
 
     #if os(macOS)

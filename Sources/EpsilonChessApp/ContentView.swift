@@ -354,7 +354,7 @@ struct ContentView: View {
         case .copyFEN: copyToClipboard(model.position.fen)
         case .replayLink, .positionLink:
             let replay = action == .replayLink
-            if let link = shareLink(content: replay ? model.annotatedPGN : model.position.fen,
+            if let link = Self.shareLink(content: replay ? model.annotatedPGN : model.position.fen,
                                     key: replay ? "pgn" : "fen") {
                 copyToClipboard(link)
             } else {
@@ -439,14 +439,14 @@ struct ContentView: View {
             }
             Menu {
                 Button("Copy Read-only Replay Link", systemImage: "link") {
-                    if let link = shareLink(content: model.annotatedPGN, key: "pgn") {
+                    if let link = Self.shareLink(content: model.annotatedPGN, key: "pgn") {
                         copyToClipboard(link)
                     } else {
                         exportError = "Could not create the replay link."
                     }
                 }
                 Button("Copy Position Link", systemImage: "link") {
-                    if let link = shareLink(content: model.position.fen, key: "fen") {
+                    if let link = Self.shareLink(content: model.position.fen, key: "fen") {
                         copyToClipboard(link)
                     } else {
                         exportError = "Could not create the position link."
@@ -507,7 +507,7 @@ struct ContentView: View {
 
     #endif
 
-    private func shareLink(content: String, key: String) -> String? {
+    static func shareLink(content: String, key: String) -> String? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "play.epsilonchess.org"
@@ -646,7 +646,7 @@ struct SidePanel: View {
 
 /// A dedicated review surface. The board is read-only here; history navigation
 /// changes the displayed position, not the live game or its clock.
-private struct AnalysisScreen: View {
+struct AnalysisScreen: View {
     let model: GameModel
     @Environment(\.dismiss) private var dismiss
 
