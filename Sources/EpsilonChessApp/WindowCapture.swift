@@ -9,6 +9,16 @@ func prepareWindowCapture(model: GameModel) {
     let environment = ProcessInfo.processInfo.environment
     guard environment["GITHUB_ACTIONS"] == "true",
           let marker = environment["EPSILON_CAPTURE_MARKER"] else { return }
+    // A temporary display mode is owned by the process that sets it.
+    // Keep it active through both captures, then let macOS restore it on exit.
+    let display = CGMainDisplayID()
+    let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+    let candidates = modes.filter {
+        $0.width >= 1280 && $0.height >= 920 && $0.pixelWidth == $0.width
+    }.sorted { $0.width * $0.height < $1.width * $1.height }
+    for mode in candidates {
+        if CGDisplaySetDisplayMode(display, mode, nil) == .success { break }
+    }
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
     AppSettings.shared.appearanceMode = compact ? .dark : .light
     model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
@@ -20,9 +30,13 @@ func prepareWindowCapture(model: GameModel) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
         guard let window = NSApp.mainWindow else { return }
         let size = compact ? NSSize(width: 960, height: 700) : NSSize(width: 1240, height: 820)
-        window.minSize = size
-        window.setFrame(NSRect(origin: .zero, size: size), display: true)
-        window.center()
+        guard let desktop = window.screen?.visibleFrame,
+              desktop.width >= size.width, desktop.height >= size.height else {
+            fatalError("Capture desktop is too small: \(CGDisplayBounds(display))")
+        }
+        let origin = NSPoint(x: floor(desktop.midX - size.width / 2),
+                             y: floor(desktop.midY - size.height / 2))
+        window.setFrame(NSRect(origin: origin, size: size), display: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             guard let menu = NSApp.mainMenu?.item(withTitle: "Game")?.submenu else { return }
             guard let screen = window.screen else { return }
@@ -31,11 +45,27 @@ func prepareWindowCapture(model: GameModel) {
                 .map { String(Int($0)) }.joined(separator: ",")
             let metadata = "\(window.windowNumber) \(region) \(screen.frame.contains(frame))\n"
             try? metadata.write(toFile: marker, atomically: true, encoding: .utf8)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                menu.popUp(positioning: nil, at: NSPoint(x: window.frame.minX + 220,
-                                                        y: window.frame.maxY), in: nil)
-            }
+            waitForGameCapture(menu: menu, frame: frame, marker: marker)
         }
     }
+}
+
+@MainActor
+private func waitForGameCapture(menu: NSMenu, frame: NSRect, marker: String) {
+    guard FileManager.default.fileExists(atPath: marker + ".open") else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            waitForGameCapture(menu: menu, frame: frame, marker: marker)
+        }
+        return
+    }
+
+    let observer = NotificationCenter.default.addObserver(
+        forName: NSMenu.didBeginTrackingNotification, object: menu, queue: .main
+    ) { _ in
+        FileManager.default.createFile(atPath: marker + ".tracking", contents: nil)
+    }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    // Keep the entire popup inside the window-only screenshot region.
+    menu.popUp(positioning: nil, at: NSPoint(x: frame.minX + 220, y: frame.maxY - 28), in: nil)
 }
 #endif
