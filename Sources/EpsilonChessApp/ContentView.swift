@@ -135,7 +135,8 @@ struct ContentView: View {
             #endif
         }
         #if os(macOS)
-        .focusedSceneValue(\.game, presentingDialog ? nil : gameContext)
+        .focusedSceneValue(\.boardModel, presentingDialog ? nil : model)
+        .focusedSceneValue(\.game, presentingDialog || model.promotionChoices != nil ? nil : gameContext)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -324,7 +325,7 @@ struct ContentView: View {
         showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
         showingEngineTournament || showingEngineGallery || showingFileExporter ||
-        model.promotionChoices != nil || importError != nil || exportError != nil
+        importError != nil || exportError != nil
     }
 
     private var gameContext: GameContext {

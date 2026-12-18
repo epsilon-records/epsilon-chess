@@ -1,6 +1,26 @@
 import ChessCore
 import SwiftUI
 
+/// Row offsets change on flips and camera motion. Focus follows the action.
+enum PromotionAction: Hashable {
+    case piece(PieceKind)
+    case cancel
+
+    @MainActor
+    func activate(on model: GameModel, for choice: GameModel.Promotion) {
+        guard model.promotionChoices?.id == choice.id else { return }
+        switch self {
+        case .piece(let kind): model.choosePromotion(kind, for: choice)
+        case .cancel: model.cancelPremove()
+        }
+    }
+
+    var kind: PieceKind? {
+        if case .piece(let kind) = self { return kind }
+        return nil
+    }
+}
+
 /// Queen over the destination, other pieces and Cancel extending toward the board interior.
 struct PromotionLayout {
     let cell: CGFloat
@@ -18,9 +38,15 @@ struct PromotionLayout {
                          y: min(max(y, side * 2.5), size - side * 2.5))
     }
 
-    var rows: [PieceKind?] {
-        let choices: [PieceKind?] = GameModel.Promotion.kinds.map { Optional($0) } + [nil]
+    var rows: [PromotionAction] {
+        let choices = GameModel.Promotion.kinds.map(PromotionAction.piece) + [.cancel]
         return opensUp ? Array(choices.reversed()) : choices
+    }
+
+    func stepping(from action: PromotionAction, by delta: Int) -> PromotionAction {
+        let actions = rows
+        guard let index = actions.firstIndex(of: action) else { return action }
+        return actions[(index + delta + actions.count) % actions.count]
     }
 }
 
@@ -28,8 +54,8 @@ struct PromotionPicker: View {
     let model: GameModel
     let choice: GameModel.Promotion
     let layout: PromotionLayout
-    @FocusState private var focusedRow: Int?
-    @AccessibilityFocusState private var spokenRow: Int?
+    @FocusState private var focusedRow: PromotionAction?
+    @AccessibilityFocusState private var spokenRow: PromotionAction?
 
     var body: some View {
         ZStack {
@@ -37,8 +63,8 @@ struct PromotionPicker: View {
                 .onTapGesture { cancel() }
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
-                ForEach(layout.rows.indices, id: \.self) { index in
-                    row(index)
+                ForEach(layout.rows, id: \.self) { action in
+                    row(action)
                 }
             }
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
@@ -49,9 +75,8 @@ struct PromotionPicker: View {
         .accessibilityLabel("Pawn promotion on \(Sq.name(choice.to))")
         .accessibilityAction(.escape) { cancel() }
         .onAppear {
-            let queen = layout.rows.firstIndex(of: .queen)
-            focusedRow = queen
-            spokenRow = queen
+            focusedRow = .piece(.queen)
+            spokenRow = .piece(.queen)
         }
         .onKeyPress(.upArrow) { step(-1) }
         .onKeyPress(.downArrow) { step(1) }
@@ -60,12 +85,12 @@ struct PromotionPicker: View {
         .onKeyPress(.escape) { cancel(); return .handled }
     }
 
-    private func row(_ index: Int) -> some View {
-        let kind = layout.rows[index]
+    private func row(_ action: PromotionAction) -> some View {
+        let kind = action.kind
         let label = kind.map { "Promote \(choice.color.name) pawn on \(Sq.name(choice.to)) to \($0.name)" }
             ?? "Cancel promotion"
         return Button {
-            activate(kind)
+            action.activate(on: model, for: choice)
         } label: {
             ZStack {
                 if let kind {
@@ -78,39 +103,33 @@ struct PromotionPicker: View {
             .frame(width: layout.cell, height: layout.cell)
             .contentShape(Rectangle())
             .overlay {
-                if focusedRow == index {
+                if focusedRow == action {
                     RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, lineWidth: 3)
                 }
             }
         }
         .buttonStyle(.plain)
         .focusable()
-        .focused($focusedRow, equals: index)
-        .accessibilityFocused($spokenRow, equals: index)
+        .focused($focusedRow, equals: action)
+        .accessibilityFocused($spokenRow, equals: action)
         .accessibilityLabel(Text(label))
         .help(Text(label))
         .keyboardShortcut(kind.map { KeyEquivalent(Character($0.sanLetter.lowercased())) } ?? .escape, modifiers: [])
     }
 
     private func step(_ delta: Int) -> KeyPress.Result {
-        guard let index = focusedRow else { return .ignored }
-        focusedRow = (index + delta + layout.rows.count) % layout.rows.count
+        guard let action = focusedRow else { return .ignored }
+        focusedRow = layout.stepping(from: action, by: delta)
         return .handled
     }
 
     private func activateFocused() -> KeyPress.Result {
-        guard let index = focusedRow else { return .ignored }
-        activate(layout.rows[index])
+        guard let action = focusedRow else { return .ignored }
+        action.activate(on: model, for: choice)
         return .handled
     }
 
-    private func activate(_ kind: PieceKind?) {
-        guard let kind else { cancel(); return }
-        model.choosePromotion(kind, for: choice)
-    }
-
     private func cancel() {
-        guard model.promotionChoices?.id == choice.id else { return }
-        model.cancelPremove()
+        PromotionAction.cancel.activate(on: model, for: choice)
     }
 }

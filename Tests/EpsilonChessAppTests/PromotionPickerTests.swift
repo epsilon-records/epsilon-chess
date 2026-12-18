@@ -10,10 +10,10 @@ final class PromotionPickerTests: XCTestCase {
                 for whiteBelow in [false, true] {
                     let square = try XCTUnwrap(BoardCoordinates.displayPosition(for: rank * 8 + file, whiteAtBottom: whiteBelow))
                     let layout = PromotionLayout(square: square, size: 320)
-                    let queen = try XCTUnwrap(layout.rows.firstIndex(of: .queen))
+                    let queen = try XCTUnwrap(layout.rows.firstIndex(of: .piece(.queen)))
                     XCTAssertEqual(layout.center.x, CGFloat(whiteBelow ? file : 7 - file) * 40 + 20)
                     XCTAssertEqual(layout.center.y + CGFloat(queen - 2) * 40, (rank == 7) == whiteBelow ? 20 : 300)
-                    XCTAssertEqual(Set(layout.rows.compactMap { $0 }), [.queen, .rook, .bishop, .knight])
+                    XCTAssertEqual(Set(layout.rows.compactMap { $0.kind }), [.queen, .rook, .bishop, .knight])
                     XCTAssertEqual(layout.rows.count, 5)
                     XCTAssertTrue((100...220).contains(layout.center.y))
                 }
@@ -28,6 +28,20 @@ final class PromotionPickerTests: XCTestCase {
             XCTAssertTrue((20...300).contains(layout.center.x))
             XCTAssertTrue((100...220).contains(layout.center.y))
         }
+    }
+
+    func testCameraMotionAndResizeReverseNavigationWithoutChangingActions() {
+        let square = BoardGridCoordinate(row: 0, column: 0)
+        let top = PromotionLayout(square: square, size: 320, projected: CGPoint(x: 80, y: 40))
+        let bottom = PromotionLayout(square: square, size: 480, projected: CGPoint(x: 370, y: 440))
+        XCTAssertEqual(top.center, CGPoint(x: 80, y: 120))
+        XCTAssertEqual(bottom.center, CGPoint(x: 370, y: 320))
+        XCTAssertEqual(bottom.rows, Array(top.rows.reversed()))
+        for action in top.rows {
+            XCTAssertEqual(top.stepping(from: action, by: 1), bottom.stepping(from: action, by: -1))
+        }
+        XCTAssertEqual(top.stepping(from: .piece(.queen), by: -1), .cancel)
+        XCTAssertEqual(bottom.stepping(from: .cancel, by: -1), .piece(.queen))
     }
 
     @MainActor

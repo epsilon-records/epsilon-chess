@@ -59,6 +59,7 @@ struct BoardView: View {
     @State private var noteDraft = ""
     @State private var projection = BoardProjection()
     @State private var keyboardSquare = 0
+    @AccessibilityFocusState private var spokenSquare: Int?
     @FocusState private var boardFocused: Bool
 
     private let settings = AppSettings.shared
@@ -124,6 +125,7 @@ struct BoardView: View {
                 } else {
                     SceneKitBoardView(
                         projection: projection,
+                        spokenSquare: $spokenSquare,
                         pieces: model.position.board,
                         whiteAtBottom: model.whiteAtBottom,
                         theme: settings.boardTheme,
@@ -192,15 +194,24 @@ struct BoardView: View {
                let square = BoardCoordinates.displayPosition(for: choice.to, whiteAtBottom: model.whiteAtBottom) {
                 GeometryReader { geo in
                     let size = min(geo.size.width, geo.size.height)
-                    let anchor = settings.boardPerspective == .flat ? nil : projection.center(square, size: size)
-                    PromotionPicker(model: model, choice: choice,
-                                    layout: PromotionLayout(square: square, size: size, projected: anchor))
-                        .id(choice.id)
-                        .onDisappear {
-                            keyboardSquare = choice.to
-                            boardFocused = true
-                        }
+                    let flat = settings.boardPerspective == .flat
+                    // SCNView can finish layout or move its camera after SwiftUI's update.
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flat)) { _ in
+                        let anchor = flat ? nil : projection.center(square, size: size)
+                        PromotionPicker(model: model, choice: choice,
+                                        layout: PromotionLayout(square: square, size: size, projected: anchor))
+                            .id(choice.id)
+                    }
                 }
+            }
+        }
+        .onChange(of: model.promotionChoices?.to) { previous, current in
+            if current != nil {
+                spokenSquare = nil
+            } else if let destination = previous {
+                keyboardSquare = destination
+                boardFocused = true
+                spokenSquare = destination
             }
         }
         .padding(2)
@@ -472,6 +483,7 @@ struct BoardView: View {
             .contentShape(Rectangle())
             .onTapGesture { activateSquare(s) }
             .accessibilityElement()
+            .accessibilityFocused($spokenSquare, equals: s)
             .accessibilityLabel(squareLabel(s))
             .accessibilityValue(squareValue(s, marks: marks))
             .accessibilityHint(squareHint(s, marks: marks))

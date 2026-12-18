@@ -17,7 +17,16 @@ private struct GameKey: FocusedValueKey {
     typealias Value = GameContext
 }
 
+private struct BoardModelKey: FocusedValueKey {
+    typealias Value = GameModel
+}
+
 extension FocusedValues {
+    var boardModel: GameModel? {
+        get { self[BoardModelKey.self] }
+        set { self[BoardModelKey.self] = newValue }
+    }
+
     var game: GameContext? {
         get { self[GameKey.self] }
         set { self[GameKey.self] = newValue }
@@ -39,6 +48,7 @@ struct NewGameChoices: View {
 
 @MainActor
 struct GameCommands: Commands {
+    @FocusedValue(\.boardModel) private var boardModel
     @FocusedValue(\.game) private var game
     @Bindable private var settings = AppSettings.shared
     private var model: GameModel? { game?.model }
@@ -81,12 +91,12 @@ struct GameCommands: Commands {
             Button("Engine Gallery…") { game?.present(.gallery) }.disabled(game == nil)
         }
         CommandGroup(after: .toolbar) {
-            Button("Flip Board") { model?.flipped.toggle() }
+            Button("Flip Board") { boardModel?.flipped.toggle() }
                 .keyboardShortcut("f", modifiers: [.command, .option])
-                .disabled(game == nil)
+                .disabled(boardModel == nil)
             Picker("Board Perspective", selection: $settings.boardPerspective) {
                 ForEach(BoardPerspective.allCases) { mode in Text(mode.name).tag(mode) }
-            }.pickerStyle(.menu).disabled(game == nil)
+            }.pickerStyle(.menu).disabled(boardModel == nil)
         }
         CommandMenu("Analysis") {
             Button("Hint") { model?.requestHint() }

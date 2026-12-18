@@ -29,6 +29,7 @@ final class BoardProjection {
 /// A lightweight SceneKit board. SceneKit supplies real geometry and native orbit/zoom controls.
 struct SceneKitBoardView: View {
     let projection: BoardProjection
+    let spokenSquare: AccessibilityFocusState<Int?>.Binding
     let pieces: [Piece?]
     let whiteAtBottom: Bool
     let theme: BoardTheme
@@ -61,6 +62,7 @@ struct SceneKitBoardView: View {
                             let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
                             let badge = square == overlays.badgeSquare ? overlays.badge : nil
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
+                                .accessibilityFocused(spokenSquare, equals: square)
                                 .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? ""))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }

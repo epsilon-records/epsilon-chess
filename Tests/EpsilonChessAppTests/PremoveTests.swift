@@ -143,6 +143,96 @@ final class PremoveTests: XCTestCase {
     }
 
     @MainActor
+    func testFlipPreservesEveryActionIncludingCancelAcrossPremoveReply() async throws {
+        for flipped in [false, true] {
+            for beforeReply in [false, true] {
+                try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+                    model.flipped = flipped
+                    let finish = try XCTUnwrap(replies().first)
+                    if !beforeReply { finish(try decision("e1f1", in: model)) }
+                    let to = Sq.parse("b1")!
+                    let square = try XCTUnwrap(BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
+                    let initial = PromotionLayout(square: square, size: 320)
+                    for action in initial.rows {
+                        model.tap(Sq.parse("b2")!)
+                        model.tap(to)
+                        let choice = try XCTUnwrap(model.promotionChoices)
+                        XCTAssertEqual(choice.isPremove, beforeReply)
+                        model.flipped.toggle()
+                        let reversed = try XCTUnwrap(BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
+                        let layout = PromotionLayout(square: reversed, size: 320)
+                        XCTAssertEqual(layout.rows, Array(initial.rows.reversed()))
+                        XCTAssertFalse(model.canOfferDraw)
+                        XCTAssertNil(model.beginDrawOffer())
+                        AppSettings.shared.confirmMove = true
+                        action.activate(on: model, for: choice)
+                        XCTAssertNil(model.promotionChoices)
+                        XCTAssertEqual((beforeReply ? model.premove : model.pendingMove)?.promotion, action.kind)
+                        XCTAssertEqual(model.record.moves.count, beforeReply ? 0 : 1)
+                        model.cancelPremove()
+                        model.cancelPendingMove()
+                        model.flipped.toggle()
+                    }
+                    if beforeReply { finish(try decision("e1f1", in: model)) }
+                    XCTAssertTrue(model.canOfferDraw)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testDelayedOfferCannotAdjudicatePromotionOrClearNewOffer() async throws {
+        try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+            let white = try XCTUnwrap(replies().first)
+            white(try decision("e1f1", in: model))
+            let old = try XCTUnwrap(model.beginDrawOffer())
+            XCTAssertTrue(model.isConsideringDraw)
+            model.tap(Sq.parse("b2")!)
+            model.tap(Sq.parse("b1")!)
+            let choice = try XCTUnwrap(model.promotionChoices)
+            model.choosePromotion(.rook, for: choice)
+            XCTAssertFalse(model.isConsideringDraw)
+            XCTAssertEqual(model.record.moves.last?.uci, "b2b1r")
+            let reply = try XCTUnwrap(replies().last)
+            reply(try decision("f1g2", in: model))
+            let current = try XCTUnwrap(model.beginDrawOffer())
+            old(true)
+            old(false)
+            XCTAssertTrue(model.isConsideringDraw)
+            XCTAssertNil(model.drawOfferReply)
+            XCTAssertNil(model.result)
+            current(false)
+            XCTAssertFalse(model.isConsideringDraw)
+            XCTAssertNotNil(model.drawOfferReply)
+            XCTAssertFalse(model.canOfferDraw)
+            current(true)
+            XCTAssertNil(model.result)
+        }
+    }
+
+    @MainActor
+    func testAcceptedOfferDismissesUncommittedPromotionAndResignationInvalidatesReply() async throws {
+        for resign in [false, true] {
+            try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+                let white = try XCTUnwrap(replies().first)
+                white(try decision("e1f1", in: model))
+                let finish = try XCTUnwrap(model.beginDrawOffer())
+                model.tap(Sq.parse("b2")!)
+                model.tap(Sq.parse("b1")!)
+                let choice = try XCTUnwrap(model.promotionChoices)
+                if resign { model.resign() }
+                finish(true)
+                XCTAssertFalse(model.isConsideringDraw)
+                XCTAssertNil(model.promotionChoices)
+                XCTAssertNotNil(model.result)
+                XCTAssertEqual(model.result?.winner, resign ? PieceColor.white : nil)
+                model.choosePromotion(.queen, for: choice)
+                XCTAssertEqual(model.record.moves.count, 1)
+            }
+        }
+    }
+
+    @MainActor
     func testCancellationAndFailedReply() async throws {
         try withGame(Position.startFEN) { model, replies in
             model.tap(Sq.parse("e7")!)
