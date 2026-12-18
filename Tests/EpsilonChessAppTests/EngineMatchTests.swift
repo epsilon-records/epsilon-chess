@@ -93,15 +93,40 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    private func useUntimedPreference() -> () -> Void {
+        // The singleton reads defaults on first access. Snapshot both before
+        // changing either, including the distinction between absent and empty.
+        let settings = AppSettings.shared
+        let code = settings.timeControlCode
+        let stored = UserDefaults.standard.object(forKey: "timeControl")
+        settings.timeControl = nil
+        return {
+            settings.timeControlCode = code
+            UserDefaults.standard.set(stored, forKey: "timeControl")
+        }
+    }
+
+    @MainActor
+    func testUntimedPreferenceRestoresExistingClock() {
+        let restoreOriginal = useUntimedPreference()
+        defer { restoreOriginal() }
+        AppSettings.shared.timeControlCode = "5+0"
+        let restoreTimed = useUntimedPreference()
+        XCTAssertNil(AppSettings.shared.timeControl)
+        restoreTimed()
+        XCTAssertEqual(AppSettings.shared.timeControlCode, "5+0")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "timeControl"), "5+0")
+    }
+
+    @MainActor
     func testSelfPlayLifecycleAndNativeRecheck() async throws {
         let defaults = UserDefaults.standard
-        let keys = [SelfPlayLessons.key, "engineMatchSettings.v1", "engineMatchReports.v1", "timeControl"]
-        let savedClock = AppSettings.shared.timeControlCode
+        let keys = [SelfPlayLessons.key, "engineMatchSettings.v1", "engineMatchReports.v1"]
+        let restoreClock = useUntimedPreference()
         let saved = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
-        AppSettings.shared.timeControl = nil
         defer {
-            AppSettings.shared.timeControlCode = savedClock
+            restoreClock()
             for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
         }
 
@@ -210,13 +235,12 @@ final class EngineMatchTests: XCTestCase {
             "engineMatchReports.v1",
             "archivedGames.v1",
             "boardAnnotations.v1",
-            "timeControl",
         ]
+        let restoreClock = useUntimedPreference()
         let savedDefaults = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
 
         let settings = AppSettings.shared
-        let savedClock = settings.timeControlCode
         let savedSettings = (
             settings.playingStyle,
             settings.soundsEnabled,
@@ -234,14 +258,13 @@ final class EngineMatchTests: XCTestCase {
                 settings.engineChoice,
                 settings.useOpeningBook
             ) = savedSettings
-            settings.timeControlCode = savedClock
+            restoreClock()
             for (key, value) in zip(keys, savedDefaults) {
                 defaults.set(value, forKey: key)
             }
         }
 
         // Preserve production defaults while keeping real native self-play bounded in CI.
-        settings.timeControl = nil
         settings.playingStyle = .beginnerFriendly
         settings.soundsEnabled = false
         settings.liveQuality = false
