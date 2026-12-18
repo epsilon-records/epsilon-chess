@@ -98,6 +98,10 @@ struct ContentView: View {
                     .padding(.vertical, 6)
                     .padding(.trailing, 6)
             }
+            .onChange(of: model.result == nil && !model.isReviewing, initial: true) { _, playing in
+                GameAudio.shared.gameVisible = playing
+            }
+            .onDisappear { GameAudio.shared.gameVisible = false }
             #else
             if horizontalSizeClass == .regular {
                 HStack(alignment: .top, spacing: 8) {
@@ -801,10 +805,15 @@ struct MoveList: View {
     private func moveButton(_ ply: Int) -> some View {
         let quality = qualities[ply]
         let san = sanMoves[ply - 1]
-        return Button(san + (quality.map { " " + $0.symbol } ?? "")) { onSelect(ply) }
-            .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
-            .help(quality?.explanation ?? san)
-            .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
+        return Button { onSelect(ply) } label: {
+            HStack(spacing: 3) {
+                Text(san)
+                if let quality { QualityBadge(label: quality.label, diameter: 18) }
+            }
+        }
+        .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
+        .help(quality?.explanation ?? san)
+        .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
     }
     let currentPly: Int
     let isReviewing: Bool
@@ -818,6 +827,7 @@ struct MoveList: View {
                 Spacer()
                 Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
             }
+            MoveLegendView()
             HStack(spacing: 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command])

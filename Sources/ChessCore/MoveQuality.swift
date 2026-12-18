@@ -4,7 +4,9 @@ public struct MoveQuality: Decodable, Equatable, Sendable {
     public let label: String
     public let loss: Int?
 
-    public var symbol: String {
+    public var symbol: String { Self.symbol(for: label) }
+
+    public static func symbol(for label: String) -> String {
         switch label {
         case "Book": return "▤"
         case "Brilliant": return "!!"

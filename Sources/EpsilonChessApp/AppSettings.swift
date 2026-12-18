@@ -195,6 +195,9 @@ final class AppSettings {
     }
 
     func restoreDefaults() {
+        #if os(macOS)
+        GameAudio.shared.preferences = GameAudioPreferences()
+        #endif
         for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
                     "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)

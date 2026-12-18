@@ -171,9 +171,14 @@ final class GameModel {
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.stop()
+            reactions = ReactionHistory()
             #endif
         }
     }
+    #if os(macOS)
+    @ObservationIgnored private var reactions = ReactionHistory()
+    @ObservationIgnored var playReaction: @MainActor (GameTrack) -> Void = { GameAudio.shared.react($0) }
+    #endif
     private var qualityHistory = QualityHistory()
     @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
 
@@ -188,6 +193,9 @@ final class GameModel {
     var displayedQuality: MoveQuality? { qualities[reviewPly ?? record.moves.count] }
 
     private func rewindQuality(to ply: Int) {
+        #if os(macOS)
+        reactions.cancel()
+        #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
             qualityTasks.removeValue(forKey: key)?.cancel()
         }
@@ -201,6 +209,9 @@ final class GameModel {
             for task in qualityTasks.values { task.cancel() }
             qualityTasks.removeAll()
             qualityHistory.cancelPending()
+            #if os(macOS)
+            reactions.cancel()
+            #endif
         }
     }
 
@@ -211,7 +222,11 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int) {
+    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+        #if os(macOS)
+        // Remember the attempt even when evaluations are disabled or later cancelled.
+        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci) : nil
+        #endif
         guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
@@ -219,6 +234,13 @@ final class GameModel {
             guard let self, !Task.isCancelled else { return }
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
+            #if os(macOS)
+            if let reaction, self.record.moves.count == ply, let accepted = self.qualities[ply],
+               let track = self.reactions.consume(ticket: reaction, classification: accepted.label,
+                                                  competitive: self.competitive, reviewing: self.isReviewing) {
+                self.playReaction(track)
+            }
+            #endif
         }
     }
 
@@ -646,6 +668,7 @@ final class GameModel {
         premove = nil
         #if os(macOS)
         commentary.invalidate()
+        reactions.cancel()
         #endif
         reviewPly = target
         reviewedPosition = historical
@@ -831,7 +854,7 @@ final class GameModel {
             commentary.call(before: positionBefore, move: move, speaker: speaker)
         }
         #endif
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
