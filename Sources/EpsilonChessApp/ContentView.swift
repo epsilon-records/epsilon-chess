@@ -631,7 +631,7 @@ struct SidePanel: View {
                     }
                     if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
                         DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
-                    } else if AppSettings.shared.showExplanations {
+                    } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
