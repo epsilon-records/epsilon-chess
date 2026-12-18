@@ -1510,7 +1510,7 @@ final class GameModel {
         let id = thinkingID
         let start = position
 
-        if requestReply == nil, !isEngineMatchRunning, settings.learnOpeningMoves,
+        if requestReply == nil, !isEngineMatchRunning, settings.engineChoice != .neural, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(
@@ -1573,7 +1573,8 @@ final class GameModel {
                 }
                 return
             }
-            guard self.commit(decision.move, speaker: nativeReply ? .epsilon(decision) : .external) else { self.cancelPremove(); return }
+            let speaker: MoveSpeaker = (nativeReply || decision.source == .neural) ? .epsilon(decision) : .external
+            guard self.commit(decision.move, speaker: speaker) else { self.cancelPremove(); return }
             self.lastDecision = decision
             self.hint = nil
             if self.isEngineMatchRunning {

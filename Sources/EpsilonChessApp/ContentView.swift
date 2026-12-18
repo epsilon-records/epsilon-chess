@@ -630,7 +630,7 @@ struct SidePanel: View {
                         DecisionView(title: "Your best move", decision: hint)
                     }
                     if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
-                        DecisionView(title: "Engine reasoning · \(decision.san)", decision: decision)
+                        DecisionView(title: decision.source == .neural ? "Neural search · \(decision.san)" : "Engine reasoning · \(decision.san)", decision: decision)
                     } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)

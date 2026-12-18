@@ -3,11 +3,13 @@ on:
   pull_request:
     paths:
       - 'training/**'
+      - 'neural/**'
       - '.github/workflows/training.yml'
   push:
     branches: [main]
     paths:
       - 'training/**'
+      - 'neural/**'
       - '.github/workflows/training.yml'
 
 permissions:
@@ -19,6 +21,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Check classical isolation and replay the neural pilot
+        run: |
+          /usr/bin/python3 scripts/test_classical_audit.py
+          cargo test --manifest-path neural/Cargo.toml --locked -j1 -- --test-threads=1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'

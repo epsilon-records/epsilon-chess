@@ -2,6 +2,11 @@
 import Darwin
 import Foundation
 
+/// UCI mate distances are signed from the perspective of the player to move.
+package func uciMateDescription(_ moves: Int32) -> String {
+    moves < 0 ? "mated in \(moves.magnitude)" : "mate in \(moves)"
+}
+
 public struct UCIConsensusEngine: Sendable {
     public let id: String
     public let executable: URL
@@ -127,7 +132,7 @@ private extension UCIConsensusEngine {
                       let value = Int32(words[index + 2]) else { continue }
                 switch words[index + 1] {
                 case "cp": score = String(Double(value) / 100)
-                case "mate": score = "mate in \(value)"
+                case "mate": score = uciMateDescription(value)
                 default: break
                 }
             }
