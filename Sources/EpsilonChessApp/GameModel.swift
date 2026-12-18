@@ -13,6 +13,7 @@ private struct SavedGame: Codable {
     let blackSeconds: Double?
     let startFEN: String?
     let isLocalTwoPlayer: Bool?
+    let pgnAnnotations: [Int: [String]]?
 }
 
 struct ArchivedGame: Codable, Identifiable, Sendable {
@@ -327,6 +328,7 @@ final class GameModel {
             guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
                   restored.play(move) else { return }
         }
+        if let annotations = saved.pgnAnnotations { restored.restorePGNAnnotations(annotations) }
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -371,7 +373,8 @@ final class GameModel {
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
-            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer
+            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
+            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
@@ -386,15 +389,28 @@ final class GameModel {
         let id = isEngineMatchRunning ? matchGameID : [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
         var entries = archivedGames
         // Identical moves can have different recorded winners or resigning sides.
-        let archiveID = result.kind == "recorded" || result.kind == "resignation"
+        var archiveID = result.kind == "recorded" || result.kind == "resignation"
             ? id + "|" + (result.winner?.name ?? "Draw") : id
-        guard !entries.contains(where: { $0.id == archiveID }) else { return true }
+        let pgn = annotatedPGN
+        if isEngineMatchRunning {
+            guard !entries.contains(where: { $0.id == archiveID }) else { return true }
+        } else {
+            // Compare canonical movetext, including annotations but excluding the
+            // generated Date header. Keep the original ID for the first copy.
+            let prefix = archiveID + "|variant:"
+            let variants = entries.filter { $0.id == archiveID || $0.id.hasPrefix(prefix) }
+            let body = pgn.components(separatedBy: "\n\n").dropFirst()
+            if variants.contains(where: { $0.pgn.components(separatedBy: "\n\n").dropFirst() == body }) {
+                return true
+            }
+            if !variants.isEmpty { archiveID = prefix + UUID().uuidString }
+        }
         let entry = ArchivedGame(
             id: archiveID,
             playedAt: Date(),
             result: result.description,
             timeControl: timeControl?.label,
-            pgn: annotatedPGN,
+            pgn: pgn,
             engineMatch: isEngineMatchRunning
         )
         entries.insert(entry, at: 0)

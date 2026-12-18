@@ -34,7 +34,7 @@ final class GameImportTests: XCTestCase {
         let model = GameModel(competitive: false, record: active, human: .white) { _ in }
         model.reviewMove(1)
         let before = model.position.fen
-        let invalid: [String?] = [nil, "", " \r\n", "{only}", "1.", "1. e4 e4", "[FEN \"bad\"]\n*",
+        let invalid: [String?] = [nil, "", " \r\n", "{only}", "1.", "1. e4 e4", "1.e4 ep", "1.e4 1.d5", "[FEN \"bad\"]\n*",
                                   "1. e4 {unfinished", "1. e4 (1. d4", "1. e4 * garbage",
                                   "[Result \"1-0\"]\n1. e4 0-1", "1. f3 e5 2. g4 Qh4# 1-0",
                                   "1. e4 1-0\n[Event \"Next\"]", "1.e4 1...", "1. e4 e5 2. *",
@@ -84,6 +84,69 @@ final class GameImportTests: XCTestCase {
         })
         XCTAssertTrue(model.isLocalTwoPlayer)
         XCTAssertTrue(model.record.moves.isEmpty)
+    }
+
+    @MainActor
+    func testSavedGameRestoresAnnotationsAndReadsOlderSnapshots() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["savedCurrentGame", "interruptedMatch.v1", "boardAnnotations.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let model = GameModel(competitive: false)
+        try model.importPGN(read: { "1.e4! {note} e5 *" }, confirm: { true })
+        let snapshot = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
+        for invalid in ["1.e4 ep", "1.e4 1.d5"] {
+            XCTAssertThrowsError(try model.importPGN(read: { invalid }, confirm: {
+                XCTFail("Invalid PGN must not prompt"); return true
+            }))
+            XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), snapshot)
+        }
+        let restored = GameModel(competitive: false)
+        XCTAssertEqual(restored.record.sanMoves, ["e4", "e5"])
+        XCTAssertTrue(restored.annotatedPGN.contains("1. e4 $1 {note} e5 *"))
+        XCTAssertEqual(try PGNImporter.importGame(restored.annotatedPGN).game.pgnAnnotations,
+                       model.record.pgnAnnotations)
+
+        for version in [1, 2] {
+            let old = #"{"version":\#(version),"humanColor":0,"moves":["e2e4","e7e5"]}"#
+            defaults.set(Data(old.utf8), forKey: "savedCurrentGame")
+            let legacy = GameModel(competitive: false)
+            XCTAssertEqual(legacy.record.sanMoves, ["e4", "e5"])
+            XCTAssertTrue(legacy.record.pgnAnnotations.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testLibraryKeepsDistinctNotesAndGlyphsButDeduplicatesReimports() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1", "boardAnnotations.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let variants = ["1.e4! {first} e5 1-0", "1.e4! {second} e5 1-0", "1.e4? {second} e5 1-0"]
+        for _ in 0..<2 {
+            let model = GameModel(competitive: false)
+            for source in variants {
+                try model.importPGN(read: { source }, confirm: { true })
+            }
+        }
+        let reopened = GameModel(competitive: false)
+        XCTAssertEqual(reopened.archivedGames.count, variants.count)
+        XCTAssertEqual(Set(reopened.archivedGames.map(\.id)).count, variants.count)
+        var notes = Set<String>()
+        for entry in reopened.archivedGames {
+            reopened.loadArchivedGame(entry)
+            notes.insert(reopened.record.pgnAnnotations[1]?.joined(separator: " ") ?? "")
+            let exported = reopened.annotatedPGN
+            try reopened.importPGN(read: { exported }, confirm: { true })
+        }
+        XCTAssertEqual(notes, Set(["$1 {first}", "$1 {second}", "$2 {second}"]))
+        XCTAssertEqual(reopened.archivedGames.count, variants.count)
     }
 
     @MainActor

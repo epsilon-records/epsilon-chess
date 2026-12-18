@@ -60,7 +60,15 @@ public enum PGNImporter {
                 .replacingOccurrences(of: "\\\\", with: "\\")
             body = body.drop(while: { !$0.isNewline })
         }
-        let line = try MainLine(body)
+        let start: Position
+        if let fen = headers["FEN"] {
+            guard let position = Position(importFEN: fen) else { throw PGNImportError.invalidFEN }
+            start = position
+        } else {
+            start = .start
+        }
+
+        let line = try MainLine(body, start: start)
         let sanTokens = line.moves
         let resultToken = line.score ?? headers["Result"] ?? "*"
         guard scores.contains(resultToken), headers["Result"].map({ $0 == resultToken }) ?? true else {
@@ -68,14 +76,6 @@ public enum PGNImporter {
         }
         guard !sanTokens.isEmpty || line.score != nil || headers["FEN"] != nil else {
             throw PGNImportError.emptyGame
-        }
-
-        let start: Position
-        if let fen = headers["FEN"] {
-            guard let position = Position(importFEN: fen) else { throw PGNImportError.invalidFEN }
-            start = position
-        } else {
-            start = .start
         }
 
         var game = GameRecord(start: start)
@@ -104,6 +104,15 @@ public enum PGNImporter {
             uciMoves.append(move.uci)
         }
 
+        // The marker is optional, but when supplied the preceding legal move
+        // must actually have captured en passant.
+        for index in line.enPassant {
+            guard let before = game.position(atPly: index),
+                  before.legalMoves().contains(where: { $0.isEnPassant && $0.uci == game.moves[index].uci }) else {
+                throw PGNImportError.malformedMovetext
+            }
+        }
+
         let explicit = headers["EpsilonAdjudication"]
         let legacy = archivedAdjudication.flatMap { GameResult.pgnAdjudications.contains($0) ? $0 : nil }
         if game.result == nil, resultToken != "*" {
@@ -115,7 +124,7 @@ public enum PGNImporter {
             case "drawAgreed": game.agreeDraw()
             case "timeForfeit", "timeoutWithInsufficientMaterial":
                 game.flagFell(winner?.opposite ?? game.current.sideToMove)
-            case nil: game.recordScore(winner: winner)
+            case nil: try game.recordScore(resultToken)
             default: throw PGNImportError.invalidHeader("EpsilonAdjudication")
             }
         }
@@ -133,16 +142,19 @@ public enum PGNImporter {
     private static func normalizeSAN(_ san: String) -> String {
         var value = san
         while let last = value.last, "+#!?".contains(last) { value.removeLast() }
-        return value.replacingOccurrences(of: "e.p.", with: "")
+        return value
     }
 
     private struct MainLine {
         var moves: [String] = []
         var annotations: [Int: [String]] = [:]
         var score: String?
+        var enPassant: Set<Int> = []
+        private let initialPly: Int
         private var expectsMove = false
 
-        init(_ text: Substring) throws {
+        init(_ text: Substring, start: Position) throws {
+            initialPly = (start.fullmoveNumber - 1) * 2 + (start.sideToMove == .black ? 1 : 0)
             var rest = text
             var depth = 0
             while let first = rest.popFirst() {
@@ -177,8 +189,8 @@ public enum PGNImporter {
             if raw.first == "$" {
                 let digits = raw.dropFirst()
                 guard !moves.isEmpty, !expectsMove, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
-                      UInt8(digits) != nil else { throw PGNImportError.malformedMovetext }
-                annotations[moves.count, default: []].append(raw)
+                      let glyph = UInt8(digits) else { throw PGNImportError.malformedMovetext }
+                annotations[moves.count, default: []].append("$\(glyph)")
                 return
             }
             if PGNImporter.scores.contains(raw) {
@@ -187,7 +199,9 @@ public enum PGNImporter {
                 return
             }
             if raw == "e.p." || raw == "ep" {
-                guard !moves.isEmpty, !expectsMove else { throw PGNImportError.malformedMovetext }
+                guard !moves.isEmpty, !expectsMove, enPassant.insert(moves.count - 1).inserted else {
+                    throw PGNImportError.malformedMovetext
+                }
                 return
             }
             var token = raw[...]
@@ -196,7 +210,10 @@ public enum PGNImporter {
                 guard !expectsMove, let n = Int(number), n > 0 else { throw PGNImportError.malformedMovetext }
                 token = token.dropFirst(number.count)
                 let dots = token.prefix { $0 == "." }.count
-                guard dots == 1 || dots == 3 else { throw PGNImportError.malformedMovetext }
+                let ply = initialPly + moves.count
+                guard n == ply / 2 + 1, dots == (ply.isMultiple(of: 2) ? 1 : 3) else {
+                    throw PGNImportError.malformedMovetext
+                }
                 token = token.dropFirst(dots)
                 expectsMove = true
                 if token.isEmpty { return }
@@ -210,6 +227,10 @@ public enum PGNImporter {
                 if token.isEmpty && (moves.isEmpty || expectsMove) { throw PGNImportError.malformedMovetext }
                 annotations[moves.count + (token.isEmpty ? 0 : 1), default: []].append("$\(index + 1)")
                 if token.isEmpty { return }
+            }
+            if token.hasSuffix("e.p.") {
+                token = token.dropLast(4)
+                enPassant.insert(moves.count)
             }
             moves.append(String(token).replacingOccurrences(of: "0-0-0", with: "O-O-O")
                 .replacingOccurrences(of: "0-0", with: "O-O"))

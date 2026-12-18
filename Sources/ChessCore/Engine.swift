@@ -94,7 +94,7 @@ private func move(uci: String) -> Move? {
 public struct Position: Sendable {
     public let fen: String
     /// Static Procedure context for this board. Absent for finished games.
-    public private(set) var positionExplanation: String?
+    public let positionExplanation: String?
     public let board: [Piece?]
     public let sideToMove: PieceColor
     public let isInCheck: Bool
@@ -105,12 +105,7 @@ public struct Position: Sendable {
     /// The game so far as a UCI position command body ("fen … moves …"), so the engine
     /// sees repetitions.
     public let command: String
-    private var legal: [(move: Move, san: String)]
-
-    fileprivate mutating func finishRecordedGame() {
-        legal = []
-        positionExplanation = nil
-    }
+    private let legal: [(move: Move, san: String)]
 
     fileprivate init(_ s: StateJSON) {
         fen = s.fen
@@ -197,7 +192,23 @@ public struct GameRecord: Sendable {
     public private(set) var opening: Opening?
 
     // Only validated main-line comments and annotation glyphs, indexed by ply.
-    var pgnAnnotations: [Int: [String]] = [:]
+    public internal(set) var pgnAnnotations: [Int: [String]] = [:]
+
+    /// Attach saved comments and numeric glyphs only after the native replay.
+    /// Invalid metadata must never inject movetext or invalidate a saved game.
+    public mutating func restorePGNAnnotations(_ saved: [Int: [String]]) {
+        for (ply, tokens) in saved where (0...moves.count).contains(ply) {
+            let valid = tokens.filter { token in
+                if token.first == "$" {
+                    guard ply > 0, let value = UInt8(token.dropFirst()) else { return false }
+                    return token == "$\(value)"
+                }
+                return token.first == "{" && token.last == "}" &&
+                    !token.dropFirst().dropLast().contains(where: { $0 == "{" || $0 == "}" })
+            }
+            if !valid.isEmpty { pgnAnnotations[ply] = valid }
+        }
+    }
 
     public init(start: Position = .start) {
         handle = GameHandle(fen: start.fen) ?? GameHandle(fen: Position.startFEN)!
@@ -273,18 +284,14 @@ public struct GameRecord: Sendable {
 
     /// Takes back the last move, or first a resignation, agreed draw or flag fall.
     public mutating func undo() {
-        // A PGN score without a cause has no corresponding native adjudication.
-        if adjudication?.kind != "recorded" { ec_game_undo(handle.pointer) }
+        ec_game_undo(handle.pointer)
         refresh()
         pgnAnnotations = pgnAnnotations.filter { $0.key <= moves.count }
     }
 
-    mutating func recordScore(winner: PieceColor?) {
-        guard result == nil else { return }
-        current.finishRecordedGame()
-        result = GameResult(kind: "recorded", winner: winner,
-                            description: winner.map { "\($0.name) wins." } ?? "Draw.")
-        adjudication = result
+    mutating func recordScore(_ score: String) throws {
+        guard ec_game_record_score(handle.pointer, score) else { throw PGNImportError.invalidHeader("Result") }
+        refresh()
     }
 }
 

@@ -16,6 +16,8 @@ pub enum GameResult {
     TimeForfeit { winner: usize },
     /// A flag fell, but the other side cannot checkmate.
     TimeoutWithInsufficientMaterial,
+    /// Imported score with no known cause. None means a draw.
+    Recorded { winner: Option<usize> },
 }
 
 impl GameResult {
@@ -30,12 +32,14 @@ impl GameResult {
             GameResult::DrawAgreed => "drawAgreed",
             GameResult::TimeForfeit { .. } => "timeForfeit",
             GameResult::TimeoutWithInsufficientMaterial => "timeoutWithInsufficientMaterial",
+            GameResult::Recorded { .. } => "recorded",
         }
     }
 
     pub fn winner(self) -> Option<usize> {
         match self {
             GameResult::Checkmate { winner } | GameResult::Resignation { winner } | GameResult::TimeForfeit { winner } => Some(winner),
+            GameResult::Recorded { winner } => winner,
             _ => None,
         }
     }
@@ -51,6 +55,8 @@ impl GameResult {
                 format!("{} resigns. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
             }
             GameResult::DrawAgreed => "Draw by agreement.".into(),
+            GameResult::Recorded { winner: Some(side) } => format!("{} wins.", COLOR_NAMES[side]),
+            GameResult::Recorded { winner: None } => "Draw.".into(),
             GameResult::TimeForfeit { winner } => {
                 format!("{} lost on time. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
             }
@@ -106,6 +112,21 @@ impl Game {
             Some(m) => self.play(m),
             None => false,
         }
+    }
+
+    /// Record a PGN score without inferring a resignation, agreement or flag.
+    pub fn record_score(&mut self, score: &str) -> bool {
+        if self.result().is_some() {
+            return false;
+        }
+        let winner = match score {
+            "1-0" => Some(WHITE),
+            "0-1" => Some(BLACK),
+            "1/2-1/2" => None,
+            _ => return false,
+        };
+        self.adjudication = Some(GameResult::Recorded { winner });
+        true
     }
 
     pub fn resign(&mut self, color: usize) {

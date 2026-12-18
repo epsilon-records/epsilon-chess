@@ -71,7 +71,10 @@ public extension GameRecord {
             }
         }
         for (index, san) in sanMoves.enumerated() {
-            if index.isMultiple(of: 2) { tokens.append("\(index / 2 + 1).") }
+            let ply = index + (start.sideToMove == .black ? 1 : 0)
+            let number = start.fullmoveNumber + ply / 2
+            if ply.isMultiple(of: 2) { tokens.append("\(number).") }
+            else if index == 0 { tokens.append("\(number)...") }
             tokens.append(san)
             tokens += pgnAnnotations[index + 1] ?? []
             for variation in variations where variation.startingPly == index ||

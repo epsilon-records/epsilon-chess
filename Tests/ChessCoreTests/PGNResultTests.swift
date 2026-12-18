@@ -50,6 +50,42 @@ final class PGNResultTests: XCTestCase {
         XCTAssertEqual(try PGNImporter.importGame(pgn).game.pgnAnnotations, game.pgnAnnotations)
     }
 
+    func testRestoreRejectsInvalidSavedAnnotations() throws {
+        var game = try PGNImporter.importGame("1.e4 *").game
+        game.restorePGNAnnotations([0: ["$1"], 1: ["{safe}", "{bad} 0-1 {x}", "$256", "$2"], 3: ["{absent}"]])
+        XCTAssertEqual(game.pgnAnnotations, [1: ["{safe}", "$2"]])
+        XCTAssertEqual(try PGNImporter.importGame(game.exportPGN()).game.sanMoves, ["e4"])
+    }
+
+    func testMoveNumbersFollowStartingColorAndFullMove() throws {
+        for invalid in ["1.e4 1.d5", "1...e4", "1.e4 2...e5", "1.e4 e5 3.Nf3"] {
+            XCTAssertThrowsError(try PGNImporter.importGame(invalid), invalid)
+        }
+        let standard = try PGNImporter.importGame("1.e4 1...d5 2. exd5 *")
+        XCTAssertEqual(standard.game.sanMoves, ["e4", "d5", "exd5"])
+        let black = "[FEN \"4k3/8/8/8/8/8/4P3/4K3 b - - 0 7\"]\n"
+        XCTAssertThrowsError(try PGNImporter.importGame(black + "7.Kd7 *"))
+        XCTAssertThrowsError(try PGNImporter.importGame(black + "1...Kd7 *"))
+        let game = try PGNImporter.importGame(black + "7...Kd7 8.e4 *").game
+        XCTAssertTrue(game.exportPGN().contains("7... Kd7 8. e4 *"))
+        XCTAssertEqual(try PGNImporter.importGame(game.exportPGN()).game.current.fen, game.current.fen)
+        let white = "[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 12\"]\n"
+        XCTAssertTrue(try PGNImporter.importGame(white + "12.e4 *").game.exportPGN().contains("12. e4 *"))
+    }
+
+    func testEnPassantMarkerRequiresActualEnPassant() throws {
+        for invalid in ["1.e4 ep", "1.e4 e.p.", "1.e4e.p.", "1.e4 d5 2.exd5 ep"] {
+            XCTAssertThrowsError(try PGNImporter.importGame(invalid), invalid)
+        }
+        let moves = "1.e4 a6 2.e5 d5 3.exd6"
+        let unmarked = try PGNImporter.importGame(moves + " *").game
+        for marker in [" ep", " e.p.", "e.p."] {
+            let marked = try PGNImporter.importGame(moves + marker + " *").game
+            XCTAssertEqual(marked.current.fen, unmarked.current.fen)
+        }
+        XCTAssertThrowsError(try PGNImporter.importGame(moves + " ep ep"))
+    }
+
     func testClocksAreValidatedBeforeNativeDefaults() throws {
         let board = "4k3/8/8/8/8/8/4P3/4K3 w - - "
         for clocks in ["-1 1", "xx 1", "0 0", "1 -2", "0 +1", "65536 1", "0 65536", "0 1 extra"] {
