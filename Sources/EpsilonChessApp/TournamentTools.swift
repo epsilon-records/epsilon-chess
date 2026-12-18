@@ -12,17 +12,26 @@ struct TournamentSelection {
         boundary = nil
     }
 
-    init?(_ relative: String, under base: URL) {
-        path = base.appendingPathComponent(relative).path
-        boundary = base.standardizedFileURL.path + "/"
+    init?(_ relative: String, under root: URL, prefix: String) {
+        // Foundation can spell /private/var as /var. Use realpath on both
+        // sides, but never follow a link to redefine a fixed install prefix.
+        guard !prefix.isEmpty, prefix != "/", let canonicalRoot = Self.canonicalPath(root.path) else { return nil }
+        let directory = canonicalRoot == "/" ? "/" : canonicalRoot + "/"
+        boundary = directory + prefix + "/"
+        let base = root.appendingPathComponent(prefix, isDirectory: true)
+        path = base.appendingPathComponent(relative, isDirectory: false).path
         guard launchPath != nil else { return nil }
     }
 
-    var launchPath: String? {
+    private static func canonicalPath(_ path: String) -> String? {
         guard path.hasPrefix("/"), !path.utf8.contains(0),
               let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
-        let target = FileManager.default.string(withFileSystemRepresentation: resolved, length: strlen(resolved))
+        return FileManager.default.string(withFileSystemRepresentation: resolved, length: strlen(resolved))
+    }
+
+    var launchPath: String? {
+        guard let target = Self.canonicalPath(path) else { return nil }
         if let boundary, !target.hasPrefix(boundary) { return nil }
         let url = URL(fileURLWithPath: target)
         guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -47,7 +56,8 @@ enum TournamentTool: String, CaseIterable {
             defaults.removeObject(forKey: key)
         }
         if self == .epsilon {
-            return TournamentSelection("Contents/MacOS/epsilon-engine", under: bundle)
+            return TournamentSelection("Contents/MacOS/epsilon-engine",
+                                       under: bundle.deletingLastPathComponent(), prefix: bundle.lastPathComponent)
         }
         let name = self == .opponent ? "stockfish" : "cutechess-cli"
         let formula = self == .opponent ? "stockfish" : "cutechess"
@@ -57,15 +67,14 @@ enum TournamentTool: String, CaseIterable {
         let prefixes = ["usr/local", "opt/homebrew", "opt/local", "usr"]
         #endif
         for prefix in prefixes {
-            let base = root.appendingPathComponent(prefix)
             for path in ["bin/\(name)", "opt/\(formula)/bin/\(name)"] {
-                if let selection = TournamentSelection(path, under: base) { return selection }
+                if let selection = TournamentSelection(path, under: root, prefix: prefix) { return selection }
             }
         }
         if self == .cuteChess {
             for app in ["Cute Chess.app", "CuteChess.app", "cutechess.app"] {
-                let applications = root.appendingPathComponent("Applications")
-                if let selection = TournamentSelection("\(app)/Contents/MacOS/cutechess-cli", under: applications) {
+                if let selection = TournamentSelection("\(app)/Contents/MacOS/cutechess-cli",
+                                                       under: root, prefix: "Applications") {
                     return selection
                 }
             }

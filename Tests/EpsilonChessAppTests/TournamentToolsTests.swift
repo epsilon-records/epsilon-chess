@@ -1,4 +1,5 @@
 #if os(macOS)
+import Darwin
 import Foundation
 import XCTest
 @testable import EpsilonChessApp
@@ -29,6 +30,36 @@ final class TournamentToolsTests: XCTestCase {
         tool.selection(defaults: defaults, bundle: root.appendingPathComponent("Chess.app"), root: root)?.path ?? ""
     }
 
+    private func resolvedPath(_ file: URL) throws -> String {
+        let resolved = try XCTUnwrap(realpath(file.path, nil))
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    func testDirectoryAliasIsPinnedAtDiscovery() throws {
+        let helper = "Contents/MacOS/epsilon-engine"
+        let engine = try install("Original/Chess.app/" + helper)
+        try install("Replacement/Chess.app/" + helper)
+        let alias = root.appendingPathComponent("Current", isDirectory: true)
+        try files.createSymbolicLink(atPath: alias.path, withDestinationPath: "Original")
+        let bundle = alias.appendingPathComponent("Chess.app", isDirectory: true)
+        let selection = try XCTUnwrap(TournamentTool.epsilon.selection(defaults: defaults, bundle: bundle))
+        XCTAssertEqual(selection.path, bundle.appendingPathComponent(helper).path)
+        XCTAssertEqual(selection.launchPath, try resolvedPath(engine))
+
+        try files.removeItem(atPath: alias.path)
+        try files.createSymbolicLink(atPath: alias.path, withDestinationPath: "Replacement")
+        XCTAssertNil(selection.launchPath)
+    }
+
+    func testRedirectedHomebrewPrefixIsRejected() throws {
+        try install("opt/homebrew-other/bin/stockfish")
+        let prefix = root.appendingPathComponent("opt/homebrew", isDirectory: true)
+        try files.createSymbolicLink(atPath: prefix.path, withDestinationPath: "homebrew-other")
+        XCTAssertTrue(files.isExecutableFile(atPath: prefix.appendingPathComponent("bin/stockfish").path))
+        XCTAssertEqual(find(.opponent), "")
+    }
+
     @MainActor
     func testAutomaticLinksAreRevalidatedBeforeStart() throws {
         let bundle = root.appendingPathComponent("Epsilon Chess.app")
@@ -48,12 +79,13 @@ final class TournamentToolsTests: XCTestCase {
         for (tool, alias, target) in fixtures {
             let link = root.appendingPathComponent(alias)
             let executable = root.appendingPathComponent(target)
+            let resolved = try resolvedPath(executable)
             XCTAssertEqual(match[tool], link.path)
             let launch = try XCTUnwrap(match.launchConfiguration(pgn: pgn))
             if tool == .cuteChess {
-                XCTAssertEqual(launch.executable.path, executable.path)
+                XCTAssertEqual(launch.executable.path, resolved)
             } else {
-                XCTAssertTrue(launch.arguments.contains("cmd=\(executable.path)"))
+                XCTAssertTrue(launch.arguments.contains("cmd=\(resolved)"))
             }
 
             try files.removeItem(at: link)
@@ -73,7 +105,7 @@ final class TournamentToolsTests: XCTestCase {
             try files.removeItem(at: link)
             try files.createSymbolicLink(at: link, withDestinationURL: executable)
             match.automatic(tool)
-            XCTAssertEqual(match.launchPath(tool), executable.path)
+            XCTAssertEqual(match.launchPath(tool), resolved)
         }
     }
 
