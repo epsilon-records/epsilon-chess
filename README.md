@@ -31,6 +31,7 @@ The Settings window uses standard forms and saves changes as you make them.
 
 ## Game controls
 
+- **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
