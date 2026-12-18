@@ -37,6 +37,7 @@ The Settings window uses standard forms and saves changes as you make them.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
+- **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
 - **Move feedback** Expand the [move quality legend](docs/move-quality.md) under Move History. On Mac, Settings → Game offers optional instrumental music, laughter for blunders and applause for brilliant moves.
 
 ## Features
