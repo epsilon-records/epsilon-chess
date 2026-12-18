@@ -98,6 +98,8 @@ public struct Position: Sendable {
     public let board: [Piece?]
     public let sideToMove: PieceColor
     public let isInCheck: Bool
+    /// Finished games suppress legal moves even when the king can escape.
+    public let isCheckmate: Bool
     public let fullmoveNumber: Int
     public let halfmoveClock: Int
     /// The game so far as a UCI position command body ("fen … moves …"), so the engine
@@ -116,6 +118,7 @@ public struct Position: Sendable {
         }
         sideToMove = PieceColor(key: s.side) ?? .white
         isInCheck = s.inCheck
+        isCheckmate = s.result?.kind == "checkmate"
         fullmoveNumber = s.fullmove
         halfmoveClock = s.halfmove
         command = s.position

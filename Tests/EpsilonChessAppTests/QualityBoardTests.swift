@@ -7,28 +7,46 @@ import XCTest
 
 final class QualityBoardTests: XCTestCase {
     @MainActor
+    private func assertKingDisplay(_ position: Position, at square: Int, mate: Bool) {
+        let marks = BoardView.Marks(position: position, targets: [])
+        XCTAssertTrue(position.isInCheck)
+        XCTAssertEqual(position.isCheckmate, mate)
+        XCTAssertEqual(marks.checkedKing, mate ? nil : square)
+        XCTAssertEqual(marks.checkmateKing, mate ? square : nil)
+        XCTAssertEqual(marks.checkAccessibilityValue(at: square), mate ? "Checkmate" : "King in check")
+    }
+
+    @MainActor
     func testPositionExplanationPreservesAdjudicationInReview() async throws {
         enum Ending: CaseIterable { case resignation, timeout, agreement }
         for ending in Ending.allCases {
-            var game = try PGNImporter.importGame("1. e4 e5 *").game
+            var game = try PGNImporter.importGame("1. e4 d5 2. Bb5+ *").game
+            let e8 = try XCTUnwrap(Sq.parse("e8"))
+            XCTAssertTrue(game.current.hasLegalMove)
+            assertKingDisplay(game.current, at: e8, mate: false)
             switch ending {
-            case .resignation: game.resign(.white)
-            case .timeout: game.flagFell(.white)
+            case .resignation: game.resign(.black)
+            case .timeout: game.flagFell(.black)
             case .agreement: game.agreeDraw()
             }
             let result = try XCTUnwrap(game.result)
             let model = GameModel(competitive: true, record: game)
+            XCTAssertFalse(model.position.hasLegalMove)
+            assertKingDisplay(model.position, at: e8, mate: false)
             model.reviewMove(1)
             let earlier = try XCTUnwrap(model.displayedPositionExplanation)
-            model.reviewMove(2)
-            XCTAssertEqual(model.reviewPly, 2)
+            XCTAssertFalse(model.position.isInCheck)
+            model.reviewMove(3)
+            XCTAssertEqual(model.reviewPly, 3)
             XCTAssertTrue(model.status.contains(result.description))
             XCTAssertFalse(model.position.hasLegalMove)
+            assertKingDisplay(model.position, at: e8, mate: false)
             XCTAssertNil(model.displayedPositionExplanation)
             model.reviewMove(1)
             XCTAssertEqual(model.displayedPositionExplanation, earlier)
             model.reviewMove(nil)
             XCTAssertNil(model.displayedPositionExplanation)
+            assertKingDisplay(model.position, at: e8, mate: false)
         }
     }
 
@@ -48,7 +66,13 @@ final class QualityBoardTests: XCTestCase {
         let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
         let model = GameModel(competitive: true, record: game)
         XCTAssertNotNil(model.result)
+        let e1 = try XCTUnwrap(Sq.parse("e1"))
+        assertKingDisplay(model.position, at: e1, mate: true)
+        model.reviewMove(3)
+        XCTAssertFalse(model.position.isCheckmate)
+        XCTAssertNotNil(model.displayedPositionExplanation)
         model.reviewMove(4)
+        assertKingDisplay(model.position, at: e1, mate: true)
         XCTAssertEqual(model.reviewPly, 4)
         XCTAssertEqual(model.lastMove?.uci, "d8h4")
         model.reviewMove(nil)

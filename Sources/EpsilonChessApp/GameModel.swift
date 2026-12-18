@@ -809,7 +809,7 @@ final class GameModel {
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
-            if after.isInCheck && after.legalMoves().isEmpty {
+            if after.isCheckmate {
                 cue = .checkmate
             } else if after.isInCheck {
                 cue = .check
