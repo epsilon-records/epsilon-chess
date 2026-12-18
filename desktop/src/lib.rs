@@ -535,27 +535,6 @@ mod tests {
     }
 
     #[test]
-    fn history_starts_at_board_edge_with_captures_and_voice() {
-        let mut s = State::default();
-        s.game.white = true;
-        s.game.pieces = vec![String::new(); 64];
-        s.game.voice_allowed = true;
-        s.game.commentary = true;
-        s.game.captures = [vec!["Black pawn".into(); 8], vec!["White knight".into()]];
-        s.game.legend = vec![["??".into(), "Blunder".into(), "Large loss".into()]; 9];
-        s.game.analysis = "Recorded move evidence ".repeat(100);
-        let mut rt = Runtime::new(s, view, (1024., 640.), Env::new(true, 1.));
-        rt.frame(0.);
-        let (first, top) = rt.find("First").unwrap();
-        let (file, rank) = rt.find("a8").unwrap();
-        assert!(((first - 45.5) - (file - 36.)).abs() < 1.);
-        assert!(top < rank);
-        assert!(rt.find("Silence").is_some());
-        assert!(rt.find("move-legend").is_some());
-        assert!(rt.find("feedback").is_some());
-    }
-
-    #[test]
     fn drag_preview_tracks_pointer_and_cancel_restores_the_piece() {
         let mut s = State::default();
         s.game.white = true;
@@ -616,5 +595,26 @@ mod tests {
             rt.frame(1. / 60.);
             assert_eq!(rt.state.confirm.as_deref(), Some("Local"));
         }
+    }
+
+    #[test]
+    fn history_starts_at_board_edge_with_captures_and_voice() {
+        let mut s = State::default();
+        s.game.white = true;
+        s.game.pieces = vec![String::new(); 64];
+        s.game.voice_allowed = true;
+        s.game.commentary = true;
+        s.game.captures = [vec!["Black pawn".into(); 8], vec!["White knight".into()]];
+        s.game.legend = vec![["??".into(), "Blunder".into(), "Large loss".into()]; 9];
+        s.game.analysis = "Recorded move evidence ".repeat(100);
+        let mut rt = Runtime::new(s, view, (1024., 640.), Env::new(true, 1.));
+        rt.frame(0.);
+        let (first, top) = rt.find("First").unwrap();
+        let (file, rank) = rt.find("a8").unwrap();
+        assert!(((first - 45.5) - (file - 36.)).abs() < 1.);
+        assert!(top < rank);
+        assert!(rt.find("Silence").is_some());
+        assert!(rt.find("move-legend").is_some());
+        assert!(rt.find("feedback").is_some());
     }
 }
