@@ -109,12 +109,13 @@ final class GameAudioTests: XCTestCase {
         }
     }
 
-    func testReplaySupersedesPendingMoveAndNewGameResetsHistory() throws {
+    func testRapidReplyPreservesFirstCueAndNewGameResetsHistory() throws {
         var history = ReactionHistory()
         let first = try XCTUnwrap(history.commit(position: "start", move: "a"))
         let later = try XCTUnwrap(history.commit(position: "other", move: "a"))
         XCTAssertNil(history.commit(position: "start", move: "a"))
-        XCTAssertNil(history.consume(ticket: later, classification: "Blunder", competitive: false, reviewing: false))
+        XCTAssertEqual(history.consume(ticket: later, classification: "Blunder", competitive: false, reviewing: false), .laugh)
+        XCTAssertEqual(history.consume(ticket: first, classification: "Brilliant", competitive: false, reviewing: false), .applause)
 
         history = ReactionHistory()
         let fresh = try XCTUnwrap(history.commit(position: "start", move: "a"))
@@ -149,12 +150,16 @@ final class GameAudioTests: XCTestCase {
     }
 
     @MainActor
-    func testAudioOptInAndPersistence() async throws {
+    func testReactionDefaultsAndPersistence() async throws {
         let name = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let audio = GameAudio(defaults: defaults)
-        for track in GameTrack.allCases { XCTAssertEqual(audio.preferences.level(for: track), 0) }
+        XCTAssertEqual(audio.preferences.level(for: .music), 0)
+        XCTAssertGreaterThan(audio.preferences.level(for: .laugh), 0)
+        XCTAssertGreaterThan(audio.preferences.level(for: .applause), 0)
+        audio.preferences.applause = false
+        XCTAssertFalse(GameAudio(defaults: defaults).preferences.applause)
         audio.preferences.laugh = true
         audio.preferences.volume = 0.25
         XCTAssertEqual(audio.preferences.level(for: .laugh), 0.25)

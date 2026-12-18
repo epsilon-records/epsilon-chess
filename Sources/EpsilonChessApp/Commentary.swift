@@ -86,14 +86,32 @@ final class Commentary {
     @ObservationIgnored private(set) var pending: Task<Void, Never>?
     @ObservationIgnored private var player: AVAudioPlayer?
 
-    func start(_ service: CommentaryCloud? = nil) {
-        stop()
-        cloud = service
-        enabled = true
-        status = service == nil ? "Local captions" : "Cloud voice on"
+    @ObservationIgnored private lazy var synthesizer = AVSpeechSynthesizer()
+    private var stopped = false
+    private var localVoice = false
+
+    func startIfAutomatic() {
+        guard !enabled, !stopped,
+              UserDefaults.standard.object(forKey: "automaticCommentary") as? Bool != false else { return }
+        start()
     }
 
-    func invalidate() {
+    func resetGame() {
+        stop()
+        stopped = false
+    }
+
+    func start(_ service: CommentaryCloud? = nil, speak: Bool = true) {
+        stop()
+        stopped = false
+        localVoice = service == nil && speak
+        cloud = service
+        enabled = true
+        status = service != nil ? "Cloud voice on" : (speak ? "Offline voice" : "Local captions")
+    }
+
+    func invalidate(keepSpeech: Bool = false) {
+        if !keepSpeech && localVoice { synthesizer.stopSpeaking(at: .immediate) }
         pending?.cancel()
         pending = nil
         player?.stop()
@@ -104,15 +122,23 @@ final class Commentary {
 
     func stop() {
         invalidate()
+        stopped = true
+        localVoice = false
         enabled = false
         cloud = nil
         status = ""
     }
 
     func call(before: Position, move: Move, speaker: MoveSpeaker) {
-        invalidate()
+        invalidate(keepSpeech: true)
         guard enabled, let script = CommentaryScript(before: before, move: move, speaker: speaker) else { return }
         caption = script.choices[0]
+        if localVoice {
+            let utterance = AVSpeechUtterance(string: caption)
+            utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+            synthesizer.speak(utterance)
+            return
+        }
         guard let cloud else { return }
         status = "Preparing voice…"
         pending = Task { [weak self] in

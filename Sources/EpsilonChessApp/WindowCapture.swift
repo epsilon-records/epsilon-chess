@@ -23,7 +23,7 @@ func prepareWindowCapture(model: GameModel) {
     AppSettings.shared.appearanceMode = compact ? .dark : .light
     model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
     model.newLocalGame()
-    for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
+    for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "c6e5"] {
         guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
         model.play(move)
     }

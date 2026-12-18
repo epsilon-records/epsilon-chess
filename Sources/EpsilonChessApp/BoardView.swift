@@ -54,6 +54,7 @@ struct BoardView: View {
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
     @State private var dragFrom: Int?
     @State private var dragPoint: CGPoint = .zero
+    @State private var boardWidth: CGFloat?
     @State private var tool = BoardTool.move
     @State private var showingNoteEditor = false
     @State private var noteDraft = ""
@@ -83,7 +84,7 @@ struct BoardView: View {
                 }
             }
             .frame(height: 40)
-            .padding(.horizontal, 2)
+            .frame(width: boardWidth, alignment: .leading)
 
             if model.position.isCheckmate {
                 Text("CHECKMATE")
@@ -169,6 +170,9 @@ struct BoardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
+        .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: {
+            boardWidth = $0
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
         .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)

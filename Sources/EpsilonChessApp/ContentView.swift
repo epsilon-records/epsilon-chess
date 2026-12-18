@@ -50,6 +50,7 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
+    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
     #endif
@@ -84,9 +85,9 @@ struct ContentView: View {
                 VStack(spacing: 5) {
                     header
                     movePrompt
-                    playerStrip
+                    capturedStrip
                     openingLineBanner
-                    CommentaryBar(model: model)
+                    if model.permitsCommentary { CommentaryBar(model: model) }
                     BoardView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
@@ -98,10 +99,24 @@ struct ContentView: View {
                     .padding(.vertical, 6)
                     .padding(.trailing, 6)
             }
-            .onChange(of: model.result == nil && !model.isReviewing, initial: true) { _, playing in
-                GameAudio.shared.gameVisible = playing
+            .onChange(of: model.result == nil, initial: true) { _, active in
+                GameAudio.shared.musicActive = active
             }
-            .onDisappear { GameAudio.shared.gameVisible = false }
+            .onChange(of: !model.isReviewing, initial: true) { _, visible in
+                GameAudio.shared.gameVisible = visible
+            }
+            .onChange(of: automaticCommentary) { _, on in
+                if on {
+                    model.commentary.resetGame()
+                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
+                } else {
+                    model.commentary.stop()
+                }
+            }
+            .onDisappear {
+                GameAudio.shared.gameVisible = false
+                model.commentary.stop()
+            }
             #else
             if horizontalSizeClass == .regular {
                 HStack(alignment: .top, spacing: 8) {
@@ -287,6 +302,38 @@ struct ContentView: View {
         .padding(.vertical, 6)
     }
 
+    #if os(macOS)
+    private var capturedStrip: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(PieceColor.allCases, id: \.self) { side in
+                let pieces = model.record.captured(by: side, through: model.reviewPly ?? model.record.moves.count)
+                let player = model.isEngineMatchRunning
+                    ? (side == .white ? model.engineMatchWhiteName : model.engineMatchBlackName)
+                    : (model.isLocalTwoPlayer ? "" : (model.humanColor == side ? "You" : "Computer"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    if !pieces.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(pieces.indices, id: \.self) { index in
+                                    PieceView(piece: pieces[index], style: .classic, size: 44)
+                                        .frame(width: 35, height: 44)
+                                }
+                            }
+                        }
+                        .frame(height: 44)
+                        .background(Color.gray.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    #endif
+
     private var playerStrip: some View {
         HStack {
             if model.isEngineMatchRunning {
@@ -320,7 +367,7 @@ struct ContentView: View {
             }
             Spacer()
         }
-        .font(.subheadline)
+        .font(.system(size: 15))
     }
 
     #if os(macOS)
@@ -629,8 +676,8 @@ struct SidePanel: View {
                     if let hint = model.hint, !model.isReviewing {
                         DecisionView(title: "Your best move", decision: hint)
                     }
-                    if let decision = model.lastDecision, AppSettings.shared.showExplanations, !model.isReviewing {
-                        DecisionView(title: decision.source == .neural ? "Neural search · \(decision.san)" : "Engine reasoning · \(decision.san)", decision: decision)
+                    if let choice = model.lastChoice, AppSettings.shared.showExplanations {
+                        DecisionView(title: choice.decision.source == .neural ? "Neural search · \(choice.decision.san)" : "Engine reasoning · \(choice.decision.san)", decision: choice.decision, choice: choice)
                     } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
                         Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
                             .font(.subheadline)
@@ -725,17 +772,29 @@ private struct PositionExplanationView: View {
 struct DecisionView: View {
     let title: String
     let decision: Decision
+    var choice: RecordedChoice? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 15, weight: .semibold))
             HStack(spacing: 8) {
-                Text(decision.source.label)
-                    .font(.system(size: 9, weight: .bold))
+                Text(choice?.sourceLabel ?? decision.source.label)
+                    .font(.system(size: 13, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(EpsilonPalette.amber.opacity(0.16), in: Capsule())
                     .foregroundStyle(EpsilonPalette.amber)
-                Text(decision.summary).font(.system(size: 11))
+                Text(decision.summary).font(.system(size: 14))
+            }
+            if let choice {
+                Text(choice.explanation).fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Position around \(decision.san)") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let before = choice.before { Text("Before · " + before) }
+                        if let after = choice.after { Text("After · " + after) }
+                        Text("Static estimates in centipawns. Positive favors White.").foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if !decision.line.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -828,7 +887,7 @@ struct MoveList: View {
         return Button { onSelect(ply) } label: {
             HStack(spacing: 3) {
                 Text(san)
-                if let quality { QualityBadge(label: quality.label, diameter: 18) }
+                if let quality { QualityBadge(label: quality.label, diameter: 23) }
             }
         }
         .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
@@ -838,7 +897,7 @@ struct MoveList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Move History").font(.headline)
+                Text("Move History").font(.system(size: 17, weight: .semibold))
                 Spacer()
                 Text("\(sanMoves.count) ply").font(.caption).foregroundStyle(EpsilonPalette.muted)
             }
@@ -858,7 +917,7 @@ struct MoveList: View {
                 Spacer()
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
-            .controlSize(.small)
+            .controlSize(.regular)
             if model.isReviewing {
                 Button(action: { model.reviewMove(nil) }) {
                     Label("Resume Live Game", systemImage: "play.fill")
@@ -868,7 +927,7 @@ struct MoveList: View {
                 .controlSize(.large)
             }
             if sanMoves.isEmpty {
-                Text("No moves yet.").font(.system(size: 11)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+                Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -885,7 +944,7 @@ struct MoveList: View {
                                     .buttonStyle(.borderless)
                             } else { Text("") }
                         }
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .font(.system(size: 16, weight: .medium, design: .monospaced))
                         .id(i)
                     }
                         }
