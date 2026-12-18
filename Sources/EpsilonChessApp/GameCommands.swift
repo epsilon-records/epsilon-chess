@@ -5,7 +5,7 @@ import ChessCore
 enum GameAction {
     case match, tournament, gallery, library, importPGN, loadFEN
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
-    case analyze, explore, repertoire, resign
+    case analyze, explore, repertoire, resign, editBoard
 }
 
 struct GameContext {
@@ -33,6 +33,8 @@ struct NewGameChoices: View {
         Button("Play as Black") { game?.model.newGame(as: .black) }
             .keyboardShortcut("n", modifiers: [.command, .shift])
         Button("Local Two-Player Game") { game?.model.newLocalGame() }
+        Button("Board Editor…") { game?.present(.editBoard) }
+            .disabled(game?.model.editorSession == nil)
         Button("Computer vs Computer…") { game?.present(.match) }
     }
 }

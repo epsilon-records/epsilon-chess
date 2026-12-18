@@ -50,6 +50,7 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
+    @State private var editorSession: GameModel.EditorSession?
     @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
     #endif
@@ -177,6 +178,9 @@ struct ContentView: View {
                 .frame(minWidth: 360, minHeight: 420)
         }
         #if os(macOS)
+        .sheet(item: $editorSession) { session in
+            BoardEditor(model: model, session: session)
+        }
         .sheet(isPresented: $showingEngineTournament) {
             EngineTournamentView()
         }
@@ -334,7 +338,7 @@ struct ContentView: View {
     private var presentingDialog: Bool {
         showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
-        showingEngineTournament || showingEngineGallery || showingFileExporter ||
+        editorSession != nil || showingEngineTournament || showingEngineGallery || showingFileExporter ||
         model.promotionChoices != nil || importError != nil || exportError != nil
     }
 
@@ -344,6 +348,9 @@ struct ContentView: View {
 
     private func present(_ action: GameAction) {
         switch action {
+        case .editBoard:
+            guard !presentingDialog else { return }
+            editorSession = model.editorSession
         case .match: showingEngineMatch = true
         case .tournament: showingEngineTournament = true
         case .gallery: showingEngineGallery = true
@@ -411,6 +418,8 @@ struct ContentView: View {
                 Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
                 Button("Game Library…") { showingGameLibrary = true }
                 #if os(macOS)
+                Button("Board Editor…") { present(.editBoard) }
+                    .disabled(model.editorSession == nil)
                 Button("Engine Tournament…") { showingEngineTournament = true }
                 Button("Engine Gallery…") { showingEngineGallery = true }
                 #endif

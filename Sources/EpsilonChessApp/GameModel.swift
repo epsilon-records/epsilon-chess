@@ -244,6 +244,40 @@ final class GameModel {
         }
     }
 
+    func loadPosition(fen: String) -> Bool {
+        guard let start = Position(fen: fen) else { return false }
+        loadPosition(start)
+        return true
+    }
+
+    #if os(macOS)
+    struct EditorSession: Identifiable {
+        let id: Int
+        let position: Position
+        let live: Position
+        let result: GameResult?
+    }
+
+    var editorSession: EditorSession? {
+        guard !competitive, !isEngineMatchRunning, !isThinking, !isConsideringDraw,
+              !isAnalyzing, promotionChoices == nil, pendingMove == nil, premove == nil else { return nil }
+        return EditorSession(id: gameID, position: position, live: record.current, result: result)
+    }
+
+    func canContinueEditing(_ session: EditorSession) -> Bool {
+        guard let current = editorSession else { return false }
+        return session.id == current.id && session.live == current.live &&
+            session.position == current.position && session.result == current.result
+    }
+
+    func playDraft(_ draft: PositionDraft, session: EditorSession, confirmed: Bool) -> Bool {
+        guard confirmed, canContinueEditing(session), case let .success(start) = draft.validate(),
+              start.hasLegalMove else { return false }
+        loadPosition(start)
+        return true
+    }
+    #endif
+
     private let competitive: Bool
 
     /// Open an explicit record without restoring a different saved session.
@@ -1030,8 +1064,7 @@ final class GameModel {
         if archive == nil { persistGame() }
     }
 
-    func loadPosition(fen: String) -> Bool {
-        guard let start = Position(fen: fen) else { return false }
+    func loadPosition(_ start: Position) {
         if isEngineMatchRunning { stopEngineMatch() }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -1063,7 +1096,6 @@ final class GameModel {
         if timeControl != nil { startClockTask() }
         persistGame()
         engineMoveIfNeeded()
-        return true
     }
 
     @discardableResult
