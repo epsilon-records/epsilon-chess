@@ -61,6 +61,10 @@ final class BoardEditorTests: XCTestCase {
     func testCancelInvalidAndConfirmedReplacementFromReview() async throws {
         let defaults = UserDefaults.standard
         let saved = defaults.object(forKey: "savedCurrentGame")
+        let settings = AppSettings.shared
+        let control = settings.timeControl
+        defer { settings.timeControl = control }
+        settings.timeControl = nil
         defer { defaults.set(saved, forKey: "savedCurrentGame") }
         var record = GameRecord()
         XCTAssertTrue(record.play(try XCTUnwrap(record.current.legalMoves().first { $0.uci == "e2e4" })))

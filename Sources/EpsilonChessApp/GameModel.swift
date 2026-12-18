@@ -1472,7 +1472,7 @@ final class GameModel {
             self.evaluationGraph = evaluations.enumerated().compactMap { ply, value in
                 guard let score = Self.numericEvaluation(value) else { return nil }
                 // Engine scores are side-to-move relative. Normalize every point to White's view.
-                return EvaluationPoint(ply: ply, whiteScore: ply.isMultiple(of: 2) ? score : -score)
+                return EvaluationPoint(ply: ply, whiteScore: positions[ply].sideToMove == .white ? score : -score)
             }
             let thresholds = self.settings.analysisSensitivity.thresholds
             self.moveAnalysis = sans.indices.map { ply in
