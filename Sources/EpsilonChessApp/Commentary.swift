@@ -90,9 +90,12 @@ final class Commentary {
     private var stopped = false
     private var localVoice = false
 
+    static var automatic: Bool {
+        UserDefaults.standard.object(forKey: "automaticCommentary") as? Bool ?? true
+    }
+
     func startIfAutomatic() {
-        guard !enabled, !stopped,
-              UserDefaults.standard.object(forKey: "automaticCommentary") as? Bool != false else { return }
+        guard !enabled, !stopped, Self.automatic else { return }
         start()
     }
 

@@ -75,6 +75,12 @@ The separate [ChessCore consensus API](docs/engine-consensus.md) accepts unique 
 
 ## Mac interaction and lifecycle
 
+A normal launch opens the [Rune desktop](desktop/README.md). Passing
+`--swiftui` selects the original interface before loading Rune. Both modes
+use one executable and acquire the same session lock before opening game
+data. The detailed split layout, menu shortcuts and board style controls
+below describe the SwiftUI fallback and its shared accessory views.
+
 See [window](Sources/EpsilonChessApp/EpsilonChessApp.swift), [layout](Sources/EpsilonChessApp/ContentView.swift), [board](Sources/EpsilonChessApp/BoardView.swift), [commands](Sources/EpsilonChessApp/GameCommands.swift), [state transitions](Sources/EpsilonChessApp/GameModel.swift) and [visual reference](docs/screenshots/macos-main.png).
 
 * Open a native resizable game window (1240×820 default) plus Settings. Use a horizontal split with at least 480 pt for the left column (status, move prompt, players, opening, board) and 280–400 pt for the side panel, ideally 310. Show timeout in a prominent red banner. Keep the board square, with player/clock strips, controls, scrollable history and explanation panel usable at constrained sizes. Mirror game actions in focused-window menus. Support native fullscreen Ctrl-Cmd-F, Settings Cmd-comma, import Cmd-O, take back/flip/resign Option-Cmd-Z/F/R, hint/analyze Shift-Cmd-H/A. Disable unavailable actions. Start White against Epsilon unless restoring. New Game offers White, Black, same-device two-player, Computer vs Computer, PGN, FEN, library, tournament and gallery. Reset transient state and history, load preferred clocks, orient human at bottom (White locally), launch reply immediately when playing Black. Flip reverses both axes independent of side.
@@ -164,6 +170,7 @@ On macOS use Xcode 16 with Swift 6, command line tools, Python 3 and Rust stable
 xcodebuild -version
 swift --version
 scripts/build-engine.sh
+scripts/build-rune.sh
 swift build -c debug
 swift test -c debug
 swift test -c release -Xswiftc -enable-testing
@@ -173,7 +180,7 @@ codesign --verify --deep --strict "build/Epsilon Chess.app"
 swift run EpsilonChess
 ```
 
-[Framework script](scripts/build-engine.sh) builds aarch64-apple-darwin and x86_64-apple-darwin release static libraries targeting 14.0, combines with lipo and packages headers as Frameworks/EpsilonEngine.xcframework. Rebuild after engine edits before Swift. [Bundler](scripts/bundle-app.sh) builds the Swift release executable for the build host, copies EpsilonChess_ChessCore.bundle, checks calibration schema/revision, creates ICNS via sips/iconutil, writes Info.plist with version, build and engine tree, ad-hoc signs and zips build/EpsilonChess.zip. Do not assume a universal GUI. First launch may need Finder Open because it is unnotarized. [UCI packaging](scripts/build-uci-release.sh) smoke tests handshake and move, emits dist/epsilon-engine-macos-universal or dist/epsilon-engine-linux-x86_64 plus SHA-256 sidecar.
+[Framework script](scripts/build-engine.sh) builds aarch64-apple-darwin and x86_64-apple-darwin release static libraries targeting 14.0, combines with lipo and packages headers as Frameworks/EpsilonEngine.xcframework. Rebuild after engine edits before Swift. [Bundler](scripts/bundle-app.sh) builds the Swift executable and Rune library for the build host, embeds the universal UCI helper, copies EpsilonChess_ChessCore.bundle, checks calibration schema/revision, creates ICNS via sips/iconutil, writes Info.plist with version, build and engine tree, ad-hoc signs and zips build/EpsilonChess.zip. Do not assume a universal GUI. First launch may need Finder Open because it is unnotarized. [UCI packaging](scripts/build-uci-release.sh) smoke tests handshake and move, emits dist/epsilon-engine-macos-universal or dist/epsilon-engine-linux-x86_64 plus SHA-256 sidecar.
 
 [Release policy](.github/workflows/release.yml) and [publisher](scripts/release.py) require explicit authorized first-attempt manual dispatch on main with reviewed Cargo/lock stable X.Y.Z and exact main SHA after checks. No automatic publication on push. Reserve fresh vX.Y.Z, respecting historical 1.x and legacy build tags, prepare new draft with EpsilonChess-vX.Y.Z-macOS.zip, both engines, SHA256SUMS.txt and release notes, verify digests and main/tag again before promoting latest. On ambiguity inspect tags, drafts and releases. A reservation or ambiguous write consumes the version. Never overwrite, delete or rerun a publisher. A clean unreserved state permits fresh authorized dispatch.
 

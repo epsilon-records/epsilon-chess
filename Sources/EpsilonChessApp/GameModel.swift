@@ -806,11 +806,11 @@ final class GameModel {
     var timeoutMessage: String? {
         guard let flaggedColor, let result else { return nil }
         if result.kind == "timeForfeit" {
-            let winner = flaggedColor.opposite
-            return "\(flaggedColor.name) ran out of time — \(winner.name) wins."
+            guard let winner = result.winner else { return result.description }
+            return "\(winner.name) wins on time. \(flaggedColor.name)’s clock expired."
         }
         if result.kind == "timeoutWithInsufficientMaterial" {
-            return "\(flaggedColor.name) ran out of time — draw (insufficient mating material)."
+            return "Draw on time. \(flaggedColor.name)’s clock expired, but \(flaggedColor.opposite.name) cannot checkmate."
         }
         return nil
     }
@@ -862,10 +862,14 @@ final class GameModel {
         }
     }
 
+    var draggableColor: PieceColor? {
+        isHumanTurn || canQueuePremove ? activePlayerColor : nil
+    }
+
     /// Starts a drag from `square` if it holds one of the player's pieces on their turn.
     /// The piece becomes the selection, so its legal targets show while dragging.
     func beginDrag(_ square: Int) -> Bool {
-        guard promotionChoices == nil, (isHumanTurn || canQueuePremove), let piece = position.board[square], piece.color == activePlayerColor else { return false }
+        guard promotionChoices == nil, let piece = position.board[square], piece.color == draggableColor else { return false }
         selected = square
         return true
     }

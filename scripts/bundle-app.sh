@@ -87,6 +87,11 @@ PLIST
 
 plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
+scripts/build-rune.sh
+mkdir -p "$APP/Contents/Frameworks"
+RUNE="$APP/Contents/Frameworks/libepsilon_desktop.dylib"
+cp desktop/target/release/libepsilon_desktop.dylib "$RUNE"
+codesign --force --sign - "$RUNE"
 HELPER="$APP/Contents/MacOS/epsilon-engine"
 bash scripts/build-mac-uci.sh "$HELPER"
 codesign --force --sign - "$HELPER"
