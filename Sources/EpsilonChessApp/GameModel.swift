@@ -625,13 +625,13 @@ final class GameModel {
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
     /// Take-backs are off in timed games, as on a real clock.
     var canUndo: Bool {
-        !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+        timeControl == nil && !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
     var canOfferDraw: Bool { !isEngineMatchRunning && !isLocalTwoPlayer && isHumanTurn && !isConsideringDraw && !record.moves.isEmpty && drawOfferedAt != record.moves.count }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
-    var whiteAtBottom: Bool { isEngineMatchRunning || (humanColor == .white) != flipped }
+    var whiteAtBottom: Bool { (humanColor == .white) != flipped }
 
     var engineMatchWhiteName: String {
         guard let settings = activeEngineMatchSettings else { return "White" }
@@ -1032,6 +1032,7 @@ final class GameModel {
         activeEngineMatchSettings = configuration
         engineMatchGames = []
         engineMatchProgress = 0
+        flipped = false
         engineMatchStartedAt = Date()
         engineMatchError = nil
         isEngineMatchRunning = true
@@ -1092,7 +1093,6 @@ final class GameModel {
         loadPositionAnnotations()
         humanColor = .white
         isLocalTwoPlayer = false
-        flipped = false
         selected = nil
         pendingMove = nil
         premove = nil
@@ -1199,9 +1199,6 @@ final class GameModel {
         cancelPremove()
         pendingMove = nil
         stopAnalysis()
-        // Charge elapsed time before rewinding. A takeback never refunds clock time
-        // or increment, so timed games remain fair.
-        stopClocks()
         drawOfferReply = nil
         if record.adjudication != nil {
             flaggedColor = nil
@@ -1221,14 +1218,13 @@ final class GameModel {
             lastDecision = nil
         }
         rewindQuality(to: record.moves.count)
-        now = Date()
-        turnStart = timeControl != nil && record.moves.count >= 2 && result == nil ? now : nil
         persistGame()
         engineMoveIfNeeded()
     }
 
     /// Analyze an immutable snapshot of the main line. Results never alter the source game.
     func startAnalysis(depth: Int = 4) {
+        guard !competitive || result != nil else { return }
         guard !isAnalyzing else { return }
         estimatedAccuracy = nil
         let sourceGameID = gameID
@@ -1315,8 +1311,14 @@ final class GameModel {
         return Double(trimmed.replacingOccurrences(of: "+", with: ""))
     }
 
+    var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }
+
+    var canOpenAnalysis: Bool {
+        (!competitive || result != nil) && !isEngineMatchRunning && !record.moves.isEmpty && !isThinking && !isConsideringDraw
+    }
+
     func requestHint() {
-        guard isHumanTurn else { return }
+        guard canRequestHint else { return }
         let start = position
         let game = gameID
         let engine = engine

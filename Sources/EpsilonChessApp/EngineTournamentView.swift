@@ -123,6 +123,7 @@ final class EngineTournamentController {
 }
 
 struct EngineTournamentView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var match = EngineTournamentController()
 
     var body: some View {
@@ -165,6 +166,9 @@ struct EngineTournamentView: View {
                 Button("Reveal PGN") { match.revealPGN() }
                     .disabled(match.lastPGN == nil)
                 Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(match.isRunning)
             }
             if let error = match.error {
                 Text(error).foregroundStyle(.red)
