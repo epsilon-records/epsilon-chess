@@ -809,7 +809,7 @@ struct MoveList: View {
     static func step(_ key: KeyEquivalent, modifiers: EventModifiers, voiceOver: Bool, model: GameModel) -> Bool {
         // Arrow events can carry the numeric pad flag even on a laptop keyboard.
         guard !voiceOver, modifiers.subtracting(.numericPad).isEmpty,
-              model.promotionChoices == nil, model.canOpenAnalysis else { return false }
+              model.canOpenAnalysis else { return false }
         let count = model.record.moves.count
         let ply = model.reviewPly ?? count
         switch key {
@@ -822,6 +822,7 @@ struct MoveList: View {
     #endif
 
     private func onSelect(_ ply: Int) {
+        guard model.promotionChoices == nil else { return }
         #if os(macOS)
         if !voiceOver { historyFocused = true }
         #endif
@@ -850,7 +851,9 @@ struct MoveList: View {
             }
             #if os(macOS)
             .contentShape(Rectangle())
-            .onTapGesture { if !voiceOver { historyFocused = true } }
+            .onTapGesture {
+                if !voiceOver && model.promotionChoices == nil { historyFocused = true }
+            }
             .help("Click Move History or a move, then use ← and → to step through the game.")
             #endif
             MoveLegendView()
@@ -905,13 +908,16 @@ struct MoveList: View {
         }
         .padding(8)
         #if os(macOS)
-        .focusable(!voiceOver && !sanMoves.isEmpty)
+        .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
         .focused($historyFocused)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard historyFocused else { return .ignored }
             return Self.step(press.key, modifiers: press.modifiers, voiceOver: voiceOver, model: model)
                 ? .handled : .ignored
         }
+        // Keep both pointer clicks and button keyboard shortcuts out of the picker.
+        .disabled(model.promotionChoices != nil)
+        .allowsHitTesting(model.promotionChoices == nil)
         #endif
     }
 }

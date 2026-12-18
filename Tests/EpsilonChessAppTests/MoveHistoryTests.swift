@@ -61,11 +61,13 @@ final class MoveHistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testPromotionKeepsArrowKeys() async throws {
+    func testPromotionBlocksHistoryUntilMoveCompletes() async throws {
         let settings = AppSettings.shared
-        let saved = settings.autoQueen
-        defer { settings.autoQueen = saved }
+        let saved = (settings.autoQueen, settings.soundsEnabled, settings.learnOpeningMoves)
+        defer { (settings.autoQueen, settings.soundsEnabled, settings.learnOpeningMoves) = saved }
         settings.autoQueen = false
+        settings.soundsEnabled = false
+        settings.learnOpeningMoves = false
         var game = GameRecord(start: try XCTUnwrap(Position(fen: "4k3/P7/8/8/8/8/8/4K3 b - - 0 1")))
         let move = try XCTUnwrap(game.current.legalMoves().first { $0.uci == "e8e7" })
         XCTAssertTrue(game.play(move))
@@ -74,8 +76,24 @@ final class MoveHistoryTests: XCTestCase {
         model.tap(try XCTUnwrap(Sq.parse("a8")))
         XCTAssertNotNil(model.promotionChoices)
         XCTAssertFalse(MoveList.step(.leftArrow, modifiers: [], voiceOver: false, model: model))
-        XCTAssertNotNil(model.promotionChoices)
-        XCTAssertFalse(model.isReviewing)
+        XCTAssertFalse(model.canOpenAnalysis)
+        // Simulate already-dispatched actions from Previous (Command-Left),
+        // the latest SAN button and Resume, even with disabled controls.
+        for target: Int? in [0, 1, nil] {
+            model.reviewMove(target)
+            XCTAssertNotNil(model.promotionChoices)
+            XCTAssertFalse(model.isReviewing)
+            XCTAssertEqual(model.position.fen, game.current.fen)
+        }
+
+        // Knight promotion ends the game without an engine reply.
+        model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "a7a8n" }))
+        XCTAssertNil(model.promotionChoices)
+        XCTAssertTrue(model.canOpenAnalysis)
+        XCTAssertTrue(MoveList.step(.leftArrow, modifiers: [], voiceOver: false, model: model))
+        XCTAssertEqual(model.reviewPly, 1)
+        model.reviewMove(0)
+        XCTAssertEqual(model.reviewPly, 0)
     }
 }
 #endif
