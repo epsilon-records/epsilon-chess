@@ -7,6 +7,8 @@
 //! bishops) are scaled toward zero. The values are our own, set by hand and checked with
 //! the Elo gauntlet.
 
+pub(crate) mod explanation;
+
 use std::sync::OnceLock;
 
 use crate::attacks;
@@ -47,7 +49,7 @@ const fn s(mg: i32, eg: i32) -> Score {
 
 pub const MATERIAL: [Score; 6] = [s(90, 115), s(330, 300), s(345, 315), s(480, 530), s(980, 960), s(0, 0)];
 const PHASE_WEIGHT: [i32; 6] = [0, 1, 1, 2, 4, 0];
-const MAX_PHASE: i32 = 24;
+pub const MAX_PHASE: i32 = 24;
 
 const BISHOP_PAIR: Score = s(30, 55);
 const ROOK_OPEN: Score = s(28, 10);
@@ -59,7 +61,7 @@ const PASSED_MG: [i32; 8] = [0, 2, 6, 14, 28, 50, 85, 0];
 const PASSED_EG: [i32; 8] = [0, 10, 16, 30, 55, 95, 150, 0];
 const CONNECTED: [i32; 8] = [0, 0, 4, 7, 12, 22, 40, 0];
 const SHIELD: Score = s(11, 0);
-const TEMPO: i32 = 14;
+pub const TEMPO: i32 = 14;
 /// Mobility per reachable square above (or below) a typical count, by kind.
 const MOBILITY: [Score; 6] = [s(0, 0), s(4, 4), s(4, 5), s(2, 5), s(1, 3), s(0, 0)];
 const TYPICAL_MOBILITY: [i32; 6] = [0, 4, 6, 6, 12, 0];
@@ -163,7 +165,7 @@ fn pawn_attacks(color: usize, pawns: Bitboard) -> Bitboard {
 }
 
 /// The evaluation, broken into terms, from White's point of view (for the `eval` command).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Breakdown {
     pub material: [Score; 2],
     pub position: [Score; 2],
@@ -176,6 +178,200 @@ pub struct Breakdown {
     pub total: i32,
 }
 
+/// Full deterministic evaluation breakdown using the exact static evaluation terms.
+/// Per-color `[Score; 2]` fields are indexed `[WHITE, BLACK]` from each side's own
+/// perspective (penalties are negative). Scalar totals (`mg`, `eg`, `scaled_eg`, `tempo`,
+/// `summary.total`) are from White's point of view; `side_to_move_total` matches
+/// `evaluate(b)` from the side to move's point of view.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DetailedBreakdown {
+    pub summary: Breakdown,
+    pub material_by_piece: [[Score; 6]; 2],
+    pub position_by_piece: [[Score; 6]; 2],
+    pub mobility_by_piece: [[Score; 6]; 2],
+    pub doubled_pawns: [Score; 2],
+    pub isolated_pawns: [Score; 2],
+    pub passed_pawns: [Score; 2],
+    pub connected_pawns: [Score; 2],
+    pub bishop_pair: [Score; 2],
+    pub rook_open_file: [Score; 2],
+    pub rook_semi_open_file: [Score; 2],
+    pub rook_seventh: [Score; 2],
+    pub king_shelter: [Score; 2],
+    pub king_attacks: [Score; 2],
+    pub mg: i32,
+    pub eg: i32,
+    pub scaled_eg: i32,
+    pub tempo: i32,
+    pub side_to_move_total: i32,
+}
+
+impl DetailedBreakdown {
+    /// Verifies that every subterm sums to its bucket total, tapered MG/EG totals match
+    /// `summary.total`, and `side_to_move_total` matches `summary.total` plus `tempo`.
+    pub fn check_invariants(&self, side: usize) -> Result<(), String> {
+        let sum_piece = |row: &[Score; 6]| -> Score {
+            row.iter().copied().fold(Score::default(), |acc, x| acc + x)
+        };
+        for c in 0..2 {
+            if sum_piece(&self.material_by_piece[c]) != self.summary.material[c] {
+                return Err(format!("material_by_piece[{c}] does not sum to summary.material[{c}]"));
+            }
+            if sum_piece(&self.position_by_piece[c]) != self.summary.position[c] {
+                return Err(format!("position_by_piece[{c}] does not sum to summary.position[{c}]"));
+            }
+            if sum_piece(&self.mobility_by_piece[c]) != self.summary.mobility[c] {
+                return Err(format!("mobility_by_piece[{c}] does not sum to summary.mobility[{c}]"));
+            }
+            let pawn_sum = self.doubled_pawns[c] + self.isolated_pawns[c] + self.passed_pawns[c] + self.connected_pawns[c];
+            if pawn_sum != self.summary.pawns[c] {
+                return Err(format!("pawn subterms[{c}] ({pawn_sum:?}) != summary.pawns[{c}] ({:?})", self.summary.pawns[c]));
+            }
+            let piece_sum = self.bishop_pair[c] + self.rook_open_file[c] + self.rook_semi_open_file[c] + self.rook_seventh[c];
+            if piece_sum != self.summary.pieces[c] {
+                return Err(format!("piece subterms[{c}] ({piece_sum:?}) != summary.pieces[{c}] ({:?})", self.summary.pieces[c]));
+            }
+            let king_sum = self.king_shelter[c] + self.king_attacks[c];
+            if king_sum != self.summary.king[c] {
+                return Err(format!("king subterms[{c}] ({king_sum:?}) != summary.king[{c}] ({:?})", self.summary.king[c]));
+            }
+        }
+        let buckets = [
+            &self.summary.material,
+            &self.summary.position,
+            &self.summary.mobility,
+            &self.summary.pawns,
+            &self.summary.pieces,
+            &self.summary.king,
+        ];
+        let mg: i32 = buckets.iter().map(|v| v[0].0 - v[1].0).sum();
+        let eg: i32 = buckets.iter().map(|v| v[0].1 - v[1].1).sum();
+        if mg != self.mg || eg != self.eg {
+            return Err(format!("mg/eg mismatch: computed ({mg}, {eg}) vs stored ({}, {})", self.mg, self.eg));
+        }
+        if !(0..=MAX_PHASE).contains(&self.summary.phase) {
+            return Err(format!("phase {} out of range 0..={MAX_PHASE}", self.summary.phase));
+        }
+        if !matches!(self.summary.scale, 0 | 16 | 32 | 64) {
+            return Err(format!("unexpected endgame scale {}", self.summary.scale));
+        }
+        let scaled_eg = eg * self.summary.scale / 64;
+        if scaled_eg != self.scaled_eg {
+            return Err(format!("scaled_eg mismatch: {scaled_eg} vs {}", self.scaled_eg));
+        }
+        let total = (mg * self.summary.phase + scaled_eg * (MAX_PHASE - self.summary.phase)) / MAX_PHASE;
+        if total != self.summary.total {
+            return Err(format!("tapered total mismatch: {total} vs {}", self.summary.total));
+        }
+        let expected_tempo = if side == WHITE { TEMPO } else { -TEMPO };
+        if self.tempo != expected_tempo {
+            return Err(format!("tempo mismatch: {} vs {expected_tempo}", self.tempo));
+        }
+        let expected_stm = if side == WHITE { total + TEMPO } else { -total + TEMPO };
+        if self.side_to_move_total != expected_stm {
+            return Err(format!("side_to_move_total mismatch: {} vs {expected_stm}", self.side_to_move_total));
+        }
+        Ok(())
+    }
+
+    /// Formats a deterministic single-line JSON breakdown for audit and regression checks.
+    pub fn to_json(&self, b: &Board) -> String {
+        fn pair_json(name: &str, v: &[Score; 2]) -> String {
+            format!(
+                "\"{name}\":{{\"white\":[{},{}],\"black\":[{},{}],\"net\":[{},{}]}}",
+                v[0].0,
+                v[0].1,
+                v[1].0,
+                v[1].1,
+                v[0].0 - v[1].0,
+                v[0].1 - v[1].1
+            )
+        }
+        let side_name = if b.side == WHITE { "white" } else { "black" };
+        let terms = [
+            pair_json("material", &self.summary.material),
+            pair_json("position", &self.summary.position),
+            pair_json("mobility", &self.summary.mobility),
+            pair_json("pawns", &self.summary.pawns),
+            pair_json("pieces", &self.summary.pieces),
+            pair_json("king", &self.summary.king),
+            pair_json("doubledPawns", &self.doubled_pawns),
+            pair_json("isolatedPawns", &self.isolated_pawns),
+            pair_json("passedPawns", &self.passed_pawns),
+            pair_json("connectedPawns", &self.connected_pawns),
+            pair_json("bishopPair", &self.bishop_pair),
+            pair_json("rookOpenFile", &self.rook_open_file),
+            pair_json("rookSemiOpenFile", &self.rook_semi_open_file),
+            pair_json("rookSeventh", &self.rook_seventh),
+            pair_json("kingShelter", &self.king_shelter),
+            pair_json("kingAttacks", &self.king_attacks),
+        ];
+        format!(
+            "{{\"fen\":\"{}\",\"sideToMove\":\"{}\",\"evalKind\":\"classical-only\",\"phase\":{},\"maxPhase\":{},\"scale\":{},\"mg\":{},\"eg\":{},\"scaledEg\":{},\"whiteTotal\":{},\"tempo\":{},\"sideToMoveEval\":{},\"terms\":{{{}}}}}",
+            b.to_fen(),
+            side_name,
+            self.summary.phase,
+            MAX_PHASE,
+            self.summary.scale,
+            self.mg,
+            self.eg,
+            self.scaled_eg,
+            self.summary.total,
+            self.tempo,
+            self.side_to_move_total,
+            terms.join(",")
+        )
+    }
+}
+
+trait EvalSink {
+    fn material(&mut self, c: usize, kind: usize, score: Score);
+    fn position(&mut self, c: usize, kind: usize, score: Score);
+    fn mobility(&mut self, c: usize, kind: usize, score: Score);
+    fn rook_open_file(&mut self, c: usize, score: Score);
+    fn rook_semi_open_file(&mut self, c: usize, score: Score);
+    fn rook_seventh(&mut self, c: usize, score: Score);
+    fn bishop_pair(&mut self, c: usize, score: Score);
+    fn doubled_pawn(&mut self, c: usize, score: Score);
+    fn isolated_pawn(&mut self, c: usize, score: Score);
+    fn passed_pawn(&mut self, c: usize, score: Score);
+    fn connected_pawn(&mut self, c: usize, score: Score);
+    fn king_shelter(&mut self, c: usize, score: Score);
+    fn king_attack(&mut self, defender: usize, penalty: Score);
+}
+
+impl EvalSink for () {
+    #[inline(always)] fn material(&mut self, _: usize, _: usize, _: Score) {}
+    #[inline(always)] fn position(&mut self, _: usize, _: usize, _: Score) {}
+    #[inline(always)] fn mobility(&mut self, _: usize, _: usize, _: Score) {}
+    #[inline(always)] fn rook_open_file(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn rook_semi_open_file(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn rook_seventh(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn bishop_pair(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn doubled_pawn(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn isolated_pawn(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn passed_pawn(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn connected_pawn(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn king_shelter(&mut self, _: usize, _: Score) {}
+    #[inline(always)] fn king_attack(&mut self, _: usize, _: Score) {}
+}
+
+impl EvalSink for DetailedBreakdown {
+    fn material(&mut self, c: usize, kind: usize, score: Score) { self.material_by_piece[c][kind] += score; }
+    fn position(&mut self, c: usize, kind: usize, score: Score) { self.position_by_piece[c][kind] += score; }
+    fn mobility(&mut self, c: usize, kind: usize, score: Score) { self.mobility_by_piece[c][kind] += score; }
+    fn rook_open_file(&mut self, c: usize, score: Score) { self.rook_open_file[c] += score; }
+    fn rook_semi_open_file(&mut self, c: usize, score: Score) { self.rook_semi_open_file[c] += score; }
+    fn rook_seventh(&mut self, c: usize, score: Score) { self.rook_seventh[c] += score; }
+    fn bishop_pair(&mut self, c: usize, score: Score) { self.bishop_pair[c] += score; }
+    fn doubled_pawn(&mut self, c: usize, score: Score) { self.doubled_pawns[c] += score; }
+    fn isolated_pawn(&mut self, c: usize, score: Score) { self.isolated_pawns[c] += score; }
+    fn passed_pawn(&mut self, c: usize, score: Score) { self.passed_pawns[c] += score; }
+    fn connected_pawn(&mut self, c: usize, score: Score) { self.connected_pawns[c] += score; }
+    fn king_shelter(&mut self, c: usize, score: Score) { self.king_shelter[c] += score; }
+    fn king_attack(&mut self, defender: usize, penalty: Score) { self.king_attacks[defender] -= penalty; }
+}
+
 /// Score from the side to move's point of view, in centipawns.
 pub fn evaluate(b: &Board) -> i32 {
     let d = breakdown(b);
@@ -183,6 +379,23 @@ pub fn evaluate(b: &Board) -> i32 {
 }
 
 pub fn breakdown(b: &Board) -> Breakdown {
+    evaluate_core(b, &mut ())
+}
+
+pub fn detailed_breakdown(b: &Board) -> DetailedBreakdown {
+    let mut d = DetailedBreakdown::default();
+    let summary = evaluate_core(b, &mut d);
+    let parts = [&summary.material, &summary.position, &summary.mobility, &summary.pawns, &summary.pieces, &summary.king];
+    d.mg = parts.iter().map(|p| p[0].0 - p[1].0).sum();
+    d.eg = parts.iter().map(|p| p[0].1 - p[1].1).sum();
+    d.scaled_eg = d.eg * summary.scale / 64;
+    d.tempo = if b.side == WHITE { TEMPO } else { -TEMPO };
+    d.side_to_move_total = if b.side == WHITE { summary.total + TEMPO } else { -summary.total + TEMPO };
+    d.summary = summary;
+    d
+}
+
+fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
     let t = pst();
     let occ = b.occupied();
     let mut d = Breakdown::default();
@@ -206,7 +419,10 @@ pub fn breakdown(b: &Board) -> Breakdown {
                 let sq = bb.trailing_zeros() as usize;
                 bb &= bb - 1;
                 d.material[c] += MATERIAL[kind];
-                d.position[c] += t[kind][relative(c, sq)];
+                sink.material(c, kind, MATERIAL[kind]);
+                let pst_score = t[kind][relative(c, sq)];
+                d.position[c] += pst_score;
+                sink.position(c, kind, pst_score);
                 let att = match kind {
                     KNIGHT => attacks::KNIGHT[sq],
                     BISHOP => attacks::bishop(sq, occ),
@@ -216,7 +432,9 @@ pub fn breakdown(b: &Board) -> Breakdown {
                 };
                 if (KNIGHT..=QUEEN).contains(&kind) {
                     let safe = att & !b.by_color[c] & !pawn_att[them];
-                    d.mobility[c] += MOBILITY[kind] * (safe.count_ones() as i32 - TYPICAL_MOBILITY[kind]);
+                    let mob_score = MOBILITY[kind] * (safe.count_ones() as i32 - TYPICAL_MOBILITY[kind]);
+                    d.mobility[c] += mob_score;
+                    sink.mobility(c, kind, mob_score);
                     let hits = (att & king_zone[them]).count_ones() as i32;
                     if hits > 0 {
                         attackers[c] += 1;
@@ -226,18 +444,26 @@ pub fn breakdown(b: &Board) -> Breakdown {
                 if kind == ROOK {
                     let f = file_mask(sq & 7);
                     if f & pawns[c] == 0 {
-                        d.pieces[c] += if f & pawns[them] == 0 { ROOK_OPEN } else { ROOK_SEMI_OPEN };
+                        if f & pawns[them] == 0 {
+                            d.pieces[c] += ROOK_OPEN;
+                            sink.rook_open_file(c, ROOK_OPEN);
+                        } else {
+                            d.pieces[c] += ROOK_SEMI_OPEN;
+                            sink.rook_semi_open_file(c, ROOK_SEMI_OPEN);
+                        }
                     }
                     let seventh = if c == WHITE { 6 } else { 1 };
                     let their_back = if c == WHITE { 7 } else { 0 };
                     if sq >> 3 == seventh && (king_sq[them] >> 3 == their_back || (pawns[them] & (0xFFu64 << (seventh * 8))) != 0) {
                         d.pieces[c] += ROOK_SEVENTH;
+                        sink.rook_seventh(c, ROOK_SEVENTH);
                     }
                 }
             }
         }
         if b.pieces[c * 6 + BISHOP].count_ones() >= 2 {
             d.pieces[c] += BISHOP_PAIR;
+            sink.bishop_pair(c, BISHOP_PAIR);
         }
 
         // Pawn structure.
@@ -248,10 +474,13 @@ pub fn breakdown(b: &Board) -> Breakdown {
             let f = sq & 7;
             let rr = if c == WHITE { sq >> 3 } else { 7 - (sq >> 3) };
             if (file_mask(f) & pawns[c]).count_ones() > 1 {
-                d.pawns[c] += Score(DOUBLED.0 / 2, DOUBLED.1 / 2); // counted once per pawn on the file
+                let sc = Score(DOUBLED.0 / 2, DOUBLED.1 / 2); // counted once per pawn on the file
+                d.pawns[c] += sc;
+                sink.doubled_pawn(c, sc);
             }
             if adjacent_files(f) & pawns[c] == 0 {
                 d.pawns[c] += ISOLATED;
+                sink.isolated_pawn(c, ISOLATED);
             }
             if passed_span(c, sq) & pawns[them] == 0 && passed_span(c, sq) & file_mask(f) & pawns[c] == 0 {
                 let mut bonus = Score(PASSED_MG[rr], PASSED_EG[rr]);
@@ -265,12 +494,15 @@ pub fn breakdown(b: &Board) -> Breakdown {
                     bonus.1 += (dist(front, king_sq[them]) * 2 - dist(front, king_sq[c])) * rr as i32;
                 }
                 d.pawns[c] += bonus;
+                sink.passed_pawn(c, bonus);
             }
             let neighbours = adjacent_files(f) & pawns[c];
             let rank_bb = 0xFFu64 << ((sq >> 3) * 8);
             let behind = if c == WHITE { rank_bb >> 8 } else { rank_bb << 8 };
             if neighbours & (rank_bb | behind) != 0 {
-                d.pawns[c] += Score(CONNECTED[rr], CONNECTED[rr]);
+                let sc = Score(CONNECTED[rr], CONNECTED[rr]);
+                d.pawns[c] += sc;
+                sink.connected_pawn(c, sc);
             }
         }
 
@@ -284,13 +516,17 @@ pub fn breakdown(b: &Board) -> Breakdown {
         } else {
             (0xFFFFu64 << (kr.saturating_sub(2) * 8)) & ((1u64 << (kr * 8)) - 1)
         };
-        d.king[c] += SHIELD * (files & ahead & pawns[c]).count_ones().min(3) as i32;
+        let shelter = SHIELD * (files & ahead & pawns[c]).count_ones().min(3) as i32;
+        d.king[c] += shelter;
+        sink.king_shelter(c, shelter);
     }
     // King attacks: quadratic in the attack weight, once two pieces join in.
     for c in 0..2 {
         if attackers[c] >= 2 && b.pieces[c * 6 + QUEEN] != 0 {
             let units = attack_units[c];
-            d.king[1 - c] -= Score(units * units / 4 + units * 3, units * 2);
+            let penalty = Score(units * units / 4 + units * 3, units * 2);
+            d.king[1 - c] -= penalty;
+            sink.king_attack(1 - c, penalty);
         }
     }
 

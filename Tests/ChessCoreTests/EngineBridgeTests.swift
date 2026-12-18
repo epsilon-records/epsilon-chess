@@ -15,6 +15,22 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertFalse(engineVersion.isEmpty)
     }
 
+    func testPositionExplanationFollowsDisplayedPly() throws {
+        var game = GameRecord()
+        let start = try XCTUnwrap(game.current.positionExplanation)
+        XCTAssertTrue(start.contains("Neither side"))
+        XCTAssertTrue(game.play(try XCTUnwrap(game.current.legalMoves().first { $0.uci == "g1f3" })))
+        let moved = try XCTUnwrap(game.current.positionExplanation)
+        XCTAssertTrue(moved.contains("White has the positional edge"))
+        XCTAssertTrue(moved.contains("f3"))
+        XCTAssertEqual(game.position(atPly: 0)?.positionExplanation, start)
+        XCTAssertEqual(game.position(atPly: 1)?.positionExplanation, moved)
+        game.undo()
+        XCTAssertEqual(game.current.positionExplanation, start)
+        game.agreeDraw()
+        XCTAssertNil(game.current.positionExplanation)
+    }
+
     func testRejectsBadFEN() {
         XCTAssertNil(Position(fen: "not a position"))
     }
