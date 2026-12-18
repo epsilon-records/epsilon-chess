@@ -54,3 +54,5 @@ candidate positions in memory until it can check for conflicting answers.
 Added and unchanged count distinct positions. Skipped counts unusable
 marked moves and positions with conflicting corrections in the file or
 deck. Existing cards always keep their original schedule and answer.
+
+See [Epsilon Neural v1](NEURAL.md) for the separate opt-in Rust self-play pilot.
