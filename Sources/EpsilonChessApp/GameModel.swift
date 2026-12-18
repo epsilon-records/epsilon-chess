@@ -467,6 +467,10 @@ final class GameModel {
     }
 
     var position: Position { reviewedPosition ?? record.current }
+    var displayedPositionExplanation: String? {
+        guard !competitive || (isReviewing && result != nil) else { return nil }
+        return position.positionExplanation
+    }
     var explorerPosition: Position? { explorerRecord?.current }
     /// PGN for the current isolated exploration, with its continuation exported as an
     /// alternative branch from the saved main-line prefix. The active game is never mutated.
@@ -618,7 +622,9 @@ final class GameModel {
             reviewMove(nil)
             return
         }
-        guard let historical = record.position(atPly: target) else { return }
+        // Move replay cannot reconstruct a resignation, flag fall or agreed draw.
+        // Keep the adjudicated snapshot while remaining in post-game review.
+        guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         reviewPly = target
         reviewedPosition = historical
@@ -674,6 +680,7 @@ final class GameModel {
         if isEngineMatchRunning, let settings = activeEngineMatchSettings {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
+        if reviewPly == record.moves.count, let result { return "Review · \(result.description)" }
         if let reviewPly { return reviewPly == 0 ? "Review · starting position" : "Reviewing ply \(reviewPly) of \(record.moves.count)" }
         if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
@@ -802,7 +809,7 @@ final class GameModel {
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
-            if after.isInCheck && after.legalMoves().isEmpty {
+            if after.isCheckmate {
                 cue = .checkmate
             } else if after.isInCheck {
                 cue = .check

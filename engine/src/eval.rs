@@ -7,6 +7,8 @@
 //! bishops) are scaled toward zero. The values are our own, set by hand and checked with
 //! the Elo gauntlet.
 
+pub(crate) mod explanation;
+
 use std::sync::OnceLock;
 
 use crate::attacks;

@@ -626,6 +626,9 @@ struct SidePanel: View {
                 VStack(alignment: .leading, spacing: 10) {
                     MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                              isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+                    if AppSettings.shared.showExplanations || model.hint != nil {
+                        PositionExplanationView(explanation: model.displayedPositionExplanation)
+                    }
                     if let hint = model.hint, !model.isReviewing {
                         DecisionView(title: "Your best move", decision: hint)
                     }
@@ -697,9 +700,29 @@ private struct AnalysisScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             MoveList(sanMoves: model.record.sanMoves, qualities: model.qualities, currentPly: model.reviewPly ?? model.record.moves.count,
                      isReviewing: model.isReviewing, onSelect: model.reviewMove, onResume: { model.reviewMove(nil) })
+            if AppSettings.shared.showExplanations {
+                PositionExplanationView(explanation: model.displayedPositionExplanation)
+            }
             GameAnalysisPanel(model: model)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PositionExplanationView: View {
+    let explanation: String?
+
+    var body: some View {
+        if let explanation {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Position").font(.headline)
+                Text(explanation).fixedSize(horizontal: false, vertical: true)
+                Text("Static estimates in centipawns. + favors White, − favors Black. Before draw scaling and the side-to-move bonus.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(8)
+        }
     }
 }
 
@@ -726,6 +749,11 @@ struct DecisionView: View {
                         Text(evaluation).font(.system(size: 13, design: .monospaced)).foregroundStyle(EpsilonPalette.amber)
                     }
                 }
+            }
+            if decision.evaluation != nil && !decision.line.isEmpty {
+                Text("Numeric search scores are in pawns. Positive favors the player who starts the line.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
