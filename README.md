@@ -76,6 +76,28 @@ The Settings window uses standard forms and saves changes as you make them.
 
 ## How the computer chooses a move
 
+With explanations enabled, **Position** sits above the Procedure notes and follows
+the displayed board, including when you select an earlier move in Game Analysis.
+It describes the board now. The seven steps below explain a move from its starting
+position. Finished games keep their result in place of a new positional assessment.
+
+- **Material** counts the pieces using Epsilon’s values for this phase of the game.
+- **Position** combines piece placement, mobility, pawn structure, rook and bishop
+  bonuses and king safety. It highlights the largest factor favoring the side with
+  the edge and gives a board example. Mobility counts attacked squares after excluding
+  friendly pieces and enemy pawn attacks. Pinned pieces can still attack squares.
+- Both figures use White minus Black in centipawns (100 cp = one pawn unit).
+  Each blends the existing middlegame and endgame terms by material phase and
+  truncates to whole cp before draw scaling and the side-to-move bonus.
+- **Search** looks ahead. Numeric line scores are in pawns from the starting
+  mover’s perspective, so a positive score on Black’s line favors Black.
+  A forced mate is shown separately. The two static figures cannot predict
+  the searched score.
+
+For example, load `4k3/6pp/2P5/8/8/8/8/4K3 w - - 0 1`. White’s passed pawn
+on c6 gives White the positional edge (+72 cp) while Black has an extra pawn
+(material −115 cp). The edge describes only the positional terms.
+
 Each legal move is analysed, then the procedure runs in order:
 
 1. **Opponent's threat.** Find every piece that can be won by exchange (static exchange evaluation).

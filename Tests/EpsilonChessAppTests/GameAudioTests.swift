@@ -31,6 +31,67 @@ final class GameAudioTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testCommentaryAndReactionsAcrossReviewAndGameReplacement() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.liveQuality, settings.soundsEnabled, settings.learnOpeningMoves)
+        defer { (settings.liveQuality, settings.soundsEnabled, settings.learnOpeningMoves) = saved }
+        settings.liveQuality = true
+        settings.soundsEnabled = false
+        settings.learnOpeningMoves = false
+
+        let fixture = try PGNImporter.importGame("""
+            [SetUp "1"]
+            [FEN "5r1k/6pp/7N/3Q4/8/8/8/K7 w - - 0 1"]
+
+            *
+            """)
+        let move = try XCTUnwrap(fixture.game.current.legalMoves().first { $0.uci == "d5g8" })
+        let model = GameModel(competitive: false, record: GameRecord(start: fixture.game.start), human: .white,
+                              requestReply: { finish in finish(nil) })
+        var cues: [GameTrack] = []
+        model.playReaction = { cues.append($0) }
+        model.commentary.start()
+        model.play(move)
+        XCTAssertTrue(model.commentary.caption.contains("d5 to g8"))
+
+        // Enter and exit review before yielding the main actor to the classifier.
+        model.reviewMove(0)
+        XCTAssertTrue(model.commentary.caption.isEmpty)
+        XCTAssertFalse(model.permitsCommentary)
+        model.reviewMove(nil)
+        try await waitForBrilliant(model)
+        XCTAssertTrue(cues.isEmpty)
+
+        model.loadImportedGame(fixture)
+        XCTAssertFalse(model.commentary.enabled)
+        XCTAssertTrue(model.qualities.isEmpty)
+        model.commentary.start()
+        model.play(move)
+        try await waitForBrilliant(model)
+        XCTAssertTrue(model.commentary.caption.contains("d5 to g8"))
+        XCTAssertEqual(cues, [.applause])
+
+        let competitive = GameModel(competitive: true, record: GameRecord(start: fixture.game.start), human: .white,
+                                    requestReply: { finish in finish(nil) })
+        competitive.playReaction = { _ in XCTFail("Competitive reaction") }
+        competitive.commentary.start()
+        competitive.play(move)
+        XCTAssertEqual(competitive.record.moves.count, 1)
+        XCTAssertFalse(competitive.permitsCommentary)
+        XCTAssertTrue(competitive.commentary.caption.isEmpty)
+        XCTAssertTrue(competitive.qualities.isEmpty)
+    }
+
+    @MainActor
+    private func waitForBrilliant(_ model: GameModel) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while model.displayedQuality == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(model.displayedQuality?.label, "Brilliant")
+    }
+
     func testUndoBeforeEvaluationAndIdenticalReplay() throws {
         for label in ["Blunder", "Brilliant"] {
             var history = ReactionHistory()

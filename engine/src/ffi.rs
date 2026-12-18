@@ -89,7 +89,7 @@ fn state_json(g: &Game) -> String {
         None => "null".into(),
     };
     format!(
-        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"opening\":{}}}",
+        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"positionExplanation\":{},\"opening\":{}}}",
         json_string(&b.to_fen()),
         color_key(b.side),
         in_check,
@@ -101,6 +101,7 @@ fn state_json(g: &Game) -> String {
         result_json,
         g.adjudication.is_some(),
         json_string(&g.position_command()),
+        if result.is_some() { "null".into() } else { json_string(&crate::eval::explanation::explain(&b)) },
         opening
     )
 }
@@ -277,5 +278,20 @@ pub unsafe extern "C" fn ec_move_quality(position: *const c_char, uci: *const c_
         Some((label, loss)) => give(format!(r#"{{"label":"{}","loss":{}}}"#, label,
             loss.map_or_else(|| "null".to_owned(), |v| v.to_string()))),
         None => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod position_tests {
+    use super::*;
+
+    #[test]
+    fn state_explains_only_unfinished_positions() {
+        let mut game = Game::new(START_FEN).unwrap();
+        assert!(state_json(&game).contains(r#""positionExplanation":"Neither side"#));
+        assert!(game.play_uci("g1f3"));
+        assert!(state_json(&game).contains(r#""positionExplanation":"White has the positional edge"#));
+        game.agree_draw();
+        assert!(state_json(&game).contains(r#""positionExplanation":null"#));
     }
 }

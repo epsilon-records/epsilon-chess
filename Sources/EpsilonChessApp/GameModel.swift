@@ -58,7 +58,20 @@ struct MoveAnalysis: Identifiable, Sendable {
 @MainActor
 @Observable
 final class GameModel {
-    private(set) var record = GameRecord()
+    #if os(macOS)
+    let commentary = Commentary()
+    var permitsCommentary: Bool {
+        !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
+    }
+    #endif
+
+    private(set) var record = GameRecord() {
+        didSet {
+            #if os(macOS)
+            commentary.invalidate()
+            #endif
+        }
+    }
     private var matchHeaders: [String: String] = [:]
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
@@ -157,12 +170,14 @@ final class GameModel {
         didSet {
             rewindQuality(to: 0)
             #if os(macOS)
+            commentary.stop()
             reactions = ReactionHistory()
             #endif
         }
     }
     #if os(macOS)
     @ObservationIgnored private var reactions = ReactionHistory()
+    @ObservationIgnored var playReaction: @MainActor (GameTrack) -> Void = { GameAudio.shared.react($0) }
     #endif
     private var qualityHistory = QualityHistory()
     @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
@@ -223,7 +238,7 @@ final class GameModel {
             if let reaction, self.record.moves.count == ply, let accepted = self.qualities[ply],
                let track = self.reactions.consume(ticket: reaction, classification: accepted.label,
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
-                GameAudio.shared.react(track)
+                self.playReaction(track)
             }
             #endif
         }
@@ -492,6 +507,10 @@ final class GameModel {
     }
 
     var position: Position { reviewedPosition ?? record.current }
+    var displayedPositionExplanation: String? {
+        guard !competitive || (isReviewing && result != nil) else { return nil }
+        return position.positionExplanation
+    }
     var explorerPosition: Position? { explorerRecord?.current }
     /// PGN for the current isolated exploration, with its continuation exported as an
     /// alternative branch from the saved main-line prefix. The active game is never mutated.
@@ -643,9 +662,12 @@ final class GameModel {
             reviewMove(nil)
             return
         }
-        guard let historical = record.position(atPly: target) else { return }
+        // Move replay cannot reconstruct a resignation, flag fall or agreed draw.
+        // Keep the adjudicated snapshot while remaining in post-game review.
+        guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         #if os(macOS)
+        commentary.invalidate()
         reactions.cancel()
         #endif
         reviewPly = target
@@ -702,6 +724,7 @@ final class GameModel {
         if isEngineMatchRunning, let settings = activeEngineMatchSettings {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
+        if reviewPly == record.moves.count, let result { return "Review · \(result.description)" }
         if let reviewPly { return reviewPly == 0 ? "Review · starting position" : "Reviewing ply \(reviewPly) of \(record.moves.count)" }
         if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
@@ -810,7 +833,7 @@ final class GameModel {
 
     /// Plays a move and does the clock accounting: the mover is charged for the turn and gets the increment.
     /// Clocks start once both sides have made their first move.
-    private func commit(_ move: Move, learnMove: Bool = true) -> Bool {
+    private func commit(_ move: Move, speaker: MoveSpeaker = .human, learnMove: Bool = true) -> Bool {
         stopAnalysis()
         let positionBefore = record.current
         let mover = positionBefore.sideToMove
@@ -826,11 +849,16 @@ final class GameModel {
             left = t + ((isEngineMatchRunning || record.moves.count >= 2) ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
+        #if os(macOS)
+        if permitsCommentary && commentary.enabled {
+            commentary.call(before: positionBefore, move: move, speaker: speaker)
+        }
+        #endif
         requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
-            if after.isInCheck && after.legalMoves().isEmpty {
+            if after.isCheckmate {
                 cue = .checkmate
             } else if after.isInCheck {
                 cue = .check
@@ -1392,7 +1420,7 @@ final class GameModel {
                 line: san,
                 evaluation: nil
             )
-            guard commit(bookMove, learnMove: false) else { return }
+            guard commit(bookMove, speaker: .epsilon(decision), learnMove: false) else { return }
             lastDecision = decision
             hint = nil
             executePremoveIfPossible()
@@ -1427,6 +1455,7 @@ final class GameModel {
             )
         }
 
+        let nativeReply = selectedEngine.choice == .epsilon
         let timed = timeControl != nil
         let cancellation = EngineCancellationToken()
         engineCancellation = cancellation
@@ -1442,7 +1471,7 @@ final class GameModel {
                 }
                 return
             }
-            guard self.commit(decision.move) else { self.cancelPremove(); return }
+            guard self.commit(decision.move, speaker: nativeReply ? .epsilon(decision) : .external) else { self.cancelPremove(); return }
             self.lastDecision = decision
             self.hint = nil
             if self.isEngineMatchRunning {
