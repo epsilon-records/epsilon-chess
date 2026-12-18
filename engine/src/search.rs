@@ -1476,12 +1476,13 @@ mod tests {
             ("7k/8/5K2/8/8/8/8/1Q6 b", false),
             ("1q6/8/8/8/8/5k2/8/7K w", false),
         ] {
-            for clock in [100, 150] {
-                let mut b = Board::from_fen(&format!("{position} - - {clock} 76")).unwrap();
+            for (clock, fullmove) in [(100, 76), (150, 76), (u16::MAX, 76), (100, u16::MAX)] {
+                let mut b = Board::from_fen(&format!("{position} - - {clock} {fullmove}")).unwrap();
                 assert_eq!(b.in_check(), checked);
                 assert!(b.has_legal_move());
                 assert_eq!(searcher.search(&mut b, 1, -INFINITY, INFINITY, 1, &mut Vec::new(), false), 0);
                 assert_eq!(searcher.quiescence(&mut b, -INFINITY, INFINITY, 1), 0);
+                assert_eq!((b.halfmove, b.fullmove), (clock, fullmove));
             }
         }
     }
