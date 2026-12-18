@@ -7,22 +7,25 @@ import SwiftUI
 @MainActor
 @Observable
 final class EngineTournamentController {
-    private var paths: [TournamentTool: String] = [:]
+    private var paths: [TournamentTool: TournamentSelection] = [:]
     private let defaults: UserDefaults
     private let bundle: URL
+    private let root: URL
 
-    init(defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL) {
+    init(defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL,
+         root: URL = URL(fileURLWithPath: "/")) {
         self.defaults = defaults
         self.bundle = bundle
+        self.root = root
         for tool in TournamentTool.allCases {
-            paths[tool] = tool.selection(defaults: defaults, bundle: bundle)
+            paths[tool] = tool.selection(defaults: defaults, bundle: bundle, root: root)
         }
     }
 
     subscript(tool: TournamentTool) -> String {
-        get { paths[tool] ?? "" }
+        get { paths[tool]?.path ?? "" }
         set {
-            paths[tool] = newValue
+            paths[tool] = TournamentSelection(manual: newValue)
             defaults.set(newValue, forKey: tool.key)
             error = nil
         }
@@ -30,12 +33,16 @@ final class EngineTournamentController {
 
     func automatic(_ tool: TournamentTool) {
         defaults.removeObject(forKey: tool.key)
-        paths[tool] = tool.selection(defaults: defaults, bundle: bundle)
+        paths[tool] = tool.selection(defaults: defaults, bundle: bundle, root: root)
         error = nil
     }
 
+    func launchPath(_ tool: TournamentTool) -> String? {
+        paths[tool]?.launchPath
+    }
+
     var toolsReady: Bool {
-        TournamentTool.allCases.allSatisfy { TournamentTool.executable(self[$0]) }
+        TournamentTool.allCases.allSatisfy { launchPath($0) != nil }
     }
 
     var settingsValid: Bool {
@@ -66,23 +73,21 @@ final class EngineTournamentController {
 
     // QProcess receives each cmd= value as a literal executable path.
     // Process already preserves spaces within an argument.
-    func tournamentArguments(pgn file: URL) -> [String] {
-        [
-            "-engine", "name=Epsilon", "cmd=\(self[.epsilon])", "proto=uci",
-            "-engine", "name=Opponent", "cmd=\(self[.opponent])", "proto=uci",
+    func launchConfiguration(pgn file: URL) -> (executable: URL, arguments: [String])? {
+        guard let epsilon = launchPath(.epsilon), let opponent = launchPath(.opponent),
+              let cli = launchPath(.cuteChess) else { return nil }
+        return (URL(fileURLWithPath: cli), [
+            "-engine", "name=Epsilon", "cmd=\(epsilon)", "proto=uci",
+            "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci",
             "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
             "-rounds", String(pairs), "-games", "2", "-repeat",
             "-concurrency", "1", "-recover", "-pgnout", file.path,
             "-ratinginterval", "1"
-        ]
+        ])
     }
 
     func start() {
         guard !isRunning else { return }
-        guard toolsReady else {
-            error = "Choose executable paths for Epsilon Engine, the opponent, and cutechess-cli."
-            return
-        }
         guard settingsValid else {
             error = "Enter 1–500 pairs, 1–86400 seconds, and 0–3600 increment seconds."
             return
@@ -94,17 +99,21 @@ final class EngineTournamentController {
         } else {
             folder = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         }
+        let file = folder.appendingPathComponent("match-\(UUID().uuidString).pgn")
+        guard let launch = launchConfiguration(pgn: file) else {
+            error = "A match tool is missing or outside its installation. Use Auto or choose an executable."
+            return
+        }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             self.error = "Cannot create results directory: \(error.localizedDescription)"
             return
         }
-        let file = folder.appendingPathComponent("match-\(UUID().uuidString).pgn")
         let p = Process()
         let pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: self[.cuteChess])
-        p.arguments = tournamentArguments(pgn: file)
+        p.executableURL = launch.executable
+        p.arguments = launch.arguments
         p.standardOutput = pipe
         p.standardError = pipe
         log = ""
@@ -159,7 +168,7 @@ struct EngineTournamentView: View {
 
     private func toolRow(_ tool: TournamentTool, _ label: String, _ hint: String) -> some View {
         let path = match[tool]
-        let valid = TournamentTool.executable(path)
+        let valid = match.launchPath(tool) != nil
         let name = (path as NSString).lastPathComponent
         return LabeledContent(label) {
             VStack(alignment: .leading, spacing: 4) {

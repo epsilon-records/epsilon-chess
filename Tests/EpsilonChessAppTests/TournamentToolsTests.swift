@@ -26,18 +26,70 @@ final class TournamentToolsTests: XCTestCase {
     }
 
     private func find(_ tool: TournamentTool) -> String {
-        tool.selection(defaults: defaults, bundle: root.appendingPathComponent("Chess.app"), root: root)
+        tool.selection(defaults: defaults, bundle: root.appendingPathComponent("Chess.app"), root: root)?.path ?? ""
     }
 
     @MainActor
-    func testCuteChessReceivesLiteralExecutablePaths() {
-        let match = EngineTournamentController(defaults: defaults, bundle: root)
+    func testAutomaticLinksAreRevalidatedBeforeStart() throws {
+        let bundle = root.appendingPathComponent("Epsilon Chess.app")
+        let fixtures: [(TournamentTool, String, String)] = [
+            (.epsilon, "Epsilon Chess.app/Contents/MacOS/epsilon-engine", "Epsilon Chess.app/Contents/Real Engine"),
+            (.opponent, "opt/homebrew/bin/stockfish", "opt/homebrew/Cellar/Stockfish 17"),
+            (.cuteChess, "usr/local/bin/cutechess-cli", "usr/local/Cellar/Cute Chess")
+        ]
+        for (_, alias, target) in fixtures {
+            let link = root.appendingPathComponent(alias)
+            try files.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: link, withDestinationURL: install(target))
+        }
+        let match = EngineTournamentController(defaults: defaults, bundle: bundle, root: root)
+        let pgn = root.appendingPathComponent("game.pgn")
+        let outside = try install("Downloads/Other Tool")
+        for (tool, alias, target) in fixtures {
+            let link = root.appendingPathComponent(alias)
+            let executable = root.appendingPathComponent(target)
+            XCTAssertEqual(match[tool], link.path)
+            let launch = try XCTUnwrap(match.launchConfiguration(pgn: pgn))
+            if tool == .cuteChess {
+                XCTAssertEqual(launch.executable.path, executable.path)
+            } else {
+                XCTAssertTrue(launch.arguments.contains("cmd=\(executable.path)"))
+            }
+
+            try files.removeItem(at: link)
+            try files.createSymbolicLink(at: link, withDestinationURL: outside)
+            XCTAssertTrue(files.isExecutableFile(atPath: link.path))
+            XCTAssertFalse(match.toolsReady)
+            XCTAssertNil(match.launchConfiguration(pgn: pgn))
+            match.start()
+            XCTAssertNotNil(match.error)
+            XCTAssertNil(match.lastPGN)
+            XCTAssertFalse(match.isRunning)
+
+            // An explicit choice is allowed outside discovery roots. Auto restores containment.
+            match[tool] = outside.path
+            XCTAssertEqual(match.launchPath(tool), outside.path)
+            XCTAssertTrue(match.toolsReady)
+            try files.removeItem(at: link)
+            try files.createSymbolicLink(at: link, withDestinationURL: executable)
+            match.automatic(tool)
+            XCTAssertEqual(match.launchPath(tool), executable.path)
+        }
+    }
+
+    @MainActor
+    func testCuteChessReceivesLiteralExecutablePaths() throws {
+        let match = EngineTournamentController(defaults: defaults, bundle: root, root: root)
         let pgn = root.appendingPathComponent("Match Results/game.pgn")
-        for engine in ["/bin/epsilon-engine", "/Applications/Epsilon Chess.app/Contents/MacOS/epsilon-engine"] {
-            for opponent in ["/usr/local/bin/stockfish", "/Custom Engines/Stockfish 17"] {
+        match[.cuteChess] = try install("Custom CLI/cutechess-cli").path
+        let engines = try [install("bin/epsilon-engine").path,
+                           install("Epsilon Chess.app/Contents/MacOS/epsilon-engine").path]
+        let opponents = try [install("usr/local/bin/stockfish").path, install("Custom Engines/Stockfish 17").path]
+        for engine in engines {
+            for opponent in opponents {
                 match[.epsilon] = engine
                 match[.opponent] = opponent
-                let args = match.tournamentArguments(pgn: pgn)
+                let args = try XCTUnwrap(match.launchConfiguration(pgn: pgn)).arguments
                 XCTAssertEqual(Array(args.prefix(8)), [
                     "-engine", "name=Epsilon", "cmd=\(engine)", "proto=uci",
                     "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci"
@@ -59,8 +111,8 @@ final class TournamentToolsTests: XCTestCase {
         try files.removeItem(at: cli)
         let appCLI = try install("Applications/Cute Chess.app/Contents/MacOS/cutechess-cli")
         XCTAssertEqual(find(.cuteChess), appCLI.path)
-        XCTAssertFalse(TournamentTool.executable(root.path))
-        XCTAssertFalse(TournamentTool.executable("stockfish"))
+        XCTAssertNil(TournamentSelection(manual: root.path).launchPath)
+        XCTAssertNil(TournamentSelection(manual: "stockfish").launchPath)
     }
 
     func testHomebrewLinksStayInsidePrefix() throws {
@@ -83,7 +135,7 @@ final class TournamentToolsTests: XCTestCase {
         let moved = root.appendingPathComponent("New Location.app")
         try files.moveItem(at: root.appendingPathComponent("Chess.app"), to: moved)
         defaults.set(first.path, forKey: "match.epsilonPath")
-        XCTAssertEqual(TournamentTool.epsilon.selection(defaults: defaults, bundle: moved),
+        XCTAssertEqual(TournamentTool.epsilon.selection(defaults: defaults, bundle: moved)?.path,
                        moved.appendingPathComponent(helper).path)
         XCTAssertNil(defaults.string(forKey: "match.epsilonPath"))
         let custom = try install("My Tools/Custom UCI")
