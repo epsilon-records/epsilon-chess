@@ -46,6 +46,7 @@ public extension GameRecord {
             GameResult.pgnAdjudications.contains($0.kind) ? $0.kind : nil
         }
         headers["Result"] = resultToken
+        headers["EpsilonDrawClaim"] = acceptedClaim?.pgnValue
         if start.fen != Position.startFEN {
             headers["SetUp"] = "1"
             headers["FEN"] = start.fen

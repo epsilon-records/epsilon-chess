@@ -5,6 +5,82 @@ import XCTest
 
 final class GameCommandTests: XCTestCase {
     @MainActor
+    func testClaimsRespectTurnReviewCompetitionAndUndo() async throws {
+        let game = try PGNImporter.importGame("Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 *").game
+        let claim = try XCTUnwrap(game.drawClaims.first)
+        let competitive = GameModel(competitive: true, record: game, human: .black) { _ in }
+        XCTAssertTrue(competitive.availableClaims.isEmpty)
+        competitive.claimDraw(claim)
+        XCTAssertNil(competitive.result)
+        let waiting = GameModel(competitive: false, record: game)
+        XCTAssertTrue(waiting.availableClaims.isEmpty)
+
+        let model = GameModel(competitive: false, record: game, human: .black) { _ in }
+        let settings = AppSettings.shared
+        let previous = settings.allowTakebacks
+        let stored = UserDefaults.standard.object(forKey: "allowTakebacks")
+        defer {
+            settings.allowTakebacks = previous
+            UserDefaults.standard.set(stored, forKey: "allowTakebacks")
+        }
+        settings.allowTakebacks = true
+        model.reviewMove(2)
+        XCTAssertTrue(model.availableClaims.isEmpty)
+        model.claimDraw(claim)
+        XCTAssertNil(model.result)
+        model.reviewMove(nil)
+        XCTAssertEqual(model.availableClaims, [claim])
+        model.claimDraw(claim)
+        XCTAssertEqual(model.result?.kind, "threefoldRepetition")
+        XCTAssertFalse(model.isHumanTurn)
+        model.undo()
+        XCTAssertEqual(model.record.moves.count, 7)
+        XCTAssertEqual(model.availableClaims, [claim])
+    }
+
+    @MainActor
+    func testTimedLocalIntentionStopsClockWithoutIncrement() async throws {
+        let settings = AppSettings.shared
+        let saved = (settings.timeControlCode, settings.soundsEnabled, settings.liveQuality, settings.learnOpeningMoves)
+        let keys = ["timeControl", "soundsEnabled", "liveQuality", "learnOpeningMoves"]
+        let raw = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        defer {
+            settings.timeControl = nil
+            model.newLocalGame()
+            (settings.timeControlCode, settings.soundsEnabled, settings.liveQuality, settings.learnOpeningMoves) = saved
+            for (key, value) in zip(keys, raw) { UserDefaults.standard.set(value, forKey: key) }
+        }
+        settings.soundsEnabled = false
+        settings.liveQuality = false
+        settings.learnOpeningMoves = false
+        settings.timeControl = TimeControl(minutes: 5, increment: 10)
+        model.newLocalGame()
+        for uci in ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"] {
+            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci }))
+        }
+        XCTAssertTrue(model.clockRunning(.black))
+        let before = try XCTUnwrap(model.timeLeft(.black))
+        model.claimDraw(try XCTUnwrap(model.availableClaims.first))
+        XCTAssertEqual(model.result?.kind, "threefoldRepetition")
+        XCTAssertFalse(model.canUndo)
+        XCTAssertFalse(model.clockRunning(.black))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(model.timeLeft(.black)), before)
+        XCTAssertEqual(model.record.moves.count, 7)
+    }
+
+    @MainActor
+    func testOldMatchRepetitionIsNotReopenedAsTimeout() async throws {
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+        let entry = ArchivedGame(id: UUID().uuidString, playedAt: Date(),
+                                 result: "Draw by threefold repetition.", timeControl: nil,
+                                 pgn: "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8 1/2-1/2")
+        model.loadArchivedGame(entry)
+        XCTAssertEqual(model.result?.kind, "threefoldRepetition")
+        XCTAssertNil(model.flaggedColor)
+    }
+
+    @MainActor
     func testTimedTakebacksStayDisabledAfterResignation() async throws {
         let settings = AppSettings.shared
         let saved = (settings.allowTakebacks, settings.timeControlCode,

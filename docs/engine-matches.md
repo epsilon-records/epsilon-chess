@@ -7,6 +7,8 @@
 3. Choose an even game count, base time, increment and opening book preference. Scroll down to **Start engine match**. Colors swap after every game. Each turn uses a fresh native search or UCI process. Each game resets both clocks.
 4. Watch the board or click **Stop Match**. Open **NEW GAME → Game Library…** for individual completed games (a separate 200-game limit). Reopen **Computer vs Computer** for series standings and the latest lesson.
 
+Autoplay makes no optional draw claims. A match can continue past a third occurrence or 100 halfmoves without a capture or pawn move. Five occurrences or 150 such halfmoves end the game automatically, with checkmate taking priority. Earlier archived repetition and fifty-move draws retain their result when reopened.
+
 ### Local Epsilon self-play
 
 **Learn from completed games** starts enabled. Switch it off between matches to suspend both collection and use. **Reset self-play lessons** clears only this evidence, preserving match reports, archives and the human opening book.

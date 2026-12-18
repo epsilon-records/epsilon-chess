@@ -137,7 +137,8 @@ final class EngineMatchTests: XCTestCase {
         let searched = try XCTUnwrap(ProcedureEngine(limits: fixed).decide(.start))
         let opening = searched.move.uci == "e2e4" ? "d2d4" : "e2e4"
         let cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
-        let moves = [opening, "e7e5"] + cycle + cycle
+        // No player claims in autoplay. The fifth occurrence ends each game.
+        let moves = [opening, "e7e5"] + Array(repeating: cycle, count: 4).flatMap { $0 }
         var replies: [GameModel.ReplyHandler] = []
         let model = GameModel(competitive: false, record: GameRecord(), human: .white) { replies.append($0) }
         defer { model.newLocalGame() }
@@ -155,6 +156,7 @@ final class EngineMatchTests: XCTestCase {
                 }
             }
             XCTAssertFalse(target.isEngineMatchRunning)
+            XCTAssertEqual(target.result?.kind, "fivefoldRepetition")
             XCTAssertEqual(target.latestEngineMatchReport?.games.count, 2)
         }
 

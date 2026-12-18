@@ -21,6 +21,8 @@ bool ec_game_play(ECGame *game, const char *uci);
 void ec_game_undo(ECGame *game);
 void ec_game_resign(ECGame *game, uint32_t color);
 void ec_game_agree_draw(ECGame *game);
+// NULL claims now. Otherwise the legal intended UCI move is checked but not played.
+bool ec_game_claim_draw(ECGame *game, const char *intended);
 void ec_game_flag(ECGame *game, uint32_t color);
 
 char *ec_decide(const char *position, uint32_t max_depth, uint32_t time_ms, uint32_t mate_moves, bool use_book);

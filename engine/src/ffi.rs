@@ -63,11 +63,20 @@ fn state_json(g: &Game) -> String {
         })
         .collect();
     let result = g.result();
-    let legal: Vec<String> = if result.is_some() {
+    let moves = if result.is_some() {
         vec![]
     } else {
-        b.legal_moves().into_iter().map(|m| move_json(&mut b.clone(), m)).collect()
+        b.legal_moves()
     };
+    let claims = if result.is_none() {
+        g.draw_claims(&moves).into_iter().map(|(mv, reason)| {
+            let uci = mv.map_or_else(|| "null".into(), |m| json_string(&m.uci()));
+            format!(r#"{{"uci":{},"reason":{}}}"#, uci, json_string(&reason.description()))
+        }).collect::<Vec<_>>().join(",")
+    } else {
+        String::new()
+    };
+    let legal: Vec<String> = moves.into_iter().map(|m| move_json(&mut b.clone(), m)).collect();
     let history: Vec<String> = g
         .moves
         .iter()
@@ -89,7 +98,7 @@ fn state_json(g: &Game) -> String {
         None => "null".into(),
     };
     format!(
-        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"positionExplanation\":{},\"opening\":{}}}",
+        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"drawClaims\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"positionExplanation\":{},\"opening\":{}}}",
         json_string(&b.to_fen()),
         color_key(b.side),
         in_check,
@@ -97,6 +106,7 @@ fn state_json(g: &Game) -> String {
         b.halfmove,
         board.join(","),
         legal.join(","),
+        claims,
         history.join(","),
         result_json,
         g.adjudication.is_some(),
@@ -210,6 +220,17 @@ pub unsafe extern "C" fn ec_game_resign(game: *mut Game, color: u32) {
 pub unsafe extern "C" fn ec_game_agree_draw(game: *mut Game) {
     if let Some(g) = game.as_mut() {
         g.agree_draw();
+    }
+}
+
+/// A null move claims the current position. Invalid UTF-8 is never a current claim.
+#[no_mangle]
+pub unsafe extern "C" fn ec_game_claim_draw(game: *mut Game, intended: *const c_char) -> bool {
+    let Some(g) = game.as_mut() else { return false };
+    if intended.is_null() {
+        g.claim_draw(None)
+    } else {
+        read(intended).is_some_and(|uci| g.claim_draw(Some(&uci)))
     }
 }
 
