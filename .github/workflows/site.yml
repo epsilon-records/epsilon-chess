@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "public/**"
+      - "docs/screenshots/macos-main.png"
+      - ".github/workflows/screenshots.yml"
       - "netlify.toml"
       - "scripts/check-site.mjs"
       - ".github/workflows/site.yml"
@@ -10,6 +12,8 @@ on:
     branches: [main]
     paths:
       - "public/**"
+      - "docs/screenshots/macos-main.png"
+      - ".github/workflows/screenshots.yml"
       - "netlify.toml"
       - "scripts/check-site.mjs"
       - ".github/workflows/site.yml"
@@ -23,5 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check that the website uses the current macOS screenshot
+        run: cmp docs/screenshots/macos-main.png public/images/macos-main.png
       - name: Validate static site
         run: node scripts/check-site.mjs
