@@ -26,10 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test default isolation and neural build
-        working-directory: engine
+        working-directory: neural
         run: |
-          cargo test --locked --test neural_uci
-          cargo test --locked --features neural --lib --bin epsilon-train --test neural_uci
+          python3 ../scripts/audit_classical.py
+          cargo test --locked
       - name: Train and verify the reference run when selected
         run: |
           python3 training/neural.py output --attempts "$ATTEMPTS" --seed "$SEED"
@@ -38,15 +38,15 @@ jobs:
             cmp output/games.tsv training/pilot-v1/games.tsv
           fi
       - name: Benchmark the generated checkpoint with matched fixed-depth searches
-        working-directory: engine
+        working-directory: neural
         run: |
           cp ../output/model.bin ../training/pilot-v1/model.bin
-          cargo build --locked --release --features neural --bin epsilon-engine
+          cargo build --locked --release --bin epsilon-neural
           for mode in Classical Neural; do
             for moves in 'e2e4 e7e5' 'd2d4 d7d5 c2c4' 'b1c3 g8f6'; do
               log="../output/$mode.log"
-              printf 'setoption name OwnBook value false\nsetoption name EpsilonEvaluator value %s\nposition startpos moves %s\ngo depth 8\n' "$mode" "$moves" |
-                target/release/epsilon-engine | tee -a "$log"
+              printf 'setoption name EpsilonEvaluator value %s\nposition startpos moves %s\ngo depth 5\n' "$mode" "$moves" |
+                target/release/epsilon-neural | tee -a "$log"
               grep -q "info string EpsilonEvaluator $mode" "$log"
             done
             test "$(grep -c '^bestmove ' "$log")" = 3

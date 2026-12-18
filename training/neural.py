@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE = ROOT / "engine"
+ENGINE = ROOT / "neural"
 
 
 def sha(path):
@@ -23,9 +23,9 @@ def main():
     out = args.directory.resolve()
     out.mkdir(parents=True, exist_ok=False)
     result = subprocess.check_output([
-        "cargo", "run", "--locked", "-j1", "--features", "neural",
+        "cargo", "run", "--locked", "-j1",
         "--bin", "epsilon-train", "--", str(out), str(args.seed), str(args.attempts)
-    ], cwd=ENGINE, env=os.environ | {"CARGO_PROFILE_DEV_OPT_LEVEL": "2"})
+    ], cwd=ENGINE, env=os.environ | {"CARGO_PROFILE_DEV_OPT_LEVEL": "2", "CARGO_PROFILE_DEV_DEBUG": "0"})
     manifest = json.loads(result)
     manifest["rustc"] = subprocess.check_output(["rustc", "-V"], text=True).strip()
     manifest["revision"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()

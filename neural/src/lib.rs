@@ -1,5 +1,5 @@
 //! Epsilon v1. Sparse input rows, eight clipped linear units and a White outcome logit.
-use crate::Board;
+use epsilon_engine::Board;
 
 pub const VERSION: u8 = 1;
 const MAGIC: &[u8] = b"EPSNET01";
@@ -147,7 +147,7 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::START_FEN;
+    use epsilon_engine::START_FEN;
 
     #[test]
     fn fit_roundtrip_and_perspective() {
@@ -177,4 +177,115 @@ mod tests {
         m.output[0] = f32::NAN;
         assert!(Model::load(&m.encode()).is_none());
     }
+}
+
+use epsilon_engine::{
+    search::{SearchControl, TranspositionTable},
+    Move, SearchLine, Searcher,
+};
+use std::sync::{atomic::Ordering, Arc};
+
+// This package owns its search so the audited engine has no evaluator hooks.
+struct Search<'a> {
+    model: &'a Model,
+    control: Arc<SearchControl>,
+    nodes: u64,
+    time: Option<std::time::Duration>,
+    pv: Vec<Vec<Move>>,
+}
+
+impl Search<'_> {
+    fn negamax(
+        &mut self,
+        b: &mut Board,
+        depth: usize,
+        ply: usize,
+        mut alpha: i32,
+        beta: i32,
+    ) -> Option<i32> {
+        self.nodes += 1;
+        self.pv[ply].clear();
+        if self.control.stop.load(Ordering::Relaxed)
+            || self.time.is_some_and(|t| self.control.elapsed() >= t)
+        {
+            return None;
+        }
+        let mut moves = if depth == 0 {
+            Vec::new()
+        } else {
+            b.legal_moves()
+        };
+        if (depth == 0 && !b.has_legal_move()) || (depth > 0 && moves.is_empty()) {
+            return Some(if b.in_check() { -30000 + ply as i32 } else { 0 });
+        }
+        if ply > 0 && (b.halfmove >= 100 || b.has_insufficient_material() || b.is_repetition()) {
+            return Some(0);
+        }
+        if depth == 0 {
+            return Some(self.model.score(b));
+        }
+        moves.sort_unstable_by_key(|m| {
+            !(m.promotion().is_some()
+                || m.is_en_passant()
+                || b.mailbox[m.to()] != epsilon_engine::types::NO_PIECE)
+        });
+        let mut best = -32000;
+        for m in moves {
+            b.make(m);
+            let result = self.negamax(b, depth - 1, ply + 1, -beta, -alpha);
+            b.unmake();
+            let score = -result?;
+            if score > best {
+                best = score;
+                let (parent, child) = self.pv.split_at_mut(ply + 1);
+                parent[ply].clear();
+                parent[ply].push(m);
+                parent[ply].extend_from_slice(&child[0]);
+            }
+            alpha = alpha.max(score);
+            if alpha >= beta {
+                break;
+            }
+        }
+        Some(best)
+    }
+}
+
+pub fn search(
+    b: &mut Board,
+    model: Option<&Model>,
+    limits: &epsilon_engine::Limits,
+    control: Arc<SearchControl>,
+    mut report: impl FnMut(&SearchLine),
+) -> Option<Move> {
+    let mut best = b.legal_moves().first().copied()?;
+    let depth = limits.max_depth.clamp(1, 64);
+    let Some(model) = model else {
+        let mut engine = Searcher::with_table(Arc::new(TranspositionTable::new(1)), control);
+        return Some(engine.best_line(b, depth, report).map_or(best, |l| l.mv));
+    };
+    let mut s = Search {
+        model,
+        control,
+        time: limits.time,
+        nodes: 0,
+        pv: vec![Vec::new(); depth as usize + 1],
+    };
+    for d in 1..=depth {
+        let Some(score) = s.negamax(b, d as usize, 0, -32000, 32000) else {
+            break;
+        };
+        best = s.pv[0][0];
+        report(&SearchLine {
+            mv: best,
+            score,
+            pv: s.pv[0].clone(),
+            depth: d,
+            nodes: s.nodes,
+        });
+        if score.abs() >= 29936 {
+            break;
+        }
+    }
+    Some(best)
 }

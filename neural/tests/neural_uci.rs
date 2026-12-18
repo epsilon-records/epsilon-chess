@@ -2,7 +2,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn run(commands: &str) -> String {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_epsilon-engine"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_epsilon-neural"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -21,15 +21,14 @@ fn run(commands: &str) -> String {
 #[test]
 fn classical_is_default() {
     let output = run("uci\neval\n");
-    assert!(output.contains("Material"));
+    assert!(output.contains("Classical side-to-move cp"));
     assert_eq!(
         output.contains("option name EpsilonEvaluator type combo default Classical"),
-        cfg!(feature = "neural")
+        true
     );
     assert!(!output.contains("Neural v1"));
 }
 
-#[cfg(feature = "neural")]
 #[test]
 fn opt_in_and_fallback() {
     let output = run("setoption name EpsilonEvaluator value Neural\neval\ngo depth 2\n");
@@ -46,14 +45,14 @@ fn opt_in_and_fallback() {
     for value in ["Classical", "invalid"] {
         let output = run(&format!("setoption name EpsilonEvaluator value Neural\nsetoption name EpsilonEvaluator value {value}\neval\n"));
         assert!(output.contains("info string EpsilonEvaluator Classical"));
-        assert!(output.contains("Material"));
+        assert!(output.contains("Classical side-to-move cp"));
     }
 }
 
-#[cfg(feature = "neural")]
 #[test]
 fn replay_pilot_and_check_split() {
-    use epsilon_engine::{neural::Features, Game, START_FEN};
+    use epsilon_engine::{Game, START_FEN};
+    use epsilon_neural::Features;
     use std::collections::BTreeSet;
     let mut openings = [BTreeSet::new(), BTreeSet::new()];
     let mut positions = [BTreeSet::new(), BTreeSet::new()];

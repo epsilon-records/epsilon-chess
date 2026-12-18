@@ -26,11 +26,3 @@ panic = "abort"
 
 [profile.test]
 opt-level = 3
-
-[features]
-neural = []
-
-[[bin]]
-name = "epsilon-train"
-path = "src/bin/train.rs"
-required-features = ["neural"]

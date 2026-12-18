@@ -1,9 +1,9 @@
 //! Single-threaded, bounded classical Epsilon self-play and sparse v1 fitting.
 use epsilon_engine::{
-    neural::{Features, Model, VERSION},
     search::{SearchControl, TranspositionTable},
     Board, Game, Limits, Searcher, START_FEN,
 };
+use epsilon_neural::{Features, Model, VERSION};
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::Arc};
 
 const CAP: usize = 512;
@@ -159,10 +159,16 @@ fn main() {
     let path = dir.join("model.bin");
     fs::write(&path, model.encode()).unwrap();
     let loaded = Arc::new(Model::load(&fs::read(path).unwrap()).unwrap());
-    let mut smoke = player();
-    smoke.neural = Some(loaded.clone());
     let mut board = Board::start();
-    let mv = smoke.best_line(&mut board, DEPTH, |_| {}).unwrap().mv;
+    let control = SearchControl::new(&Limits::depth(DEPTH));
+    let mv = epsilon_neural::search(
+        &mut board,
+        Some(loaded.as_ref()),
+        &Limits::depth(DEPTH),
+        control,
+        |_| {},
+    )
+    .unwrap();
     assert!(board.legal_moves().contains(&mv));
     println!(
         r#"{{

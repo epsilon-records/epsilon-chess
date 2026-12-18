@@ -49,8 +49,6 @@ fn report_currmove(m: Move, n: usize) {
 
 #[derive(Clone)]
 struct Options {
-    #[cfg(feature = "neural")]
-    neural: Option<Arc<epsilon_engine::neural::Model>>,
     hash_mb: usize,
     threads: usize,
     multipv: usize,
@@ -67,8 +65,6 @@ struct Options {
 impl Default for Options {
     fn default() -> Self {
         Options {
-            #[cfg(feature = "neural")]
-            neural: None,
             hash_mb: TranspositionTable::DEFAULT_MB,
             threads: 1,
             multipv: 1,
@@ -109,8 +105,6 @@ fn print_options() {
     send("option name UCI_LimitStrength type check default false");
     send(&format!("option name UCI_Elo type spin default {} min {} max {}", strength::MAX_ELO, strength::MIN_ELO, strength::MAX_ELO));
     send("option name UCI_ShowWDL type check default false");
-    #[cfg(feature = "neural")]
-    send("option name EpsilonEvaluator type combo default Classical var Classical var Neural");
     send("option name OwnBook type check default true");
 }
 
@@ -218,11 +212,7 @@ fn random() -> u64 {
 /// Searches and answers with bestmove. Runs on its own thread so "stop" and "ponderhit" are read.
 fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control: Arc<SearchControl>, halt: Arc<AtomicBool>) {
     // Book first, unless the GUI restricted the moves or asked for analysis.
-    #[cfg(feature = "neural")]
-    let use_book = o.own_book && o.neural.is_none();
-    #[cfg(not(feature = "neural"))]
-    let use_book = o.own_book;
-    if use_book && g.searchmoves.is_empty() && !g.infinite && !g.ponder && g.mate.is_none() {
+    if o.own_book && g.searchmoves.is_empty() && !g.infinite && !g.ponder && g.mate.is_none() {
         if let Some(m) = book::book_move(&mut board, 0) {
             let name = book::opening_name(&board.clone().after(m).repetition_key())
                 .map(|(eco, n)| format!(" ({eco} {n})"))
@@ -253,8 +243,6 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         limits.max_depth,
         &opts,
         &|s: &mut Searcher| {
-            #[cfg(feature = "neural")]
-            { s.neural = o.neural.clone(); }
             s.currmove = Some(report_currmove);
         },
         &mut |i: &SearchInfo| {
@@ -425,22 +413,6 @@ fn main() {
         log(">>", &line);
         let tokens: Vec<&str> = line.split_whitespace().collect();
         let Some(&command) = tokens.first() else { continue };
-        // Keep classical-only diagnostics (including the audit protocol) honest
-        // even when a neural-capable executable is in its default mode.
-        #[cfg(feature = "neural")]
-        match command {
-            "audit" | "export_net" => {
-                send("info string Neural-capable build. Classical-only audit and network export unavailable.");
-                continue;
-            }
-            "eval" | "evaljson" => {
-                if let Some(model) = &o.neural {
-                    send(&format!("info string Neural v1 side-to-move cp {}", model.score(&board)));
-                    continue;
-                }
-            }
-            _ => {}
-        }
         match command {
             "uci" => {
                 send(&format!("id name Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
@@ -500,20 +472,6 @@ fn main() {
                     "threads" => o.threads = num.unwrap_or(1).clamp(1, 256) as usize,
                     "multipv" => o.multipv = num.unwrap_or(1).clamp(1, 256) as usize,
                     "ponder" => o.ponder = on,
-                    #[cfg(feature = "neural")]
-                    "epsilonevaluator" => {
-                        finish(&mut worker);
-                        tt.clear();
-                        o.neural = match v.as_str() {
-                            "neural" => epsilon_engine::neural::Model::load(include_bytes!("../../../training/pilot-v1/model.bin")).map(Arc::new),
-                            _ => None,
-                        };
-                        send(if o.neural.is_some() {
-                            "info string EpsilonEvaluator Neural v1"
-                        } else {
-                            "info string EpsilonEvaluator Classical"
-                        });
-                    }
                     "ownbook" => o.own_book = on,
                     "move overhead" => o.move_overhead = num.unwrap_or(10).min(5000),
                     "nodestime" => o.nodestime = num.unwrap_or(0).min(10000),
