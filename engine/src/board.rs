@@ -77,6 +77,7 @@ struct Undo {
     castling: u8,
     en_passant: i8,
     halfmove: u16,
+    fullmove: u16,
     hash: u64,
 }
 
@@ -484,6 +485,7 @@ impl Board {
             castling: self.castling,
             en_passant: self.en_passant,
             halfmove: self.halfmove,
+            fullmove: self.fullmove,
             hash: old_hash,
         });
 
@@ -510,9 +512,15 @@ impl Board {
         if self.en_passant >= 0 {
             self.hash ^= KEYS.en_passant[(self.en_passant & 7) as usize];
         }
-        self.halfmove = if mover as usize % 6 == PAWN || captured != NO_PIECE { 0 } else { self.halfmove + 1 };
+        // FEN counters can start at the storage limit, even for trial moves.
+        // Never wrap a draw clock or move number back to zero.
+        self.halfmove = if mover as usize % 6 == PAWN || captured != NO_PIECE {
+            0
+        } else {
+            self.halfmove.saturating_add(1)
+        };
         if self.side == BLACK {
-            self.fullmove += 1;
+            self.fullmove = self.fullmove.saturating_add(1);
         }
         self.side ^= 1;
         self.hash ^= KEYS.black;
@@ -522,9 +530,6 @@ impl Board {
         let u = self.history.pop().expect("unmake without make");
         self.game_hashes.pop();
         self.side ^= 1;
-        if self.side == BLACK {
-            self.fullmove -= 1;
-        }
         let m = u.mv;
         let from = m.from();
         let to = m.to();
@@ -543,6 +548,7 @@ impl Board {
         self.castling = u.castling;
         self.en_passant = u.en_passant;
         self.halfmove = u.halfmove;
+        self.fullmove = u.fullmove;
         self.hash = u.hash;
     }
 
@@ -555,6 +561,7 @@ impl Board {
             castling: self.castling,
             en_passant: self.en_passant,
             halfmove: self.halfmove,
+            fullmove: self.fullmove,
             hash: self.hash,
         });
         if self.en_passant >= 0 {
@@ -572,6 +579,7 @@ impl Board {
         self.side ^= 1;
         self.en_passant = u.en_passant;
         self.halfmove = u.halfmove;
+        self.fullmove = u.fullmove;
         self.hash = u.hash;
     }
 

@@ -50,7 +50,14 @@ pub(crate) fn validate(fen: &str) -> Result<(), String> {
         attacks::bishop(king, b.occupied()) & (b.pieces[enemy + BISHOP] | b.pieces[enemy + QUEEN]);
     let straight =
         attacks::rook(king, b.occupied()) & (b.pieces[enemy + ROOK] | b.pieces[enemy + QUEEN]);
-    if (pawns | knights).count_ones() > 1
+    // Opposite rays through the king cannot both have opened on the
+    // last move. Keep intersecting lines available for discovered checks.
+    let opposed = |pair: Bitboard, rays: fn(usize, Bitboard) -> Bitboard| {
+        pair.count_ones() == 2 && rays(pair.trailing_zeros() as usize, 0) & pair != 0
+    };
+    if opposed(straight, attacks::rook)
+        || opposed(diagonal, attacks::bishop)
+        || (pawns | knights).count_ones() > 1
         || (pawns | knights | diagonal | straight).count_ones() > 2
     {
         return Err("The last move cannot have produced this combination of checks.".into());
@@ -84,6 +91,21 @@ pub(crate) fn validate(fen: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn double_checks() {
+        for fen in [
+            "k3r3/8/8/8/4K3/8/8/4r3 w - - 0 42",
+            "k7/8/8/8/r3K2q/8/8/8 w - - 0 42",
+            "k7/1b6/8/8/4K3/8/8/7b w - - 0 42",
+        ] {
+            assert!(validate(fen).is_err(), "{fen}");
+        }
+        // ...Bb4+ uncovers the e-file rook and checks along b4-e1.
+        let mut game = crate::Game::new("k3r3/4b3/8/8/8/8/8/4K3 b - - 0 41").unwrap();
+        assert!(game.play_uci("e7b4"));
+        assert_eq!(validate(&game.current().to_fen()), Ok(()));
+    }
+
     #[test]
     fn editor_positions() {
         for fen in [
