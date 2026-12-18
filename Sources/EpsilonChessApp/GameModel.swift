@@ -383,7 +383,9 @@ final class GameModel {
 
     private func archiveCompletedGame() -> Bool {
         guard let result else { return false }
-        let id = isEngineMatchRunning ? matchGameID : [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind].joined(separator: "|")
+        var identity = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind]
+        if let intended = record.acceptedClaim?.uci { identity.append(intended) }
+        let id = isEngineMatchRunning ? matchGameID : identity.joined(separator: "|")
         var entries = archivedGames
         guard !entries.contains(where: { $0.id == id }) else { return true }
         let entry = ArchivedGame(
@@ -949,6 +951,31 @@ final class GameModel {
         persistGame()
     }
 
+    // A local rules action only. Never suggest intended moves in competitive play.
+    var availableClaims: [DrawClaim] {
+        guard !competitive, isHumanTurn, !isConsideringDraw, promotionChoices == nil else { return [] }
+        return record.drawClaims
+    }
+
+    func claimDraw(_ claim: DrawClaim) {
+        guard availableClaims.contains(claim) else { return }
+        let side = record.current.sideToMove
+        let instant = Date()
+        if let turnStart, let left = remaining[side], instant.timeIntervalSince(turnStart) >= left {
+            flagFall(side)
+            return
+        }
+        guard record.claimDraw(claim) else { return }
+        if let turnStart { remaining[side, default: 0] -= instant.timeIntervalSince(turnStart) }
+        turnStart = nil
+        selected = nil
+        pendingMove = nil
+        cancelPremove()
+        hint = nil
+        drawOfferReply = nil
+        persistGame()
+    }
+
     /// Offers the engine a draw. It answers after a short search; one offer per move.
     func offerDraw() {
         guard canOfferDraw else { return }
@@ -1003,6 +1030,12 @@ final class GameModel {
         record = imported.game
         flaggedColor = nil
         matchHeaders = [:]
+        // Older local archives automatically ended at three occurrences or
+        // 100 halfmoves. Only restore those results when the rules still agree.
+        if let archive, imported.resultToken == "1/2-1/2",
+           let legacy = record.drawClaims.first(where: { $0.uci == nil && $0.reason == archive.result }) {
+            record.claimDraw(legacy)
+        }
         if archive?.isMatch == true {
             matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
             // A match ending on a nonterminal board can only be a clock adjudication.
@@ -1265,7 +1298,7 @@ final class GameModel {
         drawOfferReply = nil
         if record.adjudication != nil {
             flaggedColor = nil
-            // Takes back the resignation or agreed draw only; the moves stay.
+            // Takes back the off-board result only; the moves stay.
             record.undo()
             loadPositionAnnotations()
             selected = nil
