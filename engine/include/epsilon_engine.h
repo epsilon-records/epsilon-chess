@@ -15,6 +15,7 @@ typedef struct Game ECGame;
 ECGame *ec_game_new(const char *fen);
 void ec_game_free(ECGame *game);
 char *ec_game_state(const ECGame *game);
+bool ec_game_record_score(ECGame *game, const char *score);
 bool ec_game_play(ECGame *game, const char *uci);
 void ec_game_undo(ECGame *game);
 void ec_game_resign(ECGame *game, uint32_t color);

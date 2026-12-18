@@ -13,6 +13,7 @@ private struct SavedGame: Codable {
     let blackSeconds: Double?
     let startFEN: String?
     let isLocalTwoPlayer: Bool?
+    let pgnAnnotations: [Int: [String]]?
 }
 
 struct ArchivedGame: Codable, Identifiable, Sendable {
@@ -22,6 +23,7 @@ struct ArchivedGame: Codable, Identifiable, Sendable {
     let timeControl: String?
     let pgn: String
     var engineMatch: Bool? = nil
+    var pgnVersion: Int? = nil
 
     // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
     var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
@@ -337,6 +339,7 @@ final class GameModel {
             guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
                   restored.play(move) else { return }
         }
+        if let annotations = saved.pgnAnnotations { restored.restorePGNAnnotations(annotations) }
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -381,7 +384,8 @@ final class GameModel {
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
-            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer
+            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
+            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
@@ -397,14 +401,31 @@ final class GameModel {
         if let intended = record.acceptedClaim?.uci { identity.append(intended) }
         let id = isEngineMatchRunning ? matchGameID : identity.joined(separator: "|")
         var entries = archivedGames
-        guard !entries.contains(where: { $0.id == id }) else { return true }
+        // Identical moves can have different recorded winners or resigning sides.
+        var archiveID = result.kind == "recorded" || result.kind == "resignation"
+            ? id + "|" + (result.winner?.name ?? "Draw") : id
+        let pgn = annotatedPGN
+        if isEngineMatchRunning {
+            guard !entries.contains(where: { $0.id == archiveID }) else { return true }
+        } else {
+            // Compare canonical movetext, including annotations but excluding the
+            // generated Date header. Keep the original ID for the first copy.
+            let prefix = archiveID + "|variant:"
+            let variants = entries.filter { $0.id == archiveID || $0.id.hasPrefix(prefix) }
+            let body = pgn.components(separatedBy: "\n\n").dropFirst()
+            if variants.contains(where: { $0.pgn.components(separatedBy: "\n\n").dropFirst() == body }) {
+                return true
+            }
+            if !variants.isEmpty { archiveID = prefix + UUID().uuidString }
+        }
         let entry = ArchivedGame(
-            id: id,
+            id: archiveID,
             playedAt: Date(),
             result: result.description,
             timeControl: timeControl?.label,
-            pgn: annotatedPGN,
-            engineMatch: isEngineMatchRunning
+            pgn: pgn,
+            engineMatch: isEngineMatchRunning,
+            pgnVersion: 2
         )
         entries.insert(entry, at: 0)
         // Autoplay must never evict a game from the ordinary library.
@@ -436,7 +457,18 @@ final class GameModel {
     }
 
     func loadArchivedGame(_ entry: ArchivedGame) {
-        guard let imported = try? PGNImporter.importGame(entry.pgn) else {
+        // Before explicit adjudication tags, ordinary IDs carried the native
+        // result kind. Old engine matches only ended off-board on time.
+        let legacyKind: String?
+        if entry.isMatch {
+            let timeout = entry.result == "Timeout" || entry.result.contains("lost on time") ||
+                entry.result.contains("time ran out")
+            legacyKind = timeout ? "timeForfeit" : nil
+        } else {
+            legacyKind = entry.id.split(separator: "|").last.map(String.init)
+        }
+        guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
+                                                            result: entry.result, adjudication: legacyKind) else {
             storageError = "This archived PGN could not be reopened."
             return
         }
@@ -1084,6 +1116,30 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
+    var canImportGame: Bool {
+        !competitive && !isEngineMatchRunning && promotionChoices == nil && pendingMove == nil
+    }
+
+    func permitsReplacement(confirm: () -> Bool) -> Bool {
+        guard canImportGame else { return false }
+        let ongoing = result == nil && (!record.moves.isEmpty || record.start.fen != Position.startFEN ||
+                                       isThinking || timeControl != nil || isLocalTwoPlayer)
+        guard ongoing else { return true }
+        // A modal confirmation can run the event loop while a clock or reply is pending.
+        let originalGame = gameID
+        let originalMoves = record.moves
+        return confirm() && gameID == originalGame && result == nil &&
+            record.moves == originalMoves && canImportGame
+    }
+
+    func importPGN(read: () throws -> String?, confirm: () -> Bool) throws {
+        guard canImportGame else { return }
+        guard let source = try read() else { throw PGNImportError.emptyGame }
+        let imported = try PGNImporter.importGame(source)
+        guard permitsReplacement(confirm: confirm) else { return }
+        loadImportedGame(imported)
+    }
+
     /// Replace the current game with a validated PGN main line.
     func loadImportedGame(_ imported: ImportedPGN, archive: ArchivedGame? = nil) {
         if isEngineMatchRunning { stopEngineMatch() }
@@ -1105,12 +1161,15 @@ final class GameModel {
         }
         if archive?.isMatch == true {
             matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
-            // A match ending on a nonterminal board can only be a clock adjudication.
-            if record.result == nil, imported.resultToken != "*" {
-                let side = record.current.sideToMove
-                record.flagFell(side)
-                flaggedColor = side
-            }
+        }
+        if archive != nil {
+            do { try imported.finishArchivedDraw(in: &record) }
+            catch { storageError = "This archived draw could not be restored." }
+        }
+        if record.result?.kind == "timeForfeit" {
+            flaggedColor = record.result?.winner?.opposite
+        } else if record.result?.kind == "timeoutWithInsufficientMaterial" {
+            flaggedColor = record.current.sideToMove
         }
         reviewMove(nil)
         humanColor = record.current.sideToMove
@@ -1130,8 +1189,7 @@ final class GameModel {
         if archive == nil { persistGame() }
     }
 
-    func loadPosition(fen: String) -> Bool {
-        guard let start = Position(fen: fen) else { return false }
+    func loadPosition(_ start: Position) {
         if isEngineMatchRunning { stopEngineMatch() }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -1162,7 +1220,6 @@ final class GameModel {
         if timeControl != nil { startClockTask() }
         persistGame()
         engineMoveIfNeeded()
-        return true
     }
 
     @discardableResult
