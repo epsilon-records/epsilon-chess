@@ -31,6 +31,7 @@ The Settings window uses standard forms and saves changes as you make them.
 
 ## Game controls
 
+- **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Analysis arrows:** activate the arrow tool on the board, then tap a source and destination square to draw an amber arrow.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
@@ -48,8 +49,13 @@ The Settings window uses standard forms and saves changes as you make them.
   resign, take back (untimed games), flip the board, and ask for a hint.
 - Share a read-only replay link or a single-position link from the Share menu. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
 - The computer opens from a book of sound theory (can be turned off in Settings), and the move list names the opening being played, with its ECO code.
-- Game end by checkmate, stalemate, threefold repetition, the fifty-move rule,
-  insufficient material, resignation, agreement or time.
+- On Mac, use **Game → Claim Draw** or the toolbar on your turn in a local game.
+  Claim threefold repetition or fifty moves in the current position, or select a
+  qualifying intended move before playing it. The claim ends the game without
+  adding that move. You can also keep playing.
+- Fivefold repetition and seventy-five moves without a pawn move or capture end
+  the game automatically. Checkmate takes priority. Stalemate, insufficient
+  material, resignation, agreement and time also end games.
 
 **Explanations**
 - After every computer move, the side panel walks through the seven steps and names the
