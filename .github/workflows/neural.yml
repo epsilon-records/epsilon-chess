@@ -1,0 +1,58 @@
+name: Epsilon neural pilot
+on:
+  workflow_dispatch:
+    inputs:
+      attempts:
+        description: Self-play attempts (5 to 1000)
+        default: '20'
+        required: true
+      seed:
+        description: Unsigned opening and initialization seed
+        default: '286368'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '1'
+      RUST_TEST_THREADS: '1'
+      SEED: ${{ inputs.seed }}
+      ATTEMPTS: ${{ inputs.attempts }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test default isolation and neural build
+        working-directory: engine
+        run: |
+          cargo test --locked --test neural_uci
+          cargo test --locked --features neural --lib --bin epsilon-train --test neural_uci
+      - name: Train and verify the reference run when selected
+        run: |
+          python3 training/neural.py output --attempts "$ATTEMPTS" --seed "$SEED"
+          if [[ "$ATTEMPTS" == 20 && "$SEED" == 286368 ]]; then
+            cmp output/model.bin training/pilot-v1/model.bin
+            cmp output/games.tsv training/pilot-v1/games.tsv
+          fi
+      - name: Benchmark the generated checkpoint with matched fixed-depth searches
+        working-directory: engine
+        run: |
+          cp ../output/model.bin ../training/pilot-v1/model.bin
+          cargo build --locked --release --features neural --bin epsilon-engine
+          for mode in Classical Neural; do
+            for moves in 'e2e4 e7e5' 'd2d4 d7d5 c2c4' 'b1c3 g8f6'; do
+              log="../output/$mode.log"
+              printf 'setoption name OwnBook value false\nsetoption name EpsilonEvaluator value %s\nposition startpos moves %s\ngo depth 8\n' "$mode" "$moves" |
+                target/release/epsilon-engine | tee -a "$log"
+              grep -q "info string EpsilonEvaluator $mode" "$log"
+            done
+            test "$(grep -c '^bestmove ' "$log")" = 3
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: epsilon-neural-v1-${{ github.run_id }}
+          path: output/
+          retention-days: 7

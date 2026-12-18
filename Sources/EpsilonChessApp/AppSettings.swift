@@ -88,12 +88,14 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 enum EngineChoice: String, CaseIterable, Identifiable, Codable, Sendable {
     case epsilon
     case external
+    case neural
 
     var id: String { rawValue }
     var name: String {
         switch self {
         case .epsilon: "Epsilon Engine"
         case .external: "External UCI engine"
+        case .neural: "Epsilon Neural v1 (experimental)"
         }
     }
 }

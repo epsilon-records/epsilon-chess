@@ -155,7 +155,11 @@ struct SettingsView: View {
             if settings.engineChoice == .epsilon {
                 playingStylePicker
             }
-            if settings.engineChoice == .external {
+            if settings.engineChoice != .epsilon {
+                if settings.engineChoice == .neural {
+                    Text("Choose epsilon-engine built with the neural feature. This shares the external UCI path. If v1 is unavailable, play falls back to classical Epsilon. Neural lines have no Procedure trace.")
+                        .font(.footnote)
+                }
                 HStack {
                     TextField("UCI executable path", text: $settings.externalEnginePath)
                         .textFieldStyle(.roundedBorder)

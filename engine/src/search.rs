@@ -362,6 +362,8 @@ impl Default for RootOptions {
 }
 
 pub struct Searcher {
+    #[cfg(feature = "neural")]
+    pub neural: Option<Arc<crate::neural::Model>>,
     tt: Arc<TranspositionTable>,
     pub control: Arc<SearchControl>,
     /// Nodes searched by this thread.
@@ -392,6 +394,8 @@ impl Searcher {
 
     pub fn with_table(tt: Arc<TranspositionTable>, control: Arc<SearchControl>) -> Searcher {
         Searcher {
+            #[cfg(feature = "neural")]
+            neural: None,
             tt,
             control,
             nodes: 0,
@@ -453,6 +457,15 @@ impl Searcher {
     }
 
     // MARK: Evaluation with correction
+
+    #[inline]
+    fn static_score(&self, b: &Board) -> i32 {
+        #[cfg(feature = "neural")]
+        if let Some(model) = &self.neural {
+            return model.score(b);
+        }
+        evaluate(b)
+    }
 
     fn corrected_eval(&self, b: &Board, raw: i32) -> i32 {
         let i = b.side * CORRECTION_SIZE + (b.pawn_key() as usize & (CORRECTION_SIZE - 1));
@@ -594,7 +607,7 @@ impl Searcher {
         }
         self.seldepth = self.seldepth.max(ply);
         if ply >= MAX_PLY - 1 {
-            return if in_check { 0 } else { self.corrected_eval(b, evaluate(b)) };
+            return if in_check { 0 } else { self.corrected_eval(b, self.static_score(b)) };
         }
 
         if !root {
@@ -666,7 +679,7 @@ impl Searcher {
         } else {
             raw_eval = match tt {
                 Some(e) if e.bound != NONE_BOUND => e.eval,
-                _ => evaluate(b),
+                _ => self.static_score(b),
             };
             let corrected = self.corrected_eval(b, raw_eval);
             self.stack[ply].eval = corrected;
@@ -941,7 +954,7 @@ impl Searcher {
         }
         self.seldepth = self.seldepth.max(ply);
         if ply >= MAX_PLY - 1 {
-            return self.corrected_eval(b, evaluate(b));
+            return self.corrected_eval(b, self.static_score(b));
         }
         if b.halfmove >= 100 || b.is_repetition() {
             return 0;
@@ -1000,7 +1013,7 @@ impl Searcher {
 
         let raw = match tt {
             Some(e) if e.bound != NONE_BOUND || e.depth == -1 => e.eval,
-            _ => evaluate(b),
+            _ => self.static_score(b),
         };
         let stand_pat = self.corrected_eval(b, raw);
         if stand_pat >= beta {

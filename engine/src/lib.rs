@@ -23,3 +23,6 @@ pub use search::{Limits, SearchLine, Searcher};
 pub use types::Move;
 
 mod quality;
+
+#[cfg(feature = "neural")]
+pub mod neural;

@@ -1352,7 +1352,7 @@ final class GameModel {
         let id = thinkingID
         let start = position
 
-        if requestReply == nil, !isEngineMatchRunning, settings.learnOpeningMoves,
+        if requestReply == nil, !isEngineMatchRunning, settings.engineChoice != .neural, settings.learnOpeningMoves,
            let bookMove = LearnedOpeningBookStore.shared.bestMove(in: start) {
             let san = start.san(bookMove)
             let decision = Decision(

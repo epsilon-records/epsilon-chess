@@ -6,6 +6,37 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class EngineMatchTests: XCTestCase {
+    func testNeuralRequiresConfirmationAndUsesNoProcedureNotes() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let engine = AppChessEngine(limits: .fixed(depth: 1), choice: .neural, executablePath: file.path, multiPV: 1)
+        for confirmed in [false, true] {
+            let script = """
+            #!/bin/sh
+            while read -r line; do
+              case "$line" in
+                uci) echo uciok ;;
+                "setoption name EpsilonEvaluator value Neural") \(confirmed ? "echo info string EpsilonEvaluator Neural v1" : ":") ;;
+                isready) echo readyok ;;
+                go*) echo bestmove e2e4 ;;
+                quit) exit ;;
+              esac
+            done
+            """
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            let decision = try XCTUnwrap(engine.decide(.start))
+            if confirmed {
+                XCTAssertEqual(decision.source, .neural)
+                XCTAssertTrue(decision.notes.isEmpty)
+                XCTAssertEqual(decision.move.uci, "e2e4")
+            } else {
+                XCTAssertNotEqual(decision.source, .neural)
+                XCTAssertTrue(decision.summary.contains("fallback"))
+            }
+        }
+    }
+
     func testCancellationBeforeProcessAttachmentTerminatesLateLaunch() throws {
         let token = EngineCancellationToken()
         token.cancel()
