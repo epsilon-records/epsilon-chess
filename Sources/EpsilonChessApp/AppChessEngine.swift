@@ -213,7 +213,9 @@ private struct UCIProcessEngine {
                 if first == "info", !tokens.contains("string") {
                     let rank = tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil } ?? 1
                     var lineEvaluation: String?
-                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count {
+                    // A bound still carries a usable PV, but gives no exact evaluation.
+                    if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count,
+                       !tokens.contains("lowerbound"), !tokens.contains("upperbound") {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
                             lineEvaluation = String(format: "%.2f", cp / 100)
                         } else if tokens[score + 1] == "mate", let moves = Int32(tokens[score + 2]) {

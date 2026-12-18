@@ -47,6 +47,13 @@ final class EngineMatchTests: XCTestCase {
             (other, "", nil),
             ("info score cp 999", "", nil),
             ("info string score cp 999 pv e2e4", "", nil),
+            ("info score cp 42 lowerbound pv e2e4", "e4", nil),
+            ("info score cp -42 upperbound pv e2e4 e7e5", "e4 e5", nil),
+            ("info score mate 3 lowerbound pv e2e4 c7c5", "e4 c5", nil),
+            ("info score mate -3 upperbound pv e2e4", "e4", nil),
+            ("info score cp 42 lowerbound pv e2e4\necho info score cp 61 pv e2e4 e7e5", "e4 e5", "0.61"),
+            ("info score mate -3 upperbound pv e2e4\necho info score mate -2 pv e2e4", "e4", "mated in 2"),
+            ("info score cp 61 pv e2e4\necho info score cp 42 lowerbound pv e2e4 c7c5", "e4 c5", nil),
             ("info score cp 42 pv e2e4 e7e5", "e4 e5", "0.42"),
             (other + "\necho info multipv 2 score cp -15 pv e2e4 c7c5", "e4 c5", "-0.15"),
             ("info pv e2e4 e7e5", "e4 e5", nil)
@@ -73,12 +80,18 @@ final class EngineMatchTests: XCTestCase {
                 XCTAssertEqual(decision.san, "e4")
                 XCTAssertEqual(decision.line, line, info)
                 XCTAssertEqual(decision.evaluation, score, info)
-                if line.isEmpty { XCTAssertTrue(decision.variations.isEmpty) }
+                if line.isEmpty {
+                    XCTAssertTrue(decision.variations.isEmpty)
+                } else {
+                    let chosen = try XCTUnwrap(decision.variations.first { $0.line == line })
+                    XCTAssertEqual(chosen.evaluation, score, info)
+                }
                 let actor: MoveSpeaker = choice == .neural ? .epsilon(decision) : .external
                 let script = try XCTUnwrap(CommentaryScript(before: .start, move: decision.move, speaker: actor))
                 for call in script.choices {
                     XCTAssertTrue(call.contains("e2 to e4"))
                     XCTAssertFalse(call.contains("d2") || call.contains("9.99") || call.contains("quiet move"))
+                    XCTAssertFalse(call.contains("0.42") || call.contains("mate in 3") || call.contains("mated in 3"))
                 }
             }
         }
