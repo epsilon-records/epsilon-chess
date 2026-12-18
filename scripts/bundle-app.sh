@@ -98,6 +98,9 @@ path = pathlib.Path(sys.argv[1])
 revision = sys.argv[2]
 with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
     name = "Epsilon Chess.app/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+    for track in ("quiet-files.wav", "laugh.wav", "applause.wav"):
+        if archive.read(name.rsplit("/", 1)[0] + "/" + track) != (path.parent / track).read_bytes():
+            raise SystemExit(f"Packaged audio differs from signed app resource: {track}")
     packaged = archive.read(name)
     if packaged != path.read_bytes():
         raise SystemExit("Packaged accuracy resource differs from signed app resource")

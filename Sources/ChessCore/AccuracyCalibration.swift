@@ -1,7 +1,5 @@
 import Foundation
 
-private final class AccuracyCalibrationBundleToken {}
-
 /// A versioned, empirically fitted mapping from Epsilon Engine centipawns to expected score.
 public struct AccuracyCalibration: Decodable, Sendable {
     public let schema_version: Int
@@ -31,28 +29,7 @@ public struct AccuracyCalibration: Decodable, Sendable {
 
     /// The bundled model. A pending, malformed or unsupported model is deliberately unavailable.
     public static let current: AccuracyCalibration? = {
-        let frameworkBundle = Bundle(for: AccuracyCalibrationBundleToken.self)
-        let mainResourceURL = Bundle.main.resourceURL?.appendingPathComponent(
-            "EpsilonChess_ChessCore.bundle", isDirectory: true
-        )
-        let mainResourceBundle = mainResourceURL.flatMap { Bundle(url: $0) }
-        var resourceURL = frameworkBundle.url(
-            forResource: "accuracy-calibration", withExtension: "json"
-        )
-        if resourceURL == nil {
-            resourceURL = mainResourceBundle?.url(
-                forResource: "accuracy-calibration", withExtension: "json"
-            )
-        }
-        #if SWIFT_PACKAGE
-        // Bundle.module is generated with build-machine paths. Never touch it from
-        // an installed .app: a missing packaged resource must fail closed, not trap.
-        if resourceURL == nil && Bundle.main.bundleURL.pathExtension != "app" {
-            resourceURL = Bundle.module.url(
-                forResource: "accuracy-calibration", withExtension: "json"
-            )
-        }
-        #endif
+        let resourceURL = CoreResources.url(for: "accuracy-calibration", extension: "json")
         guard let resourceURL,
               let data = try? Data(contentsOf: resourceURL) else { return nil }
         return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)

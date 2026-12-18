@@ -105,6 +105,9 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            #if os(macOS)
+            GameAudioControls()
+            #endif
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
             Toggle("Allow takebacks in untimed games", isOn: $settings.allowTakebacks)

@@ -154,8 +154,16 @@ final class GameModel {
     private var thinkingID = 0
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private var gameID = 0 {
-        didSet { rewindQuality(to: 0) }
+        didSet {
+            rewindQuality(to: 0)
+            #if os(macOS)
+            reactions = ReactionHistory()
+            #endif
+        }
     }
+    #if os(macOS)
+    @ObservationIgnored private var reactions = ReactionHistory()
+    #endif
     private var qualityHistory = QualityHistory()
     @ObservationIgnored private var qualityTasks: [Int: Task<Void, Never>] = [:]
 
@@ -193,14 +201,25 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int) {
+    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
         guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
+        #if os(macOS)
+        if committed { reactions.arm(ticket) }
+        #endif
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
             guard let self, !Task.isCancelled else { return }
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
+            #if os(macOS)
+            if committed, self.record.moves.count == ply, let accepted = self.qualities[ply],
+               let track = self.reactions.consume(ticket: ticket, position: before.fen, move: move.uci,
+                                                  classification: accepted.label, competitive: self.competitive,
+                                                  reviewing: self.isReviewing) {
+                GameAudio.shared.react(track)
+            }
+            #endif
         }
     }
 
@@ -620,6 +639,9 @@ final class GameModel {
         }
         guard let historical = record.position(atPly: target) else { return }
         premove = nil
+        #if os(macOS)
+        reactions.cancel()
+        #endif
         reviewPly = target
         reviewedPosition = historical
         requestDisplayedQuality()
@@ -798,7 +820,7 @@ final class GameModel {
             left = t + ((isEngineMatchRunning || record.moves.count >= 2) ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
