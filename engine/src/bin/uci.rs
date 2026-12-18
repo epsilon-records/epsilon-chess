@@ -151,6 +151,12 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
     if let Some(d) = value(tokens, "depth") {
         g.limits.max_depth = d.clamp(1, 120) as u32;
     }
+    // SearchControl snapshots the node limit before the worker starts.
+    let skill = o.skill();
+    g.limits.max_depth = g.limits.max_depth.min(skill.max_depth());
+    if let Some(cap) = skill.max_nodes() {
+        g.limits.nodes = Some(g.limits.nodes.map_or(cap, |n| n.min(cap)));
+    }
     if let Some(ms) = value(tokens, "movetime") {
         let t = Duration::from_millis(ms.saturating_sub(o.move_overhead).max(1));
         g.times = Some((t, t));
@@ -165,7 +171,8 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
         let maximum = (optimum * 4.5).min(left * if to_go <= 1.0 { 0.85 } else { 0.4 }).max(optimum);
         if o.nodestime > 0 {
             // Count nodes instead of milliseconds (for reproducible tests).
-            g.limits.nodes = Some((optimum * o.nodestime as f64) as u64);
+            let budget = (optimum * o.nodestime as f64) as u64;
+            g.limits.nodes = Some(g.limits.nodes.map_or(budget, |n| n.min(budget)));
         } else {
             g.times = Some((Duration::from_millis(optimum as u64), Duration::from_millis(maximum as u64)));
         }
@@ -223,11 +230,6 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         }
     }
     let skill = o.skill();
-    let mut limits = g.limits;
-    limits.max_depth = limits.max_depth.min(skill.max_depth());
-    if let Some(n) = skill.max_nodes() {
-        limits.nodes = Some(limits.nodes.map_or(n, |x| x.min(n)));
-    }
     if let Some((soft, hard)) = g.times {
         control.set_times(Some(soft), Some(hard));
     }
@@ -240,7 +242,7 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         &tt,
         &control,
         o.threads,
-        limits.max_depth,
+        g.limits.max_depth,
         &opts,
         &|s: &mut Searcher| {
             s.currmove = Some(report_currmove);
@@ -252,7 +254,7 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         },
     );
     // With "infinite" or while pondering, bestmove waits for "stop" or "ponderhit".
-    while (g.infinite || control.pondering.load(Ordering::Relaxed)) && !halt.load(Ordering::Relaxed) {
+    while (g.infinite || control.is_pondering()) && !halt.load(Ordering::Relaxed) {
         thread::sleep(Duration::from_millis(1));
     }
     if lines.is_empty() {
@@ -466,7 +468,6 @@ fn main() {
     let finish = |worker: &mut Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)>| {
         if let Some((handle, control, halt)) = worker.take() {
             halt.store(true, Ordering::Relaxed);
-            control.pondering.store(false, Ordering::Relaxed);
             control.stop.store(true, Ordering::Relaxed);
             let _ = handle.join();
         }
@@ -502,8 +503,7 @@ fn main() {
                     continue;
                 }
                 let g = parse_go(&tokens, &mut board, &o);
-                let control = SearchControl::new(&g.limits);
-                control.pondering.store(g.ponder, Ordering::Relaxed);
+                let control = SearchControl::with_ponder(&g.limits, g.ponder);
                 let halt = Arc::new(AtomicBool::new(false));
                 let (b, oo, t, c, h) = (board.clone(), o.clone(), tt.clone(), control.clone(), halt.clone());
                 let handle = thread::Builder::new().stack_size(32 << 20).spawn(move || go(b, g, oo, t, c, h)).expect("search thread");
@@ -513,7 +513,7 @@ fn main() {
             "ponderhit" => {
                 // The opponent played the expected move: the clock starts now.
                 if let Some((_, control, _)) = &worker {
-                    control.pondering.store(false, Ordering::Relaxed);
+                    control.ponderhit();
                 }
             }
             "setoption" => {
@@ -656,6 +656,25 @@ mod time_management_tests {
         let g = parse_go(&["wtime", "30000", "winc", "0", "movestogo", "30"], &mut board, &options);
         assert!(g.times.is_none());
         assert!(g.limits.nodes.unwrap() > 0);
+    }
+
+    #[test]
+    fn node_time_respects_the_tighter_node_limit() {
+        let mut board = Board::start();
+        let options = Options { nodestime: 10, ..Options::default() };
+        // After overhead, 20,000 ms / 10 moves at 10 nodes/ms gives 20,000 nodes.
+        for (requested, expected) in [("1024", 1024), ("30000", 20000)] {
+            let g = parse_go(&["nodes", requested, "wtime", "20010", "movestogo", "10"], &mut board, &options);
+            assert_eq!(g.limits.nodes, Some(expected));
+        }
+    }
+
+    #[test]
+    fn skill_node_cap_applies_before_search_control_is_created() {
+        let mut board = Board::start();
+        let options = Options { skill: 0, ..Options::default() };
+        assert_eq!(parse_go(&["movetime", "1000"], &mut board, &options).limits.nodes, Some(3200));
+        assert_eq!(parse_go(&["nodes", "1024"], &mut board, &options).limits.nodes, Some(1024));
     }
 
     #[test]

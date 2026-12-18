@@ -135,7 +135,8 @@ struct ContentView: View {
             #endif
         }
         #if os(macOS)
-        .focusedSceneValue(\.game, presentingDialog ? nil : gameContext)
+        .focusedSceneValue(\.boardModel, presentingDialog ? nil : model)
+        .focusedSceneValue(\.game, presentingDialog || model.promotionChoices != nil ? nil : gameContext)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -144,6 +145,9 @@ struct ContentView: View {
                 .help("New Game")
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                if !model.availableClaims.isEmpty {
+                    DrawClaimMenu(model: model)
+                }
                 Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
                     .disabled(!model.canUndo).help("Take Back Move")
                 Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
@@ -249,17 +253,6 @@ struct ContentView: View {
         } message: {
             Text(importError ?? exportError ?? "The operation could not be completed.")
         }
-        .confirmationDialog(
-            "Promote to",
-            isPresented: Binding(
-                get: { model.promotionChoices != nil },
-                set: { if !$0 { model.promotionChoices = nil } }
-            )
-        ) {
-            ForEach(model.promotionChoices ?? [], id: \.self) { move in
-                Button(move.promotion?.name.capitalized ?? "Queen") { model.choosePromotion(move) }
-            }
-        }
     }
 
     private var header: some View {
@@ -335,7 +328,7 @@ struct ContentView: View {
         showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
         showingEngineTournament || showingEngineGallery || showingFileExporter ||
-        model.promotionChoices != nil || importError != nil || exportError != nil
+        importError != nil || exportError != nil
     }
 
     private var gameContext: GameContext {
