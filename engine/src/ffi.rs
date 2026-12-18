@@ -323,3 +323,12 @@ mod position_tests {
         assert!(state_json(&game).contains(r#""positionExplanation":null"#));
     }
 }
+
+/// Returns an owned diagnostic, or null for a consistent editor position.
+#[no_mangle]
+pub unsafe extern "C" fn ec_setup_error(fen: *const c_char) -> *mut c_char {
+    match crate::setup::validate(&read(fen).unwrap_or_default()) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(reason) => give(reason),
+    }
+}

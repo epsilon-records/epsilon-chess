@@ -12,6 +12,7 @@ extern "C" {
 
 typedef struct Game ECGame;
 
+char *ec_setup_error(const char *fen);
 ECGame *ec_game_new(const char *fen);
 void ec_game_free(ECGame *game);
 char *ec_game_state(const ECGame *game);
