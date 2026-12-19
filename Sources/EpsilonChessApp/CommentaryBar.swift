@@ -3,7 +3,7 @@ import SwiftUI
 
 struct CommentaryBar: View {
     let model: GameModel
-    @State private var configuring = false
+    @Binding var configuring: Bool
 
     var body: some View {
         let commentary = model.commentary
