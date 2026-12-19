@@ -855,18 +855,22 @@ final class EngineMatchTests: XCTestCase {
             let ids = model.archivedGames.map(\.id)
             XCTAssertEqual(Set(ids).count, 404)
             XCTAssertTrue(Set(library.map(\.id)).isSubset(of: Set(ids)))
-            let matches = model.archivedGames.filter { $0.isMatch && !$0.id.hasPrefix("engine-") }
-            XCTAssertEqual(Set(GameModel(competitive: false).archivedGames.map(\.id)), Set(ids))
+            let reopened = GameModel(competitive: false)
+            XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
+            XCTAssertEqual(reopened.archivedGames.filter(\.isMatch).count, 203)
+            let newIDs = Set(report.games.map(\.id))
+            let matches = reopened.archivedGames.filter { newIDs.contains($0.id) }
             XCTAssertEqual(matches.count, 2)
+            XCTAssertTrue(matches.allSatisfy(\.isMatch))
             let stored = UserDefaults.standard.data(forKey: "archivedGames.v2")
             model.newLocalGame()
             XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["White"], "White")
             for entry in matches {
-                model.loadArchivedGame(entry)
-                XCTAssertEqual(model.result?.kind, "checkmate")
+                reopened.loadArchivedGame(entry)
+                XCTAssertEqual(reopened.result?.kind, "checkmate")
                 let original = try PGNImporter.importGame(entry.pgn)
-                XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["White"], original.headers["White"])
-                XCTAssertEqual(model.archivedGames.map(\.id), ids)
+                XCTAssertEqual(try PGNImporter.importGame(reopened.annotatedPGN).headers["White"], original.headers["White"])
+                XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
                 XCTAssertEqual(UserDefaults.standard.data(forKey: "archivedGames.v2"), stored)
             }
         }
