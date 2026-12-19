@@ -14,19 +14,8 @@ private struct SavedGame: Codable {
     let startFEN: String?
     let isLocalTwoPlayer: Bool?
     let pgnAnnotations: [Int: [String]]?
-}
-
-struct ArchivedGame: Codable, Identifiable, Sendable {
-    let id: String
-    let playedAt: Date
-    let result: String
-    let timeControl: String?
-    let pgn: String
-    var engineMatch: Bool? = nil
-    var pgnVersion: Int? = nil
-
-    // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
-    var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
+    var eventID: UUID?
+    var eventHeaders: [String: String]?
 }
 
 struct BoardAnnotationArrow: Codable, Equatable, Sendable {
@@ -113,6 +102,7 @@ final class GameModel {
             #endif
         }
     }
+    private var eventID = UUID()
     private var matchHeaders: [String: String] = [:]
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
@@ -398,12 +388,7 @@ final class GameModel {
     }
 
     private func validateStorage() {
-        archivedGames = storage.read(.library) { data -> [ArchivedGame]? in
-            guard let games = try? JSONDecoder().decode([ArchivedGame].self, from: data),
-                  games.allSatisfy({ $0.pgnVersion == nil || $0.pgnVersion == 2 }),
-                  Set(games.map(\.id)).count == games.count else { return nil }
-            return games.sorted { $0.playedAt > $1.playedAt }
-        } ?? []
+        archivedGames = storage.loadLibrary()
         // A preferred active game must never hide an unreadable interrupted match.
         for slot in [GameStorage.Slot.active, .interrupted] {
             _ = storage.read(slot, decode: Self.decodeSnapshot)
@@ -451,6 +436,8 @@ final class GameModel {
     private func restoreSavedGame() {
         guard let (saved, restored) = storage.read(.active, decode: Self.decodeSnapshot)
             ?? storage.read(.interrupted, decode: Self.decodeSnapshot) else { return }
+        eventID = saved.eventID ?? UUID()
+        matchHeaders = saved.eventHeaders ?? [:]
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -495,7 +482,9 @@ final class GameModel {
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
             isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
-            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations
+            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations,
+            eventID: eventID,
+            eventHeaders: matchHeaders
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
@@ -510,24 +499,25 @@ final class GameModel {
         guard let result else { return false }
         var identity = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind]
         if let intended = record.acceptedClaim?.uci { identity.append(intended) }
-        let id = isEngineMatchRunning ? matchGameID : identity.joined(separator: "|")
-        var entries = archivedGames
-        // Identical moves can have different recorded winners or resigning sides.
-        var archiveID = result.kind == "recorded" || result.kind == "resignation"
-            ? id + "|" + (result.winner?.name ?? "Draw") : id
         let pgn = annotatedPGN
+        let archiveID: String
+        var entries = archivedGames
         if isEngineMatchRunning {
+            archiveID = matchGameID
             guard !entries.contains(where: { $0.id == archiveID }) else { return true }
         } else {
-            // Compare canonical movetext, including annotations but excluding the
-            // generated Date header. Keep the original ID for the first copy.
-            let prefix = archiveID + "|variant:"
-            let variants = entries.filter { $0.id == archiveID || $0.id.hasPrefix(prefix) }
-            let body = pgn.components(separatedBy: "\n\n").dropFirst()
-            if variants.contains(where: { $0.pgn.components(separatedBy: "\n\n").dropFirst() == body }) {
-                return true
+            // Keep the legacy kind in component three for historical replay.
+            // New local games have distinct IDs even on the same day. Completed
+            // imports use canonical PGN including source headers and annotations.
+            identity.append(result.winner?.name ?? "Draw")
+            if matchHeaders.isEmpty {
+                identity.append(eventID.uuidString)
+                archiveID = identity.joined(separator: "|")
+                guard !entries.contains(where: { $0.id == archiveID }) else { return true }
+            } else {
+                guard !entries.contains(where: { $0.pgn == pgn }) else { return true }
+                archiveID = identity.joined(separator: "|") + "|variant:" + UUID().uuidString
             }
-            if !variants.isEmpty { archiveID = prefix + UUID().uuidString }
         }
         let entry = ArchivedGame(
             id: archiveID,
@@ -539,18 +529,11 @@ final class GameModel {
             pgnVersion: 2
         )
         entries.insert(entry, at: 0)
-        // Autoplay must never evict a game from the ordinary library.
-        var count = 0
-        entries.removeAll { candidate in
-            guard candidate.isMatch == entry.isMatch else { return false }
-            count += 1
-            return count > 200
-        }
-        guard let data = try? JSONEncoder().encode(entries) else {
+        guard let data = try? storage.encodeLibrary(entries) else {
             storageError = "Completed game could not be encoded for storage."
             return false
         }
-        guard storage.write(data, to: .library) else { return false }
+        guard storage.write(data, to: .currentLibrary) else { return false }
         archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
         return true
@@ -558,11 +541,11 @@ final class GameModel {
 
     func deleteArchivedGame(id: String) {
         let remaining = archivedGames.filter { $0.id != id }
-        guard let data = try? JSONEncoder().encode(remaining) else {
+        guard let data = try? storage.encodeLibrary(remaining) else {
             storageError = "The game library could not be updated."
             return
         }
-        guard storage.write(data, to: .library) else { return }
+        guard storage.write(data, to: .currentLibrary) else { return }
         archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
     }
@@ -752,6 +735,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = line
         reviewMove(nil)
@@ -1277,15 +1261,15 @@ final class GameModel {
         isThinking = false
         record = imported.game
         flaggedColor = nil
-        matchHeaders = [:]
+        eventID = UUID()
+        matchHeaders = imported.headers
+        // An absent date must not become a new event on tomorrow's reimport.
+        if matchHeaders["Date"] == nil { matchHeaders["Date"] = "????.??.??" }
         // Older local archives automatically ended at three occurrences or
         // 100 halfmoves. Only restore those results when the rules still agree.
         if let archive, imported.resultToken == "1/2-1/2",
            let legacy = record.drawClaims.first(where: { $0.uci == nil && $0.reason == archive.result }) {
             record.claimDraw(legacy)
-        }
-        if archive?.isMatch == true {
-            matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
         }
         if archive != nil {
             do { try imported.finishArchivedDraw(in: &record) }
@@ -1323,6 +1307,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = GameRecord(start: start)
         flaggedColor = nil
@@ -1424,6 +1409,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchGameID = UUID().uuidString
         matchHeaders = ["Event": "Epsilon Chess Engine Match", "White": engineMatchWhiteName,
                         "Black": engineMatchBlackName]
@@ -1510,6 +1496,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = GameRecord()
         flaggedColor = nil
