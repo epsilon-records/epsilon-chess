@@ -76,7 +76,7 @@ public struct PracticeSession {
               case .success(let validated) = PositionDraft(start).validate(),
               lesson.line.count % 2 == 1, (0...lesson.line.count).contains(progress.ply),
               progress.ply.isMultiple(of: 2) || progress.ply == lesson.line.count,
-              progress.correct >= (progress.ply + 1) / 2, progress.correct <= progress.attempts,
+              progress.correct == (progress.ply + 1) / 2, progress.correct <= progress.attempts,
               progress.attempts < Int.max else { return nil }
         var replay = GameRecord(start: validated)
         var snapshots = [validated]

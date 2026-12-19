@@ -11,6 +11,7 @@ struct PracticeView: View {
     @State private var feedback = ""
     @State private var hint = false
     private let settings = AppSettings.shared
+    private let store = PracticeStore(defaults: .standard)
 
     var body: some View {
         VStack(spacing: 12) {
@@ -136,13 +137,7 @@ struct PracticeView: View {
         case .complete: feedback = ""
         }
         session = current
-        save(current)
-    }
-
-    private func save(_ current: PracticeSession) {
-        if let data = try? JSONEncoder().encode(current.progress) {
-            UserDefaults.standard.set(data, forKey: "practice.v1." + current.lesson.id)
-        }
+        store.save(current)
     }
 
     private func load(restart: Bool = false) {
@@ -154,11 +149,30 @@ struct PracticeView: View {
             session = nil
             return
         }
-        let saved = UserDefaults.standard.data(forKey: "practice.v1." + lesson.id)
-        let progress = saved.flatMap { try? JSONDecoder().decode(PracticeProgress.self, from: $0) }
-        session = PracticeSession(lesson, progress: restart ? PracticeProgress() : progress ?? PracticeProgress())
-            ?? PracticeSession(lesson)
-        if restart, let session { save(session) }
+        session = store.load(lesson, restart: restart)
+    }
+}
+
+struct PracticeStore {
+    let defaults: UserDefaults
+
+    private func key(_ lesson: PracticeLesson) -> String { "practice.v1." + lesson.id }
+
+    func save(_ current: PracticeSession) {
+        if let data = try? JSONEncoder().encode(current.progress) {
+            defaults.set(data, forKey: key(current.lesson))
+        }
+    }
+
+    func load(_ lesson: PracticeLesson, restart: Bool = false) -> PracticeSession? {
+        let name = key(lesson)
+        if restart { defaults.removeObject(forKey: name) }
+        if let data = defaults.data(forKey: name),
+           let progress = try? JSONDecoder().decode(PracticeProgress.self, from: data),
+           let restored = PracticeSession(lesson, progress: progress) {
+            return restored
+        }
+        return PracticeSession(lesson)
     }
 }
 
