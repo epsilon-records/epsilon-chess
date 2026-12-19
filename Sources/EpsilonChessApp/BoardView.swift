@@ -52,7 +52,7 @@ enum BoardTool: Equatable {
 
 struct BoardView: View {
     #if os(macOS)
-    static let toolbarHeight: CGFloat = 26
+    static let toolbarHeight: CGFloat = 28
     #else
     static let toolbarHeight: CGFloat = 40
     #endif
