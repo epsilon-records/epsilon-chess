@@ -18,6 +18,8 @@ func waitForTakebackState(timeout: Duration = .seconds(2), _ ready: @MainActor (
 /// reasoning sample starts with the computer playing White and Black to move.
 @MainActor
 func verifyTakebackShortcuts(_ model: GameModel) async throws {
+    guard let gameWindow = NSApp.mainWindow else { fatalError("Missing game window") }
+    gameWindow.makeKeyAndOrderFront(nil)
     let before = model.position.fen
     guard let move = model.position.legalMoves().first(where: { $0.uci == "e7e5" }) else {
         fatalError("Expected Black's first turn")
@@ -34,12 +36,17 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
     for redo in [false, true] {
         let title = redo ? "Redo Move" : "Undo Move"
         let enabled = try await waitForTakebackState {
-            guard let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu else { return false }
+            guard NSApp.keyWindow === gameWindow, let menu = NSApp.mainMenu else { return false }
+            menu.update()
+            guard let edit = menu.item(withTitle: "Edit")?.submenu else { return false }
             edit.update()
             return edit.item(withTitle: title)?.isEnabled == true
         }
         guard enabled, let window = NSApp.keyWindow, let menu = NSApp.mainMenu else {
-            fatalError("\(title) unavailable: canUndo=\(model.canUndo), canRedo=\(model.canRedo)")
+            let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu
+            let items = edit?.items.prefix(2).map { "\($0.title)=\($0.isEnabled)" } ?? []
+            fatalError("\(title) unavailable: gameKey=\(gameWindow.isKeyWindow), items=\(items), " +
+                       "canUndo=\(model.canUndo), canRedo=\(model.canRedo)")
         }
         let start = ContinuousClock.now
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,

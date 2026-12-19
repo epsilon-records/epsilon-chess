@@ -114,13 +114,19 @@ struct GameDialogs {
     @MainActor
     func context(for model: GameModel, sheetOpen: Bool, present: @escaping (GameAction) -> Void) -> GameContext? {
         guard !sheetOpen, !positionNote, !voiceSettings else { return nil }
-        return GameContext(model: model, present: present)
+        return GameContext(model: model, present: present,
+                           canUndo: MoveHistoryCommand.undo.isAvailable(on: model),
+                           canRedo: MoveHistoryCommand.redo.isAvailable(on: model))
     }
 }
 
 struct GameContext {
     let model: GameModel
     let present: (GameAction) -> Void
+    // Publish these values with the scene. The model reference alone stays
+    // identical through both the engine reply and the subsequent Undo.
+    let canUndo: Bool
+    let canRedo: Bool
 }
 
 private struct GameKey: FocusedValueKey {
@@ -188,6 +194,7 @@ struct GameCommands: Commands {
     @FocusedValue(\.game) private var game
     @Bindable private var settings = AppSettings.shared
     private var model: GameModel? { game?.model }
+    private let textEditing = TextEditing.shared
     private static let help = URL(string: "https://github.com/epsilon-records/epsilon-chess#game-controls")!
 
     var body: some Commands {
@@ -217,7 +224,18 @@ struct GameCommands: Commands {
                 }
             }.disabled(game == nil)
         }
-        CommandGroup(replacing: .undoRedo) { MoveHistoryButtons(model: model) }
+        CommandGroup(replacing: .undoRedo) {
+            Button(MoveHistoryCommand.undo.title(editingText: textEditing.isActive)) {
+                MoveHistoryCommand.undo.perform(on: model)
+            }
+            .keyboardShortcut(GameShortcut.undo.keys)
+            .disabled(!textEditing.isActive && game?.canUndo != true)
+            Button(MoveHistoryCommand.redo.title(editingText: textEditing.isActive)) {
+                MoveHistoryCommand.redo.perform(on: model)
+            }
+            .keyboardShortcut(GameShortcut.redo.keys)
+            .disabled(!textEditing.isActive && game?.canRedo != true)
+        }
         CommandGroup(after: .pasteboard) {
             Button("Copy PGN") { game?.present(.copyPGN) }
                 .keyboardShortcut(GameShortcut.copyPGN.keys)

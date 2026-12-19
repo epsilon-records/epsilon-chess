@@ -265,6 +265,35 @@ final class TakebackTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testFocusedScenePublishesUndoAndRedoAfterAnEngineReply() async throws {
+        try await withSettings(nil) {
+            let replies = Replies()
+            let model = self.game(human: .black, replies)
+            let dialogs = GameDialogs()
+            @MainActor func context() throws -> GameContext {
+                try XCTUnwrap(dialogs.context(for: model, sheetOpen: false) { _ in })
+            }
+            try self.reply("e2e4", on: model, replies)
+            let opening = try context()
+            XCTAssertFalse(opening.canUndo || opening.canRedo)
+            try self.play("e7e5", on: model)
+            try self.reply("g1f3", on: model, replies)
+            let answered = try context()
+            XCTAssertTrue(answered.canUndo && !answered.canRedo)
+            MoveHistoryCommand.undo.perform(on: answered.model, responder: nil)
+            let undone = try context()
+            XCTAssertTrue(!undone.canUndo && undone.canRedo)
+            XCTAssertTrue(undone.model.isHumanTurn)
+            MoveHistoryCommand.redo.perform(on: undone.model, responder: nil)
+            let replayed = try context()
+            XCTAssertTrue(replayed.canUndo && !replayed.canRedo)
+            XCTAssertTrue(replayed.model.isHumanTurn)
+            XCTAssertEqual(replayed.model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3"])
+            XCTAssertNil(dialogs.context(for: model, sheetOpen: true) { _ in })
+        }
+    }
+
     #if DEBUG
     @MainActor
     func testShortcutCaptureWaitsForDelayedDispatchAndRejectsMissingActions() async throws {

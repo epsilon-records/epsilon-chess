@@ -51,10 +51,8 @@ struct TakebackHistory {
 #if os(macOS)
 /// Edit > Undo and Redo. Text being edited keeps its own history. Otherwise both act on
 /// moves, never on board annotations, which have their own undo key.
-enum MoveHistoryCommand: CaseIterable {
+enum MoveHistoryCommand {
     case undo, redo
-
-    var shortcut: GameShortcut { self == .undo ? .undo : .redo }
 
     func title(editingText: Bool) -> String {
         (self == .undo ? "Undo" : "Redo") + (editingText ? "" : " Move")
@@ -94,21 +92,6 @@ final class TextEditing {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isActive = active }
             }
-        }
-    }
-}
-
-struct MoveHistoryButtons: View {
-    let model: GameModel?
-    private let text = TextEditing.shared
-
-    init(model: GameModel?) { self.model = model }
-
-    var body: some View {
-        ForEach(MoveHistoryCommand.allCases, id: \.self) { command in
-            Button(command.title(editingText: text.isActive)) { command.perform(on: model) }
-                .keyboardShortcut(command.shortcut.keys)
-                .disabled(!text.isActive && !command.isAvailable(on: model))
         }
     }
 }
