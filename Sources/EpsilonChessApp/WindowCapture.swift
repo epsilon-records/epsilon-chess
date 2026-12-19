@@ -22,6 +22,8 @@ func prepareWindowCapture(model: GameModel) {
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
     let review = environment["EPSILON_CAPTURE_REVIEW"] == "1"
     AppSettings.shared.appTheme = .neobrutalism
+    // Keep standard captures independent of the perspective saved by earlier tests.
+    AppSettings.shared.boardPerspective = .flat
     AppSettings.shared.appearanceMode = compact != review ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
