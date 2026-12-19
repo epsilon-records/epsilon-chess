@@ -504,6 +504,13 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
                         && b.pieces[them * 6 + BISHOP] != 0
                     {
                         bonus.1 += 20 * (defender - escort);
+                        // Attacking the bishop can buy a tempo for doubled
+                        // passers. Against a lone pawn the bishop can instead
+                        // sacrifice itself for the last pawn to draw.
+                        let knight = b.pieces[c * 6 + KNIGHT].trailing_zeros() as usize;
+                        if pawns[c].count_ones() > 1 && attacks::KNIGHT[knight] & b.pieces[them * 6 + BISHOP] != 0 {
+                            bonus.1 += TEMPO;
+                        }
                     }
                 }
                 d.pawns[c] += bonus;

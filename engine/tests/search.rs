@@ -55,10 +55,28 @@ fn repetition_is_scored_as_a_draw() {
     assert!(l.score > -900, "should not just lose the queen's worth: {}", l.score);
 }
 
-fn best_at_51200_nodes(fen: &str) -> String {
+fn best_at_nodes(fen: &str, nodes: u64) -> String {
     let mut b = Board::from_fen(fen).unwrap();
-    let limits = Limits { nodes: Some(51_200), ..Limits::depth(64) };
+    let limits = Limits { nodes: Some(nodes), ..Limits::depth(64) };
     Searcher::new(&limits).best_line(&mut b, 64, |_| {}).unwrap().mv.uci()
+}
+
+fn best_at_51200_nodes(fen: &str) -> String {
+    best_at_nodes(fen, 51_200)
+}
+
+#[test]
+fn knight_must_displace_the_bishop_before_escorting_the_passers() {
+    // Syzygy KNPPvKB: only ...Nb4 wins. After ...Ke5, Kg2 holds.
+    // After ...Nb4 Bb1 (tied for longest DTZ), only ...Kg5 wins.
+    for (fen, black, white) in [
+        ("8/8/2n2k2/5p2/5p2/8/2B5/7K b - - 0 1", "c6b4", "c3b5"),
+        ("8/8/5k2/5p2/1n3p2/8/8/1B5K b - - 2 2", "f6g5", "f3g4"),
+    ] {
+        let mirror = Board::from_fen(fen).unwrap().flipped();
+        assert_eq!(best_at_nodes(fen, 204_800), black, "{fen}");
+        assert_eq!(best_at_nodes(&mirror.to_fen(), 204_800), white, "{fen} flipped");
+    }
 }
 
 #[test]
