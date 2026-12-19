@@ -491,7 +491,27 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
                 }
                 let dist = |a: usize, b: usize| ((a & 7) as i32 - (b & 7) as i32).abs().max(((a >> 3) as i32 - (b >> 3) as i32).abs());
                 if front < 64 {
-                    bonus.1 += (dist(front, king_sq[them]) * 2 - dist(front, king_sq[c])) * rr as i32;
+                    let defender = dist(front, king_sq[them]);
+                    let escort = dist(front, king_sq[c]);
+                    bonus.1 += (defender * 2 - escort) * rr as i32;
+                    // A bishop can stop a single file from a distance. With
+                    // only a knight for support, favour bringing the king to
+                    // the blockade square over keeping it in the centre.
+                    if pawns[them] == 0
+                        && pawns[c] & !file_mask(f) == 0
+                        && (occ & !pawns[c]).count_ones() == 4
+                        && b.pieces[c * 6 + KNIGHT] != 0
+                        && b.pieces[them * 6 + BISHOP] != 0
+                    {
+                        bonus.1 += 20 * (defender - escort);
+                        // Attacking the bishop can buy a tempo for doubled
+                        // passers. Against a lone pawn the bishop can instead
+                        // sacrifice itself for the last pawn to draw.
+                        let knight = b.pieces[c * 6 + KNIGHT].trailing_zeros() as usize;
+                        if pawns[c].count_ones() > 1 && attacks::KNIGHT[knight] & b.pieces[them * 6 + BISHOP] != 0 {
+                            bonus.1 += TEMPO;
+                        }
+                    }
                 }
                 d.pawns[c] += bonus;
                 sink.passed_pawn(c, bonus);
