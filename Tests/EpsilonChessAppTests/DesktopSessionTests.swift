@@ -35,7 +35,7 @@ final class DesktopSessionTests: XCTestCase {
     @MainActor
     func testRestoresLocalGameDespiteLegacyInterfacePreference() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1"]
+        let keys = ["desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1", "archivedGames.v2"]
         let original = keys.map { defaults.object(forKey: $0) }
         let settings = AppSettings.shared
         let saved = (settings.confirmMove, settings.timeControlCode, settings.soundsEnabled, settings.learnOpeningMoves)
@@ -65,7 +65,7 @@ final class DesktopSessionTests: XCTestCase {
         XCTAssertEqual(resumed.position.fen, upgraded.position.fen)
         XCTAssertEqual(resumed.record.sanMoves, ["e4", "e5"])
         XCTAssertTrue(resumed.isLocalTwoPlayer)
-        XCTAssertEqual(defaults.object(forKey: "archivedGames.v1") as? Data, nil)
+        XCTAssertEqual(defaults.object(forKey: "archivedGames.v2") as? Data, nil)
     }
 }
 #endif

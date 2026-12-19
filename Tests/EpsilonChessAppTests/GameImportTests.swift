@@ -7,7 +7,7 @@ final class GameImportTests: XCTestCase {
     @MainActor
     func testContradictoryAdjudicationsLeaveGameAndLibraryIntact() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1"]
+        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v2"]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
@@ -180,7 +180,7 @@ final class GameImportTests: XCTestCase {
     @MainActor
     func testLibraryKeepsDistinctNotesAndGlyphsButDeduplicatesReimports() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1", "boardAnnotations.v1"]
+        let keys = ["archivedGames.v1", "archivedGames.v2", "savedCurrentGame", "interruptedMatch.v1", "boardAnnotations.v1"]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
@@ -267,7 +267,7 @@ final class GameImportTests: XCTestCase {
     @MainActor
     func testRealLibraryStoresDistinctScoresAndNativeResignation() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1"]
+        let keys = ["archivedGames.v1", "archivedGames.v2", "savedCurrentGame", "interruptedMatch.v1"]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
@@ -282,15 +282,15 @@ final class GameImportTests: XCTestCase {
         }
         try model.importPGN(read: { "1. e4 e5 *" }, confirm: { true })
         let snapshot = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
-        let library = defaults.data(forKey: "archivedGames.v1")
+        let library = defaults.data(forKey: "archivedGames.v2")
         XCTAssertThrowsError(try model.importPGN(read: { "1. e4 e5 2." }, confirm: { true }))
         try model.importPGN(read: { "1. d4 1-0" }, confirm: { false })
         XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), snapshot)
-        XCTAssertEqual(defaults.data(forKey: "archivedGames.v1"), library)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), library)
         model.resign()
         XCTAssertEqual(model.result?.kind, "resignation")
         XCTAssertNil(defaults.data(forKey: "savedCurrentGame"))
-        let stored = try XCTUnwrap(defaults.data(forKey: "archivedGames.v1"))
+        let stored = try XCTUnwrap(defaults.data(forKey: "archivedGames.v2"))
         let reopened = GameModel(competitive: false)
         XCTAssertEqual(reopened.archivedGames.count, 4)
         var scores = Set<String>()
@@ -314,7 +314,7 @@ final class GameImportTests: XCTestCase {
                                   timeControl: nil, pgn: "1. e4 e5 0-1")
         reopened.loadArchivedGame(legacy)
         XCTAssertEqual(reopened.result, model.result)
-        XCTAssertEqual(defaults.data(forKey: "archivedGames.v1"), stored)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), stored)
     }
 
     @MainActor
