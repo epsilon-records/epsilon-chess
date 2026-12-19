@@ -96,3 +96,31 @@ For UCI replies, the displayed score and continuation come from the line
 whose first legal move matches the engine’s final choice, including promotion.
 If no line matches, only the move is shown. Commentary never reads UCI lines
 or scores aloud.
+
+## Reviewing a game on Mac (EPSILON-301)
+
+Open **Game Analysis** after play. Each row shows the played move and the
+engine’s **Best** choice from the position before that move, even when they
+match. Select a row to see the position after the move. **Key Moments** links
+to the three largest losses labeled Mistake or Blunder. When available, the
+engine explains its preferred move there.
+
+Review compares adjacent depth-4 evaluations from the mover’s perspective.
+An exact engine choice counts as zero loss even if the next search changes
+the evaluation. For other moves, improvements count as zero and small losses
+below the first threshold also receive Best. A missing or mate score on either
+side leaves the move Unrated, with the recommendation still visible when available.
+
+Choose **Analysis sensitivity** in Settings and **Re-analyze** to apply it.
+Each threshold is inclusive, in pawns.
+
+| Sensitivity | Inaccuracy | Mistake | Blunder |
+| --- | ---: | ---: | ---: |
+| Lenient | 0.40 | 0.80 | 2.00 |
+| Standard | 0.25 | 0.60 | 1.50 |
+| Strict | 0.15 | 0.40 | 1.00 |
+
+These labels remain available without calibration. Separate White and Black
+[accuracy estimates](accuracy-calibration.md#per-player-game-review) use
+the recorded evaluations independently of the labels and require a matching
+Epsilon calibration.

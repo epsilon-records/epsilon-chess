@@ -68,7 +68,13 @@ struct BoardView: View {
     @State private var droppedMove: UUID?
     @State private var preview: BoardAnnotationArrow?
     @State private var tool = BoardTool.move
-    @State private var showingNoteEditor = false
+    @Binding private var showingNoteEditor: Bool
+
+    init(model: GameModel, showsAnnotationControls: Bool = true, showingNoteEditor: Binding<Bool> = .constant(false)) {
+        self.model = model
+        self.showsAnnotationControls = showsAnnotationControls
+        _showingNoteEditor = showingNoteEditor
+    }
     @State private var noteDraft = ""
     @State private var projection = BoardProjection()
     @State private var keyboardSquare = 0
