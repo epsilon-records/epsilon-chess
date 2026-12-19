@@ -99,6 +99,11 @@ struct BoardView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 #if os(macOS)
+                if !showsAnnotationControls {
+                    Text("Inspect with arrows · [ ] to seek")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .layoutPriority(-1)
+                }
                 if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
                     Spacer(minLength: 0)
                     Text(markupHint)
@@ -175,7 +180,85 @@ struct BoardView: View {
             }
     }
 
-    private var boardGrid: some View {
+    @ViewBuilder private var boardGrid: some View {
+        #if os(macOS)
+        if showsAnnotationControls {
+            playableBoard
+        } else {
+            reviewDiagram
+        }
+        #else
+        playableBoard
+        #endif
+    }
+
+    #if os(macOS)
+    private func seek(_ delta: Int) {
+        let focus = spokenSquare
+        guard ReviewNavigation.seek(delta, on: model) else { return }
+        if let focus {
+            Task { @MainActor in
+                await Task.yield()
+                guard keyboardSquare == focus else { return }
+                spokenSquare = focus
+            }
+        }
+    }
+
+    private var reviewDiagram: some View {
+        let ply = model.reviewPly ?? model.record.moves.count
+        let marks = Marks(position: model.position, targets: [])
+        return artwork
+            .allowsHitTesting(false)
+            .overlay {
+                Color.clear.contentShape(Rectangle()).onTapGesture { boardFocused = true }
+            }
+            .accessibilityRepresentation {
+                VStack(spacing: 0) {
+                    ForEach(0..<8, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(0..<8, id: \.self) { column in
+                                let s = square(row: row, column: column)
+                                Color.clear
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(squareLabel(s))
+                                    .accessibilityAddTraits(.isStaticText)
+                                    .accessibilityFocused($spokenSquare, equals: s)
+                                    .accessibilityValue(marks.checkAccessibilityValue(at: s) ?? "")
+                                    .accessibilitySortPriority(Double(64 - row * 8 - column))
+                                    .accessibilityAction(named: "Previous ply") { seek(-1) }
+                                    .accessibilityAction(named: "Next ply") { seek(1) }
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Read-only chess board, ply \(ply) of \(model.record.moves.count), \(model.whiteAtBottom ? "white" : "black") at bottom")
+            }
+            .focusable()
+            .focusEffectDisabled()
+            .focused($boardFocused)
+            .onChange(of: spokenSquare) { _, square in
+                if let square { keyboardSquare = square }
+            }
+            .onKeyPress { press in
+                // Arrow events also carry numeric-pad and function flags.
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+                if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
+                    keyboardSquare = next
+                    spokenSquare = next
+                } else if press.key == "[" || press.key == "]" {
+                    seek(press.key == "[" ? -1 : 1)
+                } else if press.key != .return && press.key != .space {
+                    return .ignored
+                }
+                return .handled
+            }
+            .padding(2)
+    }
+    #endif
+
+    private var artwork: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
@@ -228,12 +311,13 @@ struct BoardView: View {
                         ),
                         onSquareTap: activateSquare,
                         onBeginDrag: { square in
-                            guard tool == .move else { return false }
+                            guard showsAnnotationControls, tool == .move else { return false }
                             boardFocused = true
                             keyboardSquare = square
                             return model.beginDrag(square)
                         },
                         onDrop: { from, to in
+                            guard showsAnnotationControls else { return }
                             model.drop(from: from, to: to)
                         }
                     )
@@ -278,6 +362,10 @@ struct BoardView: View {
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: {
             boardWidth = $0
         }
+    }
+
+    private var playableBoard: some View {
+        artwork
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
         .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
@@ -432,6 +520,7 @@ struct BoardView: View {
     #endif
 
     private func activateSquare(_ square: Int) {
+        guard showsAnnotationControls else { return }
         boardFocused = true
         keyboardSquare = square
         tool.activate(square, on: model)
@@ -461,7 +550,7 @@ struct BoardView: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
             .onChanged { value in
                 if dragFrom == nil {
-                    guard tool == .move, let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
+                    guard showsAnnotationControls, tool == .move, let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
                     dragFrom = s
                 }
                 dragPoint = value.location

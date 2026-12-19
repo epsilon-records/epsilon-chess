@@ -34,6 +34,7 @@ activates the existing window to protect the game in progress.
 ## Game controls
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
+- **Analysis board** In Game Analysis on Mac the board is read-only. Click it or press Tab to focus it, use the arrow keys to inspect squares and press **[** or **]** to step through moves. VoiceOver can read all 64 squares and use the Previous ply and Next ply actions. Escape closes the analysis.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
 - **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
