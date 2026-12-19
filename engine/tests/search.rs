@@ -103,3 +103,25 @@ fn preserve_wins_late_in_passer_conversion() {
     let winning = ["f2f1q", "f2f1r", "f2f1b", "g2g1", "g2g3", "d6c8", "d6e8", "d6e4", "d6b7", "d6f7"];
     assert!(winning.contains(&mv.as_str()), "{mv}");
 }
+
+#[test]
+fn single_file_knight_vs_bishop_push_timing() {
+    use epsilon_engine::eval::detailed_breakdown;
+
+    // Syzygy KNPvKB WDL, checked for every legal move in both orientations.
+    // Only h7 wins the first position. In the second, b6 draws and only Kb4 wins.
+    for (fen, white, black, escort_cp) in [
+        ("8/3b4/4k2P/8/2K5/8/8/1N6 w - - 0 1", "h6h7", "h3h2", -40),
+        ("1N4b1/8/8/1P6/8/K7/5k2/8 w - - 0 1", "a3b4", "a6b5", 20),
+    ] {
+        let board = Board::from_fen(fen).unwrap();
+        // Swapping the knight for a bishop leaves both king distances and
+        // pawn structure unchanged, isolating the knight's escort term.
+        let control = Board::from_fen(&fen.replace('N', "B")).unwrap();
+        let passer = |b: &Board| detailed_breakdown(b).passed_pawns[b.side].1;
+        assert_eq!(passer(&board) - passer(&control), escort_cp);
+        assert_eq!(passer(&board.flipped()) - passer(&control.flipped()), escort_cp);
+        assert_eq!(best_at_51200_nodes(fen), white, "{fen}");
+        assert_eq!(best_at_51200_nodes(&board.flipped().to_fen()), black, "{fen} flipped");
+    }
+}
