@@ -248,7 +248,7 @@ struct GameCommands: Commands {
             Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }
                 .keyboardShortcut(GameShortcut.resign.keys)
                 .disabled(model?.canResign != true)
-            Button("Stop Match") { model?.stopEngineMatch() }
+            Button("Stop Match") { model?.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
                 .disabled(model?.isEngineMatchRunning != true)
             Divider()
             ForEach(HistoryStep.allCases, id: \.self) { step in
