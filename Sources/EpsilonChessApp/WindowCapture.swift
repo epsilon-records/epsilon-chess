@@ -50,6 +50,7 @@ func prepareWindowCapture(model: GameModel) {
                   choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
+            if compact { try await verifyTakebackShortcuts(model) }
         }
         try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
