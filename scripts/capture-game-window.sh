@@ -12,14 +12,15 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 reasoning reasoning-black; do
-  width="$sample"
+for sample in 1240 960 960-light 1240-dark reasoning reasoning-black; do
+  width="${sample%-*}"
   reasoning=0
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   marker="$out/$sample-frame.txt"
+  EPSILON_CAPTURE_REVIEW="$([[ "$sample" == *-light || "$sample" == *-dark ]] && echo 1 || echo 0)" \
   EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT

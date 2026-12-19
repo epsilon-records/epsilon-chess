@@ -66,6 +66,11 @@ enum BoardTheme: String, CaseIterable, Identifiable {
     }
 }
 
+enum AppTheme: String, CaseIterable {
+    case neobrutalism = "Neobrutalism"
+    case classic = "Classic"
+}
+
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
@@ -120,7 +125,16 @@ enum AnalysisSensitivity: String, CaseIterable, Identifiable {
 final class AppSettings {
     static let shared = AppSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+
+    var appTheme: AppTheme { didSet { defaults.set(appTheme.rawValue, forKey: "appTheme") } }
+    var usesInk: Bool {
+        #if os(macOS)
+        appTheme == .neobrutalism
+        #else
+        false
+        #endif
+    }
 
     var pieceStyle: PieceStyle { didSet { defaults.set(pieceStyle.rawValue, forKey: "pieceStyle") } }
     var boardTheme: BoardTheme { didSet { defaults.set(boardTheme.rawValue, forKey: "boardTheme") } }
@@ -155,8 +169,9 @@ final class AppSettings {
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
 
-    private init() {
-        let d = UserDefaults.standard
+    init(defaults d: UserDefaults = .standard) {
+        defaults = d
+        appTheme = AppTheme(rawValue: d.string(forKey: "appTheme") ?? "") ?? .neobrutalism
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
         boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
         boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .flat
@@ -198,15 +213,16 @@ final class AppSettings {
 
     func restoreDefaults() {
         #if os(macOS)
-        GameAudio.shared.preferences = GameAudioPreferences()
+        if defaults === UserDefaults.standard { GameAudio.shared.preferences = GameAudioPreferences() }
         #endif
-        for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
+        for key in ["appTheme", "liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
                     "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
         boardTheme = .green
         boardPerspective = .flat
+        appTheme = .neobrutalism
         appearanceMode = .system
         showCoordinates = true
         liveQuality = true

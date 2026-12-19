@@ -20,7 +20,9 @@ func prepareWindowCapture(model: GameModel) {
         if CGDisplaySetDisplayMode(display, mode, nil) == .success { break }
     }
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
-    AppSettings.shared.appearanceMode = compact ? .dark : .light
+    let review = environment["EPSILON_CAPTURE_REVIEW"] == "1"
+    AppSettings.shared.appTheme = .neobrutalism
+    AppSettings.shared.appearanceMode = compact != review ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
         if compact { model.reasoningSide = .black }
@@ -39,6 +41,7 @@ func prepareWindowCapture(model: GameModel) {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
             model.play(move)
         }
+        if review { model.reviewMove(4) }
     }
     Task { @MainActor in
         if reasoning {
