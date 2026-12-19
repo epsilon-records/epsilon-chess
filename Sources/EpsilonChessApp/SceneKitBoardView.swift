@@ -663,7 +663,7 @@ private extension SceneKitBoardRepresentable {
         return scene
     }
 
-    static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
+    fileprivate static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
         switch theme {
         case .green:
             return (platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1), platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1))

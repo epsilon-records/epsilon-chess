@@ -38,7 +38,7 @@ activates the existing window to protect the game in progress.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
 - **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
-- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **U** to undo the last annotation change. **Shift-A** clears only the arrows, **Shift-H** clears only the highlights and **C** clears both. Clearing keeps the note. On Mac a small toolbar above the board offers the same commands once a position has marks. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
+- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **U** to undo the last arrow or highlight change in this game. **Shift-A** clears only the arrows, **Shift-H** clears only the highlights and **C** clears both. Clearing keeps the note. On Mac a small toolbar above the board offers the same commands once a position has marks. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
 - **Move animation** The board animates committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
@@ -69,7 +69,12 @@ activates the existing window to protect the game in progress.
 **Explanations**
 - After every computer move, the Engine Reasoning pane walks through the seven steps and names the
   one that decided it, with the expected line and evaluation (for example "mate in 2").
-- A hint runs the same procedure for your side.
+- On Mac, select **White** or **Black** in Engine Reasoning to read the board from that side.
+  The selection starts on White and stays put through moves, history and board flips.
+  Positive numbers favor the selected side. Position and material are static centipawn
+  estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
+- Recorded lines start at the computer’s decision. A hint shows a line for the current
+  turn. Changing perspective reuses those results without starting another search.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.

@@ -22,7 +22,7 @@ extension GameResult {
         return winner == .white ? "1-0" : "0-1"
     }
 
-    static let pgnAdjudications = ["resignation", "drawAgreed", "timeForfeit", "timeoutWithInsufficientMaterial"]
+    static let pgnAdjudications = ["resignation", "resignationWithInsufficientMaterial", "drawAgreed", "timeForfeit", "timeoutWithInsufficientMaterial"]
 }
 
 public extension GameRecord {

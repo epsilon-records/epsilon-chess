@@ -4,13 +4,13 @@ import ChessCore
 /// change the displayed position before SwiftUI renders that reply.
 struct RecordedChoice {
     let decision: Decision
-    let before: String?
-    let after: String?
+    let before: Position
+    let after: Position
 
     init(decision: Decision, before: Position, after: Position) {
         self.decision = decision
-        self.before = before.positionExplanation
-        self.after = after.positionExplanation
+        self.before = before
+        self.after = after
     }
 
     var sourceLabel: String {
@@ -19,7 +19,9 @@ struct RecordedChoice {
         return decision.notes.isEmpty ? "Engine move" : decision.source.label
     }
 
-    var explanation: String {
+    var mover: PieceColor { before.sideToMove }
+
+    func explanation(for side: PieceColor) -> String {
         if decision.source == .book {
             return "The opening book supplied \(decision.san) for this position. Epsilon skipped search and did not rank it by the static position estimate."
         }
@@ -29,8 +31,8 @@ struct RecordedChoice {
         guard !decision.notes.isEmpty else {
             return "The engine returned \(decision.san) without a Procedure trace. The board estimates cannot tell us why it chose this move."
         }
-        if let score = decision.evaluation {
-            return "Epsilon evaluates positions along possible replies. The search reported \(score) for \(decision.san) from the mover’s perspective. Tactics and replies can outweigh an immediate positional gain. A comparison with the first choice is available only if verification finished and recorded both scores."
+        if let score = Reasoning(side: side).search(decision.evaluation, mover: mover) {
+            return "Search for \(side.name) · \(score). Replies can outweigh the immediate board change."
         }
         return "The Procedure checked threats and candidate moves in this position. See its recorded steps below. No deeper search score was recorded for \(decision.san)."
     }
