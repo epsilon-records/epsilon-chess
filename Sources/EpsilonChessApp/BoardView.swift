@@ -242,7 +242,8 @@ struct BoardView: View {
                 if let square { keyboardSquare = square }
             }
             .onKeyPress { press in
-                guard press.modifiers.subtracting(.numericPad).isEmpty else { return .ignored }
+                // Arrow events also carry numeric-pad and function flags.
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
                     keyboardSquare = next
                     spokenSquare = next
