@@ -2,6 +2,18 @@
 import AppKit
 import ChessCore
 
+/// Menu validation and dispatch can each span multiple AppKit run-loop turns.
+/// Yield to the main actor while waiting. Never resend a shortcut on timeout.
+@MainActor
+func waitForTakebackState(timeout: Duration = .seconds(2), _ ready: @MainActor () -> Bool) async throws -> Bool {
+    let deadline = ContinuousClock.now + timeout
+    while !ready() {
+        guard ContinuousClock.now < deadline else { return false }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    return true
+}
+
 /// Exercise SwiftUI's actual menu routing on the disposable CI desktop. The
 /// reasoning sample starts with the computer playing White and Black to move.
 @MainActor
@@ -20,10 +32,17 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
     }
     let after = model.position.fen
     for redo in [false, true] {
-        // Allow the focused scene and command enablement to follow the move.
-        try await Task.sleep(for: .milliseconds(300))
-        guard let window = NSApp.keyWindow, let menu = NSApp.mainMenu,
-              let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+        let title = redo ? "Redo Move" : "Undo Move"
+        let enabled = try await waitForTakebackState {
+            guard let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu else { return false }
+            edit.update()
+            return edit.item(withTitle: title)?.isEnabled == true
+        }
+        guard enabled, let window = NSApp.keyWindow, let menu = NSApp.mainMenu else {
+            fatalError("\(title) unavailable: canUndo=\(model.canUndo), canRedo=\(model.canRedo)")
+        }
+        let start = ContinuousClock.now
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                   modifierFlags: redo ? [.command, .shift] : [.command],
                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                   context: nil, characters: redo ? "Z" : "z",
@@ -31,10 +50,16 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
               menu.performKeyEquivalent(with: event) else {
             fatalError("The Edit menu did not handle \(redo ? "Redo" : "Undo")")
         }
-        try await Task.sleep(for: .milliseconds(100))
-        guard model.position.fen == (redo ? after : before), model.isHumanTurn else {
-            fatalError("The shortcut did not restore Black's expected turn")
+        let expected = redo ? after : before
+        let restored = try await waitForTakebackState {
+            model.position.fen == expected && model.isHumanTurn &&
+                model.record.moves.count == (redo ? 3 : 1) && model.canRedo == !redo
         }
+        guard restored else {
+            fatalError("\(title) expected \(expected), got \(model.position.fen), " +
+                       "humanTurn=\(model.isHumanTurn), moves=\(model.record.moves.count), canRedo=\(model.canRedo)")
+        }
+        print("\(title) restored Black’s turn at \(model.record.moves.count) plies in \(start.duration(to: .now))")
     }
 }
 #endif

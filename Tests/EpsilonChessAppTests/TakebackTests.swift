@@ -265,6 +265,26 @@ final class TakebackTests: XCTestCase {
         }
     }
 
+    #if DEBUG
+    @MainActor
+    func testShortcutCaptureWaitsForDelayedDispatchAndRejectsMissingActions() async throws {
+        try await withSettings(nil) {
+            let model = GameModel(competitive: false, record: try PGNImporter.importGame("1. e4 e5 *").game)
+            let dispatch = Task { @MainActor in
+                try await Task.sleep(for: .milliseconds(150))
+                MoveHistoryCommand.undo.perform(on: model, responder: nil)
+            }
+            let restored = try await waitForTakebackState { model.record.moves.isEmpty && model.canRedo }
+            try await dispatch.value
+            XCTAssertTrue(restored)
+            let unexpectedRedo = try await waitForTakebackState(timeout: .milliseconds(40)) {
+                model.record.moves.count == 2
+            }
+            XCTAssertFalse(unexpectedRedo)
+        }
+    }
+    #endif
+
     @MainActor
     func testCommandZActsOnTextFirstThenMovesAndNeverOnAnnotations() async throws {
         try await withSettings(nil) {
