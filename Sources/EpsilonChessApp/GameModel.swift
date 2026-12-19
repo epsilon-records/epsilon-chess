@@ -281,6 +281,10 @@ final class GameModel {
         let deadline: Date?
     }
 
+    var canPractice: Bool {
+        editorSession != nil && (timeControl == nil || result != nil)
+    }
+
     var editorSession: EditorSession? {
         guard !competitive, !isEngineMatchRunning, !isThinking, !isConsideringDraw,
               !isAnalyzing, promotionChoices == nil, pendingMove == nil, premove == nil else { return nil }

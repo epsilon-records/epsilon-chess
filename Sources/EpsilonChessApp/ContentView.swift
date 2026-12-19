@@ -69,6 +69,7 @@ struct ContentView: View {
     @State private var showingEngineMatch = false
     #if os(macOS)
     @AppStorage("automaticCommentary") private var automaticCommentary = true
+    @State private var showingPractice = false
     @State private var editorSession: GameModel.EditorSession?
     @State private var showingEngineTournament = false
     @State private var showingEngineGallery = false
@@ -249,6 +250,7 @@ struct ContentView: View {
                 .frame(minWidth: 360, minHeight: 420)
         }
         #if os(macOS)
+        .sheet(isPresented: $showingPractice) { PracticeView() }
         .sheet(item: $editorSession) { session in
             BoardEditor(model: model, session: session)
         }
@@ -438,7 +440,7 @@ struct ContentView: View {
 
     #if os(macOS)
     private var presentingDialog: Bool {
-        editorSession != nil || showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
+        showingPractice || editorSession != nil || showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
         showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
         showingEngineTournament || showingEngineGallery || showingFileExporter ||
         importError != nil || exportError != nil
@@ -450,6 +452,9 @@ struct ContentView: View {
 
     private func present(_ action: GameAction) {
         switch action {
+        case .practice:
+            guard !presentingDialog, model.canPractice else { return }
+            showingPractice = true
         case .editBoard:
             guard !presentingDialog else { return }
             editorSession = model.editorSession

@@ -4,7 +4,7 @@ import ChessCore
 
 enum GameAction {
     case match, tournament, gallery, library, importPGN, loadFEN
-    case pastePGN
+    case pastePGN, practice
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
     case analyze, explore, repertoire, resign, editBoard
 }
@@ -118,6 +118,8 @@ struct GameCommands: Commands {
             Button("Stop Match") { model?.stopEngineMatch() }
                 .disabled(model?.isEngineMatchRunning != true)
             Divider()
+            Button("Chess Practice…") { game?.present(.practice) }
+                .disabled(model?.canPractice != true)
             Button("Engine Tournament…") { game?.present(.tournament) }.disabled(game == nil)
             Button("Engine Gallery…") { game?.present(.gallery) }.disabled(game == nil)
         }

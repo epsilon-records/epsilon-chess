@@ -254,3 +254,11 @@ version 3 of the License, or (at your option) any later version.
 It comes with no warranty; see the licence for details.
 
 The opening names and book lines come from the [Lichess chess-openings database](https://github.com/lichess-org/chess-openings) (CC0 1.0, public domain). `scripts/make-book.py` rebuilds `engine/data/` from it.
+
+### Chess Practice on Mac
+
+Choose **Game → Chess Practice…** outside a timed or competitive game, with no pending moves or engine work. Choose one of six tactics or four endgames. Select a piece and its destination, then choose a promotion when prompted. Use **Show hint** for the next step.
+
+Each exercise follows one teaching line. Epsilon validates the position and every move, including scripted replies. A legal alternative outside the line counts as a retry even if it also wins. Illegal clicks do not affect accuracy. The lesson explains the idea after you solve it.
+
+Closing the sheet saves your place on this Mac automatically. Switching lessons keeps a separate position and score for each one. **Practice again** resets only the completed lesson. Practice leaves your game and library untouched.
