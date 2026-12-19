@@ -159,13 +159,34 @@ enum EngineCheck {
     }
 }
 
+@MainActor
+@Observable
+final class EngineProbe {
+    enum Status { case idle, checking, ready(path: String, name: String), failed(String) }
+    private(set) var status = Status.idle
+
+    func canAssign(_ path: String) -> Bool {
+        guard case .ready(let checked, _) = status else { return false }
+        return checked == path && EngineFile.problem(path) == nil
+    }
+
+    func check(_ path: String) async {
+        guard !path.isEmpty else { status = .idle; return }
+        status = .checking
+        do {
+            let name = try await EngineCheck.name(path: path)
+            if !Task.isCancelled { status = .ready(path: path, name: name) }
+        } catch {
+            if !Task.isCancelled { status = .failed(error.localizedDescription) }
+        }
+    }
+}
+
 /// Shows the chosen engine's name, path and whether it works, with a native file picker.
 struct EngineFileRow: View {
     let title: String
     @Binding var path: String
-
-    private enum Status: Equatable { case checking, ready(String), failed(String) }
-    @State private var status = Status.checking
+    @State var probe = EngineProbe()
 
     var body: some View {
         LabeledContent {
@@ -185,7 +206,8 @@ struct EngineFileRow: View {
                         .textSelection(.enabled)
                         .help(path)
                 }
-                switch status {
+                switch probe.status {
+                case .idle: EmptyView()
                 case .checking:
                     Text("Checking…").font(.callout).foregroundStyle(.secondary)
                 case .ready:
@@ -198,19 +220,11 @@ struct EngineFileRow: View {
                 }
             }
         }
-        .task(id: path) {
-            status = .checking
-            do {
-                let name = try await EngineCheck.name(path: path)
-                if !Task.isCancelled { status = .ready(name) }
-            } catch {
-                if !Task.isCancelled { status = .failed(error.localizedDescription) }
-            }
-        }
+        .task(id: path) { await probe.check(path) }
     }
 
     private var name: String {
-        if case .ready(let name) = status { return name }
+        if case .ready(let checked, let name) = probe.status, checked == path { return name }
         return path.isEmpty ? "No engine chosen" : URL(fileURLWithPath: path).lastPathComponent
     }
 }
