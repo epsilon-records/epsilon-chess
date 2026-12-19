@@ -54,7 +54,7 @@ struct AnnotationToolbar: View {
         .disabled(!command.isAvailable(on: model))
         .accessibilityLabel(command.title)
         .accessibilityValue(count.map(String.init) ?? "")
-        .help("\(command.title) (\(command.keyHint))")
+        .help(command.help)
     }
 
     private func icon(_ symbol: String) -> some View {

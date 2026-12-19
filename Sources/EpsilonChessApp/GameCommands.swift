@@ -126,11 +126,20 @@ private struct GameKey: FocusedValueKey {
     typealias Value = GameContext
 }
 
+private struct BoardActionsKey: FocusedValueKey {
+    typealias Value = [[BoardMenuAction]]
+}
+
 private struct BoardModelKey: FocusedValueKey {
     typealias Value = GameModel
 }
 
 extension FocusedValues {
+    var boardActions: [[BoardMenuAction]]? {
+        get { self[BoardActionsKey.self] }
+        set { self[BoardActionsKey.self] = newValue }
+    }
+
     var boardModel: GameModel? {
         get { self[BoardModelKey.self] }
         set { self[BoardModelKey.self] = newValue }
@@ -184,6 +193,7 @@ struct DrawClaimMenu: View {
 @MainActor
 struct GameCommands: Commands {
     @FocusedValue(\.boardModel) private var boardModel
+    @FocusedValue(\.boardActions) private var boardActions
     @FocusedValue(\.game) private var game
     @Bindable private var settings = AppSettings.shared
     private var model: GameModel? { game?.model }
@@ -251,6 +261,15 @@ struct GameCommands: Commands {
             }
             Button("Resume Live Game") { model?.reviewMove(nil) }
                 .disabled(model?.isReviewing != true)
+            Menu("Annotate") {
+                let groups = boardActions ?? []
+                ForEach(groups.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    ForEach(groups[index]) { action in
+                        Button(action.title) { action.perform() }.disabled(!action.isEnabled)
+                    }
+                }
+            }.disabled(game == nil || boardActions == nil)
             Divider()
             Button("Compare Engines…") { game?.present(.consensus) }
                 .disabled(model?.canCompareEngines != true)

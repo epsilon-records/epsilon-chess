@@ -399,5 +399,38 @@ final class BoardInteractionTests: XCTestCase {
             XCTAssertEqual(model.record.moves.count, 1)
         }
     }
+
+    @MainActor
+    func testControlClickMenuLeavesOtherButtonsAlone() async {
+        withBoard {
+            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let input = BoardMouseInput()
+            var chosen: [String] = []
+            var target = BoardAnnotationTarget(model: model) { _ in }
+            target.actions = { square in
+                [[BoardMenuAction(title: "Highlight") { chosen.append(Sq.name(square)) }],
+                 [BoardMenuAction(title: "Undo", isEnabled: false) { chosen.append("undo") }]]
+            }
+            input.target = target
+            let e4 = Sq.parse("e4")!
+            XCTAssertNil(input.menu(at: e4, control: false))
+            XCTAssertNil(input.menu(at: nil, control: true))
+            let menu = input.menu(at: e4, control: true)
+            XCTAssertEqual(menu?.items.map(\.title), ["Highlight", "", "Undo"])
+            XCTAssertEqual(menu?.items.map(\.isEnabled), [true, false, false])
+            menu?.performActionForItem(at: 0)
+            XCTAssertEqual(chosen, ["e4"])
+
+            // A drag in progress keeps the pointer. A stale position offers nothing.
+            XCTAssertTrue(input.handle(.rightMouseDown, at: e4))
+            XCTAssertNil(input.menu(at: e4, control: true))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: e4))
+            XCTAssertEqual(model.annotationSquares, [e4])
+            model.flipped.toggle()
+            XCTAssertNil(input.menu(at: e4, control: true))
+            XCTAssertTrue(model.record.moves.isEmpty)
+            XCTAssertNil(model.selected)
+        }
+    }
 }
 #endif

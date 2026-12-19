@@ -317,7 +317,7 @@ final class GameCommandTests: XCTestCase {
                 AnnotationCommand.undo.perform(on: model)
                 XCTAssertEqual(model.annotationArrows, [arrow])
                 XCTAssertEqual(model.annotationSquares, [28])
-                model.clearPositionAnnotations(includingNote: true)
+                AnnotationCommand.clearAll.perform(on: model)
                 XCTAssertEqual(model.annotationNote, "")
                 for _ in 0..<4 { model.undoAnnotation() }
                 XCTAssertTrue(model.annotationArrows.isEmpty && model.annotationSquares.isEmpty)
