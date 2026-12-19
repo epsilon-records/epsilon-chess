@@ -1,7 +1,7 @@
 # Epsilon Chess for macOS with Rune
 
-The standard Mac app launches Rune. Its UI dependency is anomalyco/rune at
-`92819f25cdc4095386f09e4dc01f67701f904b90`. SwiftUI remains available in
+The Mac app launches SwiftUI by default. Choose Rune in Settings → Appearance → Interface on next launch and reopen the app. Rune uses anomalyco/rune at
+`92819f25cdc4095386f09e4dc01f67701f904b90`. Both interfaces ship in
 the same executable. Both interfaces use the same GameModel, ChessCore and
 native Epsilon engine.
 
@@ -35,8 +35,7 @@ open -na "/Applications/Epsilon Chess.app" --args --swiftui
 ```
 
 The flag applies to one launch. For SwiftPM use `swift run EpsilonChess --swiftui`.
-The fallback skips the Rune library entirely. Quit and reopen normally to
-return to Rune. Both modes keep the original bundle identifier and defaults
+The override skips the Rune library. The next normal launch uses the saved choice. Both modes keep the original bundle identifier and defaults
 domain `com.epsilonrecords.chess`, including active games, archives, preferences,
 lessons and annotations. No conversion or copy is needed.
 
@@ -47,7 +46,7 @@ build that predates locking before opening the current app.
 
 ## Workflow inventory
 
-Rune owns the primary window. Tools opens the second page of actions.
+When selected, Rune owns the primary window. Tools opens the second page of actions.
 The Mac host presents AppKit file dialogs and reuses SwiftUI/SceneKit
 accessory panels with the same GameModel. Close Board to return to Rune.
 
@@ -82,7 +81,7 @@ match between two copies of the bundled universal UCI engine.
 
 In a disposable Mac account play a timed local game through both first moves,
 quit, resume in Rune and compare FEN, clocks and PGN. Continue through a
-promotion and replay, then quit and resume in the SwiftUI fallback. Compare
+promotion and replay, then quit and resume in SwiftUI. Compare
 the archive and settings. Check the reverse direction, invalid PGN, flag fall,
 keyboard and VoiceOver, queuing during search and stopping a match.
 CI enables Rune's release tooling only for the disposable test build.

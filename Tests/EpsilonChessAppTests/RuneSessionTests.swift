@@ -6,10 +6,33 @@ import Darwin
 
 final class RuneSessionTests: XCTestCase {
     @MainActor
-    func testDefaultAndFallbackUseOneHost() async {
-        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess"]), .rune)
-        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess", "--tree", "game.json"]), .rune)
-        XCTAssertEqual(DesktopLauncher.Interface(arguments: ["EpsilonChess", "--swiftui"]), .swiftUI)
+    func testGameColumnsFillWindowAndKeepSquareBoard() async {
+        for size in [CGSize(width: 880, height: 520), CGSize(width: 960, height: 560),
+                     CGSize(width: 1240, height: 700), CGSize(width: 1800, height: 875)] {
+            let layout = GameColumns(size: size)
+            XCTAssertEqual(layout.history + layout.board + layout.reasoning, size.width)
+            XCTAssertGreaterThanOrEqual(layout.history, 240)
+            XCTAssertGreaterThanOrEqual(layout.reasoning, 260)
+            XCTAssertEqual(layout.board, min(size.width - 510, size.height - BoardView.toolbarHeight))
+            XCTAssertEqual(layout.openingBelowBoard, size.height - layout.board - BoardView.toolbarHeight >= 36)
+        }
+    }
+
+    @MainActor
+    func testDefaultAndSavedInterfaceUseOneHost() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        typealias Interface = DesktopLauncher.Interface
+        let args = ["EpsilonChess"]
+        XCTAssertEqual(Interface(arguments: args, defaults: defaults), .swiftUI)
+        defaults.set("unknown", forKey: Interface.preferenceKey)
+        XCTAssertEqual(Interface(arguments: args, defaults: defaults), .swiftUI)
+        defaults.set(Interface.rune.rawValue, forKey: Interface.preferenceKey)
+        XCTAssertEqual(Interface(arguments: args + ["--swiftui"], defaults: defaults), .swiftUI)
+        XCTAssertEqual(Interface(arguments: args, defaults: defaults), .rune)
+        defaults.set(Interface.swiftUI.rawValue, forKey: Interface.preferenceKey)
+        XCTAssertEqual(Interface(arguments: args, defaults: defaults), .swiftUI)
         let app = URL(fileURLWithPath: "/Moved app/Epsilon Chess.app")
         XCTAssertEqual(RuneDesktop.libraryURL(bundle: app).path,
                        "/Moved app/Epsilon Chess.app/Contents/Frameworks/libepsilon_desktop.dylib")

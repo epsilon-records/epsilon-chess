@@ -9,7 +9,7 @@ import tempfile
 import time
 
 BUILD = Path("build").resolve()
-DEFAULT = ()
+NORMAL = ()
 FALLBACK = ("--swiftui",)
 DOMAIN = "com.epsilonrecords.chess"
 
@@ -56,8 +56,8 @@ def check_practice_layout(tree):
         raise RuntimeError("Displayed position is outside the initial feedback viewport")
 
 
-def check_owner(owner, contender):
-    print("Launching", owner or "default Rune", flush=True)
+def check_owner(owner, contender, *, rune):
+    print("Launching", "Rune" if rune else "SwiftUI", flush=True)
     initial = saved()
     trace = tempfile.TemporaryFile()
     process = subprocess.Popen([HOST, *owner], stderr=trace,
@@ -74,7 +74,7 @@ def check_owner(owner, contender):
         # Check the actual UI choice without relying on window titles.
         libraries = os.pread(trace.fileno(), os.fstat(trace.fileno()).st_size, 0)
         loaded = b"libepsilon_desktop.dylib" in libraries
-        if loaded != (owner == DEFAULT):
+        if loaded != rune:
             raise RuntimeError("Unexpected Rune library loading for " + str(owner))
         before = saved()
         if not 0 < before["whiteSeconds"] < initial["whiteSeconds"]:
@@ -101,6 +101,7 @@ if __name__ == "__main__":
         HOST = Path(relocated) / "Epsilon Chess.app/Contents/MacOS/EpsilonChess"
         scripted = "--windows-only" not in sys.argv
         if scripted:
+            run("defaults", "write", DOMAIN, "desktopInterface", "-string", "rune")
             render("rune", "--script", "desktop/gameplay.json", "--at", "1.5")
             game = saved()
         else:
@@ -110,8 +111,12 @@ if __name__ == "__main__":
         game.update(timeControlMinutes=5, timeControlIncrement=2,
                     whiteSeconds=300, blackSeconds=297)
         run("defaults", "write", DOMAIN, "savedCurrentGame", "-data", json.dumps(game).encode().hex())
-        check_owner(DEFAULT, FALLBACK)
-        check_owner(FALLBACK, DEFAULT)
+        if scripted:
+            run("defaults", "delete", DOMAIN, "desktopInterface")
+        check_owner(NORMAL, FALLBACK, rune=False)
+        run("defaults", "write", DOMAIN, "desktopInterface", "-string", "rune")
+        check_owner(NORMAL, FALLBACK, rune=True)
+        check_owner(FALLBACK, NORMAL, rune=False)
         if scripted:
             render("restored")
         saved()

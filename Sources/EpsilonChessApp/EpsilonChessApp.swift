@@ -8,11 +8,18 @@ import AppKit
 @main
 @MainActor
 enum DesktopLauncher {
-    enum Interface: Equatable {
+    enum Interface: String, Equatable {
         case rune, swiftUI
 
-        init(arguments: [String]) {
-            self = arguments.contains("--swiftui") ? .swiftUI : .rune
+        static let preferenceKey = "desktopInterface"
+
+        init(arguments: [String], defaults: UserDefaults = .standard) {
+            // Always allow recovery without loading the optional Rune library.
+            if arguments.contains("--swiftui") {
+                self = .swiftUI
+            } else {
+                self = defaults.string(forKey: Self.preferenceKey) == Self.rune.rawValue ? .rune : .swiftUI
+            }
         }
     }
 

@@ -51,6 +51,7 @@ enum BoardTool: Equatable {
 }
 
 struct BoardView: View {
+    static let toolbarHeight: CGFloat = 40
     let model: GameModel
     var showsAnnotationControls = true
     @State private var boardWidth: CGFloat?
@@ -99,7 +100,7 @@ struct BoardView: View {
                         .accessibilityLabel("Historical position, ply \(ply) of \(model.record.moves.count)")
                 }
             }
-            .frame(height: 40)
+            .frame(height: Self.toolbarHeight)
             .frame(width: boardWidth, alignment: .leading)
 
             if model.position.isCheckmate {

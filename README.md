@@ -23,23 +23,24 @@ is not notarized yet: the first time, right-click **Epsilon Chess** and choose *
 
 ## Desktop experience
 
-Epsilon Chess opens in **Rune** on macOS. Click or drag pieces on the main
-board. Choose **Tools** for file actions, match setup, coaching and opening
-study. Choose **Board** for detailed move history, annotation tools, piece
-styles and the SceneKit 3D views. Settings changes are saved automatically.
+Epsilon Chess opens in **SwiftUI**. Follow Move History on the left, play on
+the center board and inspect Engine Reasoning on the right. **Your move**
+appears in large type above the board when it is your turn.
 
-For the SwiftUI fallback, quit the app and run
-`open -na "/Applications/Epsilon Chess.app" --args --swiftui`.
+Choose **Settings → Appearance → Interface on next launch** and select **Rune**
+or **SwiftUI**, then quit and reopen the app. In Rune, choose **Tools** for
+file actions, match setup and coaching, or **Board** for 3D views.
 Both interfaces share saved games, settings and the native Epsilon engine.
-The next normal launch returns to Rune. See the [Mac guide](desktop/README.md)
-for build instructions, controls and remaining differences.
+For a one-time SwiftUI launch, quit the app and run
+`open -na "/Applications/Epsilon Chess.app" --args --swiftui`.
+See the [Mac guide](desktop/README.md) for controls and differences.
 
 ## Game controls
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
-- **Board annotations** On the Rune board, in the Board panel or in the SwiftUI fallback, right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. The Board panel and SwiftUI fallback also support the highlight and arrow tools with the keyboard and VoiceOver. Press Escape or release off the board to cancel an annotation drag there.
-- **Move animation** The Board panel and SwiftUI fallback animate committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
+- **Board annotations** On the Rune board, in the Board panel or in the SwiftUI interface, right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. The Board panel and SwiftUI interface also support the highlight and arrow tools with the keyboard and VoiceOver. Press Escape or release off the board to cancel an annotation drag there.
+- **Move animation** The Board panel and SwiftUI interface animate committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
@@ -71,7 +72,7 @@ for build instructions, controls and remaining differences.
   one that decided it, with the expected line and evaluation (for example "mate in 2").
 - A hint runs the same procedure for your side.
 
-**Settings** (piece and theme choices apply to Board and the SwiftUI fallback)
+**Settings** (piece and theme choices apply to Board and the SwiftUI interface)
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.
 - Board themes: Green, Wood, Blue, Slate, Epsilon.
 - Coordinates, legal-move dots, last-move highlight, always promote to a queen, ask before
@@ -131,7 +132,7 @@ that win clearly more by force are labelled **Combination**.
 ## Epsilon Engine
 
 The **Epsilon Engine** is the chess engine powering Epsilon Chess. It is written in Rust (`engine/`): the rules, the seven-step procedure and
-its explanations, the look-ahead search and the game record. Rune and the SwiftUI fallback
+its explanations, the look-ahead search and the game record. Rune and the SwiftUI interface
 share the Swift game model and call the engine through its C interface (`engine/include/epsilon_engine.h`), so the
 app, the UCI program and the Elo gauntlet all play the same code.
 
@@ -200,7 +201,7 @@ Requirements: Xcode 16 / Swift 6 toolchain for the app, Rust stable for `engine/
 scripts/build-engine.sh                         # build the Rust engine as Frameworks/EpsilonEngine.xcframework
 scripts/build-rune.sh                           # prepare the Rune library for SwiftPM
 swift run EpsilonChess                          # default Mac UI
-swift run EpsilonChess --swiftui                # fallback after quitting Rune
+swift run EpsilonChess --swiftui                # one-time SwiftUI override
 swift test -c release -Xswiftc -enable-testing  # the app's bridge to the engine, clocks
 scripts/bundle-app.sh                           # build "build/Epsilon Chess.app" (ad-hoc signed)
 
@@ -215,7 +216,7 @@ Rebuild with `scripts/build-engine.sh` after engine changes or `scripts/build-ru
 |---|---|
 | `Sources/ChessCore` | Swift wrappers over the engine (positions, games, decisions) and time controls |
 | `desktop/` | Rune desktop board and controls |
-| `Sources/EpsilonChessApp` | Native game model, Rune bridge, accessory panels and SwiftUI fallback |
+| `Sources/EpsilonChessApp` | Native game model, Rune bridge, accessory panels and SwiftUI interface |
 | `engine/` | The engine (Rust): rules, procedure, search, game record, C interface, `epsilon-engine` UCI binary |
 | `Tests/ChessCoreTests` | Swift tests of the engine bridge and clocks |
 | `Resources/AppIcon.png` | App icon master, drawn by `scripts/make-icon.py` |

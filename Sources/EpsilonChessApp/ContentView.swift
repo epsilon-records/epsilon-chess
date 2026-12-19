@@ -100,23 +100,57 @@ struct ContentView: View {
             }
             Divider()
             #if os(macOS)
-            HSplitView {
-                VStack(spacing: 5) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
                     header
                     movePrompt
                     capturedStrip
-                    openingLineBanner
-                    if model.permitsCommentary { CommentaryBar(model: model) }
-                    BoardView(model: model)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .layoutPriority(1)
+                        .frame(maxWidth: .infinity)
                 }
-                .padding(8)
-                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
-                SidePanel(model: model)
-                    .frame(minWidth: 280, idealWidth: 310, maxWidth: 400)
-                    .padding(.vertical, 6)
-                    .padding(.trailing, 6)
+                .padding(.trailing, 8)
+                .padding(.vertical, 4)
+                Divider()
+                GeometryReader { proxy in
+                    let columns = GameColumns(size: proxy.size)
+                    HStack(alignment: .top, spacing: 0) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                GameClocks(model: model)
+                                MoveList(model: model, listHeight: max(160, proxy.size.height - 310))
+                                if !columns.openingBelowBoard {
+                                    Divider()
+                                    openingLineBanner.padding(.horizontal, 8)
+                                }
+                            }
+                        }
+                        .frame(width: columns.history)
+                        .background(.bar)
+                        VStack(spacing: 0) {
+                            BoardView(model: model)
+                                .frame(height: columns.board + BoardView.toolbarHeight)
+                            if columns.openingBelowBoard {
+                                openingLineBanner.padding(6)
+                            }
+                        }
+                        .frame(width: columns.board)
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Engine Reasoning")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                    .padding(8)
+                                if model.permitsCommentary {
+                                    CommentaryBar(model: model).padding(.horizontal, 8)
+                                    Divider()
+                                }
+                                EngineDetails(model: model, standalone: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(width: columns.reasoning)
+                        .background(.bar)
+                    }
+                }
             }
             .onChange(of: model.result == nil, initial: true) { _, active in
                 GameAudio.shared.musicActive = active
@@ -306,7 +340,11 @@ struct ContentView: View {
             #endif
             Text(model.status)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
+                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+                #else
                 .font(.headline.weight(.semibold))
+                #endif
                 .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
                 .lineLimit(2)
                 .accessibilityLabel("Game status")
@@ -686,7 +724,28 @@ private struct BoardToolbarLayout: Layout {
 
 #endif
 
-struct SidePanel: View {
+#if os(macOS)
+/// Give the board the largest square that fits. Every remaining point belongs
+/// to the two panes, with a little more room for prose than notation.
+struct GameColumns {
+    let board: CGFloat
+    let history: CGFloat
+    let reasoning: CGFloat
+    let openingBelowBoard: Bool
+
+    @MainActor
+    init(size: CGSize) {
+        let width = max(0, size.width)
+        board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
+        openingBelowBoard = size.height - board - BoardView.toolbarHeight >= 36
+        let remainder = width - board
+        history = max(0, (remainder * 0.48).rounded(.down))
+        reasoning = remainder - history
+    }
+}
+#endif
+
+private struct GameClocks: View {
     let model: GameModel
 
     private func clockTitle(_ color: PieceColor) -> String {
@@ -696,32 +755,54 @@ struct SidePanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            if model.timeControl != nil {
-                VStack(spacing: 6) {
-                    let top: PieceColor = model.whiteAtBottom ? .black : .white
-                    ClockView(model: model, color: top, title: clockTitle(top))
-                    ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
-                    Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                        .font(.system(size: 14)).foregroundStyle(.secondary)
-                }
+        if model.timeControl != nil {
+            VStack(spacing: 6) {
+                let top: PieceColor = model.whiteAtBottom ? .black : .white
+                ClockView(model: model, color: top, title: clockTitle(top))
+                ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
+                Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+private struct EngineDetails: View {
+    let model: GameModel
+    var standalone = false
+
+    var body: some View {
+        if let hint = model.hint, !model.isReviewing {
+            DecisionView(title: "Your best move", decision: hint)
+        }
+        if let choice = model.lastChoice, AppSettings.shared.showExplanations {
+            let name = choice.decision.source == .neural ? "Neural search" : (standalone ? "Played" : "Engine reasoning")
+            DecisionView(title: "\(name) · \(choice.decision.san)", decision: choice.decision, choice: choice)
+        } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
+            Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        if AppSettings.shared.showExplanations || model.hint != nil {
+            PositionExplanationView(explanation: model.displayedPositionExplanation)
+        } else if standalone {
+            Text("Enable “Explain the computer’s moves” in Settings → Game to see move analysis.")
+                .foregroundStyle(.secondary)
+                .padding(8)
+        }
+    }
+}
+
+struct SidePanel: View {
+    let model: GameModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            GameClocks(model: model)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     MoveList(model: model)
-                    if let hint = model.hint, !model.isReviewing {
-                        DecisionView(title: "Your best move", decision: hint)
-                    }
-                    if let choice = model.lastChoice, AppSettings.shared.showExplanations {
-                        DecisionView(title: choice.decision.source == .neural ? "Neural search · \(choice.decision.san)" : "Engine reasoning · \(choice.decision.san)", decision: choice.decision, choice: choice)
-                    } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
-                        Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if AppSettings.shared.showExplanations || model.hint != nil {
-                        PositionExplanationView(explanation: model.displayedPositionExplanation)
-                    }
+                    EngineDetails(model: model)
                 }
             }
         }
@@ -889,6 +970,7 @@ struct DecisionView: View {
 
 struct MoveList: View {
     let model: GameModel
+    var listHeight: CGFloat = 200
     private var sanMoves: [String] { model.record.sanMoves }
     private var currentPly: Int { model.reviewPly ?? sanMoves.count }
 
@@ -989,7 +1071,7 @@ struct MoveList: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 200)
+                    .frame(height: min(listHeight, CGFloat((sanMoves.count + 1) / 2) * 30))
                     .onAppear { proxy.scrollTo(max(0, (currentPly - 1) / 2)) }
                     .onChange(of: currentPly) { _, ply in
                         proxy.scrollTo(max(0, (ply - 1) / 2))
