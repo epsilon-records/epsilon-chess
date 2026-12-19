@@ -968,11 +968,31 @@ impl Searcher {
             return 0;
         }
         self.seldepth = self.seldepth.max(ply);
+        let in_check = b.in_check();
+        // A quiet escape suffices. Outside check, vacating the king square
+        // cannot uncover a slider attack on a neighboring destination.
+        if !in_check {
+            let mut steps = crate::attacks::KING_ATTACKS[b.king_square(b.side)] & !b.by_color[b.side];
+            while steps != 0 && b.is_attacked(steps.trailing_zeros() as usize, 1 - b.side) {
+                steps &= steps - 1;
+            }
+            if steps == 0 && !b.has_legal_move() {
+                return 0;
+            }
+        }
+        // Avoid scanning all squares in ordinary middlegames.
+        if (0..2).all(|c| [PAWN, ROOK, QUEEN].iter().all(|&p| b.pieces[6 * c + p] == 0))
+            && b.has_insufficient_material()
+        {
+            return 0;
+        }
         if ply >= MAX_PLY - 1 {
+            if in_check && !b.has_legal_move() {
+                return ply as i32 - MATE;
+            }
             return self.corrected_eval(b, evaluate(b));
         }
         if b.halfmove >= 100 {
-            let in_check = b.in_check();
             return Self::halfmove_score(b, in_check, ply);
         }
         if b.is_repetition() {
@@ -994,7 +1014,6 @@ impl Searcher {
                 }
             }
         }
-        let in_check = b.in_check();
         let mut list = MoveList::new();
 
         if in_check {
