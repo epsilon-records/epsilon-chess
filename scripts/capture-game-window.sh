@@ -12,15 +12,17 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 reasoning reasoning-black; do
+for sample in 1240 960 reasoning reasoning-black 960-3d 1240-3d; do
   width="$sample"
+  threeD=0
+  if [[ "$sample" == *-3d ]]; then width="${sample%-3d}"; threeD=1; fi
   reasoning=0
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   marker="$out/$sample-frame.txt"
-  EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
+  EPSILON_CAPTURE_3D="$threeD" EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   for _ in {1..30}; do

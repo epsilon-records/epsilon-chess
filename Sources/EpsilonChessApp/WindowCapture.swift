@@ -21,6 +21,8 @@ func prepareWindowCapture(model: GameModel) {
     }
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
     AppSettings.shared.appearanceMode = compact ? .dark : .light
+    let threeD = environment["EPSILON_CAPTURE_3D"] == "1"
+    AppSettings.shared.boardPerspective = threeD ? .cinematic : .flat
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
         if compact { model.reasoningSide = .black }
@@ -39,6 +41,11 @@ func prepareWindowCapture(model: GameModel) {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
             model.play(move)
         }
+    }
+    if threeD {
+        model.flipped = compact
+        model.toggleAnnotationSquare(Sq.parse("d4")!)
+        model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
     }
     Task { @MainActor in
         if reasoning {

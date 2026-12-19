@@ -72,7 +72,7 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
 let readOnly = "Read-only chess board"
 let files = Array("abcdefgh")
 var orientations: [Bool] = []
-for perspective in ["Classic 2D", "Isometric 3D"] {
+for perspective in ["Classic 2D", "3D"] {
     menu("View", "Board Perspective", perspective)
     for _ in 0..<2 {
         menu("View", "Flip Board")
