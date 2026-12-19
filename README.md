@@ -213,7 +213,7 @@ Rebuild with `scripts/build-engine.sh` after engine changes. In Xcode, open `Pac
 | `Sources/EpsilonChessApp` | Native game model, accessory panels and SwiftUI interface |
 | `engine/` | The engine (Rust): rules, procedure, search, game record, C interface, `epsilon-engine` UCI binary |
 | `Tests/ChessCoreTests` | Swift tests of the engine bridge and clocks |
-| `Resources/AppIcon.png` | App icon master, drawn by `scripts/make-icon.py` |
+| `Resources/AppIcon.png` | Green chessboard app icon master (1024×1024 transparent PNG), packaged by `scripts/bundle-app.sh` |
 | `scripts/` | App bundling, icon, Elo fit, gauntlet openings |
 
 ### Continuous integration
