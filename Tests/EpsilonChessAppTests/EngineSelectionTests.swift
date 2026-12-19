@@ -72,6 +72,14 @@ final class EngineSelectionTests: XCTestCase {
         XCTAssertTrue(draft.firstEngineStartsWhite)
     }
 
+    func testCatalogueSelectionChangesOneSideAndClearsOldName() {
+        var draft = EngineMatchSettings.defaults()
+        draft.secondEngine.reportedName = "Old"
+        draft.secondEngine.selectExternal("/new")
+        XCTAssertEqual(draft.secondEngine, EngineMatchSide(choice: .external, executablePath: "/new"))
+        XCTAssertEqual(draft.firstEngine, EngineMatchSettings.defaults().firstEngine)
+    }
+
     func testMatchErrorNamesTheProblem() throws {
         AppSettings.shared.externalEnginePath = ""
         let model = try model(saved: .defaults())

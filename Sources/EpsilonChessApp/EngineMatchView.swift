@@ -7,6 +7,7 @@ struct EngineMatchView: View {
     @State private var validationError: String?
     /// Counts presses of Start Match. Zero means no check is under way.
     @State private var startRequest = 0
+    @State private var catalogue = false
 
     init(model: GameModel) {
         self.model = model
@@ -16,6 +17,10 @@ struct EngineMatchView: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if os(macOS)
+                Button("Download Engines…") { catalogue = true }
+                    .sheet(isPresented: $catalogue) { EngineCatalogue(draft: $draft) }
+                #endif
                 Section("Game 1 · White") {
                     enginePicker("White", side: $draft.firstEngine)
                 }
