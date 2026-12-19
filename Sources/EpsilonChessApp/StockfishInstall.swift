@@ -29,8 +29,11 @@ enum Stockfish {
         let fm = FileManager.default
         let staging = root.appending(path: UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        defer { try? fm.removeItem(at: staging) }
         let candidate = staging.appending(path: "engine")
+        defer {
+            _ = unlink(candidate.path)
+            _ = rmdir(staging.path)
+        }
         guard fm.createFile(atPath: candidate.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
@@ -131,7 +134,7 @@ struct StockfishInstall: View {
             do {
                 let delegate = FishProgress { value in Task { @MainActor in progress = value } }
                 let (archive, response) = try await URLSession.shared.download(from: Stockfish.download, delegate: delegate)
-                defer { try? FileManager.default.removeItem(at: archive) }
+                defer { _ = unlink(archive.path) }
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let work = Task.detached { try Stockfish.install(archive) }
                 let file = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
