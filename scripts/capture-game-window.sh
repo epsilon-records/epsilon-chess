@@ -12,6 +12,7 @@ check_dimensions() {
   }
 }
 
+swiftc scripts/check-review-accessibility.swift -o "$RUNNER_TEMP/check-match"
 for sample in 1240 960 reasoning reasoning-black; do
   width="$sample"
   reasoning=0
@@ -43,6 +44,9 @@ for sample in 1240 960 reasoning reasoning-black; do
   done
   screencapture -x -o -l "$window" "$out/$sample-game.png"
   check_dimensions "$out/$sample-game.png"
+  if [[ "$reasoning" == 0 ]]; then
+    EPSILON_MATCH_CAPTURE="$out/$sample" EPSILON_MATCH_REGION="$region" "$RUNNER_TEMP/check-match" "$pid"
+  fi
   touch "$marker.open"
   for _ in {1..15}; do
     if [[ -f "$marker.tracking" ]]; then break; fi

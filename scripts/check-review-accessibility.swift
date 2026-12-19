@@ -69,6 +69,37 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
     usleep(300_000)
 }
 
+// Reuse the same AX client in both window sizes on the disposable Mac runner.
+if let capture = ProcessInfo.processInfo.environment["EPSILON_MATCH_CAPTURE"],
+   let region = ProcessInfo.processInfo.environment["EPSILON_MATCH_REGION"] {
+    func snapshot(_ name: String) throws {
+        usleep(400_000)
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        tool.arguments = ["-x", "-R", region, "\(capture)-\(name).png"]
+        try tool.run()
+        tool.waitUntilExit()
+        expect(tool.terminationStatus == 0, "Failed to capture \(name)")
+    }
+    menu("Game", "Computer vs Computer…")
+    let download = wait("Download Engines button") { board("Download Engines") }
+    expect(role(download) == kAXButtonRole, "Downloads must be a button")
+    _ = wait("Elo control") { board("Epsilon Elo limit") }
+    _ = wait("uncalibrated rating explanation") { board("Approximate, uncalibrated") }
+    try snapshot("match")
+    expect(AXUIElementPerformAction(download, kAXPressAction as CFString) == .success, "Cannot open downloads")
+    _ = wait("Stockfish installer") { board("Install Stockfish") }
+    _ = wait("White assignment") { board("Use for White") }
+    _ = wait("Black assignment") { board("Use for Black") }
+    try snapshot("downloads")
+    key(53)
+    _ = wait("Escape closes downloads") { board("Use for White") == nil && board("Download Engines") != nil ? true : nil }
+    key(53)
+    _ = wait("Escape closes match") { board("Download Engines") == nil ? true : nil }
+    print("Match and downloads accessibility and Escape passed at \(region)")
+    exit(0)
+}
+
 let readOnly = "Read-only chess board"
 let files = Array("abcdefgh")
 var orientations: [Bool] = []
