@@ -21,6 +21,14 @@ final class EngineCancellationToken: @unchecked Sendable {
     }
 
     #if os(macOS)
+    #if DEBUG
+    var runningProcess: Process? {
+        lock.lock()
+        defer { lock.unlock() }
+        return process
+    }
+    #endif
+
     func attach(_ process: Process, wakeReader: @escaping @Sendable () -> Void = {}) {
         lock.lock()
         self.process = process
