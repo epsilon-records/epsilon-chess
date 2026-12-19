@@ -127,6 +127,7 @@ private struct UCIProcessEngine {
         let input = Pipe()
         let output = Pipe()
         let buffer = UCIOutputBuffer()
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: path)
