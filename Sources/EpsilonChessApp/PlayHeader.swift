@@ -1,0 +1,91 @@
+import ChessCore
+import SwiftUI
+
+#if os(macOS)
+struct TournamentFace: View {
+    let color: PieceColor
+    let title: String
+    let seconds: Double
+    let running: Bool
+    let expired: Bool
+
+    var status: String {
+        if expired { return "Out of time" }
+        let state = running ? "Running" : "Stopped"
+        return seconds < 10 ? state + ", low time" : state
+    }
+
+    var body: some View {
+        let urgent = seconds < 10 || expired
+        HStack(spacing: 5) {
+            Circle().fill(color == .white ? Color.white : Color.black)
+                .overlay(Circle().strokeBorder(.gray, lineWidth: 1))
+                .frame(width: 10, height: 10)
+            Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+            if urgent {
+                Image(systemName: expired ? "flag.fill" : "exclamationmark.triangle.fill")
+            }
+            Text(ClockView.format(seconds))
+                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                .fixedSize().layoutPriority(1)
+        }
+        .padding(.horizontal, 9)
+        .frame(width: 174, height: 34)
+        .foregroundStyle(running || expired ? Color.white : Color.primary)
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(expired || (urgent && running) ? Color(red: 0.69, green: 0.16, blue: 0.13)
+                      : running ? Color(red: 0.07, green: 0.39, blue: 0.31) : Color.primary.opacity(0.06))
+        }
+        .overlay(alignment: .bottom) {
+            if running { Capsule().fill(.white).frame(width: 30, height: 2).padding(.bottom, 2) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(color.name) clock, \(title)")
+        .accessibilityValue("\(ClockView.format(seconds)), \(status)")
+        .help("\(title) · \(status)")
+    }
+}
+
+struct OpeningHeading: View {
+    let model: GameModel
+
+    var body: some View {
+        let opening = model.record.opening
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label("Opening", systemImage: "book")
+                Spacer()
+                if let opening { Text(opening.eco).monospacedDigit() }
+            }
+            .font(.callout.weight(.medium))
+            .foregroundStyle(.secondary)
+            if let opening {
+                Text(opening.name)
+                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                Text(model.record.moves.isEmpty ? "Awaiting first moves" : "Unclassified")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+    }
+}
+#endif
+
+/// Two full moves per row. A Black-to-move FEN leaves the first White cell empty.
+struct HistoryRows {
+    let count: Int
+    let blackStarts: Bool
+
+    private var offset: Int { blackStarts ? 1 : 0 }
+    var rows: Int { count == 0 ? 0 : (count + offset + 3) / 4 }
+    func row(for ply: Int) -> Int { max(0, ply - 1 + offset) / 4 }
+    func ply(turn: Int, side: PieceColor) -> Int? {
+        let index = 2 * turn + (side == .white ? 1 : 2) - offset
+        return index > 0 && index <= count ? index : nil
+    }
+}

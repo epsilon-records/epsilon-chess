@@ -15,7 +15,6 @@ final class DesktopSessionTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(layout.history, 240)
             XCTAssertGreaterThanOrEqual(layout.reasoning, 260)
             XCTAssertEqual(layout.board, min(size.width - 510, size.height - BoardView.toolbarHeight))
-            XCTAssertEqual(layout.openingBelowBoard, size.height - layout.board - BoardView.toolbarHeight >= 36)
         }
     }
 
