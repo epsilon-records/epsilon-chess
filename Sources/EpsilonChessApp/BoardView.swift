@@ -50,6 +50,24 @@ enum BoardTool: Equatable {
     }
 }
 
+/// A dark edge for light tiles and a white inner edge for dark tiles.
+/// Keep the perimeter free for the keyboard cursor.
+struct AnnotationHighlight: View {
+    let cell: CGFloat
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Color.purple.opacity(0.32))
+            Circle().strokeBorder(Color(red: 0.19, green: 0.04, blue: 0.32), lineWidth: cell * 0.07)
+                .padding(cell * 0.08)
+            Circle().strokeBorder(.white, lineWidth: cell * 0.045)
+                .padding(cell * 0.15)
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
 struct BoardView: View {
     #if os(macOS)
     static let toolbarHeight: CGFloat = 28
@@ -738,7 +756,7 @@ struct BoardView: View {
         ZStack {
             Rectangle().fill(isLight ? light : dark)
             if isLastMove { Rectangle().fill(Color.yellow.opacity(0.35)) }
-            if model.annotationSquares.contains(s) { Rectangle().fill(Color.purple.opacity(0.32)) }
+            if model.annotationSquares.contains(s) { AnnotationHighlight(cell: cell) }
             if boardFocused && settings.boardPerspective == .flat && keyboardSquare == s {
                 RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
             }
