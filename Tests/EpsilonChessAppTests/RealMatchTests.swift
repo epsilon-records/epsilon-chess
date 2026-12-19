@@ -1,4 +1,4 @@
-#if os(macOS)
+#if DEBUG && os(macOS)
 import ChessCore
 import XCTest
 @testable import EpsilonChessApp
@@ -29,33 +29,39 @@ final class RealMatchTests: XCTestCase {
         config.increment = 0
         config.useOpeningBook = false
         config.firstEngine = EngineMatchSide(choice: .external, executablePath: fish.path, reportedName: name)
-        XCTAssertTrue(model.startEngineMatch(config))
-        try await Task.sleep(for: .milliseconds(100))
+        func launch() async throws -> Process {
+            XCTAssertTrue(model.startEngineMatch(config))
+            for _ in 0..<200 {
+                if let child = model.runningEngineProcess, child.isRunning, child.executableURL?.path == fish.path {
+                    return child
+                }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            throw EngineCheckError(message: "Stockfish process never attached")
+        }
+
+        let stoppedChild = try await launch()
         model.stopEngineMatch()
         let stopped = model.position
         try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(stoppedChild.isRunning)
         XCTAssertFalse(model.isEngineMatchRunning)
         XCTAssertEqual(model.position, stopped)
+        print("Stop ended Stockfish and rejected a late reply")
 
-        let wrapper = root.appending(path: "launch")
-        let marker = root.appending(path: "pid")
-        try "#!/bin/sh\necho $$ > '(marker.path)'\nexec '(fish.path)'\n".write(to: wrapper, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper.path)
-        config.firstEngine.use(wrapper.path)
-        XCTAssertTrue(model.startEngineMatch(config))
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: marker.path) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let pid = try XCTUnwrap(Int32(try String(contentsOf: marker).trimmingCharacters(in: .whitespacesAndNewlines)))
-        guard pid > 1 else { return XCTFail("Missing child PID") }
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(kill(pid, SIGKILL), 0)
+        model.newLocalGame()
+        model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
+        let previous = model.position
+        let child = try await launch()
+        guard child.isRunning, child.processIdentifier > 1 else { return XCTFail("Stockfish exited early") }
+        XCTAssertEqual(kill(child.processIdentifier, SIGKILL), 0)
         for _ in 0..<100 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertFalse(model.isEngineMatchRunning)
         XCTAssertTrue(model.engineMatchError?.contains("failed") == true)
-        XCTAssertEqual(model.position, .start)
+        XCTAssertEqual(model.position, previous)
+        XCTAssertEqual(GameModel(competitive: false, defaults: defaults).position, previous)
+        print("Stockfish crash preserved the earlier game after 1.e4")
 
-        config.firstEngine = EngineMatchSide(choice: .external, executablePath: fish.path, reportedName: name)
         XCTAssertTrue(model.startEngineMatch(config))
         let deadline = Date().addingTimeInterval(300)
         while model.isEngineMatchRunning && Date() < deadline { try await Task.sleep(for: .milliseconds(200)) }
@@ -64,11 +70,19 @@ final class RealMatchTests: XCTestCase {
         let report = try XCTUnwrap(model.latestEngineMatchReport)
         XCTAssertEqual(report.games.map(\.firstEngineColor), ["White", "Black"])
         for game in report.games {
-            XCTAssertTrue(game.pgn.contains(name))
-            XCTAssertTrue(game.pgn.contains("Epsilon Engine"))
-            XCTAssertTrue(game.pgn.contains("1."))
+            let imported = try PGNImporter.importGame(game.pgn)
+            XCTAssertEqual(imported.headers[game.firstEngineColor], name)
+            XCTAssertEqual(imported.headers[game.firstEngineColor == "White" ? "Black" : "White"], "Epsilon Engine")
+            XCTAssertEqual(imported.resultToken, game.resultCode)
+            XCTAssertGreaterThanOrEqual(imported.game.moves.count, 2)
+            XCTAssertTrue(model.archivedGames.contains { $0.id == game.id })
             XCTAssertTrue(["1-0", "0-1", "1/2-1/2"].contains(game.resultCode))
             print(game.pgn)
+            if let dir = ProcessInfo.processInfo.environment["MATCH_PGN_DIR"] {
+                let folder = URL(fileURLWithPath: dir)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try game.pgn.write(to: folder.appending(path: "game-\(game.gameNumber).pgn"), atomically: true, encoding: .utf8)
+            }
         }
     }
 }
