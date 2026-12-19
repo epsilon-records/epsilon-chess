@@ -6,6 +6,7 @@ import Observation
 @MainActor @Observable
 final class GameStorage {
     enum Slot: String, CaseIterable {
+        case currentLibrary = "archivedGames.v2"
         case library = "archivedGames.v1"
         case active = "savedCurrentGame"
         case interrupted = "interruptedMatch.v1"
@@ -79,5 +80,75 @@ final class GameStorage {
         needsRestart = true
         defaults.removeObject(forKey: slot.rawValue)
         blocked.remove(slot)
+    }
+}
+
+struct ArchivedGame: Codable, Identifiable, Sendable {
+    let id: String
+    let playedAt: Date
+    let result: String
+    let timeControl: String?
+    let pgn: String
+    var engineMatch: Bool? = nil
+    var pgnVersion: Int? = nil
+
+    // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
+    var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
+}
+
+/// Migrate on the first successful mutation. Keep the legacy key intact for
+/// older builds and include its exact bytes in every portable v2 backup.
+private struct Library: Codable {
+    let version: Int
+    let legacy: Data
+    let games: [ArchivedGame]
+}
+
+extension GameStorage {
+    private static func valid(_ games: [ArchivedGame]) -> Bool {
+        games.allSatisfy { $0.pgnVersion == nil || $0.pgnVersion == 2 }
+            && Set(games.map(\.id)).count == games.count
+    }
+
+    func loadLibrary() -> [ArchivedGame] {
+        let legacy = read(.library) { data -> [ArchivedGame]? in
+            guard let games = try? JSONDecoder().decode([ArchivedGame].self, from: data),
+                  Self.valid(games) else { return nil }
+            return games
+        }
+        let current = read(.currentLibrary) { data -> [ArchivedGame]? in
+            guard let store = try? JSONDecoder().decode(Library.self, from: data),
+                  store.version == 2, store.legacy == (expected[.library] ?? Data()),
+                  Self.valid(store.games) else { return nil }
+            return store.games
+        }
+        guard !blocked.contains(.currentLibrary), !blocked.contains(.library) else { return [] }
+        return (current ?? legacy ?? []).sorted { $0.playedAt > $1.playedAt }
+    }
+
+    func encodeLibrary(_ games: [ArchivedGame]) throws -> Data {
+        guard Self.valid(games) else { throw CocoaError(.fileWriteUnknown) }
+        return try JSONEncoder().encode(Library(version: 2, legacy: expected[.library] ?? Data(), games: games))
+    }
+
+    /// Only undo a rollback into the same, unchanged legacy library. Never
+    /// overwrite an existing v2 store or silently merge two divergent histories.
+    func restoreLibrary(from url: URL) throws {
+        let data = try Data(contentsOf: url)
+        guard canSave(), !contains(.currentLibrary),
+              let store = try? JSONDecoder().decode(Library.self, from: data),
+              store.version == 2, store.legacy == (expected[.library] ?? Data()),
+              Self.valid(store.games), write(data, to: .currentLibrary) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        needsRestart = true
+    }
+
+    func rollbackLibrary(afterExportTo url: URL) throws {
+        guard canSave(), let current = expected[.currentLibrary],
+              try Data(contentsOf: url) == current, write(nil, to: .currentLibrary) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        needsRestart = true
     }
 }
