@@ -1,16 +1,19 @@
 import SwiftUI
 
 struct EloPicker: View {
-    @Bindable var settings: AppSettings
+    @Binding var limit: Int?
+    var forMatch = false
 
     var body: some View {
-        Picker("Epsilon Elo limit", selection: $settings.eloLimit) {
+        Picker("Epsilon Elo limit", selection: $limit) {
             Text("Off").tag(Int?.none)
             ForEach(Array(stride(from: 1000, through: 2400, by: 100)), id: \.self) { elo in
                 Text("≈ \(String(elo))").tag(Optional(elo))
             }
         }
-        Text("Approximate, uncalibrated strength for play and matches. A limit overrides style-based move selection for Epsilon only.")
+        Text(forMatch
+             ? "Approximate, uncalibrated strength for this match only. Overrides Epsilon’s style-based move selection."
+             : "Approximate, uncalibrated strength for play and the default for new matches. Overrides Epsilon’s style-based move selection.")
             .font(.caption).foregroundStyle(.secondary)
     }
 }

@@ -30,7 +30,7 @@ struct EngineMatchView: View {
                 Section("Match format") {
                     #if os(macOS)
                     if draft.firstEngine.choice == .epsilon || draft.secondEngine.choice == .epsilon {
-                        EloPicker(settings: .shared)
+                        EloPicker(limit: $draft.eloLimit, forMatch: true)
                     }
                     #endif
                     Stepper("Games: \(draft.games)", value: $draft.games, in: 2...20, step: 2)
@@ -77,6 +77,9 @@ struct EngineMatchView: View {
                                 Text("\(report.firstEngineWins)–\(report.secondEngineWins)–\(report.draws) · \(report.firstEnginePoints, specifier: "%.1f")–\(report.secondEnginePoints, specifier: "%.1f") points")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if let limit = report.settings.eloLimit {
+                                    Text("Epsilon ≈ \(String(limit)) Elo (uncalibrated)").font(.caption)
+                                }
                                 Text(report.completedAt.formatted(date: .abbreviated, time: .shortened))
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)

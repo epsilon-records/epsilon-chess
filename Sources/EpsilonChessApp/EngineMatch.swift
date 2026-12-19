@@ -23,6 +23,7 @@ struct EngineMatchSettings: Codable, Equatable, Sendable {
     var minutes: Double
     var increment: Double
     var useOpeningBook: Bool
+    var eloLimit: Int? = nil
 
     static func defaults(externalPath: String = "") -> EngineMatchSettings {
         EngineMatchSettings(
