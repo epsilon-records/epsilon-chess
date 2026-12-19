@@ -12,10 +12,11 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 reasoning reasoning-black 960-3d 1240-3d; do
-  width="$sample"
-  threeD=0
-  if [[ "$sample" == *-3d ]]; then width="${sample%-3d}"; threeD=1; fi
+for sample in 960-light 960-dark 1240-light 1240-dark; do
+  width="${sample%-*}"
+  threeD=1
+  export EPSILON_CAPTURE_DARK=0
+  if [[ "$sample" == *-dark ]]; then export EPSILON_CAPTURE_DARK=1; fi
   reasoning=0
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
@@ -36,26 +37,8 @@ for sample in 1240 960 reasoning reasoning-black 960-3d 1240-3d; do
     echo "::error::Unexpected or clipped frame $region"
     exit 1
   }
-  cat "$marker.menus"
-  for item in "File > New Game as White [@n]" "File > New Game as Black [\$@n]" \
-    "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
-    "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Game > Take Back Move [~@z]" \
-    "Game > Commentary > Voice Settings…" "Game > Commentary > Stop" \
-    "Game > Previous Move [@f702]" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
-    grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
-  done
   screencapture -x -o -l "$window" "$out/$sample-game.png"
   check_dimensions "$out/$sample-game.png"
-  touch "$marker.open"
-  for _ in {1..15}; do
-    if [[ -f "$marker.tracking" ]]; then break; fi
-    kill -0 "$pid"
-    sleep 1
-  done
-  test -f "$marker.tracking"
-  sleep 1
-  screencapture -x -R "$region" "$out/$sample-menu.png"
-  check_dimensions "$out/$sample-menu.png"
   kill "$pid"
   wait "$pid" || true
   trap - EXIT

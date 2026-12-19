@@ -90,6 +90,8 @@ private enum EpsilonPalette {
 struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
+    @Environment(\.colorScheme) private var scheme
+    private var ink: PlayInk { PlayInk(scheme: scheme) }
     #if os(macOS)
     @State private var dialogs = GameDialogs()
     #else
@@ -144,6 +146,7 @@ struct ContentView: View {
                         .frame(width: columns.reasoning)
                     }
                     .frame(height: GameColumns.headerHeight)
+                    .background(settings.usesInk ? ink.panel : .clear)
                     Divider().frame(height: 1)
                     HStack(alignment: .top, spacing: GameColumns.gap) {
                         ScrollView {
@@ -158,7 +161,13 @@ struct ContentView: View {
                             }
                         }
                         .frame(width: columns.history)
-                        .background(.bar)
+                        .background {
+                            if settings.usesInk {
+                                Color.clear.inkCard(ink.panel, line: ink.line, depth: 0)
+                            } else {
+                                Rectangle().fill(.bar)
+                            }
+                        }
                         VStack(spacing: 0) {
                             BoardView(model: model, showingNoteEditor: $dialogs.positionNote)
                                 .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
@@ -170,7 +179,7 @@ struct ContentView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Engine Reasoning")
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .playHeading(PlayInk.mint)
                                     .accessibilityAddTraits(.isHeader)
                                     .padding(8)
                                 Picker("Reasoning perspective", selection: $model.reasoningSide) {
@@ -193,11 +202,18 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .frame(width: columns.reasoning)
-                        .background(.bar)
+                        .background {
+                            if settings.usesInk {
+                                Color.clear.inkCard(ink.panel, line: ink.line, depth: 0)
+                            } else {
+                                Rectangle().fill(.bar)
+                            }
+                        }
                     }
                     .frame(width: available.width, height: available.height, alignment: .top)
                 }
             }
+            .background(settings.usesInk ? ink.canvas : .clear)
             .onChange(of: model.result == nil, initial: true) { _, active in
                 GameAudio.shared.musicActive = active
             }
@@ -395,11 +411,11 @@ struct ContentView: View {
             Text(model.status)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 #if os(macOS)
-                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: settings.usesInk ? .black : .bold))
                 #else
                 .font(.headline.weight(.semibold))
                 #endif
-                .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+                .foregroundStyle(model.isReviewing && !settings.usesInk ? Color.orange : Color.primary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .accessibilityLabel("Game status")
@@ -418,7 +434,7 @@ struct ContentView: View {
     @ViewBuilder private var gameActions: some View {
         if model.isReviewing {
             Button("Resume Live Game") { model.reviewMove(nil) }
-                .buttonStyle(.borderedProminent)
+                .playControls(prominent: true)
                 .controlSize(.large)
         }
         if model.isEngineMatchRunning {
@@ -1143,7 +1159,15 @@ struct MoveList: View {
         return Button { onSelect(ply) } label: {
             HStack(spacing: 3) {
                 Text(san)
+                    .foregroundStyle(currentPly == ply && AppSettings.shared.usesInk ? PlayInk.black :
+                        (currentPly == ply ? EpsilonPalette.amber : .primary))
+                    .padding(.horizontal, AppSettings.shared.usesInk ? 2 : 0)
                 if let quality { QualityBadge(label: quality.label, diameter: 23) }
+            }
+        }
+        .background {
+            if AppSettings.shared.usesInk && currentPly == ply {
+                Color.clear.inkCard(PlayInk.lemon, depth: 0).padding(-2)
             }
         }
         .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
@@ -1153,7 +1177,7 @@ struct MoveList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Move History").font(.system(size: 17, weight: .semibold))
+                Text("Move History").playHeading(PlayInk.lemon)
                 Spacer()
                 Text("\(sanMoves.count) ply").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
             }
@@ -1174,12 +1198,13 @@ struct MoveList: View {
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             .controlSize(.regular)
+            .playControls()
             if model.isReviewing {
                 Button(action: { model.reviewMove(nil) }) {
                     Label("Resume Live Game", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .playControls(prominent: true)
                 .controlSize(.large)
             }
             if sanMoves.isEmpty {
@@ -1192,11 +1217,9 @@ struct MoveList: View {
                         GridRow {
                             Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
                             moveButton(2 * i + 1)
-                                .foregroundStyle(currentPly == 2 * i + 1 ? EpsilonPalette.amber : .primary)
                                 .buttonStyle(.borderless)
                             if 2 * i + 1 < sanMoves.count {
                                 moveButton(2 * i + 2)
-                                    .foregroundStyle(currentPly == 2 * i + 2 ? EpsilonPalette.amber : .primary)
                                     .buttonStyle(.borderless)
                             } else { Text("") }
                         }
@@ -1249,6 +1272,8 @@ struct ClockView: View {
     var body: some View {
         let left = model.timeLeft(color) ?? 0
         let running = model.clockRunning(color)
+        let ink = AppSettings.shared.usesInk
+        let warning = model.flaggedColor == color || (left < 10 && running)
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
                 .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
@@ -1257,18 +1282,27 @@ struct ClockView: View {
             if model.flaggedColor == color && model.timeoutMessage != nil {
                 Label("Out of time", systemImage: "flag.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ink ? PlayInk.black : .red)
             }
             Text(Self.format(left))
-                .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                .foregroundStyle(model.flaggedColor == color || (left < 10 && running) ? Color.red : Color.primary)
+                .font(.system(size: 18, weight: ink ? .black : .semibold, design: .monospaced))
+                .foregroundStyle(ink ? PlayInk.black : (warning ? Color.red : Color.primary))
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
-        .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
+        .foregroundStyle(ink ? PlayInk.black : Color.primary)
+        .background {
+            if ink {
+                Color.clear.inkCard(warning ? PlayInk.coral : (running ? PlayInk.mint : PlayInk.paper))
+            } else {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated)
+            }
+        }
         .overlay(alignment: .leading) {
-            if running { Capsule().fill(EpsilonPalette.amber).frame(width: 3).padding(.vertical, 7) }
+            if running && !ink { Capsule().fill(EpsilonPalette.amber).frame(width: 3).padding(.vertical, 7) }
         }
         .accessibilityElement(children: .combine)
+        .padding(ink ? 5 : 0)
         .accessibilityLabel("\(title) clock, \(Self.format(left))")
     }
 
