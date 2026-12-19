@@ -414,7 +414,9 @@ final class BoardInteractionTests: XCTestCase {
             model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
             input.target = BoardAnnotationTarget(model: model) { _ in }
-            menu.performActionForItem(at: 0)
+            let item = try XCTUnwrap(menu.item(at: 0))
+            let selector = try XCTUnwrap(item.action)
+            XCTAssertTrue(NSApplication.shared.sendAction(selector, to: item.target, from: item))
             XCTAssertTrue(model.annotationSquares.isEmpty)
         }
     }
