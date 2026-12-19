@@ -32,6 +32,7 @@ struct EpsilonChessApp: App {
         Window("Epsilon Chess", id: "game") {
             gameView
         }
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1240, height: 820)
         .commands { GameCommands() }
 
