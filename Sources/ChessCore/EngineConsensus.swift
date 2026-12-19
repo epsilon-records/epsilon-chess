@@ -49,6 +49,7 @@ public struct EngineConsensus: Sendable {
         }
         var votes: [String: Int] = [:]
         var scores: [String: Double] = [:]
+        var outcomes: [String: ConsensusWDL] = [:]
         for opinion in self.opinions {
             votes[opinion.move.uci, default: 0] += 1
             if let wdl = opinion.wdl {
