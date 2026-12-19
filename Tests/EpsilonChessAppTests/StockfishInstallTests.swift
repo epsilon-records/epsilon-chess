@@ -56,6 +56,13 @@ final class StockfishInstallTests: XCTestCase {
             try files.createSymbolicLink(at: alias, withDestinationURL: managed.directory)
             let redirected = ManagedStockfish(directory: alias, hash: fixtureHash)
             XCTAssertThrowsError(try redirected.uninstall())
+            let nested = managed.directory.appending(path: "Engines")
+            try files.createDirectory(at: nested, withIntermediateDirectories: false)
+            let nestedFile = nested.appending(path: managed.file.lastPathComponent)
+            try Data("fixture".utf8).write(to: nestedFile)
+            let parentAlias = ManagedStockfish(directory: alias.appending(path: "Engines"), hash: fixtureHash)
+            XCTAssertThrowsError(try parentAlias.uninstall())
+            XCTAssertEqual(try Data(contentsOf: nestedFile), Data("fixture".utf8))
             XCTAssertEqual(try Data(contentsOf: managed.file), Data("fixture".utf8))
         }
     }
