@@ -1130,7 +1130,7 @@ struct MoveList: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                 ForEach([PieceColor.white, .black], id: \.self) { side in
                     if let ply = layout.ply(turn: index, side: side) {
-                        moveButton(ply)
+                        moveButton(ply, side: side, number: model.record.start.fullmoveNumber + index)
                     } else {
                         Color.clear.frame(maxWidth: .infinity)
                     }
@@ -1140,7 +1140,7 @@ struct MoveList: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func moveButton(_ ply: Int) -> some View {
+    private func moveButton(_ ply: Int, side: PieceColor, number: Int) -> some View {
         let quality = model.qualities[ply]
         let san = sanMoves[ply - 1]
         return Button { onSelect(ply) } label: {
@@ -1156,12 +1156,13 @@ struct MoveList: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
         .help(quality?.explanation ?? san)
-        .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
+        .accessibilityLabel(HistoryRows.spokenMove(number: number, side: side, san: san, quality: quality))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("Move History").font(.system(size: 17, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("\(sanMoves.count) \(sanMoves.count == 1 ? "move" : "moves")")
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)

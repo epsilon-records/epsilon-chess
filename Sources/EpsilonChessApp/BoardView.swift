@@ -136,7 +136,7 @@ struct BoardView: View {
                     .minimumScaleFactor(0.7)
                     .padding(5)
                     .background(Color.orange.opacity(0.2), in: Capsule())
-                    .accessibilityLabel("Historical position, ply \(ply) of \(model.record.moves.count)")
+                    .accessibilityLabel("Historical position, move \(ply) of \(model.record.moves.count)")
                 }
             }
             .lineLimit(1)

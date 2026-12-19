@@ -81,6 +81,12 @@ struct HistoryRows {
     let count: Int
     let blackStarts: Bool
 
+    // A user entering the grid on a selected move may never hear its row number.
+    static func spokenMove(number: Int, side: PieceColor, san: String, quality: MoveQuality?) -> String {
+        let move = "Move \(number), \(side.name), \(san)"
+        return quality.map { move + ", " + $0.explanation } ?? move
+    }
+
     private var offset: Int { blackStarts ? 1 : 0 }
     var rows: Int { count == 0 ? 0 : (count + offset + 3) / 4 }
     func row(for ply: Int) -> Int { max(0, ply - 1 + offset) / 4 }

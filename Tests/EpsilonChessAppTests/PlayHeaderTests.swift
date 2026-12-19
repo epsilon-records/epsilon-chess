@@ -4,6 +4,13 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class PlayHeaderTests: XCTestCase {
+    func testSameNotationIsDistinguishableWhenNavigatingByVoiceOver() {
+        XCTAssertEqual(HistoryRows.spokenMove(number: 3, side: .white, san: "Nxe5", quality: nil),
+                       "Move 3, White, Nxe5")
+        XCTAssertEqual(HistoryRows.spokenMove(number: 3, side: .black, san: "Nxe5", quality: nil),
+                       "Move 3, Black, Nxe5")
+    }
+
     func testTwoTurnsPerRowIncludingBlackStartsAndIncompleteTurns() {
         for black in [false, true] {
             for count in 0...100 {
