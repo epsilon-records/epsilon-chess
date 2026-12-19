@@ -282,27 +282,40 @@ final class TakebackTests: XCTestCase {
             let edit = NSMenu(title: "Edit")
             edit.autoenablesItems = false
             let undo = edit.addItem(withTitle: "Undo Move", action: nil, keyEquivalent: "z")
-            let redo = edit.addItem(withTitle: "Redo Move", action: nil, keyEquivalent: "Z")
+            let redo = edit.addItem(withTitle: "Redo Move", action: nil, keyEquivalent: "z")
+            redo.keyEquivalentModifierMask = [.command, .shift]
             undo.isEnabled = false
             redo.isEnabled = false
             try self.reply("e2e4", on: model, replies)
+            let before = model.position.fen
             try self.play("e7e5", on: model)
             try self.reply("g1f3", on: model, replies)
+            let after = model.position.fen
             target.bind(edit)
             XCTAssertTrue(undo.isEnabled && !redo.isEnabled)
-            edit.performActionForItem(at: 0)
+            XCTAssertEqual(undo.keyEquivalent, "z")
+            XCTAssertEqual(undo.keyEquivalentModifierMask, [.command])
+            let undoEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "z",
+                charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
+            XCTAssertTrue(edit.performKeyEquivalent(with: undoEvent))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(model.position.fen, before)
+            XCTAssertTrue(model.isHumanTurn && model.canRedo)
             edit.autoenablesItems = true
             edit.update()
             XCTAssertTrue(!undo.isEnabled && redo.isEnabled)
-            XCTAssertEqual(redo.keyEquivalent, "z")
+            XCTAssertEqual(redo.keyEquivalent, "Z")
             XCTAssertEqual(redo.keyEquivalentModifierMask, [.command, .shift])
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
                 modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "Z",
+                windowNumber: window.windowNumber, context: nil, characters: "z",
                 charactersIgnoringModifiers: "Z", isARepeat: false, keyCode: 6))
             XCTAssertTrue(edit.performKeyEquivalent(with: event))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3"])
+            XCTAssertEqual(model.position.fen, after)
+            XCTAssertTrue(model.isHumanTurn && !model.canRedo)
             target.model = nil
             edit.update()
             XCTAssertFalse(undo.isEnabled || redo.isEnabled)

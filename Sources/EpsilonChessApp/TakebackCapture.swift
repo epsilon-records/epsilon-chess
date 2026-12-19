@@ -55,7 +55,7 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
             NSEvent.keyEvent(with: type, location: .zero,
                   modifierFlags: redo ? [.command, .shift] : [.command],
                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                  context: nil, characters: key, charactersIgnoringModifiers: key,
+                  context: nil, characters: "z", charactersIgnoringModifiers: key,
                   isARepeat: false, keyCode: 6)
         }
         guard let event = keyEvent(.keyDown), let release = keyEvent(.keyUp),
