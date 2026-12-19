@@ -76,6 +76,19 @@ struct OpeningHeading: View {
 }
 #endif
 
+/// Draw once across row gaps without taking space from either move column.
+struct HistoryColumnRule: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(contrast == .increased ? 0.62 : 0.31))
+            .frame(width: 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Two full moves per row. A Black-to-move FEN leaves the first White cell empty.
 struct HistoryRows {
     let count: Int

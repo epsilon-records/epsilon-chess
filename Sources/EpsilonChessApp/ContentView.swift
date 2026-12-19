@@ -1176,14 +1176,14 @@ struct MoveList: View {
                     ScrollView {
                         LazyVStack(spacing: 3) {
                             ForEach(0..<layout.rows, id: \.self) { row in
-                                HStack(spacing: 3) {
+                                HStack(spacing: 7) {
                                     turn(2 * row)
-                                    Divider()
                                     turn(2 * row + 1)
                                 }
                                 .id(row)
                             }
                         }
+                        .overlay { HistoryColumnRule() }
                     }
                     .scrollIndicators(.visible)
                     .frame(height: min(listHeight, CGFloat(layout.rows) * 37))

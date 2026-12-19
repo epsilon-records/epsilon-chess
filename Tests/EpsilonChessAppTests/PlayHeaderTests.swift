@@ -1,9 +1,37 @@
 #if os(macOS)
+import AppKit
 import ChessCore
+import SwiftUI
 import XCTest
 @testable import EpsilonChessApp
 
 final class PlayHeaderTests: XCTestCase {
+    @MainActor
+    func testHistoryRuleSpansTheRowGapAtBothSidebarWidths() async throws {
+        for width in [224, 256] {
+            for scheme in [ColorScheme.light, .dark] {
+                let content = Color.clear.frame(width: CGFloat(width), height: 71)
+                    .overlay { HistoryColumnRule() }
+                    .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = 1
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                XCTAssertEqual(pixels.pixelsWide, width)
+                for y in [10, 35, 60] {
+                    let center = width / 2
+                    for x in (center - 2)...(center + 1) {
+                        let color = try XCTUnwrap(pixels.colorAt(x: x, y: y))
+                        if x == center - 1 || x == center {
+                            XCTAssertGreaterThan(color.alphaComponent, 0.2)
+                        } else {
+                            XCTAssertEqual(color.alphaComponent, 0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @MainActor
     func testReviewNamesTheMoveJustPlayedAndKeepsProgressSeparate() async throws {
         let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game
