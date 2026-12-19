@@ -242,13 +242,17 @@ struct BoardView: View {
                 if let square { keyboardSquare = square }
             }
             .onKeyPress { press in
+                // Some layouts produce brackets with Option (e.g. German Option-5/6).
+                if press.modifiers.isDisjoint(with: [.command, .control]),
+                   press.characters == "[" || press.characters == "]" {
+                    seek(press.characters == "[" ? -1 : 1)
+                    return .handled
+                }
                 // Arrow events also carry numeric-pad and function flags.
                 guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
                     keyboardSquare = next
                     spokenSquare = next
-                } else if press.key == "[" || press.key == "]" {
-                    seek(press.key == "[" ? -1 : 1)
                 } else if press.key != .return && press.key != .space {
                     return .ignored
                 }

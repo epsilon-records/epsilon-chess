@@ -195,8 +195,8 @@ final class GameModel {
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
-    /// Earlier annotations of each position, newest last. Kept for this session only.
-    private var annotationUndo: [String: [BoardPositionAnnotation]] = [:]
+    /// Only marks can be undone, within this game and position.
+    private var annotationUndo: [String: [(squares: Set<Int>, arrows: [BoardAnnotationArrow])]] = [:]
     private(set) var canUndoAnnotation = false
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
@@ -232,6 +232,8 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private(set) var gameID = 0 {
         didSet {
+            annotationUndo.removeAll()
+            canUndoAnnotation = false
             activeDrawOffer = nil
             rewindQuality(to: 0)
             #if os(macOS)
@@ -638,13 +640,12 @@ final class GameModel {
         canUndoAnnotation = annotationUndo[annotationPositionKey]?.isEmpty == false
     }
 
-    /// Every user edit goes through here, so each one is saved and can be undone.
     private func editAnnotations(_ change: (inout BoardPositionAnnotation) -> Void) {
         let before = BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: annotationNote)
         var after = before
         change(&after)
         guard after != before else { return }
-        annotationUndo[annotationPositionKey, default: []].append(before)
+        annotationUndo[annotationPositionKey, default: []].append((before.squares, before.arrows))
         if annotationUndo[annotationPositionKey]!.count > 100 { annotationUndo[annotationPositionKey]!.removeFirst() }
         savePositionAnnotation(after)
     }
@@ -659,7 +660,7 @@ final class GameModel {
     /// Reverse the last annotation edit on the displayed position. Never touches the game.
     func undoAnnotation() {
         guard let previous = annotationUndo[annotationPositionKey]?.popLast() else { return }
-        savePositionAnnotation(previous)
+        savePositionAnnotation(BoardPositionAnnotation(squares: previous.squares, arrows: previous.arrows, note: annotationNote))
     }
 
     func toggleAnnotationSquare(_ square: Int) {
@@ -681,19 +682,19 @@ final class GameModel {
     }
 
     func setAnnotationNote(_ note: String) {
-        editAnnotations { $0.note = String(note.prefix(1000)) }
+        let text = String(note.prefix(1000))
+        guard text != annotationNote else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: text))
     }
 
     func clearAnnotationArrows() { editAnnotations { $0.arrows = [] } }
 
     func clearAnnotationSquares() { editAnnotations { $0.squares = [] } }
 
-    /// Clears arrows and highlights. The note stays unless the caller asks to delete it.
-    func clearPositionAnnotations(includingNote: Bool = false) {
+    func clearPositionAnnotations() {
         editAnnotations {
             $0.squares = []
             $0.arrows = []
-            if includingNote { $0.note = "" }
         }
     }
 

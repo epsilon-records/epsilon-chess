@@ -317,17 +317,44 @@ final class GameCommandTests: XCTestCase {
                 AnnotationCommand.undo.perform(on: model)
                 XCTAssertEqual(model.annotationArrows, [arrow])
                 XCTAssertEqual(model.annotationSquares, [28])
-                model.clearPositionAnnotations(includingNote: true)
-                XCTAssertEqual(model.annotationNote, "")
-                for _ in 0..<4 { model.undoAnnotation() }
+                for _ in 0..<2 { model.undoAnnotation() }
                 XCTAssertTrue(model.annotationArrows.isEmpty && model.annotationSquares.isEmpty)
-                XCTAssertEqual(model.annotationNote, "")
+                XCTAssertEqual(model.annotationNote, "Center")
                 XCTAssertFalse(model.canUndoAnnotation)
                 model.undoAnnotation()
                 XCTAssertNotNil(premove)
                 XCTAssertEqual(model.premove, premove)
                 XCTAssertTrue(model.record.moves.isEmpty)
             }
+        }
+    }
+
+    @MainActor
+    func testAnnotationUndoPreservesLatestNote() async throws {
+        try await withAnnotations {
+            let model = GameModel(competitive: false, record: GameRecord())
+            model.toggleAnnotationSquare(28)
+            let note = String(repeating: "Protect the center. ", count: 40)
+            model.setAnnotationNote(note)
+            AnnotationCommand.undo.perform(on: model)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertEqual(model.annotationNote, note)
+            XCTAssertFalse(model.canUndoAnnotation)
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).annotationNote, note)
+        }
+    }
+
+    @MainActor
+    func testAnnotationUndoResetsOnNewGame() async throws {
+        try await withAnnotations {
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+            model.toggleAnnotationSquare(28)
+            XCTAssertTrue(model.canUndoAnnotation)
+            model.newLocalGame()
+            XCTAssertFalse(model.canUndoAnnotation)
+            model.undoAnnotation()
+            XCTAssertEqual(model.annotationSquares, [28])
         }
     }
 
@@ -348,7 +375,9 @@ final class GameCommandTests: XCTestCase {
             model.reviewMove(1)
             XCTAssertEqual(model.annotationSquares, [2])
             XCTAssertEqual(model.record.moves.map(\.uci), game.moves.map(\.uci))
-            XCTAssertEqual(GameModel(competitive: false, record: GameRecord()).annotationSquares, [])
+            model.reviewMove(nil)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertFalse(model.canUndoAnnotation)
         }
     }
 
