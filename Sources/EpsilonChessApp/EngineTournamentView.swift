@@ -62,13 +62,7 @@ final class EngineTournamentController {
     private var outputPipe: Pipe?
 
     func selectExecutable(_ target: TournamentTool) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose Executable"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        self[target] = url.path
+        if let path = EngineFile.choose(current: self[target]) { self[target] = path }
     }
 
     // QProcess receives each cmd= value as a literal executable path.
@@ -176,12 +170,18 @@ struct EngineTournamentView: View {
                     .help(path)
                     .font(.callout)
                     .lineLimit(2)
+                if !path.isEmpty {
+                    Text(path)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(path)
+                }
                 HStack {
-                    TextField("Executable path", text: Binding(
-                        get: { match[tool] }, set: { match[tool] = $0 }
-                    ))
-                    .help(path)
-                    Button("Browse…") { match.selectExecutable(tool) }
+                    Button("Choose…") { match.selectExecutable(tool) }
+                        .accessibilityLabel("Choose \(label)")
                     Button("Auto") { match.automatic(tool) }
                         .help("Clear this override and search again")
                 }

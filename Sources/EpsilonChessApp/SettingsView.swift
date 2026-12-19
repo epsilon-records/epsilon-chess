@@ -1,8 +1,5 @@
 import ChessCore
 import SwiftUI
-#if os(macOS)
-import AppKit
-#endif
 
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
@@ -163,11 +160,7 @@ struct SettingsView: View {
                     Text("Choose the separately built epsilon-neural executable. This shares the external UCI path. If v1 is unavailable, play falls back to classical Epsilon. Neural lines have no Procedure trace.")
                         .font(.footnote)
                 }
-                HStack {
-                    TextField("UCI executable path", text: $settings.externalEnginePath)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Choose…", action: chooseExternalEngine)
-                }
+                EngineFileRow(title: "external engine", path: $settings.externalEnginePath)
                 Picker("Principal variations", selection: $settings.multiPVLines) {
                     ForEach(1...5, id: \.self) { count in
                         Text(count == 1 ? "1 line" : "\(count) lines").tag(count)
@@ -179,11 +172,6 @@ struct SettingsView: View {
                 Text("Choose a UCI-compatible engine executable. The selected engine is used for play, hints and game analysis. Epsilon Engine remains available as the default.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                if settings.externalEnginePath.isEmpty {
-                    Text("Select an executable before choosing an external engine.")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
             }
             #else
             playingStylePicker
@@ -215,20 +203,6 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
     }
-
-    #if os(macOS)
-    private func chooseExternalEngine() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose a UCI chess engine"
-        panel.message = "Select an executable that implements the Universal Chess Interface (UCI)."
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-            settings.externalEnginePath = url.path
-        }
-    }
-    #endif
 
     /// A strip of squares showing one of each piece in the chosen style.
     private struct Preview: View {
