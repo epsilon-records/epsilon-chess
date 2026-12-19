@@ -1269,7 +1269,7 @@ struct GameLibraryView: View {
                                 Button("Review Game") {
                                     guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
                                     model.loadArchivedGame(game)
-                                    dismiss()
+                                    if model.storageError == nil { dismiss() }
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!model.canImportGame)
