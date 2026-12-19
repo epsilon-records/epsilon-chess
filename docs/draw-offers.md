@@ -6,7 +6,7 @@ After Epsilon moves, a confirmed tablebase draw gives the human an Accept or Dec
 
 King and bishop versus king and knight works offline in either color orientation. For example, load `8/1B4k1/8/8/3K4/8/n7/8 w - - 0 1` and choose Offer Draw. For a counterexample, Black can mate immediately in `8/8/8/8/8/8/B7/K1k1n3 b - - 0 1`.
 
-Settings → Game → Allow online tablebase lookups is off by default. Enabling it sends the current FEN, including side, en passant and counters, over HTTPS to the [Lichess standard tablebase](https://github.com/lichess-org/lila-tablebase#http-api) for other eligible positions with up to seven pieces. The service sees your IP address. Requests use ephemeral sessions without cookies, caching or redirects. Only the root category `draw` qualifies. Castling rights, invalid setups, terminal positions, competitive games, two humans and engine matches are excluded. No probe influences move search.
+Settings → Game → Allow online tablebase lookups is off by default. Enabling it sends the current FEN, including side, en passant and counters, over HTTPS to the [Lichess standard tablebase](https://github.com/lichess-org/lila-tablebase#http-api) for other eligible positions with up to seven pieces. The service sees your IP address. Switching lookups off cancels pending requests and discards late replies, even if you immediately switch lookups back on. It cannot retract a position already sent. Requests use ephemeral sessions without cookies, caching or redirects. Only the root category `draw` qualifies. Castling rights, invalid setups, terminal positions, competitive games, two humans and engine matches are excluded. No probe influences move search.
 
 ## Reproducing the offline table
 

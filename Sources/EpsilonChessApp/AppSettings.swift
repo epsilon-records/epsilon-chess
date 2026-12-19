@@ -135,7 +135,27 @@ final class AppSettings {
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
     /// Allow undo in untimed casual games. Disabled by default.
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
-    var onlineDrawProbes: Bool { didSet { defaults.set(onlineDrawProbes, forKey: "onlineDrawProbes") } }
+    // Every game window must revoke its pending request before this setter returns.
+    @ObservationIgnored private var drawCancellations: [UUID: () -> Void] = [:]
+    var onlineDrawProbes: Bool {
+        didSet {
+            if !onlineDrawProbes {
+                let pending = drawCancellations
+                drawCancellations.removeAll()
+                for cancel in pending.values { cancel() }
+            }
+            defaults.set(onlineDrawProbes, forKey: "onlineDrawProbes")
+        }
+    }
+
+    func registerDrawProbe(_ id: UUID, cancel: @escaping () -> Void) {
+        drawCancellations[id] = cancel
+    }
+
+    func removeDrawProbe(_ id: UUID) {
+        drawCancellations[id] = nil
+    }
+
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }

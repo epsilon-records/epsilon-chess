@@ -106,6 +106,59 @@ final class DrawOfferTests: XCTestCase {
     }
 
     @MainActor
+    func testReenablingCannotReviveOnlineOffers() async throws {
+        for playerOffered in [false, true] {
+            try game(remoteEnding) { model, reply in
+                var delayed: GameModel.ProbeReply?
+                model.onlineProbeOverride = { _, finish in delayed = finish }
+                AppSettings.shared.onlineDrawProbes = !playerOffered
+                try reply("g8g7")
+                if playerOffered {
+                    AppSettings.shared.onlineDrawProbes = true
+                    model.offerDraw()
+                    XCTAssertTrue(model.isConsideringDraw)
+                }
+                let old = try XCTUnwrap(delayed)
+                AppSettings.shared.onlineDrawProbes = false
+                XCTAssertFalse(model.isConsideringDraw)
+                AppSettings.shared.onlineDrawProbes = true
+                old(true) // Transport ignores cancellation.
+                XCTAssertNil(model.epsilonOffer)
+                XCTAssertNil(model.result)
+                XCTAssertTrue(model.isHumanTurn)
+            }
+        }
+    }
+
+    @MainActor
+    func testRevokedCallbackCannotClearNewProbeOrAffectOfflinePlay() async throws {
+        try game(remoteEnding) { model, reply in
+            var delayed: GameModel.ProbeReply?
+            model.onlineProbeOverride = { _, finish in delayed = finish }
+            AppSettings.shared.onlineDrawProbes = true
+            try reply("g8g7")
+            let old = try XCTUnwrap(delayed)
+            AppSettings.shared.onlineDrawProbes = false
+            AppSettings.shared.onlineDrawProbes = true
+            delayed = nil
+            model.offerDraw()
+            let fresh = try XCTUnwrap(delayed)
+            old(true)
+            XCTAssertTrue(model.isConsideringDraw)
+            XCTAssertNil(model.epsilonOffer)
+            fresh(false)
+            XCTAssertFalse(model.isConsideringDraw)
+            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "d4d5" }))
+            XCTAssertEqual(model.record.moves.count, 2)
+            AppSettings.shared.onlineDrawProbes = false
+            model.loadPosition(try XCTUnwrap(Position(fen: screenshot)))
+            old(true)
+            model.offerDraw()
+            XCTAssertEqual(model.result?.kind, "drawAgreed")
+        }
+    }
+
+    @MainActor
     func testSupersededProbeAndExpiredPlayerOffer() async throws {
         try game(remoteEnding) { model, reply in
             var probes: [GameModel.ProbeReply] = []

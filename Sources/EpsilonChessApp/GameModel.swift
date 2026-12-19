@@ -160,6 +160,7 @@ final class GameModel {
     private var prospectiveOffer: UUID?
     private(set) var epsilonOffer: UUID?
     private var offeredThisGame = false
+    @ObservationIgnored private var onlineProbeID: UUID?
     @ObservationIgnored private var onlineProbe: Task<Void, Never>?
     typealias ProbeReply = @MainActor (Bool) -> Void
     @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
@@ -1217,6 +1218,10 @@ final class GameModel {
     }
 
     private func invalidateDrawProbes() {
+        if let id = onlineProbeID {
+            onlineProbeID = nil
+            settings.removeDrawProbe(id)
+        }
         onlineProbe?.cancel()
         onlineProbe = nil
         prospectiveOffer = nil
@@ -1228,12 +1233,22 @@ final class GameModel {
         let start = position
         if let local = DrawTablebase.local(start) { finish(local); return }
         guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
-        let complete: ProbeReply = { [weak self] draw in
-            finish(draw && self?.settings.onlineDrawProbes == true)
+        let id = UUID()
+        onlineProbeID = id
+        settings.registerDrawProbe(id) { [weak self] in
+            guard let self, self.onlineProbeID == id else { return }
+            self.invalidateDrawProbes()
+        }
+        let complete: ProbeReply = { [weak self, settings] draw in
+            settings.removeDrawProbe(id)
+            guard let self, self.onlineProbeID == id else { return }
+            self.onlineProbeID = nil
+            self.onlineProbe = nil
+            finish(draw && settings.onlineDrawProbes)
         }
         if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
         onlineProbe = Task { [weak self] in
-            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { finish(false); return }
+            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { complete(false); return }
             let draw = await DrawTablebase.online(start)
             guard !Task.isCancelled else { return }
             complete(draw)
