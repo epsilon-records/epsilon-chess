@@ -38,6 +38,7 @@ activates the existing window to protect the game in progress.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
 - **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
+- **Undo and redo** Press ⌘Z to take back a move and ⇧⌘Z to play it again. Against the computer, one Undo removes its reply and your move, stops any search and returns to your turn. In a timed game both clocks go back too. While you edit text, the same keys change the text. They never change board annotations. Turn this off with **Allow takebacks** in Settings → Game. [Full rules](docs/roadmap/features/takeback-settings.md)
 - **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **C** to clear position annotations. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
 - **Move animation** The board animates committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
@@ -53,7 +54,7 @@ activates the existing window to protect the game in progress.
 - Play as White or Black, untimed or with a clock: bullet, blitz, rapid and classical
   presets with increment. A flag falling loses, or draws if the opponent cannot checkmate.
 - Offer a draw (the computer accepts when it stands worse, or when level after move 30),
-  resign, take back (untimed games), flip the board, and ask for a hint.
+  resign, undo and redo moves in casual games, flip the board, and ask for a hint.
 - Share a read-only replay link or a single-position link from File → Share. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
 - On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Open PGN (⌘O) or Save PGN (⌘S) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps the latest 200 completed games and a separate 200 engine games.
 - PGN import retains main-line comments, annotation glyphs and the recorded score. A finished score closes the game without assuming a resignation or draw agreement. Epsilon writes an `EpsilonAdjudication` tag for known resignations, agreed draws and clock results. Alternative lines are skipped.
@@ -88,9 +89,9 @@ activates the existing window to protect the game in progress.
 |---|---|
 | Epsilon Chess | Settings (⌘,) |
 | File | New Game as White (⌘N), New Game as Black (⇧⌘N), New Two-Player Game, Open PGN (⌘O), Load FEN Position, Game Library, Save PGN (⌘S), Save FEN, Share |
-| Edit | Copy PGN (⌥⌘C), Paste PGN, Copy FEN (⇧⌘C) |
+| Edit | Undo Move (⌘Z), Redo Move (⇧⌘Z), Copy PGN (⌥⌘C), Paste PGN, Copy FEN (⇧⌘C) |
 | View | Flip Board (⌥⌘F), Board Perspective, Full Screen |
-| Game | Computer vs Computer, Board Editor, Time Control, Take Back Move (⌥⌘Z), Claim Draw, Offer Draw, Resign (⌥⌘R), Stop Match, Starting Position (⌥⌘←), Previous Move (⌘←), Next Move (⌘→), Latest Position (⌥⌘→), Resume Live Game, Compare Engines, Chess Practice, Engine Tournament, Engine Gallery |
+| Game | Computer vs Computer, Board Editor, Time Control, Claim Draw, Offer Draw, Resign (⌥⌘R), Stop Match, Starting Position (⌥⌘←), Previous Move (⌘←), Next Move (⌘→), Latest Position (⌥⌘→), Resume Live Game, Compare Engines, Chess Practice, Engine Tournament, Engine Gallery |
 | Analysis | Hint (⇧⌘H), Analyze Game (⇧⌘A), Opening Explorer, Repertoire |
 | Help | Epsilon Chess Help |
 

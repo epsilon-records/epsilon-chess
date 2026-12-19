@@ -28,7 +28,7 @@ enum GameAction: Equatable {
 /// Every app-specific shortcut in the menu bar, kept together so tests can catch collisions.
 enum GameShortcut: CaseIterable {
     case newWhite, newBlack, openPGN, savePGN, copyPGN, copyFEN
-    case takeBack, resign, start, previous, next, latest
+    case undo, redo, resign, start, previous, next, latest
     case flip, hint, analyze
 
     var keys: KeyboardShortcut {
@@ -39,7 +39,8 @@ enum GameShortcut: CaseIterable {
         case .savePGN: return KeyboardShortcut("s")
         case .copyPGN: return KeyboardShortcut("c", modifiers: [.command, .option])
         case .copyFEN: return KeyboardShortcut("c", modifiers: [.command, .shift])
-        case .takeBack: return KeyboardShortcut("z", modifiers: [.command, .option])
+        case .undo: return KeyboardShortcut("z")
+        case .redo: return KeyboardShortcut("z", modifiers: [.command, .shift])
         case .resign: return KeyboardShortcut("r", modifiers: [.command, .option])
         case .start: return KeyboardShortcut(.leftArrow, modifiers: [.command, .option])
         case .previous: return KeyboardShortcut(.leftArrow)
@@ -216,6 +217,7 @@ struct GameCommands: Commands {
                 }
             }.disabled(game == nil)
         }
+        CommandGroup(replacing: .undoRedo) { MoveHistoryButtons(model: model) }
         CommandGroup(after: .pasteboard) {
             Button("Copy PGN") { game?.present(.copyPGN) }
                 .keyboardShortcut(GameShortcut.copyPGN.keys)
@@ -232,9 +234,6 @@ struct GameCommands: Commands {
                 .disabled(model?.editorSession == nil)
             if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
             Divider()
-            Button("Take Back Move") { model?.undo() }
-                .keyboardShortcut(GameShortcut.takeBack.keys)
-                .disabled(model?.canUndo != true)
             if let model { DrawClaimMenu(model: model) }
             Button("Offer Draw") { model?.offerDraw() }
                 .disabled(model?.canOfferDraw != true)

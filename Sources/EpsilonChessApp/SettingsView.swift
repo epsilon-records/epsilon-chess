@@ -110,8 +110,8 @@ struct SettingsView: View {
             #endif
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
-            Toggle("Allow takebacks in untimed games", isOn: $settings.allowTakebacks)
-            Text("Takebacks are disabled by default and unavailable in timed games.")
+            Toggle("Allow takebacks", isOn: $settings.allowTakebacks)
+            Text("Undo and redo moves against the computer or with two players. Undo also restores both clocks. Rated and online games never allow it.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Toggle("Enable premoves", isOn: $settings.enablePremoves)

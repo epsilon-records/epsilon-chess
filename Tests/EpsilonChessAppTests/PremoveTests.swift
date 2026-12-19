@@ -67,10 +67,7 @@ final class PremoveTests: XCTestCase {
             XCTAssertTrue(model.qualities.isEmpty)
             model.resign()
             XCTAssertNil(model.premove)
-            model.undo()
-            XCTAssertNil(model.result)
-            XCTAssertTrue(model.isThinking)
-            XCTAssertNil(model.premove)
+            XCTAssertFalse(model.canUndo)
         }
     }
 

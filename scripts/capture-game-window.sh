@@ -37,7 +37,7 @@ for sample in 1240 960 reasoning reasoning-black; do
   cat "$marker.menus"
   for item in "File > New Game as White [@n]" "File > New Game as Black [\$@n]" \
     "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
-    "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Game > Take Back Move [~@z]" \
+    "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
     "Game > Previous Move [@f702]" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
     grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
   done
