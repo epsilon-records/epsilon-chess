@@ -92,13 +92,20 @@ fn state_json(g: &Game) -> String {
         ),
         None => "null".into(),
     };
+    let reading = result.is_none().then(|| crate::eval::explanation::read(&b));
+    let facts = reading.as_ref().map(|r| {
+        let optional = |value: &Option<String>| value.as_deref().map(json_string).unwrap_or_else(|| "null".into());
+        format!(r#"{{"position":{},"material":{},"whiteStrength":{},"blackStrength":{},"whiteTarget":{},"blackTarget":{}}}"#,
+            r.position, r.material, optional(&r.strengths[0]), optional(&r.strengths[1]),
+            optional(&r.targets[0]), optional(&r.targets[1]))
+    });
     let in_check = b.in_check();
     let opening = match g.opening() {
         Some((eco, name)) => format!("{{\"eco\":{},\"name\":{}}}", json_string(eco), json_string(name)),
         None => "null".into(),
     };
     format!(
-        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"drawClaims\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"positionExplanation\":{},\"opening\":{}}}",
+        "{{\"fen\":{},\"side\":\"{}\",\"inCheck\":{},\"fullmove\":{},\"halfmove\":{},\"board\":[{}],\"legal\":[{}],\"drawClaims\":[{}],\"history\":[{}],\"result\":{},\"adjudicated\":{},\"position\":{},\"positionExplanation\":{},\"reading\":{},\"opening\":{}}}",
         json_string(&b.to_fen()),
         color_key(b.side),
         in_check,
@@ -111,7 +118,8 @@ fn state_json(g: &Game) -> String {
         result_json,
         g.adjudication.is_some(),
         json_string(&g.position_command()),
-        if result.is_some() { "null".into() } else { json_string(&crate::eval::explanation::explain(&b)) },
+        reading.map(|r| json_string(&r.summary())).unwrap_or_else(|| "null".into()),
+        facts.unwrap_or_else(|| "null".into()),
         opening
     )
 }
