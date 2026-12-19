@@ -97,6 +97,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
+            StorageWarning(storage: model.storage)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -1244,7 +1245,9 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.archivedGames.isEmpty {
+                if model.storage.blocked.contains(.library) {
+                    Text("Library quarantined. Close this window to export the original data.")
+                } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
                         "No completed games yet",
                         systemImage: "books.vertical",

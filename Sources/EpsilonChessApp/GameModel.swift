@@ -352,17 +352,21 @@ final class GameModel {
     }
     #endif
 
+    let storage: GameStorage
     private let competitive: Bool
 
     /// Open an explicit record without restoring a different saved session.
     init(competitive: Bool, record: GameRecord) {
         self.competitive = competitive
+        storage = GameStorage(.standard)
         self.record = record
+        validateStorage()
     }
 
-    init(competitive: Bool) {
+    init(competitive: Bool, defaults: UserDefaults = .standard) {
+        storage = GameStorage(defaults)
         self.competitive = competitive
-        archivedGames = Self.readArchivedGames()
+        validateStorage()
         preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
@@ -393,10 +397,17 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
-    private static func readArchivedGames() -> [ArchivedGame] {
-        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
-              let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
-        return entries.sorted { $0.playedAt > $1.playedAt }
+    private func validateStorage() {
+        archivedGames = storage.read(.library) { data -> [ArchivedGame]? in
+            guard let games = try? JSONDecoder().decode([ArchivedGame].self, from: data),
+                  games.allSatisfy({ $0.pgnVersion == nil || $0.pgnVersion == 2 }),
+                  Set(games.map(\.id)).count == games.count else { return nil }
+            return games.sorted { $0.playedAt > $1.playedAt }
+        } ?? []
+        // A preferred active game must never hide an unreadable interrupted match.
+        for slot in [GameStorage.Slot.active, .interrupted] {
+            _ = storage.read(slot, decode: Self.decodeSnapshot)
+        }
     }
 
     private static func readEngineMatchSettings() -> EngineMatchSettings? {
@@ -424,18 +435,22 @@ final class GameModel {
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
-    private func restoreSavedGame() {
-        let defaults = UserDefaults.standard
-        guard let data = defaults.data(forKey: "savedCurrentGame") ?? defaults.data(forKey: "interruptedMatch.v1"),
-              let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
+    private static func decodeSnapshot(_ data: Data) -> (SavedGame, GameRecord)? {
+        guard let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
               (saved.version == 1 || saved.version == 2),
-              let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return }
+              let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return nil }
         var restored = GameRecord(start: start)
         for uci in saved.moves {
             guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
-                  restored.play(move) else { return }
+                  restored.play(move) else { return nil }
         }
         if let annotations = saved.pgnAnnotations { restored.restorePGNAnnotations(annotations) }
+        return (saved, restored)
+    }
+
+    private func restoreSavedGame() {
+        guard let (saved, restored) = storage.read(.active, decode: Self.decodeSnapshot)
+            ?? storage.read(.interrupted, decode: Self.decodeSnapshot) else { return }
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -455,20 +470,19 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        guard requestReply == nil else { return }
-        let defaults = UserDefaults.standard
+        guard requestReply == nil, storage.canSave() else { return }
         if isEngineMatchRunning {
             if record.result != nil {
-                if archiveCompletedGame() { defaults.removeObject(forKey: "interruptedMatch.v1") }
+                if archiveCompletedGame() { storage.write(nil, to: .interrupted) }
                 return
             }
             // Prefer a pre-existing game on relaunch. Never auto-launch a match engine.
-            if defaults.data(forKey: "savedCurrentGame") != nil { return }
-        } else {
-            defaults.removeObject(forKey: "interruptedMatch.v1")
+            if storage.contains(.active) { return }
         }
-        if record.result != nil, archiveCompletedGame() {
-            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
+        if record.result != nil {
+            guard archiveCompletedGame() else { return }
+            storage.write(nil, to: .interrupted)
+            storage.write(nil, to: .active)
             return
         }
         let snapshot = SavedGame(
@@ -487,7 +501,8 @@ final class GameModel {
             storageError = "The active game could not be encoded for storage."
             return
         }
-        defaults.set(data, forKey: isEngineMatchRunning ? "interruptedMatch.v1" : "savedCurrentGame")
+        guard storage.write(data, to: isEngineMatchRunning ? .interrupted : .active) else { return }
+        if !isEngineMatchRunning { storage.write(nil, to: .interrupted) }
         if record.result == nil { storageError = nil }
     }
 
@@ -535,7 +550,7 @@ final class GameModel {
             storageError = "Completed game could not be encoded for storage."
             return false
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        guard storage.write(data, to: .library) else { return false }
         archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
         return true
@@ -547,7 +562,7 @@ final class GameModel {
             storageError = "The game library could not be updated."
             return
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        guard storage.write(data, to: .library) else { return }
         archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
     }
@@ -1384,7 +1399,7 @@ final class GameModel {
         matchHeaders = [:]
         humanColor = .white
         engineMatchError = message
-        if restorePriorGame, UserDefaults.standard.data(forKey: "savedCurrentGame") != nil {
+        if restorePriorGame, storage.contains(.active) {
             timeControl = nil
             remaining = [:]
             flaggedColor = nil
