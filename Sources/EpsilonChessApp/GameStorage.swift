@@ -456,7 +456,12 @@ extension GameStorage {
         }
         let legacy = store?.legacy ?? data
         let restored: Data
-        if contains(.currentLibrary) || contains(.library) {
+        if !contains(.currentLibrary), let store, expected[.library] == store.legacy {
+            // After rollback, preserve the exact backup if it already covers
+            // every visible game. A deletion in v2 may have come back in v1.
+            let combined = Self.union(added, games)
+            restored = try combined == added ? data : encodeLibrary(combined)
+        } else if contains(.currentLibrary) || contains(.library) {
             restored = try encodeLibrary(Self.union(games, added))
         } else {
             restored = try store == nil ? encode(added, legacy: legacy) : data
