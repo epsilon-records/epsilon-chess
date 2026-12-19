@@ -9,11 +9,11 @@ import UIKit
 #endif
 
 @MainActor
-private func confirmGameReplacement() -> Bool {
+func confirmGameReplacement() -> Bool {
     #if os(macOS)
     let alert = NSAlert()
     alert.messageText = "Replace the current game?"
-    alert.informativeText = "You will lose the game in progress."
+    alert.informativeText = "You will lose the current game. To keep it, cancel and choose File → Save PGN."
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Replace").hasDestructiveAction = true
     return alert.runModal() == .alertSecondButtonReturn
@@ -97,6 +97,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
+            StorageWarning(storage: model.storage)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -1278,7 +1279,9 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.archivedGames.isEmpty {
+                if model.storage.blocked.contains(.library) {
+                    Text("Library quarantined. Close this window to export the original data.")
+                } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
                         "No completed games yet",
                         systemImage: "books.vertical",
