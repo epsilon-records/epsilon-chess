@@ -99,3 +99,14 @@ This is an expected-score calibration, not an objective measure of human skill.
 Its reliability depends on the selected rating/time-control population, the
 bounded chronological sample, engine version, search depth, and evaluation
 stability. Recalibrate when those change.
+
+## Per-player game review
+
+Game Analysis shows separate White and Black estimates alongside the whole-game
+estimate when the bundled calibration matches the engine and analysis uses
+Epsilon at depth 4. Each side uses the same harmonic mean over its own rated
+moves. The first mover comes from the starting position, including imported
+games where Black moves first. A move requires two adjacent finite evaluations.
+Missing or mate scores leave gaps without shifting the turn order. A player
+with no rated moves is shown as Unrated when the other side has an estimate.
+If neither side can be rated, the percentages are omitted.

@@ -45,6 +45,24 @@ final class AccuracyCalibrationTests: XCTestCase {
         XCTAssertEqual(score, 100)
     }
 
+    func testPlayerAccuracyUsesActualStartingSideAndUnevenMoveCounts() {
+        let scores: [Double?] = [0, 0, 200, -200]
+        for first in PieceColor.allCases {
+            XCTAssertEqual(calibration.playerAccuracy(for: first, startingSide: first, positionEvaluations: scores), 100)
+            XCTAssertEqual(calibration.playerAccuracy(for: first.opposite, startingSide: first, positionEvaluations: scores), 62)
+        }
+    }
+
+    func testPlayerAccuracySkipsGapsWithoutReassigningMoves() {
+        let scores: [Double?] = [0, nil, 0, 200, .infinity, 0, 0]
+        XCTAssertEqual(calibration.playerAccuracy(for: .white, startingSide: .white, positionEvaluations: scores), 62)
+        XCTAssertEqual(calibration.playerAccuracy(for: .black, startingSide: .white, positionEvaluations: scores), 100)
+        XCTAssertNil(calibration.playerAccuracy(for: .black, startingSide: .white, positionEvaluations: [0, 0]))
+        XCTAssertNil(calibration.playerAccuracy(for: .white, startingSide: .white, positionEvaluations: [nil, 0]))
+        let pending = AccuracyCalibration(status: "pending", expectedScoreSlopePerCP: nil)
+        XCTAssertNil(pending.playerAccuracy(for: .white, startingSide: .white, positionEvaluations: [0, 0]))
+    }
+
     func testMissingEvaluationsAreOmitted() {
         let score = calibration.gameAccuracy(positionEvaluations: [0, nil, 100, 100])
         XCTAssertNotNil(score)
