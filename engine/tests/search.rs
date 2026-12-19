@@ -54,3 +54,35 @@ fn repetition_is_scored_as_a_draw() {
     let l = s.best_line(&mut b, 4, |_| {}).unwrap();
     assert!(l.score > -900, "should not just lose the queen's worth: {}", l.score);
 }
+
+#[test]
+fn doubled_passers_need_preparation_in_minor_piece_endings() {
+    // Six-man Syzygy. With Kh3, ...Nd4 and the immediate ...f3 both draw.
+    // Only ...Nb4 wins, and after Bb1 the king must escort the passer.
+    for (fen, black, white) in [
+        ("8/8/2n2k2/5p2/5p2/7K/2B5/8 b - - 0 1", "c6b4", "c3b5"),
+        ("8/8/5k2/5p2/1n3p2/7K/8/1B6 b - - 1 2", "f6g5", "f3g4"),
+    ] {
+        let mirror = Board::from_fen(fen).unwrap().flipped();
+        assert_eq!(best(fen, 8).0, black, "{fen}");
+        assert_eq!(best(&mirror.to_fen(), 8).0, white, "{fen} flipped");
+    }
+}
+
+#[test]
+fn bishop_can_hold_against_doubled_passers() {
+    // All four other legal moves lose according to Syzygy.
+    let fen = "8/8/2n2k2/5p2/5p2/8/2B2K2/8 w - - 0 1";
+    let (mv, _, _) = best(fen, 8);
+    let drawing = ["c2b1", "c2d1", "c2b3", "c2d3", "c2a4", "f2e1", "f2f1", "f2g1", "f2g2"];
+    assert!(drawing.contains(&mv.as_str()), "{mv}");
+}
+
+#[test]
+fn push_immediately_when_a_tempo_decides_the_race() {
+    // Syzygy gives a draw after every king move. Promote with check.
+    let fen = "8/8/6k1/P7/5p2/8/8/K7 b - - 0 1";
+    let mirror = Board::from_fen(fen).unwrap().flipped();
+    assert_eq!(best(fen, 8).0, "f4f3");
+    assert_eq!(best(&mirror.to_fen(), 8).0, "f5f6");
+}

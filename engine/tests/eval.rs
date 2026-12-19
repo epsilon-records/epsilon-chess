@@ -292,3 +292,23 @@ fn preserves_static_evaluation_scores() {
     );
     assert_eq!(w_eval + b_eval, 2 * TEMPO, "flipping side to move without moving pieces keeps whiteTotal constant and adds TEMPO to each side to move");
 }
+
+#[test]
+fn single_file_minor_ending_values_king_support() {
+    let board = Board::from_fen("8/8/2n2k2/5p2/5p2/8/2B2K2/8 w - - 0 1").unwrap();
+    let supported = Board::from_fen("8/8/2n5/5p2/5pk1/8/2B2K2/8 w - - 0 1").unwrap();
+    let d = detailed_breakdown(&board);
+    assert_eq!(d.summary.scale, 32);
+    assert!(d.summary.total < 0);
+    assert_flipped_terms_match(&d, &detailed_breakdown(&board.flipped()));
+    assert!(detailed_breakdown(&supported).passed_pawns[BLACK].1 > d.passed_pawns[BLACK].1);
+
+    // A second file, opposing pawn or extra piece changes the material class.
+    for fen in [
+        "8/8/2n2k2/4p3/5p2/8/2B2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/P1B2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/2B2K2/r7 w - - 0 1",
+    ] {
+        assert_eq!(breakdown(&Board::from_fen(fen).unwrap()).scale, 64, "{fen}");
+    }
+}
