@@ -410,7 +410,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 }
 #endif
 
-private extension SceneKitBoardRepresentable {
+extension SceneKitBoardRepresentable {
 
     static func updateOverlays(
         root: SCNNode,
@@ -595,6 +595,9 @@ private extension SceneKitBoardRepresentable {
         camera.look(at: SCNVector3(0, 0, 0))
     }
 
+}
+
+private extension SceneKitBoardRepresentable {
     static func updateBoard(root: SCNNode, theme: BoardTheme) {
         let colors = boardColors(theme)
         for row in 0..<8 {

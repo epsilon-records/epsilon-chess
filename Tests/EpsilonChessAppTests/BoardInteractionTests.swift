@@ -36,7 +36,7 @@ final class BoardInteractionTests: XCTestCase {
     func test3DCameraAndProjectedSquarePicking() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "SceneKit needs Metal")
         let view = SCNView(frame: NSRect(x: 0, y: 0, width: 512, height: 512))
-        let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
+        let scene = SceneKitBoardRepresentable.Coordinator().scene
         let root = scene.rootNode
         SceneKitBoardRepresentable.updateCamera(root: root, perspective: .cinematic)
         let camera = try XCTUnwrap(root.childNode(withName: "board_camera", recursively: false))

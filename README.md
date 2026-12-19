@@ -33,13 +33,13 @@ activates the existing window to protect the game in progress.
 
 ## Game controls
 
+- **Board perspective** Choose Classic 2D (default) or 3D from View → Board Perspective. Drag to orbit and scroll or pinch to zoom in 3D. Both previous 3D selections reopen with the Cinematic camera.
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Analysis board** In Game Analysis on Mac the board is read-only. Click it or press Tab to focus it, use the arrow keys to inspect squares and press **[** or **]** to step through moves. VoiceOver can read all 64 squares and use the Previous ply and Next ply actions. Escape closes the analysis.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
 - **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
 - **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **C** to clear position annotations. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
-- **Board perspective** Choose Classic 2D (default) or 3D from View → Board Perspective. Drag to orbit and scroll or pinch to zoom in 3D. Both previous 3D selections reopen with the Cinematic camera.
 - **Move animation** The board animates committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
