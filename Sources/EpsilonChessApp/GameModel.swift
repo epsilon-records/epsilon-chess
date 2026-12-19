@@ -55,6 +55,43 @@ struct MoveAnalysis: Identifiable, Sendable {
     let pawnLoss: Double?
     let lesson: String?
     var id: Int { ply }
+
+    static func rows(game: GameRecord, decisions: [Decision?], sensitivity: AnalysisSensitivity) -> [MoveAnalysis] {
+        guard decisions.count == game.moves.count + 1 else { return [] }
+        let thresholds = sensitivity.thresholds
+        return game.moves.indices.map { index in
+            let choice = decisions[index]
+            let loss: Double?
+            let classification: String
+            if let before = numericEvaluation(choice?.evaluation),
+               let after = numericEvaluation(decisions[index + 1]?.evaluation) {
+                // The next score is opponent-relative. Compare at centipawn precision
+                // so e.g. 0.7 - 0.1 lands exactly on the standard mistake boundary.
+                // Searching one ply deeper can change the score even for the top pick.
+                let playedBest = choice?.move.uci == game.moves[index].uci
+                let drop = playedBest ? 0 : max(0, (before * 100).rounded() + (after * 100).rounded()) / 100
+                loss = drop
+                if drop >= thresholds.blunder { classification = "Blunder" }
+                else if drop >= thresholds.mistake { classification = "Mistake" }
+                else if drop >= thresholds.inaccuracy { classification = "Inaccuracy" }
+                else { classification = "Best" }
+            } else {
+                loss = nil
+                classification = "Unrated"
+            }
+            return MoveAnalysis(ply: index + 1, san: game.sanMoves[index], evaluation: choice?.evaluation,
+                                bestMove: choice?.san, classification: classification, pawnLoss: loss,
+                                lesson: choice?.notes.first(where: { $0.decisive })?.text)
+        }
+    }
+
+    static func numericEvaluation(_ text: String?) -> Double? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.localizedCaseInsensitiveContains("mate") else { return nil }
+        guard let value = Double(trimmed), value.isFinite else { return nil }
+        return value
+    }
 }
 
 @MainActor
@@ -1522,7 +1559,6 @@ final class GameModel {
         let runID = analysisRunID + 1
         analysisRunID = runID
         let source = record
-        let sans = source.sanMoves
         let sourceMoves = source.moves.map(\.uci)
         let positions = (0...source.moves.count).compactMap { source.position(atPly: $0) }
         guard positions.count == source.moves.count + 1 else {
@@ -1538,9 +1574,7 @@ final class GameModel {
         let analysisEngineChoice = settings.engineChoice
         let procedure = AppChessEngine(limits: .fixed(depth: depth), choice: analysisEngineChoice, executablePath: settings.externalEnginePath, multiPV: settings.multiPVLines)
         Task {
-            var evaluations: [String?] = []
-            var bestMoves: [String?] = []
-            var bestLessons: [String?] = []
+            var decisions: [Decision?] = []
             for (index, position) in positions.enumerated() {
                 guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
                 let decision = await Task.detached(priority: .userInitiated) {
@@ -1551,32 +1585,19 @@ final class GameModel {
                     self.isAnalyzing = false
                     return
                 }
-                evaluations.append(decision?.evaluation)
-                bestMoves.append(decision?.san)
-                bestLessons.append(decision?.notes.first(where: { $0.decisive })?.text)
+                decisions.append(decision)
                 self.analysisProgress = index + 1
             }
             guard self.analysisRunID == runID, self.gameID == sourceGameID, self.record.moves.map(\.uci) == sourceMoves else { return }
+            let evaluations = decisions.map { $0?.evaluation }
             self.evaluationGraph = evaluations.enumerated().compactMap { ply, value in
-                guard let score = Self.numericEvaluation(value) else { return nil }
+                guard let score = MoveAnalysis.numericEvaluation(value) else { return nil }
                 // Engine scores are side-to-move relative. Normalize every point to White's view.
                 return EvaluationPoint(ply: ply, whiteScore: positions[ply].sideToMove == .white ? score : -score)
             }
-            let thresholds = self.settings.analysisSensitivity.thresholds
-            self.moveAnalysis = sans.indices.map { ply in
-                let before = Self.numericEvaluation(evaluations[ply])
-                let after = Self.numericEvaluation(evaluations[ply + 1]).map { -$0 }
-                let loss = before.flatMap { expected in after.map { max(0, expected - $0) } }
-                let classification: String
-                if let loss {
-                    classification = loss < thresholds.inaccuracy ? "Best" : (loss < thresholds.mistake ? "Inaccuracy" : (loss < thresholds.blunder ? "Mistake" : "Blunder"))
-                } else {
-                    classification = "Unrated"
-                }
-                return MoveAnalysis(ply: ply + 1, san: sans[ply], evaluation: evaluations[ply],
-                                    bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
-            }
-            let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
+            self.moveAnalysis = MoveAnalysis.rows(game: source, decisions: decisions,
+                                                  sensitivity: self.settings.analysisSensitivity)
+            let centipawnEvaluations = evaluations.map { MoveAnalysis.numericEvaluation($0).map { $0 * 100 } }
             if analysisEngineChoice == .epsilon, depth == 4, let calibration = AccuracyCalibration.current {
                 self.estimatedAccuracy = calibration.gameAccuracy(positionEvaluations: centipawnEvaluations)
                 for side in PieceColor.allCases {
@@ -1598,14 +1619,6 @@ final class GameModel {
         analysisProgress = 0
         analysisTotal = 0
         analysisError = nil
-    }
-
-    private static func numericEvaluation(_ text: String?) -> Double? {
-        guard let text else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.localizedCaseInsensitiveContains("mate") else { return nil }
-        guard let value = Double(trimmed), value.isFinite else { return nil }
-        return value
     }
 
     var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }
