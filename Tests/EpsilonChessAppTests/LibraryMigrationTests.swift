@@ -40,13 +40,17 @@ final class LibraryMigrationTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "archivedGames.v2"))
         XCTAssertEqual(GameStorage(defaults).loadLibrary().count, 402)
         try GameStorage(defaults).restoreLibrary(from: url)
-        XCTAssertThrowsError(try GameStorage(defaults).restoreLibrary(from: url))
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), backup)
+        // Restoring over an existing library only adds missing games.
+        try GameStorage(defaults).restoreLibrary(from: url)
         XCTAssertEqual(GameStorage(defaults).loadLibrary().count, 405)
+        let merged = try XCTUnwrap(defaults.data(forKey: "archivedGames.v2"))
         defaults.set(Data("[]".utf8), forKey: "archivedGames.v1")
         let conflict = GameModel(competitive: false, defaults: defaults)
-        XCTAssertTrue(conflict.storage.blocked.contains(.currentLibrary))
+        XCTAssertTrue(conflict.storage.legacyChanged)
+        XCTAssertEqual(conflict.archivedGames.count, 405)
         conflict.deleteArchivedGame(id: "legacy-0")
-        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), backup)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), merged)
     }
 
     @MainActor

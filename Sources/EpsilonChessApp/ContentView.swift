@@ -97,7 +97,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
-            StorageWarning(storage: model.storage)
+            StorageWarning(model: model)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -1232,7 +1232,7 @@ struct GameLibraryView: View {
     private func restoreLibrary() {
         let panel = NSOpenPanel()
         panel.prompt = "Restore Library"
-        panel.message = "Choose a v2 backup for this unchanged legacy library. Relaunch after restoring."
+        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Relaunch after restoring."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try model.storage.restoreLibrary(from: url)
@@ -1281,7 +1281,7 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.storage.blocked.contains(.library) || model.storage.blocked.contains(.currentLibrary) {
+                if model.storage.isLibraryUnavailable {
                     Text("Library quarantined. Close this window to export the original data.")
                 } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
@@ -1332,13 +1332,12 @@ struct GameLibraryView: View {
             .navigationTitle("Game Library")
             #if os(macOS)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
                     if model.storage.contains(.currentLibrary) {
                         Button("Back Up Library…") { backupLibrary() }
-                    } else {
-                        Button("Restore Library…") { restoreLibrary() }
-                            .disabled(model.storage.needsRestart || !model.storage.blocked.isEmpty)
                     }
+                    Button("Restore Library…") { restoreLibrary() }
+                        .disabled(!model.storage.acceptsRestore)
                 }
             }
             #endif

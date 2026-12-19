@@ -3,23 +3,38 @@ import SwiftUI
 import AppKit
 
 struct StorageWarning: View {
-    let storage: GameStorage
+    let model: GameModel
+    private var storage: GameStorage { model.storage }
 
     var body: some View {
-        if let error = storage.recoveryError {
-            Text("Game saving paused. Recovery file error: " + error + " Export current play as PGN and reopen the app to retry.")
-        } else if !storage.blocked.isEmpty || storage.needsRestart {
-            HStack {
-                Label("Game saving paused", systemImage: "exclamationmark.triangle")
+        if let warning = storage.warning {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(warning.message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
-                Text(storage.blocked.isEmpty
-                     ? "Storage changed. Current play is not being saved. Save it as PGN and reopen the app."
-                     : "Unreadable or unsupported data preserved. Current play is not being saved. Export before resetting.")
-                if storage.blocked == [.recovery], !storage.needsRestart {
-                    Button("Use recovery file…") { useRecovery() }
+                if let location = warning.recoveryLocation {
+                    Text(location.path).font(.caption).textSelection(.enabled)
                 }
-                ForEach(GameStorage.Slot.allCases, id: \.self) { slot in
-                    if storage.blocked.contains(slot) {
+                HStack {
+                    if let location = warning.recoveryLocation {
+                        Button("Show in Finder") {
+                            // Select the closest item that exists.
+                            var url = location
+                            while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+                                url.deleteLastPathComponent()
+                            }
+                            NSWorkspace.shared.activateFileViewerSelecting([url])
+                        }
+                    }
+                    if warning.canContinueWithoutRecovery {
+                        Button("Save Without Recovery File…") { continueWithoutRecovery() }
+                    }
+                    if warning.canRestoreRecovery {
+                        Button("Use Recovery File…") { useRecovery() }
+                    }
+                    if warning.canCombine {
+                        Button("Combine Libraries…") { combine() }
+                    }
+                    ForEach(warning.exports, id: \.self) { slot in
                         Button("Export \(slot.rawValue)…") { recover(slot) }
                     }
                 }
@@ -27,20 +42,50 @@ struct StorageWarning: View {
         }
     }
 
-    private func useRecovery() {
+    private func confirm(_ title: String, _ details: String, action: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Restore the library from the recovery file?"
-        alert.informativeText = "This file may contain an interrupted save. If a current library exists you must export it before replacing it. Reopen the app after restoring."
+        alert.messageText = title
+        alert.informativeText = details
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Restore")
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        alert.addButton(withTitle: action)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func exportLibrary(named name: String) throws -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(name)-\(UUID().uuidString).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        try storage.export(.currentLibrary, to: url)
+        return url
+    }
+
+    private func continueWithoutRecovery() {
+        guard confirm("Save without the recovery file?",
+                      "Games are saved in preferences only, until you reopen the app. The item at the recovery location is not changed. Fix or move it to use the recovery file again.",
+                      action: "Save Without It") else { return }
+        model.continueWithoutRecovery()
+    }
+
+    private func combine() {
+        guard confirm("Combine both libraries?",
+                      "An older app version changed its own library. First export the current library. Then every game from both is kept, including games you deleted from only one of them. The older library itself is not changed. Reopen the app afterwards.",
+                      action: "Export and Combine") else { return }
+        do {
+            guard let url = try exportLibrary(named: "Before-combining") else { return }
+            try storage.combineLibraries(afterExportTo: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func useRecovery() {
+        guard confirm("Restore the library from the recovery file?",
+                      "This file may contain an interrupted save. If a current library exists you must export it before replacing it. Reopen the app after restoring.",
+                      action: "Restore") else { return }
         do {
             var backup: URL?
-            if storage.contains(.currentLibrary) {
-                let panel = NSSavePanel()
-                panel.nameFieldStringValue = "Before-recovery-\(UUID().uuidString).json"
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                try storage.export(.currentLibrary, to: url)
+            if storage.isStored(.currentLibrary) {
+                guard let url = try exportLibrary(named: "Before-recovery") else { return }
                 backup = url
             }
             try storage.recoverLibrary(afterExportTo: backup)
@@ -57,10 +102,7 @@ struct StorageWarning: View {
             try storage.export(slot, to: url)
             let alert = NSAlert()
             alert.messageText = "Verified copy of \(slot.rawValue) saved."
-            alert.informativeText = "Keep the original to retry with a compatible app, or remove this entire slot and relaunch to start it empty. Keep the exported backup."
-            if slot == .recovery {
-                alert.informativeText = "This recovery file differs from the library. Reset removes the recovery file and keeps the library in preferences. Keep the export to restore it later. Relaunch after resetting."
-            }
+            alert.informativeText = storage.resetEffect(slot)
             alert.addButton(withTitle: "Keep original")
             alert.addButton(withTitle: "Reset \(slot.rawValue)").hasDestructiveAction = true
             if alert.runModal() == .alertSecondButtonReturn {

@@ -92,10 +92,11 @@ final class LibraryRecoveryTests: XCTestCase {
 
         let other = Data("[]".utf8)
         defaults.set(other, forKey: "archivedGames.v1")
-        XCTAssertThrowsError(try open(defaults).0.recoverLibrary(afterExportTo: nil))
+        try open(defaults).0.recoverLibrary(afterExportTo: nil)
         XCTAssertEqual(defaults.data(forKey: "archivedGames.v1"), other)
-        XCTAssertNil(defaults.object(forKey: "archivedGames.v2"))
-        defaults.removeObject(forKey: "archivedGames.v1")
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), saved)
+        XCTAssertTrue(open(defaults).0.legacyChanged)
+        defaults.removePersistentDomain(forName: suite)
 
         let (empty, none) = open(defaults)
         XCTAssertTrue(none.isEmpty)

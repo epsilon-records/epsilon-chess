@@ -104,6 +104,8 @@ final class GameModel {
     }
     private var eventID = UUID()
     private var matchHeaders: [String: String] = [:]
+    /// The import already had its result, so importing it again is the same event.
+    private var importedFinished = false
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
     private var explorerPrefixMoves: [String] = []
@@ -465,6 +467,11 @@ final class GameModel {
         isCurrentGameSaved = saveGame()
     }
 
+    func continueWithoutRecovery() {
+        storage.continueWithoutRecovery()
+        if !isCurrentGameSaved { persistGame() }
+    }
+
     private func saveGame() -> Bool {
         guard storage.canSave() else { return false }
         if isEngineMatchRunning {
@@ -518,16 +525,17 @@ final class GameModel {
             guard !entries.contains(where: { $0.id == archiveID }) else { return true }
         } else {
             // Keep the legacy kind in component three for historical replay.
-            // New local games have distinct IDs even on the same day. Completed
-            // imports use canonical PGN including source headers and annotations.
+            // Games finished here have distinct IDs even on the same day, also
+            // when continued from an import. Imports that were already complete
+            // use canonical PGN including source headers and annotations.
             identity.append(result.winner?.name ?? "Draw")
-            if matchHeaders.isEmpty {
+            if matchHeaders.isEmpty || !importedFinished {
                 identity.append(eventID.uuidString)
                 archiveID = identity.joined(separator: "|")
                 guard !entries.contains(where: { $0.id == archiveID }) else { return true }
             } else {
                 guard !entries.contains(where: { $0.pgn == pgn }) else { return true }
-                archiveID = identity.joined(separator: "|") + "|variant:" + UUID().uuidString
+                archiveID = identity.joined(separator: "|") + ArchivedGame.variantMarker + UUID().uuidString
             }
         }
         let entry = ArchivedGame(
@@ -570,7 +578,9 @@ final class GameModel {
                 entry.result.contains("time ran out")
             legacyKind = timeout ? "timeForfeit" : nil
         } else {
-            legacyKind = entry.id.split(separator: "|").last.map(String.init)
+            // A suffix added while combining libraries is not part of the original ID.
+            legacyKind = entry.id.components(separatedBy: ArchivedGame.variantMarker)[0]
+                .split(separator: "|").last.map(String.init)
         }
         guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
                                                             result: entry.result, adjudication: legacyKind) else {
@@ -1301,6 +1311,7 @@ final class GameModel {
         } else if record.result?.kind == "timeoutWithInsufficientMaterial" {
             flaggedColor = record.current.sideToMove
         }
+        importedFinished = record.result != nil
         reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false

@@ -7,19 +7,40 @@ count limit.
 
 | Copy | Location | Written |
 | --- | --- | --- |
-| Legacy library | Preferences key `archivedGames.v1` | Never changed after migration |
+| Legacy library | Preferences key `archivedGames.v1` | Never changed after migration, only put back if missing |
 | Current library | Preferences key `archivedGames.v2` | Every archive or delete |
 | Recovery file | `~/Library/Application Support/Epsilon Chess/library-recovery.json` | Before every `archivedGames.v2` write |
 
 The recovery file is replaced atomically and read back before preferences
 change. If the app stops between the two writes, the next launch finds that they
-differ, keeps both and pauses saving. **Use recovery file…** restores the file,
+differ, keeps both and pauses saving. **Use Recovery File…** restores the file,
 after exporting any current library. **Export** then **Reset** keeps the version
 in preferences. If preferences were lost entirely, recovery also restores the
 legacy bytes. It never replaces a legacy library that differs.
 
-Reset and rollback need a verified export first. The recovery file itself is
-refused as an export destination.
+Reset, rollback and combining need a verified export first. The recovery file
+itself is refused as an export destination.
+
+If the recovery file cannot be read or written, the banner shows its location.
+Fix the location and reopen the app, or choose **Save Without Recovery File…** to
+save in preferences only until the app is reopened. The item is left unchanged.
+
+## Restoring a backup
+
+**Restore Library…** accepts a backup from **Back Up Library…** or an exported
+legacy list, also on another Mac. Games already in the library stay, so restoring
+only adds games. A game you deleted returns if the backup contains it.
+
+## Using an older app version after migration
+
+Older versions read and write only the legacy library. If one changes it, the
+next launch of a current version shows the current library, pauses saving and
+offers **Combine Libraries…**. Combining first exports the current library, then
+keeps every game from both. Games that share an ID but differ are both kept.
+Games deleted from only one library return. The legacy library is not changed.
+
+A damaged legacy copy pauses saving but does not hide the current library. Export
+and reset that copy to resume.
 
 ## Cost and limits
 
