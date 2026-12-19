@@ -131,11 +131,11 @@ final class Commentary {
         let frequency = defaults.string(forKey: "commentaryFrequency").flatMap(CommentaryFrequency.init)
             ?? .balanced
         guard frequency != .highlights || script.priority >= 3 else { return }
-        if let current {
-            guard script.priority >= 3 || ply - current.ply >= frequency.spacing else { return }
+        guard last == 0 || ply - last >= frequency.spacing || script.priority >= 4 else { return }
+        if current != nil {
             if let waiting, (waiting.script.priority, waiting.ply) >= (script.priority, ply) { return }
             waiting = Line(ply: ply, script: script)
-        } else if last == 0 || ply - last >= frequency.spacing || script.priority >= 4 {
+        } else {
             deliver(Line(ply: ply, script: script))
         }
     }
@@ -145,6 +145,7 @@ final class Commentary {
         voice = nil
         pending = nil
         current = nil
+        if cloud != nil { status = modeLabel }
         if let waiting {
             self.waiting = nil
             deliver(waiting)
@@ -165,15 +166,20 @@ final class Commentary {
             speak(voice, line.script)
             return
         }
+        let session = generation
         status = "Preparing voice…"
         pending = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(350))
+                guard let latest = self?.latest, latest - line.ply <= 2, self?.generation == session else {
+                    self?.finish(line.id)
+                    return
+                }
                 let (text, audio) = try await cloud.render(line.script)
                 try Task.checkCancellation()
                 guard let self else { return }
                 self.status = self.modeLabel
-                guard self.latest - line.ply <= 2 else { self.finish(line.id); return }
+                guard self.latest - line.ply <= 2, self.generation == session else { self.finish(line.id); return }
                 try voice.play(audio)
                 self.caption = text
             } catch {

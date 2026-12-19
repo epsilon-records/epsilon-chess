@@ -206,6 +206,7 @@ final class EngineMatchTests: XCTestCase {
     @MainActor
     func testSameExecutableCompletesWithoutLessons() async throws {
         try await withMatch(samePath: true) { model in
+            XCTAssertTrue(model.permitsCommentary)
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             let report = try XCTUnwrap(model.latestEngineMatchReport)
             XCTAssertEqual(report.games.count, 2)

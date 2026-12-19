@@ -10,7 +10,10 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     init(done: @escaping @MainActor () -> Void) { self.done = done }
 
     static let voice = AVSpeechSynthesisVoice.speechVoices()
-        .filter { $0.language.hasPrefix("en-") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+        .filter {
+            $0.language.hasPrefix("en-") && !$0.voiceTraits.contains(.isNoveltyVoice)
+                && !$0.voiceTraits.contains(.isPersonalVoice)
+        }
         .max { ($0.quality.rawValue, $0.language == "en-US" ? 1 : 0)
              < ($1.quality.rawValue, $1.language == "en-US" ? 1 : 0) }
         ?? AVSpeechSynthesisVoice(language: "en-US")
