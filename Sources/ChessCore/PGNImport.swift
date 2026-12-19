@@ -139,6 +139,9 @@ public enum PGNImporter {
             case "resignation":
                 guard let winner else { throw PGNImportError.invalidHeader("Result") }
                 game.resign(winner.opposite)
+            case "resignationWithInsufficientMaterial":
+                // A draw token has no winner. Resignation can happen off turn.
+                game.resign(game.current.hasMatingMaterial(.white) ? .white : .black)
             case "drawAgreed": game.agreeDraw()
             case "timeForfeit", "timeoutWithInsufficientMaterial":
                 game.flagFell(winner?.opposite ?? game.current.sideToMove)

@@ -14,6 +14,7 @@ pub enum GameResult {
     SeventyFiveMoveRule,
     InsufficientMaterial,
     Resignation { winner: usize },
+    ResignationWithInsufficientMaterial,
     DrawAgreed,
     TimeForfeit { winner: usize },
     /// A flag fell, but the other side cannot checkmate.
@@ -33,6 +34,7 @@ impl GameResult {
             GameResult::SeventyFiveMoveRule => "seventyFiveMoveRule",
             GameResult::InsufficientMaterial => "insufficientMaterial",
             GameResult::Resignation { .. } => "resignation",
+            GameResult::ResignationWithInsufficientMaterial => "resignationWithInsufficientMaterial",
             GameResult::DrawAgreed => "drawAgreed",
             GameResult::TimeForfeit { .. } => "timeForfeit",
             GameResult::TimeoutWithInsufficientMaterial => "timeoutWithInsufficientMaterial",
@@ -60,6 +62,7 @@ impl GameResult {
             GameResult::Resignation { winner } => {
                 format!("{} resigns. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
             }
+            GameResult::ResignationWithInsufficientMaterial => "Draw after resignation. The opponent cannot checkmate.".into(),
             GameResult::DrawAgreed => "Draw by agreement.".into(),
             GameResult::Recorded { winner: Some(side) } => format!("{} wins.", COLOR_NAMES[side]),
             GameResult::Recorded { winner: None } => "Draw.".into(),
@@ -137,7 +140,11 @@ impl Game {
 
     pub fn resign(&mut self, color: usize) {
         if self.result().is_none() {
-            self.adjudication = Some(GameResult::Resignation { winner: 1 - color });
+            self.adjudication = Some(if self.current().has_mating_material(1 - color) {
+                GameResult::Resignation { winner: 1 - color }
+            } else {
+                GameResult::ResignationWithInsufficientMaterial
+            });
         }
     }
 

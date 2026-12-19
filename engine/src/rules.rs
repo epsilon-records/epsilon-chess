@@ -259,14 +259,28 @@ impl Board {
         false
     }
 
-    /// Whether `color` could ever mate: anything beyond a lone king or king and one minor piece.
+    /// Material test for resignation and flag fall, allowing cooperative play.
+    /// This does not resolve forced continuations or locked positions.
     pub fn has_mating_material(&self, color: usize) -> bool {
-        let base = color * 6;
-        let count: u32 = (PAWN..KING).map(|k| self.pieces[base + k].count_ones()).sum();
-        if count == 0 {
+        let own = &self.pieces[color * 6..];
+        let other = &self.pieces[(1 - color) * 6..];
+        if own[PAWN] | own[ROOK] | own[QUEEN] != 0 {
+            return true;
+        }
+        if own[KNIGHT] != 0 {
+            // A lone knight can use an enemy blocker, except a queen
+            // which can always take the checking knight in such a net.
+            return own[KNIGHT].count_ones() > 1 || own[BISHOP] != 0
+                || other[PAWN] | other[KNIGHT] | other[BISHOP] | other[ROOK] != 0;
+        }
+        if own[BISHOP] == 0 {
             return false;
         }
-        !(count == 1 && (self.pieces[base + KNIGHT] | self.pieces[base + BISHOP]) != 0)
+        // Bishops confined to one complex need an opposite-color bishop
+        // or a pawn/knight to obstruct the defending king.
+        const LIGHT: u64 = 0x55AA_55AA_55AA_55AA;
+        let bishops = own[BISHOP] | other[BISHOP];
+        other[PAWN] | other[KNIGHT] != 0 || (bishops & LIGHT != 0 && bishops & !LIGHT != 0)
     }
 
     /// The position for repetition purposes: pieces, side, castling, and en passant only when
