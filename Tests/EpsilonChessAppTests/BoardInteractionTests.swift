@@ -401,6 +401,25 @@ final class BoardInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testControlClickMenuIgnoresSelectionAfterReply() async throws {
+        try withBoard {
+            let model = GameModel(competitive: true, record: GameRecord(), human: .black) { _ in }
+            let input = BoardMouseInput()
+            var target = BoardAnnotationTarget(model: model) { _ in }
+            target.actions = { square in
+                [[BoardMenuAction(title: "Highlight") { model.toggleAnnotationSquare(square) }]]
+            }
+            input.target = target
+            let menu = try XCTUnwrap(input.menu(at: Sq.parse("e4"), control: true))
+            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            input.target = BoardAnnotationTarget(model: model) { _ in }
+            menu.performActionForItem(at: 0)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+        }
+    }
+
+    @MainActor
     func testControlClickMenuLeavesOtherButtonsAlone() async {
         withBoard {
             let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }

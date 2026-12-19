@@ -80,7 +80,7 @@ struct BoardAnnotationGesture {
 #if os(macOS)
 /// Annotation commands that need no square, shared by every way to reach them.
 enum AnnotationCommand: CaseIterable {
-    case undo, clearArrows, clearHighlights, clearMarks, clearAll
+    case undo, clearArrows, clearHighlights, clearMarks
 
     var title: String {
         switch self {
@@ -88,24 +88,21 @@ enum AnnotationCommand: CaseIterable {
         case .clearArrows: return "Clear Arrows"
         case .clearHighlights: return "Clear Highlights"
         case .clearMarks: return "Clear Arrows and Highlights"
-        case .clearAll: return "Clear Marks and Note"
         }
     }
 
-    /// The key to press while the board is focused. Deleting a note takes an explicit choice.
-    var key: String? {
+    /// The key to press while the board is focused.
+    var key: String {
         switch self {
         case .undo: return "u"
         case .clearArrows: return "A"
         case .clearHighlights: return "H"
         case .clearMarks: return "c"
-        case .clearAll: return nil
         }
     }
 
-    var help: String {
-        guard let key else { return title }
-        return "\(title) (\(key == key.lowercased() ? key.uppercased() : "Shift-\(key)"))"
+    var keyHint: String {
+        key == key.lowercased() ? key.uppercased() : "Shift-\(key)"
     }
 
     @MainActor
@@ -116,7 +113,6 @@ enum AnnotationCommand: CaseIterable {
         case .clearArrows: return !model.annotationArrows.isEmpty
         case .clearHighlights: return !model.annotationSquares.isEmpty
         case .clearMarks: return !model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty
-        case .clearAll: return !model.annotationNote.isEmpty
         }
     }
 
@@ -128,7 +124,6 @@ enum AnnotationCommand: CaseIterable {
         case .clearArrows: model.clearAnnotationArrows()
         case .clearHighlights: model.clearAnnotationSquares()
         case .clearMarks: model.clearPositionAnnotations()
-        case .clearAll: model.clearPositionAnnotations(includingNote: true)
         }
     }
 }
@@ -238,7 +233,7 @@ final class BoardMouseInput: NSObject {
     /// Control-click opens the board menu. Ordinary clicks and the secondary button are unaffected.
     func menu(at hit: Int?, control: Bool) -> NSMenu? {
         guard control, gesture == nil, let hit, let target, target.isCurrent else { return nil }
-        return target.actions(hit).map(BoardMenuAction.menu)
+        return target.guardedActions(at: hit).map(BoardMenuAction.menu)
     }
 
     /// Consume only gestures that started on this board.
@@ -319,6 +314,19 @@ struct BoardAnnotationTarget {
     let preview: (BoardAnnotationArrow?) -> Void
     #if os(macOS)
     var actions: (Int) -> [[BoardMenuAction]]? = { _ in nil }
+
+    // AppKit can keep a menu open while the engine replies. Check the original
+    // target at invocation for Control-click, the menu bar and VoiceOver alike.
+    func guardedActions(at square: Int) -> [[BoardMenuAction]]? {
+        actions(square)?.map { group in
+            group.map { action in
+                BoardMenuAction(title: action.title, isEnabled: action.isEnabled) {
+                    guard self.isCurrent else { return }
+                    action.perform()
+                }
+            }
+        }
+    }
     #endif
 
     init(model: GameModel, preview: @escaping (BoardAnnotationArrow?) -> Void) {

@@ -136,6 +136,13 @@ func checkAnnotations(flat: Bool) {
         _ = wait("context highlight") { liveSquare("h5").hasSuffix(", highlighted") ? true : nil }
         choose("Undo Annotation", at: "a4")
         _ = wait("context undo") { liveSquare("h5").hasSuffix(", empty") ? true : nil }
+    } else {
+        // Central accessibility cells fall on the projected board, though the
+        // exact square differs. Exercise position-wide commands in the 3D menu.
+        choose("Clear Arrows", at: "e4")
+        marks(false, true, "3D context clear")
+        choose("Undo Annotation", at: "e4")
+        marks(true, true, "3D context undo")
     }
     menu("Game", "Annotate", "Clear Arrows"); marks(false, true, "arrows cleared from the menu bar")
     menu("Game", "Annotate", "Undo Annotation"); marks(true, true, "arrows restored from the menu bar")

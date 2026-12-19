@@ -114,6 +114,8 @@ struct BoardView: View {
                     if tool.arrowStart != nil {
                         Text(markupHint).font(.caption).foregroundStyle(.secondary)
                     }
+                } else if let start = tool.arrowStart {
+                    Text("Arrow from \(Sq.name(start))").font(.caption).foregroundStyle(.secondary)
                 } else if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
                     Spacer(minLength: 0)
                     Text(markupHint)
@@ -417,13 +419,13 @@ struct BoardView: View {
             if let square { keyboardSquare = square }
         }
         .accessibilityActions {
-            if annotationTarget != nil {
-                ForEach(menuActions(at: spokenSquare ?? keyboardSquare).joined().filter(\.isEnabled)) { action in
+            if let actions = annotationTarget?.guardedActions(at: spokenSquare ?? keyboardSquare) {
+                ForEach(actions.joined().filter(\.isEnabled)) { action in
                     Button(action.title) { action.perform() }
                 }
             }
         }
-        .focusedSceneValue(\.boardActions, annotationTarget == nil ? nil : menuActions(at: keyboardSquare))
+        .focusedSceneValue(\.boardActions, annotationTarget?.guardedActions(at: keyboardSquare))
         #endif
         .onKeyPress(.escape) {
             if tool != .move { tool = .move; return .handled }
