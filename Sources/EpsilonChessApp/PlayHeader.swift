@@ -87,6 +87,20 @@ struct HistoryRows {
         return quality.map { move + ", " + $0.explanation } ?? move
     }
 
+    static let plyDefinition = "A ply is one move by one player."
+
+    func reviewTitle(ply: Int, firstMove: Int) -> String {
+        guard ply > 0 else { return "Starting position" }
+        let index = ply - 1 + offset
+        let side: PieceColor = index.isMultiple(of: 2) ? .white : .black
+        return "\(side.name)’s move \(firstMove + index / 2)"
+    }
+
+    static func progressLabel(ply: Int, count: Int) -> String {
+        let progress = ply == 0 ? "Starting position" : "Historical position"
+        return "\(progress), \(ply) of \(count) \(count == 1 ? "ply" : "plies"). \(plyDefinition)"
+    }
+
     private var offset: Int { blackStarts ? 1 : 0 }
     var rows: Int { count == 0 ? 0 : (count + offset + 3) / 4 }
     func row(for ply: Int) -> Int { max(0, ply - 1 + offset) / 4 }

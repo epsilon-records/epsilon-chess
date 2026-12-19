@@ -4,6 +4,26 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class PlayHeaderTests: XCTestCase {
+    @MainActor
+    func testReviewNamesTheMoveJustPlayedAndKeepsProgressSeparate() async throws {
+        let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game
+        let model = GameModel(competitive: false, record: game)
+        for (ply, expected) in [(0, "Starting position"), (1, "White’s move 1"), (2, "Black’s move 1")] {
+            model.reviewMove(ply)
+            XCTAssertEqual(model.status, expected)
+        }
+        XCTAssertEqual(HistoryRows.progressLabel(ply: 0, count: 1),
+                       "Starting position, 0 of 1 ply. A ply is one move by one player.")
+        XCTAssertEqual(HistoryRows.progressLabel(ply: 47, count: 48),
+                       "Historical position, 47 of 48 plies. A ply is one move by one player.")
+    }
+
+    func testReviewUsesTheScoresheetNumberEvenWhenBlackStarts() {
+        let history = HistoryRows(count: 48, blackStarts: true)
+        XCTAssertEqual(history.reviewTitle(ply: 1, firstMove: 24), "Black’s move 24")
+        XCTAssertEqual(history.reviewTitle(ply: 2, firstMove: 24), "White’s move 25")
+    }
+
     func testSameNotationIsDistinguishableWhenNavigatingByVoiceOver() {
         XCTAssertEqual(HistoryRows.spokenMove(number: 3, side: .white, san: "Nxe5", quality: nil),
                        "Move 3, White, Nxe5")

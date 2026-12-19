@@ -37,6 +37,11 @@ enum HistoryCapture {
         }
         window.sendEvent(event)
         precondition(model.reviewPly == 47, "Focused history did not handle left arrow")
+        precondition(model.status == "White’s move 24")
+        if window.frame.width > 960 {
+            window.sendEvent(event)
+            precondition(model.reviewPly == 46 && model.status == "Black’s move 23")
+        }
         precondition(model.clockRunning(.white) && (model.timeLeft(.white) ?? 10) < 10)
     }
 }

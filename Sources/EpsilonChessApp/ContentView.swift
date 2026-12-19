@@ -1166,7 +1166,8 @@ struct MoveList: View {
                 Spacer()
                 Text("\(sanMoves.count) \(sanMoves.count == 1 ? "move" : "moves")")
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .help("Each move here counts one side’s turn, also called a ply.")
+                    .help(HistoryRows.plyDefinition)
+                    .accessibilityHint(HistoryRows.plyDefinition)
             }
             #if os(macOS)
             .contentShape(Rectangle())

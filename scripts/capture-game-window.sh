@@ -19,9 +19,7 @@ for sample in 1240 960 reasoning; do
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   if [[ "${EPSILON_CAPTURE_OVERFLOW:-}" == 1 ]]; then
-    sample=overflow
-    width=960
-    height=700
+    if [[ "$width" == 1240 ]]; then sample=overflow-wide; else sample=overflow; fi
   fi
   marker="$out/$sample-frame.txt"
   EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
