@@ -31,6 +31,8 @@ func prepareWindowCapture(model: GameModel) {
         settings.showExplanations = true
         model.preferredTimeControl = nil
         model.newGame(as: .black)
+    } else if let fan = environment["EPSILON_CAPTURE_FAN"] {
+        HistoryCapture.prepareCaptures(model, review: fan == "review")
     } else if HistoryCapture.enabled {
         HistoryCapture.prepare(model)
     } else {

@@ -432,24 +432,7 @@ struct ContentView: View {
                         }
                     }
                     .font(.system(size: 15, weight: .semibold))
-                    if !pieces.isEmpty {
-                        GeometryReader { area in
-                            ScrollView(.horizontal) {
-                                HStack(spacing: 0) {
-                                    ForEach(pieces.indices, id: \.self) { index in
-                                        PieceView(piece: pieces[index], style: .classic, size: 70)
-                                            .fixedSize()
-                                            .frame(width: 56, height: 62)
-                                    }
-                                }
-                                .frame(minWidth: area.size.width)
-                            }
-                        }
-                        .frame(height: 62)
-                        .background(Color.gray.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
-                    }
+                    CapturedPieces(pieces: pieces, side: side)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
             }
