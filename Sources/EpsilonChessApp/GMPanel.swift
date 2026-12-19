@@ -63,7 +63,7 @@ struct GMPanel: View {
                             }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Epsilon · \(turn.position.board.sideToMove.name) · \(facts.score ?? "No score")").font(.caption.bold())
-                                if !facts.line.isEmpty { block(facts.check("LINE " + facts.line.joined(separator: " "))) }
+                                if !facts.engineReferences.isEmpty { block(.references(facts.engineReferences)) }
                                 Text(verbatim: facts.explanation).fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))

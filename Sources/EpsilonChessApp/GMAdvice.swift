@@ -29,15 +29,14 @@ struct GMPosition: Sendable {
                   game.play(move) else { break }
         }
         let line = game.moves.first == decision.move ? game.moves : [decision.move]
-        let verified = CoachEvidence(position: board, continuation: line.map(\.uci))
         let explanation = [decision.summary, decision.notes.first(where: { $0.decisive })?.text,
                            board.positionExplanation].compactMap { $0 }.joined(separator: " ")
-        return GMFacts(snapshot: self, line: verified?.uci ?? [], score: decision.evaluation,
+        return GMFacts(snapshot: self, line: line.map(\.uci), score: decision.evaluation,
                        explanation: explanation)
     }
 }
 
-struct GMReference: Identifiable {
+struct GMReference: Identifiable, Sendable {
     let id = UUID()
     let label: String
     let board: Position
@@ -55,6 +54,31 @@ struct GMFacts: Sendable {
     let line: [String]
     let score: String?
     let explanation: String
+
+    let engineReferences: [GMReference]
+
+    init(snapshot: GMPosition, line: [String], score: String?, explanation: String) {
+        self.snapshot = snapshot
+        self.score = score
+        self.explanation = explanation
+        engineReferences = Self.references(for: line, from: snapshot.board)
+        self.line = engineReferences.isEmpty ? [] : line
+    }
+
+    // Build the preview boards and identities once for this evidence snapshot.
+    private static func references(for line: [String], from board: Position) -> [GMReference] {
+        guard board.hasLegalMove, let verified = CoachEvidence(position: board, continuation: line)
+        else { return [] }
+        var game = GameRecord(start: board)
+        var refs = [GMReference]()
+        for (uci, san) in zip(verified.uci, verified.san) {
+            let before = game.current
+            guard let move = before.legalMoves().first(where: { $0.uci == uci }), game.play(move)
+            else { return [] }
+            refs.append(GMReference(label: san, board: before, squares: [move.from, move.to]))
+        }
+        return refs
+    }
 
     static let instructions = """
     Select the most useful coaching records to answer the question using only the supplied evidence.
@@ -86,18 +110,8 @@ struct GMFacts: Sendable {
         switch parts.first {
         case "LINE":
             let moves = Array(parts.dropFirst())
-            guard board.hasLegalMove, moves.count <= 12, line.starts(with: moves),
-                  let verified = CoachEvidence(position: board, continuation: moves)
-            else { return .withheld }
-            var game = GameRecord(start: board)
-            var refs = [GMReference]()
-            for (uci, san) in zip(verified.uci, verified.san) {
-                let before = game.current
-                guard let move = before.legalMoves().first(where: { $0.uci == uci }), game.play(move)
-                else { return .withheld }
-                refs.append(GMReference(label: san, board: before, squares: [move.from, move.to]))
-            }
-            return .references(refs)
+            guard !moves.isEmpty, moves.count <= 12, line.starts(with: moves) else { return .withheld }
+            return .references(Array(engineReferences.prefix(moves.count)))
         case "SQUARE":
             guard parts.count == 2, let square = Sq.parse(parts[1]),
                   line.contains(where: { $0.prefix(2) == parts[1] || $0.dropFirst(2).prefix(2) == parts[1] })

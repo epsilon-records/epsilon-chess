@@ -55,10 +55,19 @@ final class GMChat {
         draft = ""
     }
 
-    func stop() {
+    func stop() { cancel(status: "Stopped") }
+
+    // Observe the actual transition, even if the player returns before the
+    // provider emits its next chunk or SwiftUI renders the changed board.
+    func positionChanged(in model: GameModel) {
+        guard busy, turns.last?.stale(model) == true else { return }
+        cancel(status: "Answer interrupted by a position change. Retry for a complete answer.")
+    }
+
+    private func cancel(status: String) {
         guard let running else { return }
         running.cancel()
-        turns[turns.count - 1].status = "Stopped"
+        turns[turns.count - 1].status = status
         self.running = nil
     }
 
@@ -85,7 +94,7 @@ final class GMChat {
         let position = GMPosition(model)
         if !retry { draft = "" }
         let previous = turns.last
-        let followUp = !retry && previous?.position.board.fen == position.board.fen &&
+        let followUp = !retry && previous?.status == nil && previous?.position.board.fen == position.board.fen &&
             previous?.provider == providerName ? previous?.context : nil
         let turn = GMTurn(position: position, question: question, provider: localOnly ? "Epsilon" : providerName)
         let index = turns.count

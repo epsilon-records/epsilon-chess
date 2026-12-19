@@ -7,8 +7,10 @@ sessions and running engine matches have no access. The current app runs local
 games only. Rated and online sessions must use the restricted GameModel context.
 
 Each answer stays with the original ply. **Board changed** marks an older
-position. Select a move or square for a read-only board preview. **Stop** ends
-generation and **Retry** repeats the question while its position remains displayed.
+position. Moving away during an answer interrupts it immediately. Any partial
+answer stays marked as interrupted when you return. Select **Retry** at the
+original position to ask again. **Stop** ends generation. Select a move or
+square for a read-only board preview.
 Switching providers or choosing **Engine only** cancels the previous request,
 including while Epsilon is preparing evidence. Returning to a previous provider
 requires another Ask or Retry. Questions allow 600 characters and 2,400 UTF-8 bytes. Starting another game clears the conversation.
@@ -30,7 +32,7 @@ local selection may return an error. Epsilon never downloads a model or asks
 for an API key. For additional protection, disable cloud features in Ollama
 with [local-only mode](https://docs.ollama.com/faq#how-can-i-disable-ollamas-cloud-features).
 
-The selected model receives your question, the previous exchange at the same
+The selected model receives your question, the preceding exchange if completed at the same
 position with that model, FEN, turn, ply, up to eight recent moves, legal moves,
 search line, score and explanation. PGN headers, comments, notes and player
 identities aren't added. Anything typed into the question itself is included.

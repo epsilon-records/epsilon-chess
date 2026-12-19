@@ -98,6 +98,7 @@ final class GameModel {
     private(set) var record = GameRecord() {
         didSet {
             #if os(macOS)
+            gm.positionChanged(in: self)
             // Preserve queued offline speech across a quick reply. Other mutations
             // (including undo and adjudication) immediately silence the broadcast.
             if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
@@ -113,7 +114,13 @@ final class GameModel {
     private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
-    private var reviewedPosition: Position?
+    private var reviewedPosition: Position? {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false

@@ -25,6 +25,15 @@ import XCTest
     }
 }
 
+/// Emits even after cancellation, with synchronous navigation between chunks.
+@MainActor private struct ScriptedGM: GMProvider {
+    let run: ((String) -> Void) -> Void
+
+    func stream(_ prompt: String, emit: (String) -> Void) async throws {
+        run(emit)
+    }
+}
+
 final class GMTests: XCTestCase {
     @MainActor private func fixture(_ record: GameRecord = GameRecord(), competitive: Bool = false) -> GameModel {
         let suite = "GMTests." + UUID().uuidString
@@ -80,6 +89,83 @@ final class GMTests: XCTestCase {
         XCTAssertEqual(fake.prompts.count, 1)
         XCTAssertEqual(model.record.moves.count, 2)
         XCTAssertEqual(model.reviewPly, 1)
+    }
+
+    @MainActor func testInterruptedAnswerSurvivesReturnToReviewPosition() async throws {
+        enum Return: CaseIterable { case immediately, afterDroppedChunk, afterCompletion }
+        for timing in Return.allCases {
+            let model = fixture(try PGNImporter.importGame("1. e4 e5 *").game)
+            model.reviewMove(0)
+            let chat = model.gm
+            let provider = ScriptedGM { emit in
+                emit("IDEA PLAN\nLINE e2")
+                model.reviewMove(1)
+                if timing == .immediately { model.reviewMove(0) }
+                emit("e4\n")
+                if timing == .afterDroppedChunk { model.reviewMove(0) }
+                emit("IDEA BLACK\n")
+            }
+            chat.draft = "Plan?"
+            chat.ask(model, using: provider)
+            let pending = try XCTUnwrap(chat.running)
+            await pending.value
+            if timing == .afterCompletion { model.reviewMove(0) }
+            let turn = try XCTUnwrap(chat.turns.last)
+            XCTAssertFalse(turn.stale(model))
+            XCTAssertFalse(chat.busy)
+            XCTAssertEqual(turn.blocks.count, 1, "Late output after \(timing)")
+            XCTAssertTrue(turn.status?.contains("interrupted") == true, "Missing notice after \(timing)")
+        }
+    }
+
+    @MainActor func testLiveMoveInterruptsOnlyTheActiveAnswer() async throws {
+        let model = fixture()
+        model.commentary.stop()
+        let chat = model.gm
+        let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" })
+        chat.draft = "Plan?"
+        chat.ask(model, using: ScriptedGM { emit in emit("IDEA WHITE") })
+        await chat.running?.value
+        chat.draft = "Why?"
+        chat.ask(model, using: ScriptedGM { emit in
+            emit("IDEA PLAN\n")
+            model.play(move)
+            emit("IDEA BLACK\n")
+        })
+        await chat.running?.value
+        XCTAssertEqual(model.record.moves.count, 1)
+        XCTAssertEqual(chat.turns.count, 2)
+        XCTAssertNil(chat.turns.first?.status)
+        XCTAssertTrue(chat.turns.last?.status?.contains("interrupted") == true)
+        XCTAssertEqual(chat.turns.last?.blocks.count, 1)
+    }
+
+    @MainActor func testEnginePreviewIdentityAcrossDraftAndBusyUpdates() async throws {
+        let model = fixture()
+        let chat = model.gm
+        let facts = GMFacts(snapshot: GMPosition(model), line: ["e2e4", "e7e5"], score: nil, explanation: "Plan")
+        var ids = [UUID]()
+        let provider = ScriptedGM { emit in
+            XCTAssertTrue(chat.busy)
+            ids = chat.turns.last?.facts?.engineReferences.map(\.id) ?? []
+            XCTAssertEqual(Set(ids).count, 2)
+            chat.draft = "Follow up"
+            XCTAssertEqual(chat.turns.last?.facts?.engineReferences.map(\.id), ids)
+            model.reviewMove(nil) // Same displayed position must not interrupt.
+            emit("LINE e2e4\n")
+        }
+        chat.draft = "Plan?"
+        chat.ask(model, using: provider, gather: { _ in facts })
+        await chat.running?.value
+        XCTAssertFalse(chat.busy)
+        let turn = try XCTUnwrap(chat.turns.first)
+        XCTAssertNil(turn.status)
+        XCTAssertEqual(turn.facts?.engineReferences.map(\.id), ids)
+        guard case .references(let prefix) = turn.blocks.first else { return XCTFail("Missing preview") }
+        XCTAssertEqual(prefix.map(\.id), Array(ids.prefix(1)))
+        let invalid = GMFacts(snapshot: GMPosition(model), line: ["e2e4", "e7e3"], score: nil, explanation: "")
+        XCTAssertTrue(invalid.engineReferences.isEmpty)
+        XCTAssertTrue(invalid.line.isEmpty)
     }
 
     @MainActor func testFollowUpCompletesWithItsOwnEvidence() async throws {
