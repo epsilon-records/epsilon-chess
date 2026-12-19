@@ -206,7 +206,7 @@ final class TakebackTests: XCTestCase {
             let model = self.game(human: .white, Replies())
             model.newLocalGame()
             for move in ["e2e4", "e7e5", "g1f3"] { try self.play(move, on: model) }
-            func flag() async throws {
+            @MainActor func flag() async throws {
                 for _ in 0..<60 where model.result == nil { try await Task.sleep(for: .milliseconds(50)) }
                 XCTAssertEqual(model.result?.kind, "timeForfeit")
             }
