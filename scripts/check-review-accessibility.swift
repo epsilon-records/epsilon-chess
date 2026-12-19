@@ -69,6 +69,35 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
     usleep(300_000)
 }
 
+func button(_ name: String) -> AXUIElement? {
+    (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).flatMap { window in
+        all(window) { role($0) == kAXButtonRole && text($0) == name }
+    }.first
+}
+func liveSquare(_ name: String) -> String {
+    board("Chess board, ").flatMap { all($0) { text($0).hasPrefix(name + ", ") }.first }.map(text) ?? ""
+}
+/// The capture game starts with an arrow from d2 to d4 and f7 highlighted.
+func checkAnnotations() {
+    func press(_ name: String) {
+        guard let element = button(name) else { fail("No \(name) button") }
+        expect(value(element, kAXEnabledAttribute) as? Bool == true, "\(name) is disabled")
+        AXUIElementPerformAction(element, kAXPressAction as CFString)
+    }
+    func marks(_ arrow: Bool, _ highlight: Bool, _ step: String) {
+        _ = wait(step) {
+            liveSquare("d2").hasSuffix(", arrow to d4") == arrow && liveSquare("f7").hasSuffix(", highlighted") == highlight ? true : nil
+        }
+    }
+    marks(true, true, "initial marks")
+    press("Clear Arrows"); marks(false, true, "only arrows cleared")
+    press("Undo Annotation"); marks(true, true, "arrows restored")
+    press("Clear Highlights"); marks(true, false, "only highlights cleared")
+    press("Undo Annotation"); marks(true, true, "highlights restored")
+    press("Clear Arrows and Highlights"); marks(false, false, "all marks cleared")
+    press("Undo Annotation"); marks(true, true, "all marks restored")
+}
+
 let readOnly = "Read-only chess board"
 let files = Array("abcdefgh")
 var orientations: [Bool] = []
@@ -79,6 +108,7 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
         usleep(500_000)
         let live = wait("live board") { board("Chess board, ") }
         let before = all(live, isSquare).map(text)
+        checkAnnotations()
         menu("Analysis", "Analyze Game…")
         let group = wait("review board") { board(readOnly) }
         let white = text(group).contains("white at bottom")
@@ -130,4 +160,4 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
     }
 }
 expect(Set(orientations).count == 2, "Both orientations were not covered")
-print("Review accessibility passed")
+print("Review and annotation accessibility passed")

@@ -104,7 +104,13 @@ struct BoardView: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .layoutPriority(-1)
                 }
-                if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
+                if showsAnnotationToolbar {
+                    AnnotationToolbar(model: model, perform: annotateFromToolbar, editNote: editNote)
+                        .layoutPriority(1)
+                    if tool.arrowStart != nil {
+                        Text(markupHint).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
                     Spacer(minLength: 0)
                     Text(markupHint)
                         .font(.subheadline)
@@ -467,6 +473,12 @@ struct BoardView: View {
     }
 
     #if os(macOS)
+    /// Stays after the last mark is cleared, so the clear can be undone.
+    private var showsAnnotationToolbar: Bool {
+        showsAnnotationControls &&
+            (!model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty || model.canUndoAnnotation)
+    }
+
     private var markupHint: String {
         if let from = tool.arrowStart { return "Arrow from \(Sq.name(from)) · A to finish · Esc to cancel" }
         if model.canQueuePremove { return "Shift-right-click two squares to premove · Right-drag for arrows" }
@@ -495,6 +507,13 @@ struct BoardView: View {
     private func annotate(_ command: AnnotationCommand) {
         tool = .move
         command.perform(on: model)
+    }
+
+    private func annotateFromToolbar(_ command: AnnotationCommand) {
+        annotate(command)
+        // The button just used may be disabled or gone, so return to the board.
+        boardFocused = true
+        if !showsAnnotationToolbar { spokenSquare = keyboardSquare }
     }
     #else
     private var annotationControls: some View {
@@ -738,7 +757,7 @@ struct BoardView: View {
         if model.lastMove?.to == square, let quality = model.displayedQuality {
             label += ", " + quality.explanation
         }
-        return label
+        return label + BoardAnnotationLabel.suffix(for: square, squares: model.annotationSquares, arrows: displayArrows)
     }
 
     private func squareValue(_ square: Int, marks: Marks) -> String {

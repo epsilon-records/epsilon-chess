@@ -75,7 +75,8 @@ struct SceneKitBoardView: View {
                             let badge = square == overlays.badgeSquare ? overlays.badge : nil
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
                                 .accessibilityFocused(spokenSquare, equals: square)
-                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? ""))
+                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? "")
+                                    + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }
                     }
