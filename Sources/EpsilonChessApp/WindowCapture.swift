@@ -52,6 +52,16 @@ func prepareWindowCapture(model: GameModel) {
             }
             if compact { try await verifyTakebackShortcuts(model) }
         }
+        if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
+            model.gm.expanded = true
+            model.gm.captureEngineOnly = true
+        }
+        if environment["EPSILON_CAPTURE_GM"] == "1" {
+            model.gm.expanded = true
+            model.gm.draft = "What is the plan here?"
+            model.gm.ask(model, engineOnly: true)
+            while model.gm.busy { try await Task.sleep(for: .milliseconds(50)) }
+        }
         try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
         let size = compact ? NSSize(width: 960, height: 700) : NSSize(width: 1240, height: 820)
