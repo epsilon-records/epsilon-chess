@@ -146,6 +146,9 @@ final class GameModel {
     private var activeDrawOffer: UUID?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
+    /// False once the latest state of this game could not be stored, such as
+    /// a finished game while saving is paused.
+    private(set) var isCurrentGameSaved = true
     private(set) var archivedGames: [ArchivedGame] = []
     private(set) var preferredEngineMatchSettings = EngineMatchSettings.defaults()
     private(set) var engineMatchReports: [EngineMatchReport] = []
@@ -438,6 +441,7 @@ final class GameModel {
             ?? storage.read(.interrupted, decode: Self.decodeSnapshot) else { return }
         eventID = saved.eventID ?? UUID()
         matchHeaders = saved.eventHeaders ?? [:]
+        isCurrentGameSaved = true
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -457,20 +461,26 @@ final class GameModel {
 
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
-        guard requestReply == nil, storage.canSave() else { return }
+        guard requestReply == nil else { return }
+        isCurrentGameSaved = saveGame()
+    }
+
+    private func saveGame() -> Bool {
+        guard storage.canSave() else { return false }
         if isEngineMatchRunning {
             if record.result != nil {
-                if archiveCompletedGame() { storage.write(nil, to: .interrupted) }
-                return
+                guard archiveCompletedGame() else { return false }
+                storage.write(nil, to: .interrupted)
+                return true
             }
             // Prefer a pre-existing game on relaunch. Never auto-launch a match engine.
-            if storage.contains(.active) { return }
+            if storage.contains(.active) { return true }
         }
         if record.result != nil {
-            guard archiveCompletedGame() else { return }
+            guard archiveCompletedGame() else { return false }
             storage.write(nil, to: .interrupted)
             storage.write(nil, to: .active)
-            return
+            return true
         }
         let snapshot = SavedGame(
             version: 2,
@@ -488,11 +498,12 @@ final class GameModel {
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
-            return
+            return false
         }
-        guard storage.write(data, to: isEngineMatchRunning ? .interrupted : .active) else { return }
+        guard storage.write(data, to: isEngineMatchRunning ? .interrupted : .active) else { return false }
         if !isEngineMatchRunning { storage.write(nil, to: .interrupted) }
         if record.result == nil { storageError = nil }
+        return true
     }
 
     private func archiveCompletedGame() -> Bool {
@@ -1229,16 +1240,26 @@ final class GameModel {
         !competitive && !isEngineMatchRunning && promotionChoices == nil && pendingMove == nil
     }
 
+    private var hasGameToLose: Bool {
+        result != nil || !record.moves.isEmpty || record.start.fen != Position.startFEN ||
+            isThinking || timeControl != nil || isLocalTwoPlayer
+    }
+
+    /// Ask before replacing an unfinished game, or a finished one that never reached the library.
     func permitsReplacement(confirm: () -> Bool) -> Bool {
         guard canImportGame else { return false }
-        let ongoing = result == nil && (!record.moves.isEmpty || record.start.fen != Position.startFEN ||
-                                       isThinking || timeControl != nil || isLocalTwoPlayer)
-        guard ongoing else { return true }
+        guard hasGameToLose, result == nil || !isCurrentGameSaved else { return true }
         // A modal confirmation can run the event loop while a clock or reply is pending.
         let originalGame = gameID
         let originalMoves = record.moves
-        return confirm() && gameID == originalGame && result == nil &&
+        let originalResult = result
+        return confirm() && gameID == originalGame && result == originalResult &&
             record.moves == originalMoves && canImportGame
+    }
+
+    /// A match leaves a saved game in storage, so only an unsaved one is at risk.
+    func permitsMatchStart(confirm: () -> Bool) -> Bool {
+        isCurrentGameSaved || !hasGameToLose || permitsReplacement(confirm: confirm)
     }
 
     func importPGN(read: () throws -> String?, confirm: () -> Bool) throws {
@@ -1295,7 +1316,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        if archive == nil { persistGame() }
+        if archive == nil { persistGame() } else { isCurrentGameSaved = true }
     }
 
     func loadPosition(_ start: Position) {

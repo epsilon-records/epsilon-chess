@@ -9,11 +9,11 @@ import UIKit
 #endif
 
 @MainActor
-private func confirmGameReplacement() -> Bool {
+func confirmGameReplacement() -> Bool {
     #if os(macOS)
     let alert = NSAlert()
     alert.messageText = "Replace the current game?"
-    alert.informativeText = "You will lose the game in progress."
+    alert.informativeText = "You will lose the current game. To keep it, cancel and choose File → Save PGN."
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Replace").hasDestructiveAction = true
     return alert.runModal() == .alertSecondButtonReturn
