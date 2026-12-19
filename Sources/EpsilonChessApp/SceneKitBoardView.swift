@@ -411,7 +411,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 }
 #endif
 
-private extension SceneKitBoardRepresentable {
+extension SceneKitBoardRepresentable {
 
     static func updateOverlays(
         root: SCNNode,
@@ -537,16 +537,22 @@ private extension SceneKitBoardRepresentable {
                 root.addChildNode(node)
             }
             if overlays.annotationSquares.contains(square) {
-                // Keep a saturated outline even when bright tiles wash out the translucent fill.
-                let ring = SCNTorus(ringRadius: 0.41, pipeRadius: 0.035)
-                let material = SCNMaterial()
-                material.lightingModel = .constant
-                material.diffuse.contents = platformColor(red: 0.55, green: 0.12, blue: 0.83, alpha: 1)
-                ring.materials = [material]
-                let node = SCNNode(geometry: ring)
-                node.name = "overlay_annotation_ring_\(square)"
-                node.position = SCNVector3(x, 0.10, z)
-                root.addChildNode(node)
+                // Flat, unlit bands keep their contrast under the board lights.
+                let ink = platformColor(red: 0.19, green: 0.04, blue: 0.32, alpha: 1)
+                let bands: [(CGFloat, CGFloat, ScenePlatformColor)] = [
+                    (0.35, 0.42, ink), (0.305, 0.35, .white)
+                ]
+                for (inner, outer, color) in bands {
+                    let ring = SCNTube(innerRadius: inner, outerRadius: outer, height: 0.004)
+                    let material = SCNMaterial()
+                    material.lightingModel = .constant
+                    material.diffuse.contents = color
+                    ring.materials = [material]
+                    let node = SCNNode(geometry: ring)
+                    node.name = "overlay_annotation_ring_\(square)"
+                    node.position = SCNVector3(x, 0.085, z)
+                    root.addChildNode(node)
+                }
             }
             if overlays.keyboardSquare == square {
                 let material = SCNMaterial()
@@ -613,6 +619,9 @@ private extension SceneKitBoardRepresentable {
         camera.look(at: SCNVector3(0, 0, 0))
     }
 
+}
+
+private extension SceneKitBoardRepresentable {
     static func updateBoard(root: SCNNode, theme: BoardTheme) {
         let colors = boardColors(theme)
         for row in 0..<8 {
