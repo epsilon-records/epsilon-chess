@@ -22,6 +22,38 @@ func confirmGameReplacement() -> Bool {
     #endif
 }
 
+@MainActor
+func confirmDiscardMatch() -> Bool {
+    #if os(macOS)
+    let alert = NSAlert()
+    alert.messageText = "Stop the match and resume your earlier game?"
+    alert.informativeText = "The current match position will be discarded. Completed match games stay in the library."
+    alert.addButton(withTitle: "Keep Playing")
+    alert.addButton(withTitle: "Stop Match").hasDestructiveAction = true
+    return alert.runModal() == .alertSecondButtonReturn
+    #else
+    return false
+    #endif
+}
+
+extension GameModel {
+    @MainActor
+    func confirmReplacement() -> Bool {
+        #if os(macOS)
+        if hasEarlierSavedGame {
+            let alert = NSAlert()
+            alert.messageText = "Replace your earlier unfinished game?"
+            alert.informativeText = "To resume the earlier game, cancel and reopen the app." +
+                (isCurrentGameSaved ? "" : " The game on the board is also unsaved. Choose File → Save PGN to keep it.")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+            return alert.runModal() == .alertSecondButtonReturn
+        }
+        #endif
+        return confirmGameReplacement()
+    }
+}
+
 private extension UTType {
     static let gamePGN = UTType(filenameExtension: "pgn", conformingTo: .plainText) ?? .plainText
 }
@@ -73,7 +105,6 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
-    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var showingConsensus = false
     @State private var showingPractice = false
     @State private var editorSession: GameModel.EditorSession?
@@ -97,7 +128,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
-            StorageWarning(storage: model.storage)
+            StorageWarning(model: model)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -173,17 +204,8 @@ struct ContentView: View {
             .onChange(of: !model.isReviewing, initial: true) { _, visible in
                 GameAudio.shared.gameVisible = visible
             }
-            .onChange(of: automaticCommentary) { _, on in
-                if on {
-                    model.commentary.resetGame()
-                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
-                } else {
-                    model.commentary.stop()
-                }
-            }
             .onDisappear {
                 GameAudio.shared.gameVisible = false
-                model.commentary.stop()
             }
             #else
             if horizontalSizeClass == .regular {
@@ -308,7 +330,7 @@ struct ContentView: View {
                                 fenError = "This FEN is invalid or describes a position the chess engine cannot load."
                                 return
                             }
-                            guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                            guard model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                             model.loadPosition(start)
                             showingFENEditor = false
                         }
@@ -335,7 +357,7 @@ struct ContentView: View {
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
                     try model.importPGN(read: { try String(contentsOf: url, encoding: .utf8) },
-                                        confirm: confirmGameReplacement)
+                                        confirm: model.confirmReplacement)
                 } catch { importError = error.localizedDescription }
             case .failure(let error): importError = error.localizedDescription
             }
@@ -401,7 +423,7 @@ struct ContentView: View {
                 .controlSize(.large)
         }
         if model.isEngineMatchRunning {
-            Button("Stop Match") { model.stopEngineMatch() }
+            Button("Stop Match") { model.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
         }
     }
 
@@ -504,13 +526,14 @@ struct ContentView: View {
         guard activeGame != nil else { return }
         switch action {
         case .newGame(let choice):
-            choice.start(on: model, confirm: confirmGameReplacement)
+            choice.start(on: model, confirm: model.confirmReplacement)
         case .consensus:
             guard model.canCompareEngines else { return }
             showingConsensus = true
         case .practice:
             guard model.canPractice else { return }
             showingPractice = true
+        case .voiceSettings: dialogs.voiceSettings = true
         case .editBoard:
             editorSession = model.editorSession
         case .match: showingEngineMatch = true
@@ -527,7 +550,7 @@ struct ContentView: View {
         case .pastePGN:
             do {
                 try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
-                                    confirm: confirmGameReplacement)
+                                    confirm: model.confirmReplacement)
             } catch { importError = error.localizedDescription }
         case .copyPGN: copyToClipboard(model.annotatedPGN)
         case .copyFEN: copyToClipboard(model.position.fen)
@@ -1265,6 +1288,42 @@ struct GameLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
+    #if os(macOS)
+    private func restoreLibrary() {
+        let panel = NSOpenPanel()
+        panel.prompt = "Restore Library"
+        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.restoreLibrary(from: url)
+            dismiss()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func backupLibrary() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Epsilon-library-\(UUID().uuidString).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.export(.currentLibrary, to: url)
+            guard model.storage.canSave() else { return }
+            let alert = NSAlert()
+            alert.messageText = "Library backup verified"
+            alert.informativeText = "Rollback restores the pre-migration library (empty for new installations). Later changes remain only in the backup. Relaunch after rollback."
+            alert.addButton(withTitle: "Keep current library")
+            alert.addButton(withTitle: "Roll back").hasDestructiveAction = true
+            if alert.runModal() == .alertSecondButtonReturn {
+                try model.storage.rollbackLibrary(afterExportTo: url)
+                dismiss()
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+    #endif
+
     private var visibleGames: [ArchivedGame] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return model.archivedGames }
@@ -1282,7 +1341,7 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.storage.blocked.contains(.library) {
+                if model.storage.isLibraryUnavailable {
                     Text("Library quarantined. Close this window to export the original data.")
                 } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
@@ -1307,7 +1366,7 @@ struct GameLibraryView: View {
                             .foregroundStyle(.secondary)
                             HStack {
                                 Button("Review Game") {
-                                    guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                    guard model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                                     model.loadArchivedGame(game)
                                     if model.storageError == nil { dismiss() }
                                 }
@@ -1331,6 +1390,17 @@ struct GameLibraryView: View {
                 }
             }
             .navigationTitle("Game Library")
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if model.storage.contains(.currentLibrary) {
+                        Button("Back Up Library…") { backupLibrary() }
+                    }
+                    Button("Restore Library…") { restoreLibrary() }
+                        .disabled(!model.storage.acceptsRestore)
+                }
+            }
+            #endif
             .searchable(text: $searchText, prompt: "Search games")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1557,7 +1627,7 @@ struct OpeningExplorerView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
-                                        if variation.promote(on: model, confirm: confirmGameReplacement) { dismiss() }
+                                        if variation.promote(on: model, confirm: model.confirmReplacement) { dismiss() }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     #if os(macOS)
@@ -1669,7 +1739,7 @@ struct OpeningRepertoireView: View {
                                     Spacer()
                                     Button("Load") {
                                         guard let start = Position(fen: entry.fen),
-                                              model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                              model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                                         model.loadPosition(start)
                                         dismiss()
                                     }

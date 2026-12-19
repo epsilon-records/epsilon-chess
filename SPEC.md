@@ -125,7 +125,8 @@ Prefer savedCurrentGame bytes over interruptedMatch.v1 even if decode fails. An 
 
 | Key | Shape and behavior |
 |---|---|
-| archivedGames.v1 | Newest first array of {id,playedAt,result,timeControl?,pgn,engineMatch?}. Result is description, control is display label. Ordinary ID = start FEN + pipe + space-joined UCI + pipe + result kind. Deduplicate IDs. Match IDs use UUID, also fallback detector if flag absent. Retain 200 per category independently. Review via PGN or delete by ID. |
+| archivedGames.v1 | Newest first array of {id,playedAt,result,timeControl?,pgn,engineMatch?}. Result is description, control is display label. Ordinary ID = start FEN + pipe + space-joined UCI + pipe + result kind. Deduplicate IDs. Match IDs use UUID, also fallback detector if flag absent. Left untouched after migration to v2, for older builds. |
+| archivedGames.v2 | {version:2,legacy,games}. `legacy` holds the exact v1 bytes. No retention cap. On Mac each write first replaces and verifies `library-recovery.json`. See [library storage](docs/game-library.md). Review via PGN or delete by ID. |
 | boardAnnotations.v1 | Dictionary keyed by start FEN + pipe + space-joined UCI prefix, including trailing pipe at root. Values e.g. {"squares":[28],"arrows":[{"from":12,"to":28}],"note":"Center"}. |
 | analysisVariations.v1 | JSON **string** array of {id,name,parentID?,gameStartFEN,prefixMoves,continuationMoves,savedAt}. UUID links, UCI arrays. |
 | openingRepertoire.v1 | JSON **string** array of {id,name,fen,opening?,eco?,savedAt}. |

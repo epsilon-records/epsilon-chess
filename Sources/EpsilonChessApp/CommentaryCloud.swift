@@ -29,7 +29,7 @@ private final class CommentaryTransport: NSObject, URLSessionTaskDelegate {
 }
 
 struct CommentaryCloud {
-    typealias Send = (URLRequest) async throws -> Data
+    typealias Send = @MainActor (URLRequest) async throws -> Data
     private let openAI: String
     private let eleven: String
     private let model: String
@@ -62,12 +62,21 @@ struct CommentaryCloud {
         let choices: [Choice]
     }
 
+    // Serialize the decision to begin each request with mode changes and review.
+    // A transport can return data even after cancellation.
+    @MainActor
+    private func request(_ request: URLRequest) async throws -> Data {
+        try Task.checkCancellation()
+        let data = try await send(request)
+        try Task.checkCancellation()
+        return data
+    }
+
     func render(_ script: CommentaryScript) async throws -> (String, Data) {
         // Fail closed on unknown, user-cloned or third-party voices.
         var verify = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/voices/\(voice)")!)
         verify.setValue(eleven, forHTTPHeaderField: "xi-api-key")
-        try Task.checkCancellation()
-        let info = try JSONDecoder().decode(Voice.self, from: await send(verify))
+        let info = try JSONDecoder().decode(Voice.self, from: await request(verify))
         guard info.voice_id == voice, info.category == "premade" else { throw URLError(.noPermissionsToReadFile) }
 
         let options = script.choices.enumerated().map { "\($0.offset) \($0.element)" }.joined(separator: "\n")
@@ -86,8 +95,7 @@ struct CommentaryCloud {
                 ["role": "user", "content": options]
             ]
         ])
-        try Task.checkCancellation()
-        let result = try JSONDecoder().decode(Completion.self, from: await send(edit))
+        let result = try JSONDecoder().decode(Completion.self, from: await request(edit))
         guard let answer = result.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines),
               let index = script.choices.indices.first(where: { String($0) == answer })
         else { throw URLError(.cannotParseResponse) }
@@ -98,9 +106,10 @@ struct CommentaryCloud {
         speech.setValue(eleven, forHTTPHeaderField: "xi-api-key")
         speech.setValue("application/json", forHTTPHeaderField: "Content-Type")
         speech.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
-        speech.httpBody = try JSONSerialization.data(withJSONObject: ["text": line, "model_id": "eleven_multilingual_v2"])
-        try Task.checkCancellation()
-        return (line, try await send(speech))
+        speech.httpBody = try JSONSerialization.data(withJSONObject: ["text": line, "model_id": "eleven_multilingual_v2",
+            "voice_settings": ["stability": script.priority >= 3 ? 0.35 : 0.55,
+                               "style": script.priority >= 3 ? 0.55 : 0.2, "similarity_boost": 0.7]])
+        return (line, try await request(speech))
     }
 }
 #endif
