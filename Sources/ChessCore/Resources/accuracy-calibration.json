@@ -5,7 +5,7 @@
   "expected_score_slope_per_cp": 0.004130963353182826,
   "centipawn_clamp": 1000,
   "engine": "Epsilon Engine",
-  "engine_source_revision": "bdba54586c7b9e792b73b50f63abcb2a1e11bf44",
+  "engine_source_revision": "a8c3aba0de8b2ab1a2dc513aa850eebac7af235a",
   "engine_depth": 4,
   "dataset_url": "https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst",
   "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",

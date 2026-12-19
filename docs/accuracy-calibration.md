@@ -47,6 +47,22 @@ from one game cannot leak across both sets.
 
 ## Validated calibration run
 
+[Run 50473128111](https://github.com/epsilon-records/epsilon-chess/actions/runs/50473128111)
+evaluated commit `58f8aaa1e81da7a914a4386aa7211fadd98a91fc` at depth 4.
+The 0.2.5 engine tree is `a8c3aba0de8b2ab1a2dc513aa850eebac7af235a`.
+The [bundled JSON](../Sources/ChessCore/Resources/accuracy-calibration.json)
+comes unchanged from artifact `17304412844`.
+
+| File | SHA-256 |
+| --- | --- |
+| Artifact ZIP | `08816520613f60eeb73d460d0f5746e895ddb5da14369aac0d029e2efc2eefb6` |
+| Extracted JSON | `0dd10dd8995d0956c8d4919badf49f94499c4a34985164295e62da583e489454` |
+
+Packaging compares the model revision with `git rev-parse HEAD:engine`.
+A version bump changes this tree even if search code stays the same.
+A mismatch replaces the app’s copy with a pending resource without fitted
+coefficients. The source JSON remains unchanged.
+
 The 2026-10 archive prefix run scanned 829,534 games and found 22,233
 eligible rapid games. The deterministic reservoir selected 250 games and
 1,500 positions; 1,486 positions had numeric evaluations and 14 were omitted

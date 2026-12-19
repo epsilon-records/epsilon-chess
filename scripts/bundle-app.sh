@@ -33,27 +33,7 @@ cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 # buildable while recalibration is pending, but never relabel old coefficients.
 ENGINE_REVISION="$(git rev-parse HEAD:engine)"
 CALIBRATION="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
-python3 - "$CALIBRATION" "$ENGINE_REVISION" <<'PY'
-import json
-import pathlib
-import sys
-
-path = pathlib.Path(sys.argv[1])
-revision = sys.argv[2]
-model = json.loads(path.read_text())
-if model.get("schema_version") != 1 or model.get("status") not in {"calibrated", "pending"}:
-    raise SystemExit("Unsupported accuracy calibration resource")
-if model.get("engine_source_revision") != revision:
-    previous = model.get("engine_source_revision")
-    path.write_text(json.dumps({
-        "schema_version": 1,
-        "status": "pending",
-        "engine_source_revision": revision,
-        "previous_calibration_revision": previous,
-        "reason": "Engine source changed; empirical recalibration required."
-    }, indent=2) + "\n")
-    print(f"::warning::Accuracy calibration unavailable for engine {revision}; scores remain disabled until recalibration.")
-PY
+python3 scripts/bundle_calibration.py "$CALIBRATION" "$ENGINE_REVISION"
 
 # App icon: every size macOS asks for, from the 1024 px master in Resources.
 ICONSET="build/AppIcon.iconset"

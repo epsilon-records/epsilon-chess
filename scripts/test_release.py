@@ -1,5 +1,6 @@
 """Run from repository root with python3 scripts/test_release.py."""
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,12 +8,39 @@ from unittest.mock import patch
 
 import yaml
 
+import bundle_calibration
 import release
 
 SHA = "a" * 40
 ENV = dict(GITHUB_REPOSITORY=release.REPO, GITHUB_EVENT_NAME="workflow_dispatch",
            GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=SHA,
            REQUESTED_VERSION="0.2.0", REQUESTED_SHA=SHA)
+
+
+class BundleCalibration(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = directory / "accuracy-calibration.json"
+        self.original = Path("Sources/ChessCore/Resources/accuracy-calibration.json").read_bytes()
+        self.path.write_bytes(self.original)
+        self.model = json.loads(self.original)
+
+    def test_matching_engine_keeps_verified_model_byte_for_byte(self):
+        self.assertEqual(self.model["status"], "calibrated")
+        self.assertEqual(self.model["engine_depth"], 4)
+        self.assertGreater(self.model["expected_score_slope_per_cp"], 0)
+        self.assertLess(self.model["validation_brier"], self.model["validation_baseline_brier"])
+        bundle_calibration.prepare(self.path, self.model["engine_source_revision"])
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_different_engine_gets_pending_resource_without_coefficients(self):
+        revision = "0" * 40
+        bundle_calibration.prepare(self.path, revision)
+        pending = json.loads(self.path.read_bytes())
+        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(pending["engine_source_revision"], revision)
+        self.assertEqual(pending["previous_calibration_revision"], self.model["engine_source_revision"])
+        self.assertNotIn("expected_score_slope_per_cp", pending)
 
 
 class Policy(unittest.TestCase):
