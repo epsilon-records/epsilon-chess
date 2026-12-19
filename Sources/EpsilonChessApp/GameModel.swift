@@ -9,12 +9,12 @@ private struct SavedGame: Codable {
     let moves: [String]
     let timeControlMinutes: Double?
     let timeControlIncrement: Double?
+    let clocks: [Int: ClockReading]?
     let whiteSeconds: Double?
     let blackSeconds: Double?
     let startFEN: String?
     let isLocalTwoPlayer: Bool?
     let pgnAnnotations: [Int: [String]]?
-    let clocks: [Int: ClockReading]?
 }
 
 struct ArchivedGame: Codable, Identifiable, Sendable {
@@ -116,7 +116,6 @@ final class GameModel {
             #endif
         }
     }
-    private var takebacks = TakebackHistory()
     private var matchHeaders: [String: String] = [:]
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
@@ -220,6 +219,7 @@ final class GameModel {
     /// The current game's time control; nil when untimed.
     private(set) var timeControl: TimeControl?
     /// Seconds left for each side at the start of the current turn.
+    private var takebacks = TakebackHistory()
     private var remaining: [PieceColor: Double] = [:]
     /// When the side to move's clock started running; nil while clocks are stopped.
     private var turnStart: Date?
@@ -509,12 +509,12 @@ final class GameModel {
             moves: record.moves.map(\.uci),
             timeControlMinutes: timeControl?.minutes,
             timeControlIncrement: timeControl?.increment,
+            clocks: timeControl == nil ? nil : takebacks.clocks,
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
             isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
-            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations,
-            clocks: timeControl == nil ? nil : takebacks.clocks
+            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
