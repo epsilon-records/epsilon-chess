@@ -274,8 +274,18 @@ pub unsafe extern "C" fn ec_decide(
 pub unsafe extern "C" fn ec_decide_with_style(
     position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32,
 ) -> *mut c_char {
+    ec_decide_with_elo(position, max_depth, time_ms, mate_moves, use_book, style, 0)
+}
+
+/// Zero keeps the playing style's default strength.
+#[no_mangle]
+pub unsafe extern "C" fn ec_decide_with_elo(
+    position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32, elo: u32,
+) -> *mut c_char {
     let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
-    match ProcedureEngine::new(limits_with_style(max_depth, time_ms, mate_moves, use_book, style)).decide(&board) {
+    let mut engine = ProcedureEngine::new(limits_with_style(max_depth, time_ms, mate_moves, use_book, style));
+    if elo != 0 { engine = engine.with_elo(elo); }
+    match engine.decide(&board) {
         Some(d) => give(decision_json(&d)),
         None => std::ptr::null_mut(),
     }

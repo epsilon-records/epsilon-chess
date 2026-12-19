@@ -28,6 +28,11 @@ struct EngineMatchView: View {
                     enginePicker("Black", side: $draft.secondEngine)
                 }
                 Section("Match format") {
+                    #if os(macOS)
+                    if draft.firstEngine.choice == .epsilon || draft.secondEngine.choice == .epsilon {
+                        EloPicker(settings: .shared)
+                    }
+                    #endif
                     Stepper("Games: \(draft.games)", value: $draft.games, in: 2...20, step: 2)
                     Text("Colors swap each game. Both sides can use Epsilon or the same UCI executable.")
                         .font(.caption)

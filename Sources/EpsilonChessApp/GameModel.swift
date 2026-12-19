@@ -1747,7 +1747,7 @@ final class GameModel {
             selectedEngine = AppChessEngine(
                 limits: SearchLimits(maxDepth: 64, timeLimit: budget,
                                      useBook: matchSettings.useOpeningBook,
-                                     playingStyle: settings.playingStyle),
+                                     playingStyle: settings.playingStyle, eloLimit: settings.eloLimit),
                 choice: side.choice,
                 executablePath: side.executablePath,
                 multiPV: 1,
@@ -1758,7 +1758,7 @@ final class GameModel {
             selectedEngine = AppChessEngine(
                 limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
                                      useBook: settings.useOpeningBook,
-                                     playingStyle: settings.playingStyle),
+                                     playingStyle: settings.playingStyle, eloLimit: settings.eloLimit),
                 choice: settings.engineChoice,
                 executablePath: settings.externalEnginePath,
                 multiPV: settings.multiPVLines

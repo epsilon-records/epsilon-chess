@@ -211,3 +211,20 @@ fn playing_style_profiles_are_bounded_and_repeatable() {
         assert_eq!(first.mv, second.mv, "{style:?} must be deterministic for the same position");
     }
 }
+
+#[test]
+fn lower_elo_chooses_weaker_moves_across_openings() {
+    use epsilon_engine::search::{Limits, Searcher};
+    let mut totals = [0; 2];
+    for moves in ["e2e4", "d2d4", "c2c4", "g1f3", "e2e4 e7e5", "e2e4 c7c5",
+                  "d2d4 d7d5", "e2e4 e7e6", "d2d4 g8f6", "c2c4 e7e5"] {
+        let mut board = Board::from_position_command(&format!("startpos moves {moves}")).unwrap();
+        for (i, elo) in [1000, 2400].into_iter().enumerate() {
+            let choice = engine().with_elo(elo).decide(&board).unwrap();
+            let mut judge = Searcher::new(&Limits::depth(5));
+            totals[i] += judge.score_of(&mut board, choice.mv, 5).0;
+        }
+    }
+    eprintln!("Summed depth-5 scores for 1000 and 2400: {totals:?}");
+    assert!(totals[0] < totals[1]);
+}
