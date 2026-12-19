@@ -2,6 +2,7 @@
 import ChessCore
 import Foundation
 import Darwin
+import Observation
 import XCTest
 @testable import EpsilonChessApp
 
@@ -155,9 +156,9 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     private func withMatch(samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
-                           library: [ArchivedGame] = [], check: (GameModel) async throws -> Void) async throws {
+                           library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel) async throws -> Void) async throws {
         let defaults = UserDefaults.standard
-        let keys = [SelfPlayLessons.key, "savedCurrentGame", "interruptedMatch.v1", "engineMatchSettings.v1", "engineMatchReports.v1", "archivedGames.v1"]
+        let keys = [SelfPlayLessons.key, "savedCurrentGame", "interruptedMatch.v1", "engineMatchSettings.v1", "engineMatchReports.v1", "archivedGames.v1", "archivedGames.v2"]
         let saved = keys.map { defaults.object(forKey: $0) }
         keys.forEach { defaults.removeObject(forKey: $0) }
         defer {
@@ -200,7 +201,7 @@ final class EngineMatchTests: XCTestCase {
         defer {
             for path in [file, second] { try? FileManager.default.removeItem(at: path.appendingPathExtension("pid")) }
         }
-        let model = GameModel(competitive: false)
+        let model = GameModel(competitive: false, recoveryURL: recoveryURL)
         if priorGame {
             model.newLocalGame()
             model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
@@ -433,7 +434,7 @@ final class EngineMatchTests: XCTestCase {
             "interruptedMatch.v1",
             "engineMatchSettings.v1",
             "engineMatchReports.v1",
-            "archivedGames.v1",
+            "archivedGames.v1", "archivedGames.v2",
             "boardAnnotations.v1",
         ]
         let restoreClock = useUntimedPreference()
@@ -740,6 +741,45 @@ final class EngineMatchTests: XCTestCase {
         }
     }
 
+    /// The first or the last game of the match cannot be saved. Saving it later
+    /// must not archive it as an ordinary game or clear the earlier one.
+    @MainActor
+    func testSavingAMatchGameWithoutRecoveryFileKeepsPriorLocalGame() async throws {
+        for failsAtStart in [true, false] {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let path = folder.path
+            @Sendable func setWritable(_ writable: Bool) {
+                try? FileManager.default.setAttributes([.posixPermissions: writable ? 0o700 : 0o500], ofItemAtPath: path)
+            }
+            defer {
+                setWritable(true)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            if failsAtStart { setWritable(false) }
+            let file = folder.appendingPathComponent("library-recovery.json")
+            try await withMatch(priorGame: true, recoveryURL: file) { model in
+                let defaults = UserDefaults.standard
+                let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
+                if !failsAtStart {
+                    // Runs as soon as the first match game is in the library.
+                    withObservationTracking { _ = model.archivedGames } onChange: { setWritable(false) }
+                }
+                for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+                XCTAssertFalse(model.isEngineMatchRunning)
+                XCTAssertFalse(model.isCurrentGameSaved)
+                XCTAssertEqual(model.archivedGames.count, failsAtStart ? 0 : 1)
+
+                model.continueWithoutRecovery()
+                XCTAssertTrue(model.isCurrentGameSaved)
+                XCTAssertEqual(model.archivedGames.count, failsAtStart ? 1 : 2)
+                XCTAssertTrue(model.archivedGames.allSatisfy { $0.isMatch && UUID(uuidString: $0.id) != nil })
+                XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
+                XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            }
+        }
+    }
+
     @MainActor
     func testStopRejectsStaleMoveAndKeepsLocalClockTicking() async throws {
         try await withMatch { model in
@@ -790,9 +830,14 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testPairedCheckmatesArchiveOncePerGame() async throws {
-        let library = (0..<200).map {
+        let ordinary = (0..<201).map {
             ArchivedGame(id: "ordinary-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil, pgn: "")
         }
+        let matchesBefore = (0..<201).map {
+            ArchivedGame(id: "engine-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil,
+                         pgn: "", engineMatch: true)
+        }
+        let library = ordinary + matchesBefore
         try await withMatch(library: library) { model in
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             let report = try XCTUnwrap(model.latestEngineMatchReport)
@@ -808,20 +853,25 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertNotEqual(final.headers["White"], final.headers["Black"])
 
             let ids = model.archivedGames.map(\.id)
-            XCTAssertEqual(Set(ids).count, 202)
+            XCTAssertEqual(Set(ids).count, 404)
             XCTAssertTrue(Set(library.map(\.id)).isSubset(of: Set(ids)))
-            let matches = model.archivedGames.filter(\.isMatch)
+            let reopened = GameModel(competitive: false)
+            XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
+            XCTAssertEqual(reopened.archivedGames.filter(\.isMatch).count, 203)
+            let newIDs = Set(report.games.map(\.id))
+            let matches = reopened.archivedGames.filter { newIDs.contains($0.id) }
             XCTAssertEqual(matches.count, 2)
-            let stored = UserDefaults.standard.data(forKey: "archivedGames.v1")
+            XCTAssertTrue(matches.allSatisfy(\.isMatch))
+            let stored = UserDefaults.standard.data(forKey: "archivedGames.v2")
             model.newLocalGame()
             XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["White"], "White")
             for entry in matches {
-                model.loadArchivedGame(entry)
-                XCTAssertEqual(model.result?.kind, "checkmate")
+                reopened.loadArchivedGame(entry)
+                XCTAssertEqual(reopened.result?.kind, "checkmate")
                 let original = try PGNImporter.importGame(entry.pgn)
-                XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["White"], original.headers["White"])
-                XCTAssertEqual(model.archivedGames.map(\.id), ids)
-                XCTAssertEqual(UserDefaults.standard.data(forKey: "archivedGames.v1"), stored)
+                XCTAssertEqual(try PGNImporter.importGame(reopened.annotatedPGN).headers["White"], original.headers["White"])
+                XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
+                XCTAssertEqual(UserDefaults.standard.data(forKey: "archivedGames.v2"), stored)
             }
         }
     }

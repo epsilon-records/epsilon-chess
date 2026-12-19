@@ -5,7 +5,7 @@
 1. On the macOS board, click **COMPUTER VS COMPUTER** or **NEW GAME → Computer vs Computer…**.
 2. Select **White** and **Black** separately for game one. Leave both on **Epsilon Engine** for self-play. For an external side choose **External UCI engine** and enter the absolute executable path. Both paths can point to the same executable. You can also use two different paths or mix Epsilon with UCI.
 3. Choose an even game count, base time, increment and opening book preference. Scroll down to **Start engine match**. Colors swap after every game. Each turn uses a fresh native search or UCI process. Each game resets both clocks.
-4. Watch the board or click **Stop Match**. Open **NEW GAME → Game Library…** for individual completed games (a separate 200-game limit). Reopen **Computer vs Computer** for series standings and the latest lesson.
+4. Watch the board or click **Stop Match**. Open **NEW GAME → Game Library…** for individual completed games. Reopen **Computer vs Computer** for series standings and the latest lesson.
 
 If an unfinished game is saved, **Stop Match** asks before discarding the current match position and resuming that game. Without an earlier game, the stopped position becomes a local two-player game. After a match finishes, **New Game** asks before replacing an earlier save. Cancel and reopen the app to resume it.
 

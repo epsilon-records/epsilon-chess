@@ -129,7 +129,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
-            StorageWarning(storage: model.storage)
+            StorageWarning(model: model)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -1296,6 +1296,42 @@ struct GameLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
+    #if os(macOS)
+    private func restoreLibrary() {
+        let panel = NSOpenPanel()
+        panel.prompt = "Restore Library"
+        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.restoreLibrary(from: url)
+            dismiss()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func backupLibrary() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Epsilon-library-\(UUID().uuidString).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.export(.currentLibrary, to: url)
+            guard model.storage.canSave() else { return }
+            let alert = NSAlert()
+            alert.messageText = "Library backup verified"
+            alert.informativeText = "Rollback restores the pre-migration library (empty for new installations). Later changes remain only in the backup. Relaunch after rollback."
+            alert.addButton(withTitle: "Keep current library")
+            alert.addButton(withTitle: "Roll back").hasDestructiveAction = true
+            if alert.runModal() == .alertSecondButtonReturn {
+                try model.storage.rollbackLibrary(afterExportTo: url)
+                dismiss()
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+    #endif
+
     private var visibleGames: [ArchivedGame] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return model.archivedGames }
@@ -1313,7 +1349,7 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.storage.blocked.contains(.library) {
+                if model.storage.isLibraryUnavailable {
                     Text("Library quarantined. Close this window to export the original data.")
                 } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
@@ -1362,6 +1398,17 @@ struct GameLibraryView: View {
                 }
             }
             .navigationTitle("Game Library")
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if model.storage.contains(.currentLibrary) {
+                        Button("Back Up Library…") { backupLibrary() }
+                    }
+                    Button("Restore Library…") { restoreLibrary() }
+                        .disabled(!model.storage.acceptsRestore)
+                }
+            }
+            #endif
             .searchable(text: $searchText, prompt: "Search games")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
