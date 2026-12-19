@@ -929,9 +929,11 @@ struct AnalysisScreen: View {
         VStack(spacing: 6) {
             Text(model.status).font(.headline)
             BoardView(model: model, showsAnnotationControls: false)
+                #if !os(macOS)
                 .allowsHitTesting(false)
                 .focusable(false)
                 .accessibilityHidden(true)
+                #endif
         }
     }
 
