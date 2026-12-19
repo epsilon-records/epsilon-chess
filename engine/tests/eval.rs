@@ -294,21 +294,23 @@ fn preserves_static_evaluation_scores() {
 }
 
 #[test]
-fn single_file_minor_ending_values_king_support() {
+fn knight_against_bishop_values_king_support_on_a_single_file() {
     let board = Board::from_fen("8/8/2n2k2/5p2/5p2/8/2B2K2/8 w - - 0 1").unwrap();
     let supported = Board::from_fen("8/8/2n5/5p2/5pk1/8/2B2K2/8 w - - 0 1").unwrap();
     let d = detailed_breakdown(&board);
-    assert_eq!(d.summary.scale, 32);
-    assert!(d.summary.total < 0);
+    assert_eq!(d.summary.scale, 64);
     assert_flipped_terms_match(&d, &detailed_breakdown(&board.flipped()));
-    assert!(detailed_breakdown(&supported).passed_pawns[BLACK].1 > d.passed_pawns[BLACK].1);
+    let passer = |b: &Board| detailed_breakdown(b).passed_pawns[BLACK].1;
+    assert!(passer(&supported) > passer(&board));
 
-    // A second file, opposing pawn or extra piece changes the material class.
+    // Same front square, but outside the knight vs bishop material class.
+    // The defender is two steps closer, so the extra term costs 40 cp.
     for fen in [
-        "8/8/2n2k2/4p3/5p2/8/2B2K2/8 w - - 0 1",
+        "8/8/2b2k2/5p2/5p2/8/2B2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/2N2K2/8 w - - 0 1",
         "8/8/2n2k2/5p2/5p2/8/P1B2K2/8 w - - 0 1",
         "8/8/2n2k2/5p2/5p2/8/2B2K2/r7 w - - 0 1",
     ] {
-        assert_eq!(breakdown(&Board::from_fen(fen).unwrap()).scale, 64, "{fen}");
+        assert_eq!(passer(&Board::from_fen(fen).unwrap()), passer(&board) + 40, "{fen}");
     }
 }

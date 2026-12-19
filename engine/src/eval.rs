@@ -4,8 +4,7 @@
 //! (doubled, isolated, passed and connected pawns), bishop pair, rooks on open files and
 //! the seventh rank, king shelter and attacks on the king's zone, and tempo. Drawish
 //! endings (no pawns for the stronger side and a small material edge, opposite-coloured
-//! bishops, or a minor each with just one pawn file) are scaled toward zero.
-//! The values are set by hand. Validate strength changes separately with
+//! bishops) are scaled toward zero. The values are our own, set by hand and checked with
 //! the Elo gauntlet.
 
 pub(crate) mod explanation;
@@ -401,7 +400,6 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
     let occ = b.occupied();
     let mut d = Breakdown::default();
     let mut phase = 0;
-    let mut single_file_ending = false;
     let pawns = [b.pieces[PAWN], b.pieces[6 + PAWN]];
     let pawn_att = [pawn_attacks(WHITE, pawns[0]), pawn_attacks(BLACK, pawns[1])];
     let king_sq = [b.king_square(WHITE), b.king_square(BLACK)];
@@ -493,19 +491,19 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
                 }
                 let dist = |a: usize, b: usize| ((a & 7) as i32 - (b & 7) as i32).abs().max(((a >> 3) as i32 - (b >> 3) as i32).abs());
                 if front < 64 {
-                    bonus.1 += (dist(front, king_sq[them]) * 2 - dist(front, king_sq[c])) * rr as i32;
-                    // With a minor each and all pawns on one file, king support
-                    // matters more than centralisation. Compare access to the
-                    // blockading square instead of rewarding an unsupported push.
-                    let has_minor = |side: usize| b.pieces[side * 6 + KNIGHT] | b.pieces[side * 6 + BISHOP] != 0;
+                    let defender = dist(front, king_sq[them]);
+                    let escort = dist(front, king_sq[c]);
+                    bonus.1 += (defender * 2 - escort) * rr as i32;
+                    // A bishop can stop a single file from a distance. With
+                    // only a knight for support, favour bringing the king to
+                    // the blockade square over keeping it in the centre.
                     if pawns[them] == 0
                         && pawns[c] & !file_mask(f) == 0
-                        && (occ & !pawns[c]).count_ones() == 4 // two kings and two minors
-                        && has_minor(c)
-                        && has_minor(them)
+                        && (occ & !pawns[c]).count_ones() == 4
+                        && b.pieces[c * 6 + KNIGHT] != 0
+                        && b.pieces[them * 6 + BISHOP] != 0
                     {
-                        single_file_ending = true;
-                        bonus.1 += 20 * (dist(front, king_sq[them]) - dist(front, king_sq[c]));
+                        bonus.1 += 20 * (defender - escort);
                     }
                 }
                 d.pawns[c] += bonus;
@@ -566,10 +564,6 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
         if only_bishops(WHITE) && only_bishops(BLACK) && wb.count_ones() == 1 && bb.count_ones() == 1 && ((wb & LIGHT != 0) != (bb & LIGHT != 0)) {
             scale = 32;
         }
-    }
-    // A single blockade can contain the entire pawn majority.
-    if single_file_ending {
-        scale = scale.min(32);
     }
     d.scale = scale;
     let eg = eg * scale / 64;

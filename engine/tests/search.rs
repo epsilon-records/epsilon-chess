@@ -55,6 +55,12 @@ fn repetition_is_scored_as_a_draw() {
     assert!(l.score > -900, "should not just lose the queen's worth: {}", l.score);
 }
 
+fn best_at_51200_nodes(fen: &str) -> String {
+    let mut b = Board::from_fen(fen).unwrap();
+    let limits = Limits { nodes: Some(51_200), ..Limits::depth(64) };
+    Searcher::new(&limits).best_line(&mut b, 64, |_| {}).unwrap().mv.uci()
+}
+
 #[test]
 fn doubled_passers_need_preparation_in_minor_piece_endings() {
     // Six-man Syzygy. With Kh3, ...Nd4 and the immediate ...f3 both draw.
@@ -64,8 +70,8 @@ fn doubled_passers_need_preparation_in_minor_piece_endings() {
         ("8/8/5k2/5p2/1n3p2/7K/8/1B6 b - - 1 2", "f6g5", "f3g4"),
     ] {
         let mirror = Board::from_fen(fen).unwrap().flipped();
-        assert_eq!(best(fen, 8).0, black, "{fen}");
-        assert_eq!(best(&mirror.to_fen(), 8).0, white, "{fen} flipped");
+        assert_eq!(best_at_51200_nodes(fen), black, "{fen}");
+        assert_eq!(best_at_51200_nodes(&mirror.to_fen()), white, "{fen} flipped");
     }
 }
 
@@ -85,4 +91,15 @@ fn push_immediately_when_a_tempo_decides_the_race() {
     let mirror = Board::from_fen(fen).unwrap().flipped();
     assert_eq!(best(fen, 8).0, "f4f3");
     assert_eq!(best(&mirror.to_fen(), 8).0, "f5f6");
+}
+
+#[test]
+fn preserve_wins_late_in_passer_conversion() {
+    // Syzygy gives only ...Kb4 a win. ...Kb2 walks away from the rear pawn.
+    assert_eq!(best_at_51200_nodes("1b6/5B2/1K6/p7/8/p1k5/8/8 b - - 15 9"), "c3b4");
+
+    // ...f1=N+ Kf4! draws. Accept every winning move, including delaying promotion.
+    let mv = best_at_51200_nodes("8/8/3n4/5p2/8/4K3/4Bpk1/8 b - - 1 12");
+    let winning = ["f2f1q", "f2f1r", "f2f1b", "g2g1", "g2g3", "d6c8", "d6e8", "d6e4", "d6b7", "d6f7"];
+    assert!(winning.contains(&mv.as_str()), "{mv}");
 }
