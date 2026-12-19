@@ -21,6 +21,7 @@ final class EngineSelectionTests: XCTestCase {
     override func tearDown() async throws {
         AppSettings.shared.externalEnginePath = savedPath
         UserDefaults.standard.set(savedMatch, forKey: "engineMatchSettings.v1")
+        UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -37,7 +38,7 @@ final class EngineSelectionTests: XCTestCase {
 
     private func model(saved: EngineMatchSettings) throws -> GameModel {
         UserDefaults.standard.set(try JSONEncoder().encode(saved), forKey: "engineMatchSettings.v1")
-        return GameModel(competitive: false, record: GameRecord(), human: .white) { _, _ in }
+        return GameModel(competitive: false, defaults: UserDefaults(suiteName: folder.lastPathComponent)!)
     }
 
     /// The reported bug: an engine chosen in Settings, yet the match said to select one.
