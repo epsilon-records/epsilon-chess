@@ -86,24 +86,13 @@ struct ContentView: View {
         VStack(spacing: 0) {
             #if !os(macOS)
             header
+            timeoutBanner
             #endif
-            if let timeoutMessage = model.timeoutMessage {
-                Label(timeoutMessage, systemImage: "flag.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-            }
             Divider()
             #if os(macOS)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
-                let height: CGFloat = captures.isEmpty ? 64 : 92
-                let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - height - 1))
+                let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -115,11 +104,12 @@ struct ContentView: View {
                         }
                         .frame(width: columns.reasoning)
                     }
-                    .frame(height: height)
-                    Divider()
+                    .frame(height: GameColumns.headerHeight)
+                    Divider().frame(height: 1)
                     HStack(alignment: .top, spacing: 0) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
+                                timeoutBanner
                                 GameClocks(model: model)
                                 MoveList(model: model, listHeight: max(160, available.height - 310))
                                 if !columns.openingBelowBoard {
@@ -132,7 +122,7 @@ struct ContentView: View {
                         .background(.bar)
                         VStack(spacing: 0) {
                             BoardView(model: model)
-                                .frame(height: columns.board + BoardView.toolbarHeight)
+                                .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
                             if columns.openingBelowBoard {
                                 openingLineBanner.padding(6)
                             }
@@ -155,6 +145,7 @@ struct ContentView: View {
                         .frame(width: columns.reasoning)
                         .background(.bar)
                     }
+                    .frame(width: available.width, height: available.height, alignment: .top)
                 }
             }
             .onChange(of: model.result == nil, initial: true) { _, active in
@@ -333,6 +324,20 @@ struct ContentView: View {
             Button("OK", role: .cancel) { importError = nil; exportError = nil }
         } message: {
             Text(importError ?? exportError ?? "The operation could not be completed.")
+        }
+    }
+
+    @ViewBuilder private var timeoutBanner: some View {
+        if let timeoutMessage = model.timeoutMessage {
+            Label(timeoutMessage, systemImage: "flag.fill")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -772,6 +777,9 @@ struct CaptureSummary {
 /// Give the board the largest square that fits. Every remaining point belongs
 /// to the two panes, with a little more room for prose than notation.
 struct GameColumns {
+    // Reserve the capture row before the first capture. Status, prompts and
+    // recorded moves must never change the space proposed to the board.
+    static let headerHeight: CGFloat = 88
     let board: CGFloat
     let history: CGFloat
     let reasoning: CGFloat

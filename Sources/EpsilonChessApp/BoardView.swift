@@ -51,7 +51,11 @@ enum BoardTool: Equatable {
 }
 
 struct BoardView: View {
+    #if os(macOS)
+    static let toolbarHeight: CGFloat = 26
+    #else
     static let toolbarHeight: CGFloat = 40
+    #endif
     let model: GameModel
     var showsAnnotationControls = true
     @State private var boardWidth: CGFloat?
@@ -250,6 +254,17 @@ struct BoardView: View {
                         .accessibilityHidden(true)
                 }
             }
+            #if os(macOS)
+            .overlay {
+                if boardFocused {
+                    // Draw inside the actual grid, even during live resize or a change of turn.
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            #endif
             .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -262,6 +277,9 @@ struct BoardView: View {
         .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
         .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to use the current tool.")
         .focusable(model.promotionChoices == nil)
+        #if os(macOS)
+        .focusEffectDisabled()
+        #endif
         .focused($boardFocused)
         .onKeyPress(.leftArrow) { moveKeyboardCursor(horizontal: -1, vertical: 0); return .handled }
         .onKeyPress(.rightArrow) { moveKeyboardCursor(horizontal: 1, vertical: 0); return .handled }
