@@ -281,6 +281,10 @@ final class GameModel {
         let deadline: Date?
     }
 
+    var canCompareEngines: Bool {
+        canPractice && position.hasLegalMove
+    }
+
     var canPractice: Bool {
         editorSession != nil && (timeControl == nil || result != nil)
     }

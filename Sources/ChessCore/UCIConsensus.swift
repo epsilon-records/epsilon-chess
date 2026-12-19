@@ -19,6 +19,30 @@ public struct UCIConsensusEngine: Sendable {
     }
 }
 
+/// Two independent rounds over the same position, executables and limits.
+public struct ConsensusComparison: Sendable {
+    public let first: EngineConsensus
+    public let second: EngineConsensus
+    public var repeated: [String: Bool] {
+        let earlier = Dictionary(uniqueKeysWithValues: first.opinions.map { ($0.engineID, $0.move.uci) })
+        var matches = [String: Bool]()
+        for vote in second.opinions {
+            if let move = earlier[vote.engineID] { matches[vote.engineID] = move == vote.move.uci }
+        }
+        return matches
+    }
+
+    public static func run(position: Position, engines: [UCIConsensusEngine],
+                           limits: SearchLimits) async throws -> Self {
+        try Task.checkCancellation()
+        let first = await EngineConsensus.analyze(position: position, engines: engines, limits: limits)
+        try Task.checkCancellation()
+        let second = await EngineConsensus.analyze(position: position, engines: engines, limits: limits)
+        try Task.checkCancellation()
+        return Self(first: first, second: second)
+    }
+}
+
 extension EngineConsensus {
     /// Each worker owns a fresh process. Failed engines never receive a substitute vote.
     public static func analyze(position: Position, engines: [UCIConsensusEngine],
@@ -102,7 +126,16 @@ private extension UCIConsensusEngine {
             }
 
             try send("uci")
-            guard expect("uciok") else { return nil }
+            var supportsWDL = false
+            while true {
+                guard let line = next() else { return nil }
+                if line == "uciok" { break }
+                let fields = line.split(whereSeparator: \.isWhitespace)
+                if fields.starts(with: ["option", "name", "UCI_ShowWDL", "type", "check"]) {
+                    supportsWDL = true
+                }
+            }
+            if supportsWDL { try send("setoption name UCI_ShowWDL value true") }
             try send("isready")
             guard expect("readyok") else { return nil }
             try send("position \(position.command)")
@@ -112,6 +145,7 @@ private extension UCIConsensusEngine {
                 try send("go depth \(max(1, limits.maxDepth))")
             }
 
+            var wdl: ConsensusWDL?
             var score: String?
             var root: String?
             while let line = next() {
@@ -119,7 +153,8 @@ private extension UCIConsensusEngine {
                 if words.first == "bestmove" {
                     guard words.count == 2 || (words.count == 4 && words[2] == "ponder"),
                           let move = position.legalMoves().first(where: { $0.uci == words[1] }) else { return nil }
-                    return EngineOpinion(engineID: id, move: move, evaluation: root == move.uci ? score : nil)
+                    return EngineOpinion(engineID: id, move: move, evaluation: root == move.uci ? score : nil,
+                                         wdl: root == move.uci ? wdl : nil)
                 }
                 guard words.first == "info", !words.contains("string"),
                       let pv = words.firstIndex(of: "pv"), pv + 1 < words.count else { continue }
@@ -127,13 +162,18 @@ private extension UCIConsensusEngine {
                    rank + 1 >= pv || words[rank + 1] != "1" { continue }
                 root = String(words[pv + 1])
                 score = nil
+                wdl = nil
                 guard let index = words.firstIndex(of: "score"), index + 2 < pv,
                       !words.contains("lowerbound"), !words.contains("upperbound"),
                       let value = Int32(words[index + 2]) else { continue }
                 switch words[index + 1] {
                 case "cp": score = String(Double(value) / 100)
                 case "mate": score = uciMateDescription(value)
-                default: break
+                default: continue
+                }
+                if let i = words.firstIndex(of: "wdl"), i + 3 < pv,
+                   let w = Int(words[i + 1]), let d = Int(words[i + 2]), let l = Int(words[i + 3]) {
+                    wdl = ConsensusWDL(w, d, l)
                 }
             }
         } catch { return nil }

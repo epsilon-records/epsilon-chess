@@ -16,6 +16,7 @@ final class UCIConsensusTests: XCTestCase {
     }
 
     private func engine(_ name: String, timeout: Double = 4, startup: String = ":",
+                        handshake: String = ":",
                         output: String) throws -> UCIConsensusEngine {
         let url = directory.appendingPathComponent(name)
         let script = """
@@ -25,7 +26,8 @@ final class UCIConsensusTests: XCTestCase {
         \(startup)
         while read -r command; do
           case "$command" in
-            uci) echo uciok ;;
+            uci) \(handshake); echo uciok ;;
+            'setoption name UCI_ShowWDL value true') touch "\(name).wdl" ;;
             isready) echo readyok ;;
             position*) echo "$command" > "\(name).position" ;;
             'go depth 3')
@@ -42,6 +44,48 @@ final class UCIConsensusTests: XCTestCase {
     private func read(_ file: String) throws -> String {
         try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func testReportedWDLAndStabilityUseOnlyMatchingLegalVotes() async throws {
+        let position = try XCTUnwrap(Position(fen: "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"))
+        let a = try engine("a", handshake: "echo option name UCI_ShowWDL type check default false", output: """
+            test -f a.wdl || exit 1
+            echo info score cp 50 wdl 510 300 190 pv e8d8
+            echo bestmove e8d8
+            """)
+        let b = try engine("b", output: """
+            test ! -f b.wdl || exit 1
+            if test -f seen; then echo bestmove e8f8; else touch seen; echo bestmove e8d8; fi
+            """)
+        let result = try await ConsensusComparison.run(position: position, engines: [a, b], limits: limits)
+        XCTAssertEqual(result.first.whiteWDL["a"], ConsensusWDL(190, 300, 510))
+        XCTAssertEqual(result.second.whiteScores["a"], -0.5)
+        XCTAssertNil(result.first.whiteWDL["b"])
+        XCTAssertEqual(result.first.agreement, 1)
+        XCTAssertEqual(result.second.agreement, 0.5)
+        XCTAssertEqual(result.repeated, ["a": true, "b": false])
+    }
+
+    func testInvalidBoundedAndMismatchedWDLNeverSurvive() async throws {
+        let bad = try engine("bad", output: """
+            echo info score cp 11 wdl 600 200 200 pv e2e4
+            echo info score cp 13 wdl 600 200 201 pv e2e4
+            echo bestmove e2e4
+            """)
+        let bound = try engine("bound", output: """
+            echo info score cp 4 upperbound wdl 100 800 100 pv e2e4
+            echo bestmove e2e4
+            """)
+        let other = try engine("other", output: """
+            echo info score cp 4 wdl 100 800 100 pv d2d4
+            echo bestmove e2e4
+            """)
+        let result = await EngineConsensus.analyze(position: .start, engines: [bad, bound, other], limits: limits)
+        XCTAssertEqual(result.opinions.count, 3)
+        XCTAssertTrue(result.whiteWDL.isEmpty)
+        XCTAssertEqual(result.whiteScores, ["bad": 0.13])
+        XCTAssertNil(ConsensusWDL(-1, 1000, 1))
+        XCTAssertNil(ConsensusWDL(Int.max, 1, 0))
     }
 
     func testParallelBlackScoresAndInputOrder() async throws {

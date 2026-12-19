@@ -264,3 +264,10 @@ Choose **Game → Chess Practice…** outside a timed or competitive game, with 
 Each exercise follows one teaching line. Epsilon validates the position and every move, including scripted replies. A legal alternative outside the line counts as a retry even if it also wins. Illegal clicks do not affect accuracy. The lesson explains the idea after you solve it.
 
 Closing the sheet saves your place on this Mac automatically. Switching lessons keeps a separate position and score for each one. **Practice again** resets only the completed lesson. Practice leaves your game and library untouched.
+
+### Compare engines on Mac
+
+Choose **Game → Compare Engines…** in an idle, untimed, noncompetitive game.
+Select two trusted local UCI programs and click **Compare** to see their moves,
+White-relative scores, optional win/draw/loss estimates and repeatability.
+See [comparison limits and engine permissions](docs/engine-consensus.md).
