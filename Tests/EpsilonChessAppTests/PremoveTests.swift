@@ -284,8 +284,8 @@ final class PremoveTests: XCTestCase {
                 XCTAssertFalse(model.isConsideringDraw)
                 XCTAssertNil(model.promotionChoices)
                 XCTAssertNil(model.timeLeft(.black))
-                XCTAssertEqual(model.result?.kind, resign ? "resignation" : "drawAgreed")
-                XCTAssertEqual(model.result?.winner, resign ? PieceColor.white : nil)
+                XCTAssertEqual(model.result?.kind, resign ? "resignationWithInsufficientMaterial" : "drawAgreed")
+                XCTAssertNil(model.result?.winner) // White has only a king.
                 model.choosePromotion(.queen, for: choice)
                 XCTAssertEqual(model.record.moves.count, 1)
             }

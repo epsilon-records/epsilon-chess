@@ -1,3 +1,4 @@
+import EpsilonEngineFFI
 import Foundation
 
 /// A time control: starting time per player and an increment added after each move.
@@ -62,12 +63,8 @@ public struct TimeControl: Hashable, Sendable {
 }
 
 extension Position {
-    /// Whether `color` has enough material to checkmate with help from the other side:
-    /// anything beyond a lone king, or king and one minor piece.
+    /// Use the same cooperative mating-material test as native adjudication.
     public func hasMatingMaterial(_ color: PieceColor) -> Bool {
-        let pieces = board.compactMap { $0 }.filter { $0.color == color && $0.kind != .king }
-        if pieces.isEmpty { return false }
-        if pieces.count == 1, pieces[0].kind == .knight || pieces[0].kind == .bishop { return false }
-        return true
+        fen.withCString { ec_has_mating_material($0, UInt32(color.rawValue)) }
     }
 }
