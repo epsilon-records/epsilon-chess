@@ -40,8 +40,15 @@ final class RealMatchTests: XCTestCase {
             throw EngineCheckError(message: "Stockfish process never attached")
         }
 
+        model.newLocalGame()
+        model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "d2d4" }))
+        let beforeStop = model.position
         let stoppedChild = try await launch()
-        model.stopEngineMatch()
+        model.requestMatchStop { false }
+        XCTAssertTrue(model.isEngineMatchRunning)
+        model.requestMatchStop { true }
+        XCTAssertEqual(model.position, beforeStop)
+        XCTAssertEqual(GameModel(competitive: false, defaults: defaults).position, beforeStop)
         let stopped = model.position
         try await Task.sleep(for: .seconds(2))
         XCTAssertFalse(stoppedChild.isRunning)
@@ -87,3 +94,4 @@ final class RealMatchTests: XCTestCase {
     }
 }
 #endif
+

@@ -1274,10 +1274,13 @@ final class GameModel {
             isThinking || timeControl != nil || isLocalTwoPlayer
     }
 
+    // A finished match can leave a different game in the active slot.
+    var hasEarlierSavedGame: Bool { result != nil && storage.contains(.active) }
+
     /// Ask before replacing an unfinished game, or a finished one that never reached the library.
     func permitsReplacement(confirm: () -> Bool) -> Bool {
         guard canImportGame else { return false }
-        guard hasGameToLose, result == nil || !isCurrentGameSaved else { return true }
+        guard hasEarlierSavedGame || (hasGameToLose && (result == nil || !isCurrentGameSaved)) else { return true }
         // A modal confirmation can run the event loop while a clock or reply is pending.
         let originalGame = gameID
         let originalMoves = record.moves
@@ -1418,8 +1421,17 @@ final class GameModel {
         return true
     }
 
-    func stopEngineMatch(message: String = "Match stopped. The current position is saved as a local game.",
-                         restorePriorGame: Bool = false) {
+    func requestMatchStop(confirmDiscard: () -> Bool) {
+        guard isEngineMatchRunning else { return }
+        if storage.contains(.active) {
+            // A modal dialog can outlive the game it was opened for.
+            let originalGame = gameID
+            guard confirmDiscard(), gameID == originalGame else { return }
+        }
+        stopEngineMatch()
+    }
+
+    func stopEngineMatch(message: String? = nil) {
         guard isEngineMatchRunning else { return }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -1432,8 +1444,8 @@ final class GameModel {
         isLocalTwoPlayer = true
         matchHeaders = [:]
         humanColor = .white
-        engineMatchError = message
-        if restorePriorGame, storage.contains(.active) {
+        if storage.contains(.active) {
+            engineMatchError = message
             timeControl = nil
             remaining = [:]
             flaggedColor = nil
@@ -1442,6 +1454,7 @@ final class GameModel {
             loadPositionAnnotations()
             return
         }
+        engineMatchError = message ?? "Match stopped. The current position is saved as a local game."
         // The match clock task belongs to the previous gameID. Resume as a timed local game.
         now = Date()
         if timeControl != nil, result == nil {
@@ -1492,7 +1505,7 @@ final class GameModel {
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: configuration.firstEngineStartsWhite)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         guard ["1-0", "0-1", "1/2-1/2"].contains(resultToken) else {
-            stopEngineMatch(message: "Engine match result could not be recorded.", restorePriorGame: true)
+            stopEngineMatch(message: "Engine match result could not be recorded.")
             return
         }
         let gameReport = EngineMatchGameReport(
@@ -1780,7 +1793,7 @@ final class GameModel {
             guard let decision else {
                 self.cancelPremove()
                 if self.isEngineMatchRunning {
-                    self.stopEngineMatch(message: "An engine failed to return a legal move.", restorePriorGame: true)
+                    self.stopEngineMatch(message: "An engine failed to return a legal move.")
                 }
                 return
             }
