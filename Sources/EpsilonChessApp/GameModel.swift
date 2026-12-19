@@ -91,7 +91,7 @@ final class GameModel {
     let gm = GMChat()
     var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
-        !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
+        !competitive && !isLocalTwoPlayer && !isReviewing
     }
     #endif
 
@@ -99,9 +99,6 @@ final class GameModel {
         didSet {
             #if os(macOS)
             gm.positionChanged(in: self)
-            // Preserve queued offline speech across a quick reply. Other mutations
-            // (including undo and adjudication) immediately silence the broadcast.
-            if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
             #endif
         }
     }
@@ -265,6 +262,7 @@ final class GameModel {
 
     private func rewindQuality(to ply: Int) {
         #if os(macOS)
+        commentary.rewind(to: ply)
         reactions.cancel()
         #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
@@ -293,12 +291,16 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+    private func requestQuality(before: Position, move: Move, ply: Int, speaker: MoveSpeaker? = nil) {
         #if os(macOS)
         // Remember the attempt even when evaluations are disabled or later cancelled.
-        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let reaction = speaker != nil ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let broadcast = speaker != nil && permitsCommentary && commentary.enabled && !record.current.isCheckmate
+        let generation = commentary.generation
+        #else
+        let broadcast = false
         #endif
-        guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
+        guard permitsQuality || broadcast, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
@@ -306,6 +308,9 @@ final class GameModel {
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
+            if broadcast, let speaker, self.permitsCommentary, self.commentary.generation == generation {
+                self.commentary.call(before: before, move: move, speaker: speaker, quality: quality, ply: ply)
+            }
             if let reaction,
                let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
@@ -859,7 +864,7 @@ final class GameModel {
         guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         #if os(macOS)
-        commentary.invalidate()
+        commentary.review()
         reactions.cancel()
         #endif
         boardMotion = nil
@@ -1080,10 +1085,14 @@ final class GameModel {
         #if os(macOS)
         if permitsCommentary {
             commentary.startIfAutomatic()
-            commentary.call(before: positionBefore, move: move, speaker: speaker)
+            commentary.advance(to: record.moves.count)
+            if record.current.isCheckmate {
+                commentary.call(before: positionBefore, move: move, speaker: speaker,
+                                quality: nil, ply: record.moves.count)
+            }
         }
         #endif
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, speaker: speaker)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue

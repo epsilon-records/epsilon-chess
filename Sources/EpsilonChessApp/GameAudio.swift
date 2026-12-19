@@ -133,11 +133,9 @@ final class GameAudio {
 
 @MainActor
 struct GameAudioControls: View {
-    @AppStorage("automaticCommentary") private var automatic = true
     @Bindable private var audio = GameAudio.shared
 
     var body: some View {
-        Toggle("Automatic offline commentary in untimed solo games", isOn: $automatic)
         Section("Soundtrack and reactions") {
             Toggle("Play Quiet Files during games", isOn: $audio.preferences.music)
             Toggle("Laugh on Blunder (??)", isOn: $audio.preferences.laugh)
