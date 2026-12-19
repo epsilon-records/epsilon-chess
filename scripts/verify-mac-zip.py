@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 
 @contextmanager
@@ -41,7 +42,15 @@ def timeout(*_):
     raise TimeoutError("Bundled UCI match timed out")
 
 
+def check_native_archive(archive):
+    with zipfile.ZipFile(archive) as package:
+        for name in package.namelist():
+            if "rune" in name.lower() or "epsilon_desktop" in name.lower():
+                raise RuntimeError(f"Unexpected legacy desktop runtime in ZIP: {name}")
+
+
 def verify(archive, version):
+    check_native_archive(archive)
     with tempfile.TemporaryDirectory(prefix="Moved app ") as directory:
         subprocess.run(["ditto", "-x", "-k", archive, directory], check=True)
         app = Path(directory) / "Epsilon Chess.app"
@@ -50,13 +59,12 @@ def verify(archive, version):
         if (manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
                 or manifest["CFBundleExecutable"] != "EpsilonChess"):
             raise RuntimeError("The shipping app identity changed")
-        rune = app / "Contents/Frameworks/libepsilon_desktop.dylib"
-        if rune.is_symlink() or not rune.is_file():
-            raise RuntimeError("Missing Rune desktop library in ZIP")
-        subprocess.run(["codesign", "--verify", "--strict", rune], check=True)
         host = app / "Contents/MacOS/EpsilonChess"
-        for arch in subprocess.check_output(["lipo", "-archs", host], text=True).split():
-            subprocess.run(["lipo", rune, "-verify_arch", arch], check=True)
+        if host.is_symlink() or not host.is_file() or not os.access(host, os.X_OK):
+            raise RuntimeError("Missing executable app in ZIP")
+        imports = subprocess.check_output(["otool", "-L", host], text=True).lower()
+        if "swiftui.framework" not in imports or "epsilon_desktop" in imports:
+            raise RuntimeError("Expected a native SwiftUI host without the legacy desktop library")
         binary = app / "Contents/MacOS/epsilon-engine"
         if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError("Missing executable engine in ZIP")

@@ -62,6 +62,29 @@ final class BoardLayoutTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testCheckmateKeepsUnchangedRookInPlace() async throws {
+        let settings = AppSettings.shared
+        let previous = settings.boardPerspective
+        defer { settings.boardPerspective = previous }
+        settings.boardPerspective = .flat
+        let record = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
+        let model = GameModel(competitive: true, record: record)
+        model.flipped = false
+        @MainActor func rook(at ply: Int) throws -> Data {
+            model.reviewMove(ply)
+            XCTAssertEqual(model.position.isCheckmate, ply == 4)
+            let board = BoardView(model: model).frame(width: 452, height: 452 + BoardView.toolbarHeight)
+            let renderer = ImageRenderer(content: board)
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            // Compare the same a1 interior before and after the mating move.
+            let rect = CGRect(x: 14, y: BoardView.toolbarHeight + 7 * 56 + 14, width: 32, height: 32)
+            return try png(XCTUnwrap(image.cropping(to: rect)))
+        }
+        XCTAssertEqual(try rook(at: 3), try rook(at: 4))
+    }
+
     private func png(_ image: CGImage) throws -> Data {
         try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
     }

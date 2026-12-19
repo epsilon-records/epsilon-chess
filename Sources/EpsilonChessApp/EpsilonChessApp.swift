@@ -8,20 +8,9 @@ import AppKit
 @main
 @MainActor
 enum DesktopLauncher {
-    enum Interface: Equatable {
-        case rune, swiftUI
-
-        init(arguments: [String]) {
-            self = arguments.contains("--swiftui") ? .swiftUI : .rune
-        }
-    }
-
     static func main() {
         DesktopSession.start()
-        switch Interface(arguments: CommandLine.arguments) {
-        case .rune: RuneDesktop.run()
-        case .swiftUI: EpsilonChessApp.main()
-        }
+        EpsilonChessApp.main()
     }
 }
 #endif

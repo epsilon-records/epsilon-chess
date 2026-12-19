@@ -8,8 +8,6 @@ on:
       - '.github/workflows/release.yml'
       - 'docs/releases/**'
       - 'scripts/bundle-app.sh'
-      - 'scripts/build-rune.sh'
-      - 'desktop/**'
       - 'scripts/build-mac-uci.sh'
       - 'scripts/verify-mac-zip.py'
       - 'scripts/build-uci-release.sh'

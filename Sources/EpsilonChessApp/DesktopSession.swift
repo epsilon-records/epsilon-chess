@@ -4,7 +4,7 @@ import Foundation
 import AppKit
 import Darwin
 
-/// Acquire before either UI framework starts or initializes settings. Never
+/// Acquire before SwiftUI starts or initializes settings. Never
 /// unlink the lock file. The kernel releases the lock even after SIGKILL.
 @MainActor
 enum DesktopSession {
@@ -30,13 +30,11 @@ enum DesktopSession {
             if (error as? POSIXError)?.code == .EAGAIN {
                 // A modal alert here can leave an unattended second launch
                 // hanging. Bring the current owner forward and exit promptly.
-                for id in ["com.epsilonrecords.chess", "com.epsilonrecords.chess.rune-preview"] {
-                    for app in NSRunningApplication.runningApplications(withBundleIdentifier: id)
-                        where app.processIdentifier != getpid() {
-                        app.activate(options: [])
-                    }
+                let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.epsilonrecords.chess")
+                for app in running where app.processIdentifier != getpid() {
+                    app.activate(options: [])
                 }
-                fputs("Quit the active Epsilon Chess client before switching.\n", stderr)
+                fputs("Epsilon Chess is already running.\n", stderr)
                 exit(EX_TEMPFAIL)
             }
             fputs("Could not lock the Epsilon Chess session: \(error.localizedDescription)\n", stderr)
