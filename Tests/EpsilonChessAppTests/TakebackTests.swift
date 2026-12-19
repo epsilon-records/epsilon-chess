@@ -266,6 +266,44 @@ final class TakebackTests: XCTestCase {
     }
 
     @MainActor
+    func testAppKitRevalidatesDisabledMoveItemsAgainstTheLiveGame() async throws {
+        try await withSettings(nil) {
+            _ = NSApplication.shared
+            final class GameWindow: NSWindow {
+                override var isKeyWindow: Bool { true }
+            }
+            let window = GameWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                                    styleMask: .titled, backing: .buffered, defer: true)
+            let target = MoveMenuTarget()
+            window.contentView = target
+            let replies = Replies()
+            let model = self.game(human: .black, replies)
+            target.model = model
+            let edit = NSMenu(title: "Edit")
+            edit.autoenablesItems = false
+            let undo = edit.addItem(withTitle: "Undo Move", action: nil, keyEquivalent: "z")
+            let redo = edit.addItem(withTitle: "Redo Move", action: nil, keyEquivalent: "Z")
+            undo.isEnabled = false
+            redo.isEnabled = false
+            try self.reply("e2e4", on: model, replies)
+            try self.play("e7e5", on: model)
+            try self.reply("g1f3", on: model, replies)
+            target.bind(edit)
+            XCTAssertTrue(undo.isEnabled && !redo.isEnabled)
+            edit.performActionForItem(at: 0)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            edit.autoenablesItems = true
+            edit.update()
+            XCTAssertTrue(!undo.isEnabled && redo.isEnabled)
+            edit.performActionForItem(at: 1)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3"])
+            target.model = nil
+            edit.update()
+            XCTAssertFalse(undo.isEnabled || redo.isEnabled)
+        }
+    }
+
+    @MainActor
     func testFocusedScenePublishesUndoAndRedoAfterAnEngineReply() async throws {
         try await withSettings(nil) {
             let replies = Replies()

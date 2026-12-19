@@ -220,6 +220,7 @@ struct ContentView: View {
         #if os(macOS)
         .focusedSceneValue(\.boardModel, gameContext?.model)
         .focusedSceneValue(\.game, activeGame)
+        .background(MoveMenuValidation(game: activeGame).frame(width: 0, height: 0))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {

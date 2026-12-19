@@ -66,7 +66,11 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
             fatalError("\(title) expected \(expected), got \(model.position.fen), " +
                        "humanTurn=\(model.isHumanTurn), moves=\(model.record.moves.count), canRedo=\(model.canRedo)")
         }
-        print("\(title) restored Black’s turn at \(model.record.moves.count) plies in \(start.duration(to: .now))")
+        // The capture runner terminates the app after the screenshot. Write
+        // synchronously so both shortcut results survive in the CI log.
+        let shortcut = redo ? "Shift-Cmd-Z" : "Cmd-Z"
+        let message = "\(shortcut) restored Black’s turn at \(model.record.moves.count) plies in \(start.duration(to: .now))\n"
+        FileHandle.standardError.write(Data(message.utf8))
     }
 }
 #endif
