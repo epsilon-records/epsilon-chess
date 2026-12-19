@@ -11,8 +11,8 @@ struct StorageWarning: View {
                 Label("Game saving paused", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                 Text(storage.blocked.isEmpty
-                     ? "Storage changed. Export current play as PGN and reopen the app."
-                     : "Unreadable or unsupported data preserved. Export before resetting.")
+                     ? "Storage changed. Current play is not being saved. Save it as PGN and reopen the app."
+                     : "Unreadable or unsupported data preserved. Current play is not being saved. Export before resetting.")
                 ForEach(GameStorage.Slot.allCases, id: \.self) { slot in
                     if storage.blocked.contains(slot) {
                         Button("Export \(slot.rawValue)…") { recover(slot) }

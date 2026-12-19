@@ -13,6 +13,8 @@ final class GameStorage {
 
     private let defaults: UserDefaults
     private var expected: [Slot: Data] = [:]
+    /// Values of another type, which no version of the app writes.
+    private var foreign: [Slot: Any] = [:]
     private(set) var blocked: Set<Slot> = []
     private(set) var needsRestart = false
 
@@ -21,6 +23,7 @@ final class GameStorage {
         for slot in Slot.allCases {
             if let value = defaults.object(forKey: slot.rawValue) {
                 guard let data = value as? Data else {
+                    foreign[slot] = value
                     blocked.insert(slot)
                     continue
                 }
@@ -69,11 +72,23 @@ final class GameStorage {
         guard try Data(contentsOf: url) == bytes else { throw CocoaError(.fileWriteUnknown) }
     }
 
+    private static func same(_ left: Any, _ right: Any) -> Bool {
+        NSArray(array: [left]).isEqual(to: [right])
+    }
+
+    /// Other types are exported as property lists, so compare their decoded values.
+    private static func holds(_ file: Data, _ value: Any) -> Bool {
+        if let data = value as? Data { return data == file }
+        guard let copy = try? PropertyListSerialization.propertyList(from: file, format: nil) else { return false }
+        return same(copy, value)
+    }
+
     /// Only after explicit confirmation. Keep autosave disabled until a fresh
     /// model has loaded the remaining slots. Never reset a changed value.
     func resetAfterExport(_ slot: Slot, url: URL) throws {
-        guard blocked.contains(slot), let current = defaults.data(forKey: slot.rawValue),
-              current == expected[slot], try Data(contentsOf: url) == current else {
+        guard blocked.contains(slot), let current = defaults.object(forKey: slot.rawValue),
+              let original: Any = expected[slot] ?? foreign[slot], Self.same(current, original),
+              Self.holds(try Data(contentsOf: url), current) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         needsRestart = true
