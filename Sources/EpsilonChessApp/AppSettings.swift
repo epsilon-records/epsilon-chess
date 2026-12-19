@@ -135,6 +135,7 @@ final class AppSettings {
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
     /// Allow undo in untimed casual games. Disabled by default.
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
+    var onlineDrawProbes: Bool { didSet { defaults.set(onlineDrawProbes, forKey: "onlineDrawProbes") } }
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
@@ -169,6 +170,7 @@ final class AppSettings {
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
         allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
+        onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
@@ -201,7 +203,7 @@ final class AppSettings {
         GameAudio.shared.preferences = GameAudioPreferences()
         #endif
         for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "onlineDrawProbes", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -216,6 +218,7 @@ final class AppSettings {
         confirmResign = true
         confirmMove = false
         allowTakebacks = false
+        onlineDrawProbes = false
         enablePremoves = true
         showExplanations = true
         analysisSensitivity = .standard
