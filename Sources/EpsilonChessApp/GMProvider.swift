@@ -39,6 +39,7 @@ struct GMDevice: GMProvider {
 enum GMSource: String, CaseIterable {
     case apple = "Apple"
     case ollama = "Ollama"
+    case engine = "Engine only"
 }
 
 private final class GMTransport: NSObject, URLSessionTaskDelegate {

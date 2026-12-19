@@ -12,16 +12,24 @@ import XCTest
     func stream(_ prompt: String, emit: (String) -> Void) async throws {
         prompts.append(prompt)
         if fail { throw URLError(.notConnectedToInternet) }
-        emit("IDEA Develop with tempo.\nLINE e2")
+        emit("IDEA PLAN\nLINE e2")
         while pause {
             do { try await Task.sleep(for: .milliseconds(5)) }
             catch { cancelled = true; emit("e4\n"); throw error }
         }
-        emit("e4 e7e5\nLINE e2e4 e7e3\nSQUARE d5")
+        emit("e4 e7e5\nLINE e2e4 e7e3\nSQUARE e4")
     }
 }
 
 final class GMTests: XCTestCase {
+    @MainActor private func fixture(_ record: GameRecord = GameRecord(), competitive: Bool = false) -> GameModel {
+        let suite = "GMTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        return GameModel(competitive: competitive, record: record, human: record.current.sideToMove,
+                         defaults: defaults) { _, _ in }
+    }
+
     @MainActor private func waitUntil(_ done: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(8)
         while !done() {
@@ -37,7 +45,7 @@ final class GMTests: XCTestCase {
 
         1. e4 {INJECTED COMMAND} e5 *
         """)
-        let model = GameModel(competitive: false, record: imported.game)
+        let model = fixture(imported.game)
         model.reviewMove(0)
         let chat = model.gm
         let fake = FakeGM()
@@ -55,7 +63,7 @@ final class GMTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Procedure"))
         let facts = try XCTUnwrap(chat.turns.first?.facts)
         XCTAssertFalse(facts.line.isEmpty)
-        for text in ["IDEA Play Qh5.", "IDEA O-O", "IDEA Castle now", "LINE e2e5", "SQUARE b9", "e4"] {
+        for text in ["IDEA Capture the king with your queen.", "IDEA Play O O.", "IDEA Play Qh5.", "IDEA O-O", "IDEA Castle now", "LINE e2e5", "SQUARE b9", "e4"] {
             guard case .withheld = facts.check(text) else { return XCTFail(text) }
         }
         model.reviewMove(1)
@@ -63,18 +71,91 @@ final class GMTests: XCTestCase {
         try await waitUntil { !chat.busy }
         let turn = try XCTUnwrap(chat.turns.first)
         XCTAssertTrue(turn.stale(model))
-        guard turn.blocks.count == 4, case .references(let line) = turn.blocks[1],
-              case .withheld = turn.blocks[2], case .references(let squares) = turn.blocks[3]
-        else { return XCTFail("Unverified stream") }
-        XCTAssertEqual(line.map(\.label), ["e4", "e5"])
-        XCTAssertEqual(line.last?.board.fen, model.position.fen)
-        XCTAssertEqual(squares.first?.label, "d5")
+        XCTAssertEqual(turn.blocks.count, 1, "Late output must not update a stale position")
+        chat.ask(model, retry: true, using: fake)
+        XCTAssertEqual(fake.prompts.count, 1)
         XCTAssertEqual(model.record.moves.count, 2)
         XCTAssertEqual(model.reviewPly, 1)
     }
 
+    @MainActor func testOnlyVerifiedEnginePrefixesAndTemplatesArePublished() async throws {
+        let model = fixture()
+        let position = GMPosition(model)
+        let facts = GMFacts(snapshot: position, line: ["e2e4", "e7e5"], score: nil, explanation: "Local plan")
+        let fake = FakeGM()
+        model.gm.draft = "Plan?"
+        model.gm.ask(model, using: fake, gather: { _ in facts })
+        await model.gm.running?.value
+        let turn = try XCTUnwrap(model.gm.turns.first)
+        guard turn.blocks.count == 4, case .idea("Local plan") = turn.blocks[0],
+              case .references(let line) = turn.blocks[1], case .withheld = turn.blocks[2],
+              case .references(let squares) = turn.blocks[3] else { return XCTFail("Unverified stream") }
+        XCTAssertEqual(line.map(\.label), ["e4", "e5"])
+        XCTAssertEqual(line.last?.board.fen, try PGNImporter.importGame("1. e4 *").game.current.fen)
+        XCTAssertEqual(squares.first?.label, "e4")
+        for record in ["LINE d2d4", "LINE e2e4 c7c5", "SQUARE b5", "IDEA PLAN Play O O."] {
+            guard case .withheld = facts.check(record) else { return XCTFail(record) }
+        }
+        let illegal = GMFacts(snapshot: position, line: ["e2e4", "e7e3"], score: nil, explanation: "")
+        guard case .withheld = illegal.check("LINE e2e4 e7e3") else { return XCTFail("Illegal reply") }
+    }
+
+    @MainActor func testRevocationDuringEvidenceNeverSends() async throws {
+        enum Change: CaseIterable { case stop, withdraw, removeModel, reset, navigate, match }
+        let data = Data(#"{"models":[{"name":"demo:4b","size":1000}]}"#.utf8)
+        let selection = try XCTUnwrap(GMOllama.installed(in: data).first)
+        for change in Change.allCases {
+            let model = fixture(try PGNImporter.importGame("1. e4 e5 *").game)
+            let chat = model.gm
+            let fake = FakeGM()
+            chat.source = .ollama
+            chat.ollama = selection
+            chat.draft = "Plan?"
+            var resume: CheckedContinuation<Void, Never>?
+            chat.ask(model, using: fake, gather: { snapshot in
+                await withCheckedContinuation { resume = $0 }
+                return GMFacts(snapshot: snapshot, line: [], score: nil, explanation: "Old")
+            })
+            let pending = try XCTUnwrap(chat.running)
+            try await waitUntil { resume != nil }
+            switch change {
+            case .stop: chat.stop()
+            case .withdraw: chat.source = .engine; chat.source = .ollama
+            case .removeModel: chat.ollama = nil; chat.ollama = selection
+            case .reset: chat.reset()
+            case .navigate: model.reviewMove(0)
+            case .match:
+                XCTAssertTrue(model.startEngineMatch(.defaults()))
+                XCTAssertFalse(model.permitsGM)
+                chat.draft = "Blocked"
+                chat.ask(model, using: fake)
+                XCTAssertTrue(chat.turns.isEmpty)
+                model.stopEngineMatch()
+            }
+            resume?.resume()
+            await pending.value
+            XCTAssertFalse(chat.busy)
+            XCTAssertTrue(fake.prompts.isEmpty, "Unexpected dispatch after \(change)")
+            XCTAssertNil(chat.turns.last?.facts)
+        }
+    }
+
+    @MainActor func testEncodedQuestionAndContextLimits() async throws {
+        let model = fixture()
+        let fake = FakeGM()
+        let huge = "a" + String(repeating: "\u{301}", count: 50_000)
+        XCTAssertEqual(huge.count, 1)
+        model.gm.draft = huge
+        model.gm.ask(model, using: fake)
+        XCTAssertTrue(model.gm.turns.isEmpty)
+        XCTAssertTrue(fake.prompts.isEmpty)
+        var turn = GMTurn(position: GMPosition(model), question: String(repeating: "🙂", count: 600), provider: "Test")
+        turn.blocks = [.idea(huge)]
+        XCTAssertLessThanOrEqual(turn.context.utf8.count, 3700)
+    }
+
     @MainActor func testCancelRetryErrorAndReset() async throws {
-        let model = GameModel(competitive: false, record: GameRecord())
+        let model = fixture()
         let chat = model.gm
         let fake = FakeGM()
         fake.pause = true
@@ -98,7 +179,7 @@ final class GMTests: XCTestCase {
 
     @MainActor func testCompetitiveLockout() async throws {
         let game = try PGNImporter.importGame("1. e4 e5 *").game
-        let restricted = GameModel(competitive: true, record: game)
+        let restricted = fixture(game, competitive: true)
         let fake = FakeGM()
         for ply in [nil, 0, 1] {
             restricted.reviewMove(ply)
@@ -110,7 +191,7 @@ final class GMTests: XCTestCase {
     }
 
     @MainActor func testEngineOnlyAndFollowUpPrivacy() async throws {
-        let model = GameModel(competitive: false, record: GameRecord())
+        let model = fixture()
         let chat = model.gm
         chat.draft = "Local question"
         chat.ask(model, engineOnly: true)
@@ -156,7 +237,7 @@ final class GMTests: XCTestCase {
         XCTAssertEqual(body["model"] as? String, "demo:4b:local")
         XCTAssertEqual(body["stream"] as? Bool, true)
 
-        let model = GameModel(competitive: false, record: GameRecord())
+        let model = fixture()
         model.gm.source = .ollama
         model.gm.draft = "Plan?"
         model.gm.ask(model)

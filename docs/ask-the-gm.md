@@ -8,16 +8,19 @@ games only. Rated and online sessions must use the restricted GameModel context.
 
 Each answer stays with the original ply. **Board changed** marks an older
 position. Select a move or square for a read-only board preview. **Stop** ends
-generation and **Retry** repeats the question on its original board with the
-currently selected provider. Starting another game clears the conversation.
+generation and **Retry** repeats the question while its position remains displayed.
+Switching providers or choosing **Engine only** cancels the previous request,
+including while Epsilon is preparing evidence. Returning to a previous provider
+requires another Ask or Retry. Questions allow 600 characters and 2,400 UTF-8 bytes. Starting another game clears the conversation.
 
 **Apple** uses Apple Foundation Models when built with the framework and
 available on macOS 26 or later. On macOS 14 and other unsupported configurations
 the panel still gives Epsilon's short search, score from the mover's perspective
 when available, and Procedure explanation. This also works if a provider fails.
-The model's strategic interpretation can be wrong. Epsilon replays each proposed
-line from the answer's position before showing it. Illegal or malformed lines
-are withheld. Legality doesn't prove a tactic or establish a mistake.
+The model chooses which locally computed facts to show. The app renders
+Procedure and side-specific explanations, withholds free-form model text and
+only shows moves that replay legally and match the start of the engine line.
+Square previews are restricted to that line. A short search can miss tactics.
 
 For **Ollama**, run a current Ollama server on this Mac, install a chat model,
 then select Ollama and choose the model. Use **Refresh local models** after

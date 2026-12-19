@@ -132,18 +132,55 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
 expect(Set(orientations).count == 2, "Both orientations were not covered")
 print("Review accessibility passed")
 
-// The capture fixture supplies an unsent question and forces the local engine.
-let question = wait("coaching question field") { board("Ask about this position") }
-expect([kAXTextAreaRole, kAXTextFieldRole].contains(role(question)), "Question is not editable")
+// The debug fixture forces local evidence for both submissions.
+func windows() -> [AXUIElement] {
+    value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+}
+func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) {
+    let field = wait("coaching question field") {
+        all(root) { item in
+            [kAXTextAreaRole, kAXTextFieldRole].contains(role(item)) &&
+                (text(item) == "Ask about this position" ||
+                 value(item, kAXPlaceholderValueAttribute) as? String == "Ask about this position")
+        }.first
+    }
+    expect(AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+           "Cannot focus the coaching field")
+    usleep(300_000)
+    for code in keys { key(code) }
+    _ = wait("typed question") {
+        value(field, kAXValueAttribute) as? String == expected ? true : nil
+    }
+    key(36, flags: .maskCommand)
+    _ = wait("Command-Return to answer \(expected)") {
+        all(root) { role($0) == kAXStaticTextRole && text($0) == expected }.first
+    }
+    _ = wait("engine evidence") { all(root) { text($0).hasPrefix("Local engine only") }.first }
+}
+
 let liveBefore = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
-key(36, flags: .maskCommand)
-_ = wait("Command-Return to answer") { board("Local engine only") }
+let window = wait("game window") { windows().first { !all($0, { text($0).hasPrefix("Chess board, ") }).isEmpty } }
+askWithKeyboard(window, keys: [35, 37, 0, 45], expected: "plan")
 let preview = wait("evidence move button") {
-    (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).flatMap {
-        all($0) { text($0).hasPrefix("Show ") && text($0).hasSuffix(" on board") }
-    }.first
+    all(window) { text($0).hasPrefix("Show ") && text($0).hasSuffix(" on board") }.first
 }
 expect(role(preview) == kAXButtonRole, "Evidence move is not a button")
+expect(AXUIElementPerformAction(preview, kAXPressAction as CFString) == .success, "Cannot open preview")
+let closePreview = wait("preview to open") { board("Close preview") }
+_ = wait("highlighted origin and destination") {
+    let squares = windows().flatMap { all($0) { isSquare($0) && text($0).hasSuffix(", highlighted") } }
+    return Set(squares.map(text)).count == 2 ? true : nil
+}
+expect(AXUIElementPerformAction(closePreview, kAXPressAction as CFString) == .success, "Cannot close preview")
+_ = wait("preview to close") { board("Close preview") == nil ? true : nil }
 expect(all(wait("live board") { board("Chess board, ") }, isSquare).map(text) == liveBefore,
        "Coaching changed the live board")
-print("Coaching question, keyboard submission and evidence accessibility passed")
+
+menu("Analysis", "Analyze Game…")
+let sheet = wait("analysis sheet") {
+    windows().flatMap { all($0) { role($0) == kAXSheetRole } }.first
+}
+let reviewBefore = text(wait("review board") { board(readOnly) })
+askWithKeyboard(sheet, keys: [13, 4, 16], expected: "why")
+expect(board(readOnly).map(text) == reviewBefore, "Coaching changed the analysis board")
+print("Coaching keyboard submission in play and review, evidence preview and highlights passed")

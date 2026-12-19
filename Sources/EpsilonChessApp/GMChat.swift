@@ -7,7 +7,7 @@ struct GMTurn: Identifiable {
     let id = UUID()
     let position: GMPosition
     let question: String
-    let provider: String
+    var provider: String
     var facts: GMFacts?
     var blocks = [GMBlock]()
     var status: String?
@@ -20,7 +20,8 @@ struct GMTurn: Identifiable {
             case .withheld: return nil
             }
         }.joined(separator: " ")
-        return "Previous question: \(question)\nPrevious interpretation (unverified): \(answer.prefix(400))"
+        let excerpt = String(decoding: answer.utf8.prefix(1200), as: UTF8.self)
+        return "Previous question: \(question)\nPrevious interpretation (unverified): \(excerpt)"
     }
 
     @MainActor func stale(_ model: GameModel) -> Bool {
@@ -34,14 +35,18 @@ final class GMChat {
     var captureEngineOnly = false
     #endif
     var expanded = false
-    var source = GMSource.apple
+    var source = GMSource.apple {
+        didSet { if oldValue != source { stop() } }
+    }
     var draft = ""
-    var ollama: GMOllama?
+    var ollama: GMOllama? {
+        didSet { if source == .ollama && oldValue != ollama { stop() } }
+    }
     var providerName: String {
         source == .apple ? "Apple Intelligence" : "Ollama · " + (ollama?.name ?? "Local")
     }
     private(set) var turns = [GMTurn]()
-    private var running: Task<Void, Never>?
+    private(set) var running: Task<Void, Never>?
     var busy: Bool { running != nil }
 
     func reset() {
@@ -57,61 +62,85 @@ final class GMChat {
         self.running = nil
     }
 
-    func ask(_ model: GameModel, retry: Bool = false, engineOnly: Bool = false, using testProvider: GMProvider? = nil) {
+    static func validQuestion(_ text: String) -> Bool {
+        text.utf8.count <= 2400 && text.count <= 600 &&
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func ask(_ model: GameModel, retry: Bool = false, engineOnly: Bool = false,
+             using testProvider: GMProvider? = nil,
+             gather: @escaping @MainActor (GMPosition) async -> GMFacts = { await $0.evidence() }) {
         guard model.permitsGM, model.gm === self, !busy else { return }
-        let question = retry ? turns.last?.question ?? "" : draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, question.count <= 600 else { return }
-        let provider: GMProvider?
+        if retry && turns.last?.stale(model) != false { return }
+        let input = retry ? turns.last?.question ?? "" : draft
+        guard Self.validQuestion(input) else { return }
+        let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         #if DEBUG
-        let localOnly = engineOnly || captureEngineOnly
+        let localOnly = engineOnly || captureEngineOnly || source == .engine
         #else
-        let localOnly = engineOnly
+        let localOnly = engineOnly || source == .engine
         #endif
-        if localOnly {
-            provider = nil
-        } else if let testProvider {
-            provider = testProvider
-        } else if source == .apple {
-            provider = GMDevice.available ? GMDevice() : nil
-        } else {
-            provider = ollama
-        }
-        let position = retry ? turns.last?.position ?? GMPosition(model) : GMPosition(model)
+        let selection = source
+        let selectedModel = ollama
+        let position = GMPosition(model)
         if !retry { draft = "" }
         let previous = turns.last
         let followUp = !retry && previous?.position.board.fen == position.board.fen &&
             previous?.provider == providerName ? previous?.context : nil
+        let turn = GMTurn(position: position, question: question, provider: localOnly ? "Epsilon" : providerName)
         let index = turns.count
-        turns.append(GMTurn(position: position, question: question, provider: provider == nil ? "Epsilon" : providerName))
+        turns.append(turn)
         running = Task { [weak model, weak self] in
-            let facts = await position.evidence()
-            guard let self, let model, !Task.isCancelled else { return }
-            defer { if !Task.isCancelled { self.running = nil } }
-            guard model.permitsGM else { return }
+            guard !Task.isCancelled else { return }
+            let facts = await gather(position)
+            guard let self, let model else { return }
+            defer {
+                if self.turns.last?.id == turn.id { self.running = nil }
+            }
+            @MainActor func current() -> Bool {
+                guard !Task.isCancelled, self.turns.last?.id == turn.id, model.permitsGM,
+                      self.source == selection, selection != .ollama || self.ollama == selectedModel,
+                      !turn.stale(model) else { return false }
+                return true
+            }
+            guard current(), facts.snapshot.board.fen == position.board.fen else { return }
             self.turns[index].facts = facts
+            let provider: GMProvider?
+            if localOnly {
+                provider = nil
+            } else if let testProvider {
+                provider = testProvider
+            } else if selection == .apple {
+                provider = GMDevice.available ? GMDevice() : nil
+            } else {
+                provider = selectedModel
+            }
             guard let provider else {
+                self.turns[index].provider = "Epsilon"
                 self.turns[index].status = "Local engine only. I can’t verify a broader plan."
                 return
             }
             var buffer = ""
             @MainActor func publish(_ line: String) {
-                guard !Task.isCancelled, model.permitsGM, !line.isEmpty else { return }
+                guard current(), !line.isEmpty, self.turns[index].blocks.count < 4 else { return }
                 self.turns[index].blocks.append(facts.check(line))
             }
             do {
                 let prompt = (followUp.map { $0 + "\n" } ?? "") + facts.prompt(question)
+                guard current() else { return }
                 try await provider.stream(prompt) { chunk in
+                    guard current() else { return }
                     buffer += chunk
                     while let newline = buffer.firstIndex(where: { $0.isNewline }) {
                         publish(String(buffer[..<newline]))
                         buffer.removeSubrange(...newline)
                     }
                 }
-                try Task.checkCancellation()
+                guard current() else { return }
                 publish(buffer)
                 if self.turns[index].blocks.isEmpty { throw URLError(.cannotParseResponse) }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard current() else { return }
                 self.turns[index].status = "Answer interrupted. See local evidence or retry."
             }
         }

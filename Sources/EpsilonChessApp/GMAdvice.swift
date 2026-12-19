@@ -57,12 +57,13 @@ struct GMFacts: Sendable {
     let explanation: String
 
     static let instructions = """
-    You are a chess teacher. Answer the question briefly from the supplied local evidence only.
-    Admit uncertainty. Never assume a mistake, forced outcome or threat. Use plain English.
-    Output one record per line, no Markdown. Allowed records:
-    IDEA followed by one short strategic sentence without numbers, notation or named moves.
-    LINE followed by space-separated UCI moves starting at the supplied FEN, preferably the engine line.
-    SQUARE followed by one square such as e4 to inspect. Never describe a move in prose.
+    Select the most useful coaching records to answer the question using only the supplied evidence.
+    Return up to four records, one per line. Use these exact formats without prose or Markdown:
+    IDEA PLAN for the Procedure rationale
+    IDEA WHITE or IDEA BLACK for that side's strengths and threats
+    IDEA UNCERTAIN when the facts cannot establish the answer or a presumed mistake
+    LINE followed by the supplied Engine UCI sequence or a nonempty prefix of it
+    SQUARE followed by a square touched by the engine line to inspect
     """
 
     func prompt(_ question: String) -> String {
@@ -85,7 +86,8 @@ struct GMFacts: Sendable {
         switch parts.first {
         case "LINE":
             let moves = Array(parts.dropFirst())
-            guard board.hasLegalMove, moves.count <= 12, let verified = CoachEvidence(position: board, continuation: moves)
+            guard board.hasLegalMove, moves.count <= 12, line.starts(with: moves),
+                  let verified = CoachEvidence(position: board, continuation: moves)
             else { return .withheld }
             var game = GameRecord(start: board)
             var refs = [GMReference]()
@@ -97,14 +99,21 @@ struct GMFacts: Sendable {
             }
             return .references(refs)
         case "SQUARE":
-            guard parts.count == 2, let square = Sq.parse(parts[1]) else { return .withheld }
+            guard parts.count == 2, let square = Sq.parse(parts[1]),
+                  line.contains(where: { $0.prefix(2) == parts[1] || $0.dropFirst(2).prefix(2) == parts[1] })
+            else { return .withheld }
             return .references([GMReference(label: Sq.name(square), board: board, squares: [square])])
         case "IDEA":
-            let idea = parts.dropFirst().joined(separator: " ")
-            guard !idea.isEmpty, idea.count <= 320,
-                  idea.range(of: #"[^a-zA-Z ,.!?':]|\b(castl\w*|mate\w*|checkmate\w*|forced|wins?|loses?|one|two|three|four|five|six|seven|eight)\b"#,
-                             options: [.regularExpression, .caseInsensitive]) == nil else { return .withheld }
-            return .idea(idea)
+            // The model selects a topic. Only local text is rendered.
+            switch record {
+            case "IDEA PLAN": return .idea(explanation)
+            case "IDEA WHITE", "IDEA BLACK":
+                guard let reading = board.reading else { return .withheld }
+                let side: PieceColor = record == "IDEA WHITE" ? .white : .black
+                return .idea(Reasoning(side: side).outlook(reading))
+            case "IDEA UNCERTAIN": return .idea("I can’t establish that from this position alone.")
+            default: return .withheld
+            }
         default: return .withheld
         }
     }

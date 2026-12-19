@@ -54,7 +54,6 @@ func prepareWindowCapture(model: GameModel) {
         if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
             model.gm.expanded = true
             model.gm.captureEngineOnly = true
-            model.gm.draft = "Keyboard coaching check"
         }
         if environment["EPSILON_CAPTURE_GM"] == "1" {
             model.gm.expanded = true

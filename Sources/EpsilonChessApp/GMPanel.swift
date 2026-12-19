@@ -15,11 +15,10 @@ struct GMPanel: View {
                     Picker("Provider", selection: $chat.source) {
                         ForEach(GMSource.allCases, id: \.self) { Text($0.rawValue) }
                     }
-                    .disabled(chat.busy)
                     if chat.source == .ollama {
                         GMOllamaPicker(chat: chat)
                     } else {
-                        Text(GMDevice.available ? "Apple Intelligence · Free on device" : "Epsilon engine · Offline")
+                        Text(chat.source == .apple && GMDevice.available ? "Apple Intelligence · Free on device" : "Epsilon engine · Offline")
                             .font(.caption)
                     }
                     Menu("Suggested questions") {
@@ -30,7 +29,7 @@ struct GMPanel: View {
                     TextField("Ask about this position", text: $chat.draft, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder)
                         .accessibilityLabel("Ask about this position")
-                    if chat.draft.count > 600 { Text("Use 600 characters or fewer.") }
+                    if chat.draft.utf8.count > 2400 || chat.draft.count > 600 { Text("Limit: 600 characters and 2,400 UTF-8 bytes.") }
                     HStack {
                         if chat.busy {
                             ProgressView().controlSize(.small).accessibilityLabel("Preparing answer")
@@ -39,9 +38,8 @@ struct GMPanel: View {
                             Button("Ask") { chat.ask(model) }
                                 .buttonStyle(.borderedProminent)
                                 .keyboardShortcut(.return, modifiers: .command)
-                                .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                                          chat.draft.count > 600)
-                            if !chat.turns.isEmpty {
+                                .disabled(!GMChat.validQuestion(chat.draft))
+                            if chat.turns.last?.stale(model) == false {
                                 Button("Retry") { chat.ask(model, retry: true) }
                                     .help("Repeat the last question at its original position")
                             }
@@ -55,7 +53,7 @@ struct GMPanel: View {
                             .help(turn.position.board.fen)
                         if let facts = turn.facts {
                             if !turn.blocks.isEmpty {
-                                Text("\(turn.provider) · Interpretation, may be wrong").font(.caption.bold())
+                                Text("\(turn.provider) · Selected from engine evidence").font(.caption.bold())
                                 ForEach(turn.blocks.indices, id: \.self) { block(turn.blocks[$0]) }
                             }
                             if let status = turn.status { Text(status).foregroundStyle(.secondary) }
@@ -147,7 +145,7 @@ private struct GMPreview: View {
                             ForEach(0..<8, id: \.self) { Text(Sq.fileLetter($0)) }
                         }
                     }
-                    Button("Close") { shown = false }
+                    Button("Close preview") { shown = false }
                 }.padding()
             }
     }
@@ -156,7 +154,7 @@ private struct GMPreview: View {
         let piece = reference.board.board[square]
         let marked = reference.squares.contains(square)
         let dark = (Sq.rank(square) + Sq.file(square)).isMultiple(of: 2)
-        return Text(piece?.glyph ?? "").font(.system(size: 24))
+        return Text(piece?.glyph ?? " ").font(.system(size: 24))
             .foregroundStyle(piece?.color == .white ? Color.white : Color.black)
             .shadow(color: .black, radius: 1)
             .frame(width: 32, height: 32)
