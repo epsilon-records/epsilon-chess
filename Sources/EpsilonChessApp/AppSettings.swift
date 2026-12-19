@@ -128,7 +128,7 @@ enum AnalysisSensitivity: String, CaseIterable, Identifiable {
 final class AppSettings {
     static let shared = AppSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     var pieceStyle: PieceStyle { didSet { defaults.set(pieceStyle.rawValue, forKey: "pieceStyle") } }
     var boardTheme: BoardTheme { didSet { defaults.set(boardTheme.rawValue, forKey: "boardTheme") } }
@@ -163,8 +163,8 @@ final class AppSettings {
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
 
-    private init() {
-        let d = UserDefaults.standard
+    init(defaults d: UserDefaults = .standard) {
+        defaults = d
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
         boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
         boardPerspective = .load(from: d)

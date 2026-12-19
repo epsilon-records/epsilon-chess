@@ -6,6 +6,65 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class BoardInteractionTests: XCTestCase {
+    @MainActor
+    func testBoardPerspectiveMigrationAndRelaunch() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(BoardPerspective.allCases.map(\.name), ["Classic 2D", "3D"])
+        XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+        defaults.set("future", forKey: "boardPerspective")
+        XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+        XCTAssertEqual(defaults.string(forKey: "boardPerspective"), "future")
+        let data = Data([1, 2, 3])
+        defaults.set(data, forKey: "boardAnnotations.v1")
+        for legacy in ["isometric", "cinematic"] {
+            defaults.set(legacy, forKey: "boardPerspective")
+            let settings = AppSettings(defaults: defaults)
+            XCTAssertEqual(settings.boardPerspective, .cinematic)
+            XCTAssertEqual(defaults.string(forKey: "boardPerspective"), "cinematic")
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .cinematic)
+            settings.boardPerspective = .flat
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+            settings.boardPerspective = .cinematic
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .cinematic)
+            XCTAssertEqual(defaults.data(forKey: "boardAnnotations.v1"), data)
+        }
+    }
+
+    @MainActor
+    func test3DCameraAndProjectedSquarePicking() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "SceneKit needs Metal")
+        let view = SCNView(frame: NSRect(x: 0, y: 0, width: 512, height: 512))
+        let scene = SceneKitBoardRepresentable.makeScene(theme: .green)
+        let root = scene.rootNode
+        SceneKitBoardRepresentable.updateCamera(root: root, perspective: .cinematic)
+        let camera = try XCTUnwrap(root.childNode(withName: "board_camera", recursively: false))
+        XCTAssertEqual(camera.camera?.usesOrthographicProjection, false)
+        XCTAssertEqual(camera.camera?.fieldOfView, 46)
+        XCTAssertEqual(camera.position.x, 0)
+        XCTAssertEqual(camera.position.y, 8)
+        XCTAssertEqual(camera.position.z, 14)
+        view.scene = scene
+        view.pointOfView = camera
+        _ = view.snapshot()
+        for row in 0..<8 {
+            for column in 0..<8 {
+                let point = view.projectPoint(SCNVector3(Float(column) - 3.5, 0.06, Float(row) - 3.5))
+                let hit = CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+                XCTAssertTrue(view.bounds.contains(hit))
+                for whiteBelow in [true, false] {
+                    let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
+                    XCTAssertEqual(sceneBoardSquare(at: hit, in: view, whiteAtBottom: whiteBelow), expected)
+                    XCTAssertEqual(BoardProjection.annotationSquare(
+                        near: view.unprojectPoint(SCNVector3(point.x, point.y, 0)),
+                        far: view.unprojectPoint(SCNVector3(point.x, point.y, 1)),
+                        whiteAtBottom: whiteBelow), expected)
+                }
+            }
+        }
+    }
+
     func testSecondaryHitsFollowOrientationAndRejectOutsidePoints() {
         let size = CGSize(width: 336, height: 336)
         for whiteBelow in [true, false] {

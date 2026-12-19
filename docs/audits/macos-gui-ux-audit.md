@@ -77,7 +77,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | P11 | The library (up to 400 PGNs) lives in UserDefaults and is decoded on the main thread at launch. | `GameModel.swift:323`, `:354`, `:496` | Move it to a file loaded in the background. | Open |
 | P12 | The 3D board removes and rebuilds every piece on each move, which may cost frames. *(check on a Mac)* | `SceneKitBoardView.swift:200-232` | Move existing nodes and reuse geometry. | Open |
 | P13 | Tournament output grows without limit in one text view. | `EngineTournamentView.swift:138`, `:226` | Keep the last few thousand lines. | Open |
-| P14 | Cinematic and isometric views have no Reset Camera command. | `SceneKitBoardView.swift:136` | Add one under View. | Open |
+| P14 | The 3D view has no Reset Camera command. | `SceneKitBoardView.swift:136` | Add one under View. | Open |
 
 ## What already works well
 

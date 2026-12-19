@@ -102,7 +102,7 @@ private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
     return nil
 }
 
-private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
+func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
     guard let hit = view.hitTest(point, options: nil).first(where: {
         (-4.0...4.0).contains($0.worldCoordinates.x) &&
         (-4.0...4.0).contains($0.worldCoordinates.z)
