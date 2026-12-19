@@ -118,6 +118,7 @@ final class GameModel {
     /// The side whose clock expired in this session; nil for other game endings.
     private(set) var flaggedColor: PieceColor?
     var flipped = false
+    var reasoningSide: PieceColor = .white
     var selected: Int?
     private(set) var pendingMove: Move?
     private(set) var premove: Move?
@@ -574,20 +575,26 @@ final class GameModel {
         // result kind. Old engine matches only ended off-board on time.
         let legacyKind: String?
         if entry.isMatch {
-            let timeout = entry.result == "Timeout" || entry.result.contains("lost on time") ||
-                entry.result.contains("time ran out")
-            legacyKind = timeout ? "timeForfeit" : nil
+            if entry.result.contains("time ran out") {
+                legacyKind = "timeoutWithInsufficientMaterial"
+            } else {
+                legacyKind = entry.result == "Timeout" || entry.result.contains("lost on time") ? "timeForfeit" : nil
+            }
         } else {
-            // A suffix added while combining libraries is not part of the original ID.
-            legacyKind = entry.id.components(separatedBy: ArchivedGame.variantMarker)[0]
-                .split(separator: "|").last.map(String.init)
+            // Native IDs can append a winner or annotation variant after the kind.
+            // Combining libraries can also append a variant to any ID, so drop that first.
+            let original = entry.id.components(separatedBy: ArchivedGame.variantMarker)[0]
+            let parts = original.split(separator: "|", omittingEmptySubsequences: false)
+            legacyKind = parts.count >= 3 ? String(parts[2]) : parts.last.map(String.init)
         }
-        guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
-                                                            result: entry.result, adjudication: legacyKind) else {
-            storageError = "This archived PGN could not be reopened."
-            return
+        do {
+            let imported = try PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
+                                                         result: entry.result, adjudication: legacyKind)
+            storageError = nil
+            loadImportedGame(imported, archive: entry)
+        } catch {
+            storageError = "This archived PGN could not be reopened. " + error.localizedDescription
         }
-        loadImportedGame(imported, archive: entry)
     }
 
     var annotatedPGN: String {
@@ -669,6 +676,9 @@ final class GameModel {
     var displayedPositionExplanation: String? {
         guard !competitive || (isReviewing && result != nil) else { return nil }
         return position.positionExplanation
+    }
+    var displayedReading: PositionReading? {
+        displayedPositionExplanation == nil ? nil : position.reading
     }
     var explorerPosition: Position? { explorerRecord?.current }
     /// PGN for the current isolated exploration, with its continuation exported as an

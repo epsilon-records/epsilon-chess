@@ -5,6 +5,64 @@ import XCTest
 
 final class GameImportTests: XCTestCase {
     @MainActor
+    func testContradictoryAdjudicationsLeaveGameAndLibraryIntact() async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["archivedGames.v1", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v2"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let cases = [
+            ("k7/8/8/8/8/8/8/4K2R w - - 0 1", "resignation", "0-1"),
+            ("k1n5/2K5/8/3N4/8/8/8/8 b - - 0 1", "timeoutWithInsufficientMaterial", "1/2-1/2")
+        ]
+        var entries = [ArchivedGame]()
+        for (fen, kind, score) in cases {
+            let plain = "[FEN \"\(fen)\"]\n[Result \"\(score)\"]\n\n{original} \(score)"
+            let recorded = try PGNImporter.importGame(plain)
+            XCTAssertEqual(recorded.game.result?.kind, "recorded")
+            XCTAssertEqual(recorded.resultToken, score)
+            for tag in ["", "[EpsilonAdjudication \"\(kind)\"]\n"] {
+                entries.append(ArchivedGame(id: "\(entries.count)|\(kind)", playedAt: Date(),
+                                            result: score, timeControl: nil, pgn: tag + plain))
+            }
+        }
+        // Even when the score agrees, the PGN and library cannot silently swap reasons.
+        entries.append(ArchivedGame(id: Position.startFEN + "|e2e4|resignation|Black", playedAt: Date(), result: "White resigns. Black wins.",
+                                    timeControl: nil, pgn: "[EpsilonAdjudication \"timeForfeit\"]\n1.e4 0-1"))
+        let bytes = try JSONEncoder().encode(entries)
+        defaults.set(bytes, forKey: keys[0])
+        let model = GameModel(competitive: false)
+        try model.importPGN(read: { "1.d4 d5 *" }, confirm: { true })
+        let snapshot = try XCTUnwrap(defaults.data(forKey: keys[1]))
+        for entry in entries {
+            model.loadArchivedGame(entry)
+            XCTAssertTrue(model.storageError?.contains("adjudication") == true)
+            XCTAssertEqual(model.record.sanMoves, ["d4", "d5"])
+            XCTAssertEqual(defaults.data(forKey: keys[0]), bytes)
+            XCTAssertEqual(defaults.data(forKey: keys[1]), snapshot)
+        }
+        for entry in [entries[1], entries[3]] {
+            XCTAssertThrowsError(try model.importPGN(read: { entry.pgn }, confirm: {
+                XCTFail("Reject before replacing a live game")
+                return true
+            })) { error in
+                XCTAssertEqual(error as? PGNImportError, .conflictingAdjudication)
+            }
+            XCTAssertEqual(defaults.data(forKey: keys[0]), bytes)
+            XCTAssertEqual(defaults.data(forKey: keys[1]), snapshot)
+        }
+        let valid = ArchivedGame(id: UUID().uuidString, playedAt: Date(), result: "Timeout",
+                                 timeControl: nil, pgn: "[FEN \"\(cases[0].0)\"]\n1/2-1/2")
+        model.loadArchivedGame(valid)
+        XCTAssertNil(model.storageError)
+        XCTAssertEqual(model.result?.kind, "timeoutWithInsufficientMaterial")
+        XCTAssertEqual(defaults.data(forKey: keys[0]), bytes)
+        XCTAssertEqual(defaults.data(forKey: keys[1]), snapshot)
+    }
+
+    @MainActor
     func testImportReadsOnceAndRoundTripsThroughPGNFile() async throws {
         let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
         var reads = 0

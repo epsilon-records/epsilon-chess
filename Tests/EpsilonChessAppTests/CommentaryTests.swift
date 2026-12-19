@@ -24,7 +24,7 @@ final class CommentaryTests: XCTestCase {
                                 notes: [note], line: "e4 e5", evaluation: "+0.1")
         var game = GameRecord()
         XCTAssertTrue(game.play(move))
-        let explanation = RecordedChoice(decision: decision, before: .start, after: game.current).explanation
+        let explanation = RecordedChoice(decision: decision, before: .start, after: game.current).explanation(for: .white)
         XCTAssertTrue(explanation.contains("+0.1"))
         XCTAssertFalse(explanation.contains("records the actual comparison"))
     }
