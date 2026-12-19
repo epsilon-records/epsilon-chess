@@ -88,12 +88,20 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
+    let gm = GMChat()
+    var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
         !competitive && !isLocalTwoPlayer && !isReviewing
     }
     #endif
 
-    private(set) var record = GameRecord()
+    private(set) var record = GameRecord() {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var eventID = UUID()
     private var matchHeaders: [String: String] = [:]
     /// The import already had its result, so importing it again is the same event.
@@ -103,7 +111,13 @@ final class GameModel {
     private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
-    private var reviewedPosition: Position?
+    private var reviewedPosition: Position? {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
@@ -222,6 +236,7 @@ final class GameModel {
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            gm.reset()
             reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
@@ -355,20 +370,23 @@ final class GameModel {
 
     let storage: GameStorage
     private let competitive: Bool
+    private let matchDefaults: UserDefaults
 
     /// Open an explicit record without restoring a different saved session.
-    init(competitive: Bool, record: GameRecord) {
+    init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
-        storage = GameStorage(.standard)
+        matchDefaults = defaults
+        storage = GameStorage(defaults)
         self.record = record
         validateStorage()
     }
 
     init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        matchDefaults = defaults
         storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive
         validateStorage()
-        preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
+        preferredEngineMatchSettings = Self.readEngineMatchSettings(defaults) ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
@@ -391,8 +409,9 @@ final class GameModel {
     }
 
     convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     defaults: UserDefaults = .standard,
                      requestReply: @escaping (AppChessEngine, @escaping ReplyHandler) -> Void) {
-        self.init(competitive: competitive, record: record)
+        self.init(competitive: competitive, record: record, defaults: defaults)
         self.humanColor = human
         self.requestReply = requestReply
         engineMoveIfNeeded()
@@ -406,8 +425,8 @@ final class GameModel {
         }
     }
 
-    private static func readEngineMatchSettings() -> EngineMatchSettings? {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+    private static func readEngineMatchSettings(_ defaults: UserDefaults) -> EngineMatchSettings? {
+        guard let data = defaults.data(forKey: "engineMatchSettings.v1") else { return nil }
         return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
     }
 
@@ -419,7 +438,7 @@ final class GameModel {
 
     private func persistEngineMatchSettings() {
         guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
-        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+        matchDefaults.set(data, forKey: "engineMatchSettings.v1")
     }
 
     private func persistEngineMatchReports() {

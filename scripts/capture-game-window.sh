@@ -12,16 +12,21 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 960-light 1240-dark reasoning reasoning-black; do
-  width="${sample%-*}"
+for sample in 1240 960 960-light 1240-dark reasoning reasoning-black gm-light gm-dark; do
+  width="$sample"
   reasoning=0
+  gm=0
+  review=0
+  if [[ "$sample" == 960-light ]]; then width=960; review=1; fi
+  if [[ "$sample" == 1240-dark ]]; then width=1240; review=1; fi
+  if [[ "$sample" == gm-light ]]; then width=1240; gm=1; fi
+  if [[ "$sample" == gm-dark ]]; then width=960; gm=1; fi
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   marker="$out/$sample-frame.txt"
-  EPSILON_CAPTURE_REVIEW="$([[ "$sample" == *-light || "$sample" == *-dark ]] && echo 1 || echo 0)" \
-  EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
+  EPSILON_CAPTURE_REVIEW="$review" EPSILON_CAPTURE_GM="$gm" EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   for _ in {1..30}; do

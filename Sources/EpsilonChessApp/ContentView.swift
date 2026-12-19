@@ -178,6 +178,7 @@ struct ContentView: View {
                         .frame(width: columns.board)
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
+                                GMPanel(model: model).padding(.horizontal, 8)
                                 Text("Engine Reasoning")
                                     .playHeading(PlayInk.mint)
                                     .accessibilityAddTraits(.isHeader)
@@ -1009,6 +1010,9 @@ struct AnalysisScreen: View {
     private var analysisDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
             MoveList(model: model)
+            #if os(macOS)
+            GMPanel(model: model)
+            #endif
             if AppSettings.shared.showExplanations {
                 PositionExplanationView(explanation: model.displayedPositionExplanation)
             }
