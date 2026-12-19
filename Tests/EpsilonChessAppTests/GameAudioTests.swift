@@ -82,9 +82,9 @@ final class GameAudioTests: XCTestCase {
                               requestReply: { finish in finish(nil) })
         var cues: [GameTrack] = []
         model.reactionAudio = playbackSpy { cues.append($0) }
-        model.commentary.start()
+        model.commentary.start(speak: false)
         model.play(move)
-        XCTAssertTrue(model.commentary.caption.contains("d5 to g8"))
+        XCTAssertTrue(model.commentary.caption.isEmpty)
 
         // Enter and exit review before yielding the main actor to the classifier.
         model.reviewMove(0)
@@ -97,10 +97,10 @@ final class GameAudioTests: XCTestCase {
         model.loadImportedGame(fixture)
         XCTAssertFalse(model.commentary.enabled)
         XCTAssertTrue(model.qualities.isEmpty)
-        model.commentary.start()
+        model.commentary.start(speak: false)
         model.play(move)
         try await waitForBrilliant(model)
-        XCTAssertTrue(model.commentary.caption.contains("d5 to g8"))
+        XCTAssertTrue(model.commentary.caption.contains("sacrifices the queen"))
         XCTAssertEqual(cues, [.applause])
 
         let competitive = GameModel(competitive: true, record: GameRecord(start: fixture.game.start), human: .white,
