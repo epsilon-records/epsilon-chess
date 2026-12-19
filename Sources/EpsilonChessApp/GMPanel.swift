@@ -48,6 +48,7 @@ struct GMPanel: View {
                     ForEach(chat.turns.reversed()) { turn in
                         Divider()
                         Text(verbatim: turn.question).bold()
+                            .accessibilityIdentifier("gm.question.\(turn.id.uuidString)")
                         Text(turn.position.label + (turn.stale(model) ? " · Board changed" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                             .help(turn.position.board.fen)
@@ -56,7 +57,10 @@ struct GMPanel: View {
                                 Text("\(turn.provider) · Selected from engine evidence").font(.caption.bold())
                                 ForEach(turn.blocks.indices, id: \.self) { block(turn.blocks[$0]) }
                             }
-                            if let status = turn.status { Text(status).foregroundStyle(.secondary) }
+                            if let status = turn.status {
+                                Text(status).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("gm.status.\(turn.id.uuidString)")
+                            }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Epsilon · \(turn.position.board.sideToMove.name) · \(facts.score ?? "No score")").font(.caption.bold())
                                 if !facts.line.isEmpty { block(facts.check("LINE " + facts.line.joined(separator: " "))) }
