@@ -18,6 +18,11 @@ for sample in 1240 960 reasoning; do
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
+  if [[ "${EPSILON_CAPTURE_OVERFLOW:-}" == 1 ]]; then
+    sample=overflow
+    width=960
+    height=700
+  fi
   marker="$out/$sample-frame.txt"
   EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
@@ -55,4 +60,5 @@ for sample in 1240 960 reasoning; do
   kill "$pid"
   wait "$pid" || true
   trap - EXIT
+  if [[ "$sample" == overflow ]]; then break; fi
 done

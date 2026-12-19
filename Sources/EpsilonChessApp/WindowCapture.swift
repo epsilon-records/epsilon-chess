@@ -31,6 +31,8 @@ func prepareWindowCapture(model: GameModel) {
         settings.showExplanations = true
         model.preferredTimeControl = nil
         model.newGame(as: .black)
+    } else if HistoryCapture.enabled {
+        HistoryCapture.prepare(model)
     } else {
         model.preferredTimeControl = compact ? TimeControl(minutes: 180, increment: 180) : TimeControl(minutes: 5)
         model.newLocalGame()
@@ -60,6 +62,10 @@ func prepareWindowCapture(model: GameModel) {
         let origin = NSPoint(x: floor(desktop.midX - size.width / 2),
                              y: floor(desktop.midY - size.height / 2))
         window.setFrame(NSRect(origin: origin, size: size), display: true)
+        if HistoryCapture.enabled {
+            try await Task.sleep(for: .milliseconds(300))
+            HistoryCapture.stepBack(in: window, model: model)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             guard let menu = NSApp.mainMenu?.item(withTitle: "Game")?.submenu else { return }
             guard let screen = window.screen else { return }

@@ -1213,6 +1213,9 @@ struct MoveList: View {
         .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
         .focusEffectDisabled()
         .focused($historyFocused)
+        #if DEBUG
+        .onAppear { if HistoryCapture.enabled { historyFocused = true } }
+        #endif
         .overlay(alignment: .leading) {
             if historyFocused { Capsule().fill(.secondary).frame(width: 2).padding(.vertical, 8) }
         }
