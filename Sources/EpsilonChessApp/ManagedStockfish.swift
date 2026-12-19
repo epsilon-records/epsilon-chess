@@ -17,7 +17,12 @@ struct ManagedStockfish: Sendable {
     /// Check the exact file descriptor, then confirm the directory entry still
     /// identifies it. Never follow a final link or recurse into a directory.
     private func verified(remove: Bool) throws {
-        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        // Open both app-controlled directories without following links.
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let base = open(directory.deletingLastPathComponent().path, flags)
+        guard base >= 0 else { throw unsafeFile }
+        defer { close(base) }
+        let parent = openat(base, directory.lastPathComponent, flags)
         guard parent >= 0 else { throw unsafeFile }
         defer { close(parent) }
         var entry = stat()
