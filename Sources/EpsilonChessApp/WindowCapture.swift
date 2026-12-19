@@ -51,6 +51,11 @@ func prepareWindowCapture(model: GameModel) {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
         }
+        if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
+            model.gm.expanded = true
+            model.gm.captureEngineOnly = true
+            model.gm.draft = "Keyboard coaching check"
+        }
         if environment["EPSILON_CAPTURE_GM"] == "1" {
             model.gm.expanded = true
             model.gm.draft = "What is the plan here?"

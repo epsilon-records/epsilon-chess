@@ -131,3 +131,19 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
 }
 expect(Set(orientations).count == 2, "Both orientations were not covered")
 print("Review accessibility passed")
+
+// The capture fixture supplies an unsent question and forces the local engine.
+let question = wait("coaching question field") { board("Ask about this position") }
+expect([kAXTextAreaRole, kAXTextFieldRole].contains(role(question)), "Question is not editable")
+let liveBefore = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
+key(36, flags: .maskCommand)
+_ = wait("Command-Return to answer") { board("Local engine only") }
+let preview = wait("evidence move button") {
+    (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).flatMap {
+        all($0) { text($0).hasPrefix("Show ") && text($0).hasSuffix(" on board") }
+    }.first
+}
+expect(role(preview) == kAXButtonRole, "Evidence move is not a button")
+expect(all(wait("live board") { board("Chess board, ") }, isSquare).map(text) == liveBefore,
+       "Coaching changed the live board")
+print("Coaching question, keyboard submission and evidence accessibility passed")

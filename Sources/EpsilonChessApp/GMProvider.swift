@@ -50,13 +50,13 @@ enum GMSource: String, CaseIterable {
         }
     }
 
-    private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "EpsilonChess.AskGM",
+    private func query(service: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: rawValue]
     }
 
-    func savedKey() -> String? {
-        var request = query
+    func savedKey(service: String = "EpsilonChess.AskGM") -> String? {
+        var request = query(service: service)
         request[kSecReturnData as String] = true
         var item: CFTypeRef?
         guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
@@ -64,7 +64,8 @@ enum GMSource: String, CaseIterable {
         return String(data: data, encoding: .utf8)
     }
 
-    func saveKey(_ key: String?) -> Bool {
+    func saveKey(_ key: String?, service: String = "EpsilonChess.AskGM") -> Bool {
+        let query = query(service: service)
         guard let key else {
             let result = SecItemDelete(query as CFDictionary)
             return result == errSecSuccess || result == errSecItemNotFound

@@ -32,6 +32,7 @@ struct GMPanel: View {
                     }
                     TextField("Ask about this position", text: $chat.draft, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Ask about this position")
                     if chat.draft.count > 600 { Text("Use 600 characters or fewer.") }
                     HStack {
                         if chat.busy {

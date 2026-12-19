@@ -142,6 +142,22 @@ final class GMTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(fake.prompts.last).contains("Previous question"))
     }
 
+    func testDisposableKeychainRoundTrip() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
+                          "Keychain writes run only on disposable CI runners")
+        let service = "EpsilonChess.GMTests." + UUID().uuidString
+        let source = GMSource.anthropic
+        defer { _ = source.saveKey(nil, service: service) }
+        XCTAssertNil(source.savedKey(service: service))
+        XCTAssertTrue(source.saveKey("first fixture", service: service))
+        XCTAssertEqual(source.savedKey(service: service), "first fixture")
+        XCTAssertNil(GMSource.openAI.savedKey(service: service))
+        XCTAssertTrue(source.saveKey("second fixture", service: service))
+        XCTAssertEqual(source.savedKey(service: service), "second fixture")
+        XCTAssertTrue(source.saveKey(nil, service: service))
+        XCTAssertNil(source.savedKey(service: service))
+    }
+
     @MainActor func testCloudRequestsWithoutNetwork() async throws {
         for source in [GMSource.anthropic, .openAI] {
             let request = try GMCloud(source: source, key: "fixture").request("Plan?")

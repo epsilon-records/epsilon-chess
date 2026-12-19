@@ -30,6 +30,9 @@ struct GMTurn: Identifiable {
 
 @Observable @MainActor
 final class GMChat {
+    #if DEBUG
+    var captureEngineOnly = false
+    #endif
     var expanded = false
     var source = GMSource.automatic
     var draft = ""
@@ -57,7 +60,12 @@ final class GMChat {
         let question = retry ? turns.last?.question ?? "" : draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, question.count <= 600 else { return }
         let provider: GMProvider?
-        if engineOnly {
+        #if DEBUG
+        let localOnly = engineOnly || captureEngineOnly
+        #else
+        let localOnly = engineOnly
+        #endif
+        if localOnly {
             provider = nil
         } else if let testProvider {
             provider = testProvider
