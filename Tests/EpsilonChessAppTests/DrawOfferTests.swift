@@ -5,6 +5,7 @@ import XCTest
 
 final class DrawOfferTests: XCTestCase {
     private let screenshot = "8/1B4k1/8/8/3K4/8/n7/8 w - - 0 1"
+    private let remoteEnding = "6k1/8/1R6/8/3K4/8/n7/8 b - - 0 1"
     private let before = "6k1/1B6/8/8/3K4/8/n7/8 b - - 0 1"
 
     @MainActor
@@ -79,10 +80,37 @@ final class DrawOfferTests: XCTestCase {
     }
 
     @MainActor
+    func testConsentRequiredAtRequestAndResponse() async throws {
+        try game(remoteEnding) { model, reply in
+            var request: GameModel.ProbeReply?
+            model.onlineProbeOverride = { position, finish in
+                XCTAssertEqual(position.fen, "8/6k1/1R6/8/3K4/8/n7/8 w - - 1 2")
+                request = finish
+            }
+            try reply("g8g7")
+            XCTAssertNil(request)
+            AppSettings.shared.onlineDrawProbes = true
+            model.offerDraw()
+            let finish = try XCTUnwrap(request)
+            AppSettings.shared.onlineDrawProbes = false
+            finish(true)
+            XCTAssertFalse(model.isConsideringDraw)
+            XCTAssertNil(model.result)
+        }
+        try game(screenshot) { model, _ in
+            AppSettings.shared.onlineDrawProbes = true
+            model.onlineProbeOverride = { _, _ in XCTFail("Local result available") }
+            model.offerDraw()
+            XCTAssertEqual(model.result?.kind, "drawAgreed")
+        }
+    }
+
+    @MainActor
     func testSupersededProbeAndExpiredPlayerOffer() async throws {
-        try game(before) { model, reply in
+        try game(remoteEnding) { model, reply in
             var probes: [GameModel.ProbeReply] = []
-            model.probeOverride = { _, finish in probes.append(finish) }
+            AppSettings.shared.onlineDrawProbes = true
+            model.onlineProbeOverride = { _, finish in probes.append(finish) }
             try reply("g8g7")
             model.offerDraw()
             XCTAssertEqual(probes.count, 2)
@@ -104,17 +132,19 @@ final class DrawOfferTests: XCTestCase {
 
     @MainActor
     func testReplacementAndCompetition() async throws {
-        try game(before) { model, reply in
+        try game(remoteEnding) { model, reply in
             var late: GameModel.ProbeReply?
-            model.probeOverride = { _, finish in late = finish }
+            AppSettings.shared.onlineDrawProbes = true
+            model.onlineProbeOverride = { _, finish in late = finish }
             try reply("g8g7")
             let finish = try XCTUnwrap(late)
             model.loadPosition(model.position)
             finish(true)
             XCTAssertNil(model.epsilonOffer)
         }
-        try game(before, competitive: true) { model, reply in
-            model.probeOverride = { _, _ in XCTFail("Competitive probe") }
+        try game(remoteEnding, competitive: true) { model, reply in
+            AppSettings.shared.onlineDrawProbes = true
+            model.onlineProbeOverride = { _, _ in XCTFail("Competitive probe") }
             try reply("g8g7")
             XCTAssertNil(model.epsilonOffer)
         }

@@ -162,7 +162,7 @@ final class GameModel {
     private var offeredThisGame = false
     @ObservationIgnored private var onlineProbe: Task<Void, Never>?
     typealias ProbeReply = @MainActor (Bool) -> Void
-    @ObservationIgnored var probeOverride: ((Position, @escaping ProbeReply) -> Void)?
+    @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
     /// False once the latest state of this game could not be stored, such as
@@ -1226,14 +1226,17 @@ final class GameModel {
 
     private func probeDraw(_ finish: @escaping ProbeReply) {
         let start = position
-        if let probeOverride { probeOverride(start, finish); return }
         if let local = DrawTablebase.local(start) { finish(local); return }
         guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
+        let complete: ProbeReply = { [weak self] draw in
+            finish(draw && self?.settings.onlineDrawProbes == true)
+        }
+        if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
         onlineProbe = Task { [weak self] in
             guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { finish(false); return }
             let draw = await DrawTablebase.online(start)
             guard !Task.isCancelled else { return }
-            finish(draw && self?.settings.onlineDrawProbes == true)
+            complete(draw)
         }
     }
 
