@@ -291,18 +291,21 @@ struct BoardView: View {
         .onKeyPress(keys: ["a", "h", "n", "c"], phases: .down) { press in
             guard press.modifiers.isEmpty, annotationTarget != nil else { return .ignored }
             switch press.characters {
-            case "a": markArrow()
-            case "h": markSquare()
+            case "a": markArrow(at: keyboardSquare)
+            case "h": markSquare(at: keyboardSquare)
             case "n": editNote()
             case "c": clearMarks()
             default: return .ignored
             }
             return .handled
         }
+        .onChange(of: spokenSquare) { _, square in
+            if let square { keyboardSquare = square }
+        }
         .accessibilityActions {
             if annotationTarget != nil {
-                Button("Mark arrow endpoint", action: markArrow)
-                Button("Toggle square highlight", action: markSquare)
+                Button("Mark arrow endpoint") { markArrow(at: spokenSquare ?? keyboardSquare) }
+                Button("Toggle square highlight") { markSquare(at: spokenSquare ?? keyboardSquare) }
                 Button("Edit position note", action: editNote)
                 Button("Clear position annotations", action: clearMarks)
             }
@@ -368,15 +371,17 @@ struct BoardView: View {
         return "Right-drag for arrows · Right-click to highlight · N for notes"
     }
 
-    private func markArrow() {
+    private func markArrow(at square: Int) {
+        keyboardSquare = square
         if tool.arrowStart == nil { tool = .arrow(from: nil) }
-        tool.activate(keyboardSquare, on: model)
+        tool.activate(square, on: model)
         if tool.arrowStart == nil { tool = .move }
     }
 
-    private func markSquare() {
+    private func markSquare(at square: Int) {
+        keyboardSquare = square
         tool = .move
-        model.toggleAnnotationSquare(keyboardSquare)
+        model.toggleAnnotationSquare(square)
     }
 
     private func editNote() {

@@ -40,7 +40,7 @@ struct BoardAnnotationGesture {
     let from: Int
     private var leftOrigin = false
 
-    private let premoveClick: Bool
+    let premoveClick: Bool
 
     init(from: Int, premoveClick: Bool = false) {
         self.from = from
@@ -131,7 +131,7 @@ final class BoardMouseInput: NSObject {
             }
             if event.type == .keyDown {
                 guard event.keyCode == 53, self.gesture != nil else { return event }
-                self.cancel()
+                self.escape()
                 return nil
             }
             let point = view.convert(event.locationInWindow, from: nil)
@@ -166,6 +166,16 @@ final class BoardMouseInput: NSObject {
     }
 
     @objc private func windowResigned(_ notification: Notification) { cancel() }
+
+    func escape() {
+        // Only discard an unfinished premove. Cancelling an arrow must
+        // preserve any premove that was already queued.
+        if gesture?.premoveClick == true, let origin, origin.isCurrent,
+           origin.model.canQueuePremove, origin.model.premove == nil {
+            origin.model.cancelPremove()
+        }
+        cancel()
+    }
 
     func cancel() {
         guard gesture != nil else { return }
