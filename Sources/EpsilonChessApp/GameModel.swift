@@ -106,13 +106,13 @@ final class GameModel {
 
     private(set) var record = GameRecord() {
         didSet {
-            // Includes undo, replay to the same FEN, replacement and adjudication.
-            invalidateDrawProbes()
             #if os(macOS)
             // Preserve queued offline speech across a quick reply. Other mutations
             // (including undo and adjudication) immediately silence the broadcast.
             if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
             #endif
+            // Includes undo, replay to the same FEN, replacement and adjudication.
+            invalidateDrawProbes()
         }
     }
     private var matchHeaders: [String: String] = [:]
@@ -237,8 +237,7 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private(set) var gameID = 0 {
         didSet {
-            invalidateDrawProbes()
-            offeredThisGame = false
+            activeDrawOffer = nil
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
@@ -246,6 +245,8 @@ final class GameModel {
             reactions = ReactionHistory()
             #endif
             boardMotion = nil
+            invalidateDrawProbes()
+            offeredThisGame = false
         }
     }
     #if os(macOS)

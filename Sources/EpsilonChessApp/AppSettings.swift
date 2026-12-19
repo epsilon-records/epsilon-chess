@@ -170,11 +170,11 @@ final class AppSettings {
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
         allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
-        onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
+        onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         playingStyle = EnginePlayingStyle(rawValue: d.object(forKey: "playingStyle") as? Int ?? 0) ?? .balanced
@@ -218,11 +218,11 @@ final class AppSettings {
         confirmResign = true
         confirmMove = false
         allowTakebacks = false
-        onlineDrawProbes = false
         enablePremoves = true
         showExplanations = true
         analysisSensitivity = .standard
         useOpeningBook = true
+        onlineDrawProbes = false
         learnOpeningMoves = false
         thinkingTime = 1.5
         playingStyle = .balanced
