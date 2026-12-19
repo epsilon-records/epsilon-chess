@@ -46,6 +46,7 @@ final class AnnotationToolbarTests: XCTestCase {
                 XCTAssertEqual(BoardHost.changedSquares(plain, cleared, whiteAtBottom: model.whiteAtBottom), [], name)
                 let toolbar = NSHostingView(rootView: AnnotationToolbar(model: model, perform: { _ in }, editNote: {}))
                 XCTAssertLessThanOrEqual(toolbar.fittingSize.width, 240)
+                XCTAssertGreaterThanOrEqual(toolbar.fittingSize.height, 28)
                 XCTAssertLessThanOrEqual(toolbar.fittingSize.height, BoardView.toolbarHeight)
             }
         }

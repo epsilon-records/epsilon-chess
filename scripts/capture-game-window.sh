@@ -12,10 +12,11 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 reasoning; do
+for sample in 1240 960 reasoning reasoning-black; do
   width="$sample"
   reasoning=0
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
+  if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   marker="$out/$sample-frame.txt"

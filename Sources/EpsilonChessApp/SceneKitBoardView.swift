@@ -536,6 +536,18 @@ private extension SceneKitBoardRepresentable {
                 node.position = SCNVector3(x, 0.066 + Float(layer) * 0.0015, z)
                 root.addChildNode(node)
             }
+            if overlays.annotationSquares.contains(square) {
+                // Keep a saturated outline even when bright tiles wash out the translucent fill.
+                let ring = SCNTorus(ringRadius: 0.41, pipeRadius: 0.035)
+                let material = SCNMaterial()
+                material.lightingModel = .constant
+                material.diffuse.contents = platformColor(red: 0.55, green: 0.12, blue: 0.83, alpha: 1)
+                ring.materials = [material]
+                let node = SCNNode(geometry: ring)
+                node.name = "overlay_annotation_ring_\(square)"
+                node.position = SCNVector3(x, 0.10, z)
+                root.addChildNode(node)
+            }
             if overlays.keyboardSquare == square {
                 let material = SCNMaterial()
                 material.diffuse.contents = platformColor(red: 0.24, green: 0.66, blue: 1.0, alpha: 0.96)
@@ -663,7 +675,7 @@ private extension SceneKitBoardRepresentable {
         return scene
     }
 
-    static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
+    fileprivate static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
         switch theme {
         case .green:
             return (platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1), platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1))

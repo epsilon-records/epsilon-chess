@@ -11,8 +11,8 @@ final class ClockTests: XCTestCase {
     }
 
     func testFlagFallDrawsWhenOpponentCannotMate() {
-        // Black has only king and knight: White's flag falls, but Black cannot checkmate.
-        var game = GameRecord(start: Position(fen: "4k3/8/8/3n4/8/8/8/R3K3 w - - 0 50")!)
+        // Black has only king and knight: a queen cannot help it mate.
+        var game = GameRecord(start: Position(fen: "4k3/8/8/3n4/8/8/8/Q3K3 w - - 0 50")!)
         game.flagFell(.white)
         XCTAssertEqual(game.result?.kind, "timeoutWithInsufficientMaterial")
     }
@@ -20,7 +20,37 @@ final class ClockTests: XCTestCase {
     func testMatingMaterial() {
         let p = Position(fen: "4k3/8/8/3n4/8/8/4P3/4K3 w - - 0 1")!
         XCTAssertTrue(p.hasMatingMaterial(.white), "a pawn can promote")
-        XCTAssertFalse(p.hasMatingMaterial(.black), "a lone knight cannot mate")
+        XCTAssertTrue(p.hasMatingMaterial(.black), "a pawn can block an escape square")
+    }
+
+    func testDirectionalAdjudicationThroughEngineAndPGN() throws {
+        for (fen, canMate) in [
+            ("k1n5/2K5/8/3N4/8/8/8/8 b - - 0 1", true),
+            ("8/8/8/8/3n4/8/2k5/K1N5 w - - 0 1", true),
+            ("k7/8/8/8/8/8/8/4K2R w - - 0 1", false),
+            ("4k2r/8/8/8/8/8/8/K7 b - - 0 1", false)
+        ] {
+            let start = try XCTUnwrap(Position(fen: fen))
+            let side = start.sideToMove
+            XCTAssertEqual(start.hasMatingMaterial(side.opposite), canMate)
+            for flag in [true, false] {
+                var game = GameRecord(start: start)
+                if flag { game.flagFell(side) } else { game.resign(side) }
+                let result = try XCTUnwrap(game.result)
+                let win = flag ? "timeForfeit" : "resignation"
+                let draw = flag ? "timeoutWithInsufficientMaterial" : "resignationWithInsufficientMaterial"
+                XCTAssertEqual(result.kind, canMate ? win : draw)
+                XCTAssertEqual(result.winner, canMate ? side.opposite : nil)
+                XCTAssertTrue(result.description.contains(canMate ? "wins" : "cannot checkmate"))
+                let restored = try PGNImporter.importGame(game.exportPGN())
+                XCTAssertEqual(restored.resultToken, canMate ? (side == .white ? "0-1" : "1-0") : "1/2-1/2")
+                XCTAssertEqual(restored.game.adjudication, result)
+                var reopened = restored.game
+                reopened.undo()
+                XCTAssertNil(reopened.result)
+                XCTAssertEqual(reopened.current.fen, fen)
+            }
+        }
     }
 
     func testLabelsAndCategories() {

@@ -259,14 +259,78 @@ impl Board {
         false
     }
 
-    /// Whether `color` could ever mate: anything beyond a lone king or king and one minor piece.
+    /// Conservative mate possibility for resignation and flag fall. A positive
+    /// answer is not a proof of reachability through longer forced sequences.
     pub fn has_mating_material(&self, color: usize) -> bool {
-        let base = color * 6;
-        let count: u32 = (PAWN..KING).map(|k| self.pieces[base + k].count_ones()).sum();
-        if count == 0 {
+        if !self.material_allows_mate(color) || self.sealed_pawns() {
             return false;
         }
-        !(count == 1 && (self.pieces[base + KNIGHT] | self.pieces[base + BISHOP]) != 0)
+        // A compulsory capture can remove the last mating piece or blocker.
+        // Keep this one-ply proof off the search and move-generation paths.
+        let mut board = self.clone();
+        if let [only] = board.legal_moves().as_slice() {
+            board.make(*only);
+            return board.material_allows_mate(color);
+        }
+        true
+    }
+
+    /// Sufficient proof for a pawn-only lock. Ignore the opposing king when
+    /// exploring each king's reachable region, so no possible break is missed.
+    fn sealed_pawns(&self) -> bool {
+        let pawns = [self.pieces[PAWN], self.pieces[6 + PAWN]];
+        let all = pawns[WHITE] | pawns[BLACK];
+        if all == 0 || self.en_passant >= 0 || self.occupied().count_ones() != all.count_ones() + 2
+            || ((pawns[WHITE] << 8) | (pawns[BLACK] >> 8)) & !all != 0
+        {
+            return false;
+        }
+        for side in [WHITE, BLACK] {
+            let enemy = pawns[1 - side];
+            let mut attacks = 0;
+            let mut remaining = enemy;
+            while remaining != 0 {
+                attacks |= attacks::PAWN_ATTACKS[1 - side][remaining.trailing_zeros() as usize];
+                remaining &= remaining - 1;
+            }
+            // An available pawn capture or an existing check invalidates the proof.
+            if attacks & self.by_color[side] != 0 {
+                return false;
+            }
+            let mut frontier = self.pieces[6 * side + KING];
+            let mut seen = frontier;
+            while frontier != 0 {
+                let next = attacks::KING_ATTACKS[frontier.trailing_zeros() as usize] & !(seen | attacks | pawns[side]);
+                if next & enemy != 0 {
+                    return false;
+                }
+                frontier = (frontier & (frontier - 1)) | next;
+                seen |= next;
+            }
+        }
+        true
+    }
+
+    fn material_allows_mate(&self, color: usize) -> bool {
+        let own = &self.pieces[color * 6..];
+        let other = &self.pieces[(1 - color) * 6..];
+        if own[PAWN] | own[ROOK] | own[QUEEN] != 0 {
+            return true;
+        }
+        if own[KNIGHT] != 0 {
+            // A lone knight can use an enemy blocker, except a queen
+            // which can always take the checking knight in such a net.
+            return own[KNIGHT].count_ones() > 1 || own[BISHOP] != 0
+                || other[PAWN] | other[KNIGHT] | other[BISHOP] | other[ROOK] != 0;
+        }
+        if own[BISHOP] == 0 {
+            return false;
+        }
+        // Bishops confined to one complex need an opposite-color bishop
+        // or a pawn/knight to obstruct the defending king.
+        const LIGHT: u64 = 0x55AA_55AA_55AA_55AA;
+        let bishops = own[BISHOP] | other[BISHOP];
+        other[PAWN] | other[KNIGHT] != 0 || (bishops & LIGHT != 0 && bishops & !LIGHT != 0)
     }
 
     /// The position for repetition purposes: pieces, side, castling, and en passant only when

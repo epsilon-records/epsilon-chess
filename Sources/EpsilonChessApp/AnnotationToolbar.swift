@@ -46,7 +46,7 @@ struct AnnotationToolbar: View {
                     Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
                 }
                 .padding(.horizontal, 5)
-                .frame(minWidth: 24, minHeight: 22)
+                .frame(minWidth: 28, minHeight: 28)
             } else {
                 icon(symbol)
             }
@@ -54,11 +54,11 @@ struct AnnotationToolbar: View {
         .disabled(!command.isAvailable(on: model))
         .accessibilityLabel(command.title)
         .accessibilityValue(count.map(String.init) ?? "")
-        .help(command.help)
+        .help("\(command.title) (\(command.keyHint))")
     }
 
     private func icon(_ symbol: String) -> some View {
-        Image(systemName: symbol).frame(width: 26, height: 22)
+        Image(systemName: symbol).frame(width: 28, height: 28)
     }
 }
 

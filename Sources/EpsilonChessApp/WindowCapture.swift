@@ -23,6 +23,7 @@ func prepareWindowCapture(model: GameModel) {
     AppSettings.shared.appearanceMode = compact ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
+        if compact { model.reasoningSide = .black }
         let settings = AppSettings.shared
         settings.engineChoice = .epsilon
         settings.thinkingTime = 0.5
