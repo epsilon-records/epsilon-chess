@@ -1880,7 +1880,7 @@ struct GameAnalysisPanel: View {
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
-                            if let best = item.bestMove, best != item.san {
+                            if let best = item.bestMove {
                                 Text("Best: \(best)")
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(EpsilonPalette.amber)
