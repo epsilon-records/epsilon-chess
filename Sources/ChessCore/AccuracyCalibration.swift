@@ -72,12 +72,22 @@ public struct AccuracyCalibration: Decodable, Sendable {
 
     /// Harmonic mean of rated move-retention values. Missing/mate evaluations are omitted.
     public func gameAccuracy(positionEvaluations: [Double?]) -> Int? {
+        accuracy(positionEvaluations, firstIndex: 0, step: 1)
+    }
+
+    /// Keep adjacent positions paired and preserve turn order across unrated moves.
+    public func playerAccuracy(for player: PieceColor, startingSide: PieceColor,
+                               positionEvaluations: [Double?]) -> Int? {
+        accuracy(positionEvaluations, firstIndex: player == startingSide ? 0 : 1, step: 2)
+    }
+
+    private func accuracy(_ positionEvaluations: [Double?], firstIndex: Int, step: Int) -> Int? {
         guard isUsable, positionEvaluations.count >= 2 else { return nil }
         var reciprocalTotal = 0.0
         var ratedCount = 0
-        for index in 0..<(positionEvaluations.count - 1) {
+        for index in stride(from: firstIndex, to: positionEvaluations.count - 1, by: step) {
             guard let before = positionEvaluations[index],
-                  let after = positionEvaluations[index + 1],
+                  let after = positionEvaluations[index + 1], before.isFinite, after.isFinite,
                   let retention = moveRetention(beforeCentipawns: before, afterCentipawns: after),
                   retention > 0 else { continue }
             reciprocalTotal += 1 / retention

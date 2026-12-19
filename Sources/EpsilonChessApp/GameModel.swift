@@ -157,6 +157,7 @@ final class GameModel {
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var estimatedAccuracy: Int?
+    private(set) var playerAccuracy: [PieceColor: Int] = [:]
     private(set) var evaluationGraph: [EvaluationPoint] = []
     private(set) var analysisProgress = 0
     private(set) var analysisTotal = 0
@@ -1516,6 +1517,7 @@ final class GameModel {
         guard !competitive || result != nil else { return }
         guard !isAnalyzing else { return }
         estimatedAccuracy = nil
+        playerAccuracy = [:]
         let sourceGameID = gameID
         let runID = analysisRunID + 1
         analysisRunID = runID
@@ -1575,9 +1577,13 @@ final class GameModel {
                                     bestMove: bestMoves[ply], classification: classification, pawnLoss: loss, lesson: bestLessons[ply])
             }
             let centipawnEvaluations = evaluations.map { Self.numericEvaluation($0).map { $0 * 100 } }
-            self.estimatedAccuracy = analysisEngineChoice == .epsilon && depth == 4
-                ? AccuracyCalibration.current?.gameAccuracy(positionEvaluations: centipawnEvaluations)
-                : nil
+            if analysisEngineChoice == .epsilon, depth == 4, let calibration = AccuracyCalibration.current {
+                self.estimatedAccuracy = calibration.gameAccuracy(positionEvaluations: centipawnEvaluations)
+                for side in PieceColor.allCases {
+                    self.playerAccuracy[side] = calibration.playerAccuracy(
+                        for: side, startingSide: positions[0].sideToMove, positionEvaluations: centipawnEvaluations)
+                }
+            }
             self.isAnalyzing = false
         }
     }
@@ -1587,6 +1593,7 @@ final class GameModel {
         isAnalyzing = false
         moveAnalysis = []
         estimatedAccuracy = nil
+        playerAccuracy = [:]
         evaluationGraph = []
         analysisProgress = 0
         analysisTotal = 0
@@ -1597,7 +1604,8 @@ final class GameModel {
         guard let text else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.localizedCaseInsensitiveContains("mate") else { return nil }
-        return Double(trimmed.replacingOccurrences(of: "+", with: ""))
+        guard let value = Double(trimmed), value.isFinite else { return nil }
+        return value
     }
 
     var canRequestHint: Bool { !competitive && isHumanTurn && !isConsideringDraw }

@@ -1722,13 +1722,24 @@ struct GameAnalysisPanel: View {
                         if let accuracy = model.estimatedAccuracy {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(accuracy)%").font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
-                                Text("Epsilon estimated accuracy").font(.system(size: 8)).foregroundStyle(.secondary)
+                                Text("Game accuracy estimate").font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
                         if let rate = bestMoveRate {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(rate)%").font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                                 Text("Best-move rate").font(.system(size: 8)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if !model.playerAccuracy.isEmpty {
+                        HStack {
+                            ForEach(PieceColor.allCases, id: \.self) { side in
+                                let score = model.playerAccuracy[side].map { "\($0)%" } ?? "Unrated"
+                                Text("\(side.name) · \(score)")
+                                    .font(.headline.monospacedDigit())
+                                    .frame(maxWidth: .infinity)
+                                    .accessibilityLabel("\(side.name) estimated accuracy, \(score)")
                             }
                         }
                     }
@@ -1780,7 +1791,7 @@ struct GameAnalysisPanel: View {
                         }
                     }
                     if model.estimatedAccuracy != nil {
-                        Text("Epsilon estimated accuracy is the harmonic mean of calibrated expected-score retention per rated move. It is an Epsilon-specific estimate, not a Chess.com or Lichess score.")
+                        Text("Each player’s estimated accuracy uses the harmonic mean of expected score retained on their rated moves. The game estimate includes both sides.")
                             .font(.system(size: 8)).foregroundStyle(.secondary)
                     } else {
                         Text("Accuracy estimate requires calibrated Epsilon analysis at depth 4 and comparable numeric evaluations. Best-move rate is only the share of numerically rated moves classified Best.")
