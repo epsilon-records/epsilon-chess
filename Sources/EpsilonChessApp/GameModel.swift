@@ -1386,7 +1386,9 @@ final class GameModel {
     }
 
     @discardableResult
-    func startEngineMatch(_ configuration: EngineMatchSettings) -> Bool {
+    func startEngineMatch(_ draft: EngineMatchSettings) -> Bool {
+        var configuration = draft
+        configuration.eloLimit = draft.effectiveEloLimit
         guard (2...20).contains(configuration.games), configuration.games.isMultiple(of: 2),
               configuration.minutes.isFinite, (1...60).contains(configuration.minutes),
               configuration.increment.isFinite, (0...60).contains(configuration.increment) else {
@@ -1773,7 +1775,7 @@ final class GameModel {
             selectedEngine = AppChessEngine(
                 limits: SearchLimits(maxDepth: 64, timeLimit: budget,
                                      useBook: matchSettings.useOpeningBook,
-                                     playingStyle: settings.playingStyle, eloLimit: matchSettings.eloLimit),
+                                     playingStyle: settings.playingStyle, eloLimit: side.choice == .epsilon ? matchSettings.eloLimit : nil),
                 choice: side.choice,
                 executablePath: side.executablePath,
                 multiPV: 1,

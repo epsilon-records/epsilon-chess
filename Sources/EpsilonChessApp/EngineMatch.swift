@@ -25,6 +25,13 @@ struct EngineMatchSettings: Codable, Equatable, Sendable {
     var useOpeningBook: Bool
     var eloLimit: Int? = nil
 
+    var includesEpsilon: Bool {
+        firstEngine.choice == .epsilon || secondEngine.choice == .epsilon
+    }
+
+    // Older reports may contain an unused play preference.
+    var effectiveEloLimit: Int? { includesEpsilon ? eloLimit : nil }
+
     static func defaults(externalPath: String = "") -> EngineMatchSettings {
         EngineMatchSettings(
             firstEngine: EngineMatchSide(choice: .epsilon, executablePath: ""),
