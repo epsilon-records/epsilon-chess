@@ -1404,6 +1404,12 @@ final class GameModel {
         #endif
 
         if isEngineMatchRunning { stopEngineMatch(message: "Previous match stopped.") }
+        // A relaunched match position is local play, but before its first
+        // autosave the only copy may still be in the slot this match will use.
+        guard storage.preserveInterruptedGame() else {
+            engineMatchError = "Could not preserve the interrupted game. Reopen the app before starting another match."
+            return false
+        }
         stopAnalysis()
         preferredEngineMatchSettings = configuration
         persistEngineMatchSettings()

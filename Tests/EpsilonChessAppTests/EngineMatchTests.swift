@@ -5,6 +5,13 @@ import Darwin
 import XCTest
 @testable import EpsilonChessApp
 
+private final class RefusingMatchDefaults: UserDefaults, @unchecked Sendable {
+    var refusedKey: String?
+    override func set(_ value: Any?, forKey key: String) {
+        if key != refusedKey { super.set(value, forKey: key) }
+    }
+}
+
 final class EngineMatchTests: XCTestCase {
     func testUCISignedMateAndCentipawnPresentation() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -603,11 +610,91 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    func testImmediateRematchKeepsOnePlyInterruptedGameAcrossRelaunch() async throws {
+        try await withMatch(stubborn: true) { match in
+            for _ in 0..<100 where match.record.moves.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(match.record.moves.map(\.uci), ["f2f3"])
+            XCTAssertNil(UserDefaults.standard.object(forKey: "savedCurrentGame"))
+            let bytes = try XCTUnwrap(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            // Freeze the on-disk state at interruption, away from the live clock.
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(bytes, forKey: "interruptedMatch.v1")
+            let restored = GameModel(competitive: false, defaults: defaults)
+            XCTAssertTrue(restored.isCurrentGameSaved)
+            XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
+            XCTAssertTrue(restored.permitsMatchStart { XCTFail("The saved game should survive"); return false })
+            XCTAssertTrue(restored.startEngineMatch(match.preferredEngineMatchSettings))
+            XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), bytes)
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["f2f3"])
+            restored.requestMatchStop { false }
+            XCTAssertTrue(restored.isEngineMatchRunning)
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["f2f3"])
+            restored.requestMatchStop { true }
+            XCTAssertFalse(restored.isEngineMatchRunning)
+            XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["f2f3"])
+        }
+    }
+
+    @MainActor
+    func testRematchRefusesFailedCopyOrCleanupAndKeepsInterruptedGame() async throws {
+        try await withMatch(stubborn: true) { match in
+            for _ in 0..<100 where match.record.moves.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            let bytes = try XCTUnwrap(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            for key in ["savedCurrentGame", "interruptedMatch.v1"] {
+                let suite = UUID().uuidString
+                let defaults = try XCTUnwrap(RefusingMatchDefaults(suiteName: suite))
+                defer { defaults.removePersistentDomain(forName: suite) }
+                defaults.set(bytes, forKey: "interruptedMatch.v1")
+                defaults.refusedKey = key
+                let restored = GameModel(competitive: false, defaults: defaults)
+                XCTAssertFalse(restored.startEngineMatch(match.preferredEngineMatchSettings))
+                XCTAssertNotNil(restored.engineMatchError)
+                XCTAssertFalse(restored.startEngineMatch(match.preferredEngineMatchSettings), "Retry requires reopening")
+                XCTAssertFalse(restored.isEngineMatchRunning)
+                XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
+                XCTAssertEqual(defaults.data(forKey: "interruptedMatch.v1"), bytes)
+                XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["f2f3"])
+            }
+        }
+    }
+
+    @MainActor
+    func testStopConfirmationDoesNotStopTheNextMatchGame() async throws {
+        try await withMatch(priorGame: true) { original in
+            original.stopEngineMatch()
+            var replies: [GameModel.ReplyHandler] = []
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { replies.append($0) }
+            XCTAssertTrue(model.startEngineMatch(.defaults()))
+            defer { model.stopEngineMatch() }
+            model.requestMatchStop {
+                // Deliver checkmate while the modal event loop is still running.
+                for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
+                    guard let reply = replies.popLast(),
+                          let move = model.position.legalMoves().first(where: { $0.uci == uci }) else {
+                        XCTFail("Missing scripted reply for \(uci)")
+                        return false
+                    }
+                    reply(Decision(move: move, san: model.position.san(move), source: .quiet,
+                                   summary: "", notes: [], line: "", evaluation: nil))
+                }
+                return true
+            }
+            XCTAssertEqual(model.engineMatchProgress, 1)
+            XCTAssertTrue(model.isEngineMatchRunning)
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+        }
+    }
+
+    @MainActor
     func testStopMatchAsksBeforeDiscardingPositionAndResumesEarlierGame() async throws {
         try await withMatch(priorGame: true) { model in
             let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: "savedCurrentGame"))
             model.requestMatchStop { false }
             XCTAssertTrue(model.isEngineMatchRunning)
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
             model.requestMatchStop { true }
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertTrue(model.isLocalTwoPlayer)
@@ -634,6 +721,9 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertEqual(prompts, 2)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertTrue(model.record.moves.isEmpty)
+            let reopened = GameModel(competitive: false)
+            XCTAssertTrue(reopened.isLocalTwoPlayer)
+            XCTAssertTrue(reopened.record.moves.isEmpty)
         }
     }
 
