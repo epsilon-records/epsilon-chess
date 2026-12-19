@@ -8,7 +8,8 @@ enum Stockfish {
     static let archiveHash = "a1f0e3bcc5a6927a11fe6fc8e54a779754645f3c2bae2cf13420fd1957adaa77"
     static let binaryHash = "8eed61129d1493c5d1f2fd9323f0c54c47ac49319911fbde18c6b9c87e8b13c5"
     static let directory = URL.applicationSupportDirectory.appending(path: "Epsilon Chess/Engines")
-    static let binary = directory.appending(path: "stockfish-19")
+    static let managed = ManagedStockfish(directory: directory, hash: binaryHash)
+    static let binary = managed.file
 
     static func verify(_ file: URL, hash: String) throws {
         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true,
@@ -19,9 +20,7 @@ enum Stockfish {
     }
 
     static func checkManaged(_ file: URL) throws {
-        if file.resolvingSymlinksInPath() == binary.resolvingSymlinksInPath() {
-            try verify(binary, hash: binaryHash)
-        }
+        try managed.checkManaged(file)
     }
 
     static func install(_ archive: URL, into root: URL = directory) throws -> URL {
@@ -56,9 +55,9 @@ enum Stockfish {
         return destination
     }
 
-    static func existing(_ selected: String) -> String? {
-        ([binary.path, selected, "/opt/homebrew/bin/stockfish", "/usr/local/bin/stockfish"]).first {
-            URL(fileURLWithPath: $0).lastPathComponent.lowercased().contains("stockfish") && EngineFile.problem($0) == nil
+    static func existing(_ selected: String, installed: Bool) -> String? {
+        ((installed ? [binary.path] : []) + [selected, "/opt/homebrew/bin/stockfish", "/usr/local/bin/stockfish"]).first {
+            (installed || $0 != binary.path) && URL(fileURLWithPath: $0).lastPathComponent.lowercased().contains("stockfish") && EngineFile.problem($0) == nil
         }
     }
 }
@@ -83,7 +82,7 @@ struct StockfishInstall: View {
     @State private var job: Task<Void, Never>?
     @State private var progress = 0.0
     @State private var errorText: String?
-    @State private var installed = FileManager.default.fileExists(atPath: Stockfish.binary.path)
+    @State private var state = ManagedStockfish.State.checking
 
     var body: some View {
         Section("Stockfish 19 · Intel and Apple silicon") {
@@ -91,20 +90,23 @@ struct StockfishInstall: View {
                 ProgressView(progress == 1 ? "Checking Stockfish…" : "Downloading Stockfish…", value: progress)
                 Button("Cancel") { job.cancel() }
             } else {
-                if let found = Stockfish.existing(path) {
+                if let found = Stockfish.existing(path, installed: state == .installed) {
                     Text(found).textSelection(.enabled).truncationMode(.middle).lineLimit(1).help(found)
                     Button(path == found ? "Selected" : "Use Stockfish") { path = found }.disabled(path == found)
                 }
-                if installed {
+                switch state {
+                case .checking: Text("Checking installation…")
+                case .blocked(let message): Text(message).foregroundStyle(.red)
+                case .installed:
                     Button("Uninstall Stockfish 19", role: .destructive) {
                         do {
-                            try FileManager.default.removeItem(at: Stockfish.binary)
+                            try Stockfish.managed.uninstall()
                             if path == Stockfish.binary.path { path = "" }
-                            installed = false
+                            state = .missing
                             errorText = nil
                         } catch { errorText = error.localizedDescription }
                     }
-                } else {
+                case .missing:
                     Button(errorText == nil ? "Install Stockfish 19 (82 MB)" : "Retry installation") { install() }
                 }
             }
@@ -114,6 +116,9 @@ struct StockfishInstall: View {
                 Link("Stockfish source", destination: URL(string: "https://github.com/official-stockfish/Stockfish/tree/sf_19")!)
             }
             Text("Runs as a separate program. Installing selects the external path and leaves your playing engine unchanged.").font(.caption)
+        }
+        .task {
+            state = await Task.detached { Stockfish.managed.state() }.value
         }
         .onDisappear { job?.cancel() }
     }
@@ -130,7 +135,7 @@ struct StockfishInstall: View {
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let work = Task.detached { try Stockfish.install(archive) }
                 let file = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-                installed = true
+                state = .installed
                 path = file.path
             } catch {
                 if !Task.isCancelled { errorText = error.localizedDescription }

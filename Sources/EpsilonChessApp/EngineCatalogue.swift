@@ -4,6 +4,7 @@ import SwiftUI
 struct EngineCatalogue: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var draft: EngineMatchSettings
+    @State private var probe = EngineProbe()
     @State private var selected = AppSettings.shared.externalEnginePath
 
     var body: some View {
@@ -22,7 +23,7 @@ struct EngineCatalogue: View {
                             "b7629344502966a8f2ca6d4208065f3e9228f3f3b38b48551bf38e2d54673c5f")
                     #endif
                 }
-                EngineFileRow(title: "match engine", path: $selected)
+                EngineFileRow(title: "match engine", path: $selected, probe: probe)
             }.formStyle(.grouped)
             HStack {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -30,7 +31,7 @@ struct EngineCatalogue: View {
                 Group {
                     Button("Use for White") { draft.firstEngine.selectExternal(selected); dismiss() }
                     Button("Use for Black") { draft.secondEngine.selectExternal(selected); dismiss() }
-                }.disabled(EngineFile.problem(selected) != nil)
+                }.disabled(!probe.canAssign(selected))
             }.padding()
         }.frame(width: 520, height: 560)
     }
