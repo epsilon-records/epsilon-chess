@@ -18,6 +18,7 @@ public enum PGNImportError: LocalizedError, Equatable {
     case emptyGame
     case malformedMovetext
     case invalidHeader(String)
+    case conflictingAdjudication
     case invalidFEN
     case illegalMove(String)
 
@@ -26,6 +27,8 @@ public enum PGNImportError: LocalizedError, Equatable {
         case .emptyGame: return "Provide PGN text containing a game."
         case .malformedMovetext: return "Check the PGN comments, variations and game ending."
         case .invalidHeader: return "Check the PGN headers."
+        case .conflictingAdjudication:
+            return "The recorded adjudication conflicts with the position, score or archive. The original game was left unchanged."
         case .invalidFEN: return "The PGN starting position is invalid."
         case .illegalMove: return "The PGN contains an illegal or unrecognized move."
         }
@@ -127,7 +130,16 @@ public enum PGNImporter {
         }
 
         let explicit = headers["EpsilonAdjudication"]
-        let legacy = archivedAdjudication.flatMap { GameResult.pgnAdjudications.contains($0) ? $0 : nil }
+        // Old match entries used one generic timeout label for either outcome.
+        let legacy = archivedAdjudication.flatMap { kind -> String? in
+            if kind == "timeForfeit", archivedResult == "Timeout", resultToken == "1/2-1/2" {
+                return "timeoutWithInsufficientMaterial"
+            }
+            return GameResult.pgnAdjudications.contains(kind) ? kind : nil
+        }
+        if let explicit, let legacy, explicit != legacy {
+            throw PGNImportError.conflictingAdjudication
+        }
         // Old local games could end on a claimable position. Let the library
         // verify the stored reason before sealing the native game with a score.
         let pendingClaim = game.result == nil && resultToken == "1/2-1/2" &&
@@ -137,7 +149,7 @@ public enum PGNImporter {
             let winner: PieceColor? = resultToken == "1-0" ? .white : resultToken == "0-1" ? .black : nil
             switch explicit ?? legacy {
             case "resignation":
-                guard let winner else { throw PGNImportError.invalidHeader("Result") }
+                guard let winner else { throw PGNImportError.conflictingAdjudication }
                 game.resign(winner.opposite)
             case "resignationWithInsufficientMaterial":
                 // A draw token has no winner. Resignation can happen off turn.
@@ -149,10 +161,10 @@ public enum PGNImporter {
             default: throw PGNImportError.invalidHeader("EpsilonAdjudication")
             }
         }
-        if let explicit, !GameResult.pgnAdjudications.contains(explicit) || game.adjudication?.kind != explicit {
-            throw PGNImportError.invalidHeader("EpsilonAdjudication")
-        }
         let actual = pendingClaim ? resultToken : (game.result?.pgnScore ?? "*")
+        if let expected = explicit ?? legacy, game.adjudication?.kind != expected || actual != resultToken {
+            throw PGNImportError.conflictingAdjudication
+        }
         if line.score != nil || headers["Result"] != nil {
             guard actual == resultToken else { throw PGNImportError.invalidHeader("Result") }
         }

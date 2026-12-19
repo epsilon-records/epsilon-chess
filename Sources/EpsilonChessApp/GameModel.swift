@@ -557,18 +557,24 @@ final class GameModel {
         // result kind. Old engine matches only ended off-board on time.
         let legacyKind: String?
         if entry.isMatch {
-            let timeout = entry.result == "Timeout" || entry.result.contains("lost on time") ||
-                entry.result.contains("time ran out")
-            legacyKind = timeout ? "timeForfeit" : nil
+            if entry.result.contains("time ran out") {
+                legacyKind = "timeoutWithInsufficientMaterial"
+            } else {
+                legacyKind = entry.result == "Timeout" || entry.result.contains("lost on time") ? "timeForfeit" : nil
+            }
         } else {
-            legacyKind = entry.id.split(separator: "|").last.map(String.init)
+            // Native IDs can append a winner or annotation variant after the kind.
+            let parts = entry.id.split(separator: "|", omittingEmptySubsequences: false)
+            legacyKind = parts.count >= 3 ? String(parts[2]) : parts.last.map(String.init)
         }
-        guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
-                                                            result: entry.result, adjudication: legacyKind) else {
-            storageError = "This archived PGN could not be reopened."
-            return
+        do {
+            let imported = try PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
+                                                         result: entry.result, adjudication: legacyKind)
+            storageError = nil
+            loadImportedGame(imported, archive: entry)
+        } catch {
+            storageError = "This archived PGN could not be reopened. " + error.localizedDescription
         }
-        loadImportedGame(imported, archive: entry)
     }
 
     var annotatedPGN: String {

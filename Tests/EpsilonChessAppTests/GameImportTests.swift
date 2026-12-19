@@ -29,7 +29,7 @@ final class GameImportTests: XCTestCase {
             }
         }
         // Even when the score agrees, the PGN and library cannot silently swap reasons.
-        entries.append(ArchivedGame(id: "legacy|resignation", playedAt: Date(), result: "White resigns. Black wins.",
+        entries.append(ArchivedGame(id: Position.startFEN + "|e2e4|resignation|Black", playedAt: Date(), result: "White resigns. Black wins.",
                                     timeControl: nil, pgn: "[EpsilonAdjudication \"timeForfeit\"]\n1.e4 0-1"))
         let bytes = try JSONEncoder().encode(entries)
         defaults.set(bytes, forKey: keys[0])
@@ -53,6 +53,13 @@ final class GameImportTests: XCTestCase {
             XCTAssertEqual(defaults.data(forKey: keys[0]), bytes)
             XCTAssertEqual(defaults.data(forKey: keys[1]), snapshot)
         }
+        let valid = ArchivedGame(id: UUID().uuidString, playedAt: Date(), result: "Timeout",
+                                 timeControl: nil, pgn: "[FEN \"\(cases[0].0)\"]\n1/2-1/2")
+        model.loadArchivedGame(valid)
+        XCTAssertNil(model.storageError)
+        XCTAssertEqual(model.result?.kind, "timeoutWithInsufficientMaterial")
+        XCTAssertEqual(defaults.data(forKey: keys[0]), bytes)
+        XCTAssertEqual(defaults.data(forKey: keys[1]), snapshot)
     }
 
     @MainActor
