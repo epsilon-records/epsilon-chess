@@ -53,10 +53,15 @@ enum EngineFile {
     }
 
     @MainActor
-    static func choose(current: String) -> String? {
+    static func choose(current: String, tournamentTool: TournamentTool? = nil) -> String? {
         let panel = NSOpenPanel()
         panel.title = "Choose a Chess Engine"
         panel.message = "Choose a UCI engine you trust. Epsilon Chess starts it to check that it works."
+        if let tournamentTool {
+            let cli = tournamentTool == .cuteChess
+            panel.title = cli ? "Choose Cute Chess CLI" : "Choose a Chess Engine"
+            panel.message = cli ? "Select the cutechess-cli executable." : "Select a trusted UCI engine for the tournament."
+        }
         panel.prompt = "Choose"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
