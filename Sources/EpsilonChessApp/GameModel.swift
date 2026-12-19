@@ -99,6 +99,8 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
+    let gm = GMChat()
+    var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
         !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
     }
@@ -233,6 +235,7 @@ final class GameModel {
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            gm.reset()
             reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
