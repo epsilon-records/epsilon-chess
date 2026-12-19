@@ -105,7 +105,6 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
-    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var showingConsensus = false
     @State private var showingPractice = false
     @State private var editorSession: GameModel.EditorSession?
@@ -205,17 +204,8 @@ struct ContentView: View {
             .onChange(of: !model.isReviewing, initial: true) { _, visible in
                 GameAudio.shared.gameVisible = visible
             }
-            .onChange(of: automaticCommentary) { _, on in
-                if on {
-                    model.commentary.resetGame()
-                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
-                } else {
-                    model.commentary.stop()
-                }
-            }
             .onDisappear {
                 GameAudio.shared.gameVisible = false
-                model.commentary.stop()
             }
             #else
             if horizontalSizeClass == .regular {
@@ -542,6 +532,7 @@ struct ContentView: View {
         case .practice:
             guard model.canPractice else { return }
             showingPractice = true
+        case .voiceSettings: dialogs.voiceSettings = true
         case .editBoard:
             editorSession = model.editorSession
         case .match: showingEngineMatch = true

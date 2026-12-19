@@ -3,6 +3,7 @@ import Foundation
 public struct MoveQuality: Decodable, Equatable, Sendable {
     public let label: String
     public let loss: Int?
+    public internal(set) var moment: String? = nil
 
     public var symbol: String { Self.symbol(for: label) }
 

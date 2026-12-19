@@ -19,6 +19,7 @@ enum NewGameChoice: CaseIterable {
 
 enum GameAction: Equatable {
     case newGame(NewGameChoice)
+    case voiceSettings
     case match, tournament, gallery, library, importPGN, loadFEN
     case pastePGN, practice, consensus
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
@@ -235,6 +236,12 @@ struct GameCommands: Commands {
             Button("Take Back Move") { model?.undo() }
                 .keyboardShortcut(GameShortcut.takeBack.keys)
                 .disabled(model?.canUndo != true)
+            Menu("Commentary") {
+                Button("Voice Settings…") { game?.present(.voiceSettings) }
+                    .disabled(model?.permitsCommentary != true)
+                Button("Stop") { model?.commentary.stop() }
+                    .disabled(model?.commentary.enabled != true)
+            }
             if let model { DrawClaimMenu(model: model) }
             Button("Offer Draw") { model?.offerDraw() }
                 .disabled(model?.canOfferDraw != true)
