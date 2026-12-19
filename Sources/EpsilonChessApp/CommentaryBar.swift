@@ -9,13 +9,20 @@ struct CommentaryBar: View {
         let commentary = model.commentary
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Button("Voice settings", systemImage: "speaker.wave.2") { configuring = true }
-                    .disabled(!model.permitsCommentary)
-                    .popover(isPresented: $configuring) { CommentarySetup(model: model) }
+                Button { configuring = true } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Voice settings", systemImage: "speaker.wave.2").fixedSize()
+                        Image(systemName: "speaker.wave.2")
+                    }
+                }
+                .help("Voice settings")
+                .accessibilityLabel("Voice settings")
+                .disabled(!model.permitsCommentary)
+                .popover(isPresented: $configuring) { CommentarySetup(model: model) }
                 if commentary.enabled && model.permitsCommentary {
-                    Text(commentary.status).foregroundStyle(.secondary)
+                    Text(commentary.status).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Stop", systemImage: "stop.fill") { commentary.stop() }
+                    Button("Stop", systemImage: "stop.fill") { commentary.stop() }.fixedSize()
                 }
             }
             if !commentary.caption.isEmpty {

@@ -1,8 +1,0 @@
-[
-  {"t":0.10,"type":"tap","key":"Local"},
-  {"t":0.30,"type":"tap","key":"Proceed"},
-  {"t":0.50,"type":"tap","key":"e2"},
-  {"t":0.70,"type":"tap","key":"e4"},
-  {"t":0.90,"type":"tap","key":"e7"},
-  {"t":1.10,"type":"tap","key":"e5"}
-]

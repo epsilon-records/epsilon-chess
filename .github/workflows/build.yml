@@ -60,11 +60,11 @@ jobs:
       - name: Bundle Epsilon Chess.app
         run: scripts/bundle-app.sh
 
-      - name: Verify default SwiftUI startup, saved Rune preference and recovery in the standard ZIP
+      - name: Verify native SwiftUI startup, upgrade and recovery in the standard ZIP
         timeout-minutes: 5
         env:
           CHECK_RUNNER: ${{ runner.environment }}
-        run: python3 scripts/check-rune-mac.py --windows-only
+        run: python3 scripts/check-swiftui-mac.py
 
       - name: Upload app
         uses: actions/upload-artifact@v4

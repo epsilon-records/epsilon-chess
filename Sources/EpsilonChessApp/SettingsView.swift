@@ -6,9 +6,6 @@ import AppKit
 
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
-    #if os(macOS)
-    @AppStorage(DesktopLauncher.Interface.preferenceKey) private var desktopInterface = DesktopLauncher.Interface.swiftUI
-    #endif
     @Bindable var settings: AppSettings
     @Bindable private var learnedBook = LearnedOpeningBookStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -46,13 +43,6 @@ struct SettingsView: View {
 
     private var appearance: some View {
         Form {
-            #if os(macOS)
-            Picker("Interface on next launch", selection: $desktopInterface) {
-                Text("SwiftUI (default)").tag(DesktopLauncher.Interface.swiftUI)
-                Text("Rune").tag(DesktopLauncher.Interface.rune)
-            }
-            .help("Quit and reopen Epsilon Chess to switch. Both interfaces share your games.")
-            #endif
             Picker("Appearance", selection: $settings.appearanceMode) {
                 ForEach(AppearanceMode.allCases) { mode in Text(mode.name).tag(mode) }
             }
@@ -146,12 +136,7 @@ struct SettingsView: View {
             }
             HStack {
                 Spacer()
-                Button("Restore Defaults") {
-                    settings.restoreDefaults()
-                    #if os(macOS)
-                    desktopInterface = .swiftUI
-                    #endif
-                }
+                Button("Restore Defaults") { settings.restoreDefaults() }
             }
         }
         .formStyle(.grouped)

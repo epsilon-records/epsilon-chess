@@ -2,9 +2,7 @@
 
 Untimed solo games speak committed moves automatically using the Mac speech synthesizer, including the first computer move. Offline speech and captions need no account or network. **Stop** silences this game. **Voice settings** offers offline speech, captions only or explicit cloud setup. Turn off automatic commentary in **Settings → Game** to stay silent across games. A new game discards cloud credentials and follows the offline preference. Competitive games, clocks, two-player games, engine matches and review are excluded. Never use commentary to assist with an outside game.
 
-In Rune, use **Silence** above the board to stop commentary for the game,
-**Speak** to resume locally, or **Tools → Captions** for silent text. Open
-**Board → Voice settings** for the same provider controls as SwiftUI.
+Use **Voice settings** in the Engine Reasoning pane to change playback.
 
 ## Optional cloud speech
 

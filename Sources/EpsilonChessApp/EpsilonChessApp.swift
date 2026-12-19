@@ -8,27 +8,9 @@ import AppKit
 @main
 @MainActor
 enum DesktopLauncher {
-    enum Interface: String, Equatable {
-        case rune, swiftUI
-
-        static let preferenceKey = "desktopInterface"
-
-        init(arguments: [String], defaults: UserDefaults = .standard) {
-            // Always allow recovery without loading the optional Rune library.
-            if arguments.contains("--swiftui") {
-                self = .swiftUI
-            } else {
-                self = defaults.string(forKey: Self.preferenceKey) == Self.rune.rawValue ? .rune : .swiftUI
-            }
-        }
-    }
-
     static func main() {
         DesktopSession.start()
-        switch Interface(arguments: CommandLine.arguments) {
-        case .rune: RuneDesktop.run()
-        case .swiftUI: EpsilonChessApp.main()
-        }
+        EpsilonChessApp.main()
     }
 }
 #endif
