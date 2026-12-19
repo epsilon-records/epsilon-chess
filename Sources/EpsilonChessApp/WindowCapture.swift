@@ -66,11 +66,30 @@ func prepareWindowCapture(model: GameModel) {
             let frame = window.frame
             let region = [frame.minX, screen.frame.maxY - frame.maxY, frame.width, frame.height]
                 .map { String(Int($0)) }.joined(separator: ",")
+            // Record the menu bar SwiftUI actually built, for the capture script to check.
+            try? menuOutline(NSApp.mainMenu).write(toFile: marker + ".menus", atomically: true, encoding: .utf8)
             let metadata = "\(window.windowNumber) \(region) \(screen.frame.contains(frame))\n"
             try? metadata.write(toFile: marker, atomically: true, encoding: .utf8)
             waitForGameCapture(menu: menu, frame: frame, marker: marker)
         }
     }
+}
+
+/// One "Menu > Item [modifiers+key]" line per item. Modifiers are ^ control, ~ option, $ shift, @ command.
+@MainActor
+private func menuOutline(_ menu: NSMenu?, path: String = "") -> String {
+    guard let menu else { return "" }
+    menu.update()
+    return menu.items.filter { !$0.isSeparatorItem }.map { item in
+        let flags = item.keyEquivalentModifierMask
+        // AppKit also writes Shift as an uppercase key.
+        let shifted = flags.contains(.shift) || item.keyEquivalent != item.keyEquivalent.lowercased()
+        let modifiers = (flags.contains(.control) ? "^" : "") + (flags.contains(.option) ? "~" : "")
+            + (shifted ? "$" : "") + (flags.contains(.command) ? "@" : "")
+        let key = item.keyEquivalent.lowercased().unicodeScalars.map { $0.isASCII ? String($0) : String($0.value, radix: 16) }.joined()
+        let line = path + item.title + (key.isEmpty ? "" : " [\(modifiers)\(key)]") + "\n"
+        return line + menuOutline(item.submenu, path: path + item.title + " > ")
+    }.joined()
 }
 
 @MainActor

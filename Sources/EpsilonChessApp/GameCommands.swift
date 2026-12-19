@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import ChessCore
 
@@ -7,6 +8,84 @@ enum GameAction {
     case pastePGN, practice, consensus
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
     case analyze, explore, repertoire, resign, editBoard
+}
+
+/// Every app-specific shortcut in the menu bar, kept together so tests can catch collisions.
+enum GameShortcut: CaseIterable {
+    case newWhite, newBlack, openPGN, savePGN, copyPGN, copyFEN
+    case takeBack, resign, start, previous, next, latest
+    case flip, hint, analyze
+
+    var keys: KeyboardShortcut {
+        switch self {
+        case .newWhite: return KeyboardShortcut("n")
+        case .newBlack: return KeyboardShortcut("n", modifiers: [.command, .shift])
+        case .openPGN: return KeyboardShortcut("o")
+        case .savePGN: return KeyboardShortcut("s")
+        case .copyPGN: return KeyboardShortcut("c", modifiers: [.command, .option])
+        case .copyFEN: return KeyboardShortcut("c", modifiers: [.command, .shift])
+        case .takeBack: return KeyboardShortcut("z", modifiers: [.command, .option])
+        case .resign: return KeyboardShortcut("r", modifiers: [.command, .option])
+        case .start: return KeyboardShortcut(.leftArrow, modifiers: [.command, .option])
+        case .previous: return KeyboardShortcut(.leftArrow)
+        case .next: return KeyboardShortcut(.rightArrow)
+        case .latest: return KeyboardShortcut(.rightArrow, modifiers: [.command, .option])
+        case .flip: return KeyboardShortcut("f", modifiers: [.command, .option])
+        case .hint: return KeyboardShortcut("h", modifiers: [.command, .shift])
+        case .analyze: return KeyboardShortcut("a", modifiers: [.command, .shift])
+        }
+    }
+}
+
+/// Game-menu navigation through the recorded moves.
+enum HistoryStep: CaseIterable {
+    case start, previous, next, latest
+
+    var title: String {
+        switch self {
+        case .start: return "Starting Position"
+        case .previous: return "Previous Move"
+        case .next: return "Next Move"
+        case .latest: return "Latest Position"
+        }
+    }
+
+    var shortcut: GameShortcut {
+        switch self {
+        case .start: return .start
+        case .previous: return .previous
+        case .next: return .next
+        case .latest: return .latest
+        }
+    }
+
+    /// The ply to show, or nil when the step is unavailable.
+    @MainActor
+    func target(in model: GameModel) -> Int? {
+        guard model.canOpenAnalysis else { return nil }
+        let count = model.record.moves.count
+        let ply = model.reviewPly ?? count
+        let target: Int
+        switch self {
+        case .start: target = 0
+        case .previous: target = ply - 1
+        case .next: target = ply + 1
+        case .latest: target = count
+        }
+        return target != ply && (0...count).contains(target) ? target : nil
+    }
+
+    @MainActor
+    func perform(on model: GameModel) {
+        // Menu shortcuts run before text editing. Give the arrows back to a focused field.
+        if NSApp?.currentEvent?.type == .keyDown,
+           let text = NSApp.keyWindow?.firstResponder as? NSTextView {
+            if self == .previous { text.moveToLeftEndOfLine(nil) }
+            if self == .next { text.moveToRightEndOfLine(nil) }
+            return
+        }
+        if let ply = target(in: model) { model.reviewMove(ply) }
+    }
 }
 
 struct GameContext {
@@ -34,14 +113,13 @@ extension FocusedValues {
     }
 }
 
+/// The toolbar's New Game menu. File owns the shortcuts, so they respect open dialogs.
 struct NewGameChoices: View {
     let game: GameContext?
 
     var body: some View {
         Button("Play as White") { game?.model.newGame(as: .white) }
-            .keyboardShortcut("n")
         Button("Play as Black") { game?.model.newGame(as: .black) }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
         Button("Local Two-Player Game") { game?.model.newLocalGame() }
         Button("Board Editor…") { game?.present(.editBoard) }
             .disabled(game?.model.editorSession == nil)
@@ -78,18 +156,27 @@ struct GameCommands: Commands {
     @FocusedValue(\.game) private var game
     @Bindable private var settings = AppSettings.shared
     private var model: GameModel? { game?.model }
+    private static let help = URL(string: "https://github.com/epsilon-records/epsilon-chess#game-controls")!
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
+                Button("New Game as White") { model?.newGame(as: .white) }
+                    .keyboardShortcut(GameShortcut.newWhite.keys)
+                Button("New Game as Black") { model?.newGame(as: .black) }
+                    .keyboardShortcut(GameShortcut.newBlack.keys)
+                Button("New Two-Player Game") { model?.newLocalGame() }
+                Divider()
                 Group {
-                    Button("Import PGN…") { game?.present(.importPGN) }.keyboardShortcut("o")
+                    Button("Open PGN…") { game?.present(.importPGN) }
+                        .keyboardShortcut(GameShortcut.openPGN.keys)
                     Button("Load FEN Position…") { game?.present(.loadFEN) }
                 }.disabled(model?.canImportGame != true)
                 Button("Game Library…") { game?.present(.library) }
                 Divider()
-                Button("Export PGN…") { game?.present(.savePGN) }
-                Button("Export FEN…") { game?.present(.saveFEN) }
+                Button("Save PGN…") { game?.present(.savePGN) }
+                    .keyboardShortcut(GameShortcut.savePGN.keys)
+                Button("Save FEN…") { game?.present(.saveFEN) }
                 Menu("Share") {
                     Button("Copy Read-only Replay Link") { game?.present(.replayLink) }
                     Button("Copy Position Link") { game?.present(.positionLink) }
@@ -97,26 +184,40 @@ struct GameCommands: Commands {
             }.disabled(game == nil)
         }
         CommandGroup(after: .pasteboard) {
-            Button("Copy PGN") { game?.present(.copyPGN) }.disabled(game == nil)
+            Button("Copy PGN") { game?.present(.copyPGN) }
+                .keyboardShortcut(GameShortcut.copyPGN.keys)
+                .disabled(game == nil)
             Button("Paste PGN") { game?.present(.pastePGN) }
                 .disabled(model?.canImportGame != true)
-            Button("Copy FEN") { game?.present(.copyFEN) }.disabled(game == nil)
+            Button("Copy FEN") { game?.present(.copyFEN) }
+                .keyboardShortcut(GameShortcut.copyFEN.keys)
+                .disabled(game == nil)
         }
         CommandMenu("Game") {
-            NewGameChoices(game: game).disabled(game == nil)
+            Button("Computer vs Computer…") { game?.present(.match) }.disabled(game == nil)
+            Button("Board Editor…") { game?.present(.editBoard) }
+                .disabled(model?.editorSession == nil)
             if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
             Divider()
             Button("Take Back Move") { model?.undo() }
-                .keyboardShortcut("z", modifiers: [.command, .option])
+                .keyboardShortcut(GameShortcut.takeBack.keys)
                 .disabled(model?.canUndo != true)
             if let model { DrawClaimMenu(model: model) }
             Button("Offer Draw") { model?.offerDraw() }
                 .disabled(model?.canOfferDraw != true)
             Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }
-                .keyboardShortcut("r", modifiers: [.command, .option])
+                .keyboardShortcut(GameShortcut.resign.keys)
                 .disabled(model?.canResign != true)
             Button("Stop Match") { model?.stopEngineMatch() }
                 .disabled(model?.isEngineMatchRunning != true)
+            Divider()
+            ForEach(HistoryStep.allCases, id: \.self) { step in
+                Button(step.title) { if let model { step.perform(on: model) } }
+                    .keyboardShortcut(step.shortcut.keys)
+                    .disabled(model.flatMap { step.target(in: $0) } == nil)
+            }
+            Button("Resume Live Game") { model?.reviewMove(nil) }
+                .disabled(model?.isReviewing != true)
             Divider()
             Button("Compare Engines…") { game?.present(.consensus) }
                 .disabled(model?.canCompareEngines != true)
@@ -127,7 +228,7 @@ struct GameCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             Button("Flip Board") { boardModel?.flipped.toggle() }
-                .keyboardShortcut("f", modifiers: [.command, .option])
+                .keyboardShortcut(GameShortcut.flip.keys)
                 .disabled(boardModel == nil)
             Picker("Board Perspective", selection: $settings.boardPerspective) {
                 ForEach(BoardPerspective.allCases) { mode in Text(mode.name).tag(mode) }
@@ -135,14 +236,17 @@ struct GameCommands: Commands {
         }
         CommandMenu("Analysis") {
             Button("Hint") { model?.requestHint() }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .keyboardShortcut(GameShortcut.hint.keys)
                 .disabled(model?.canRequestHint != true)
             Button("Analyze Game…") { game?.present(.analyze) }
-                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .keyboardShortcut(GameShortcut.analyze.keys)
                 .disabled(model?.canOpenAnalysis != true)
             Divider()
             Button("Opening Explorer…") { game?.present(.explore) }.disabled(game == nil)
             Button("Repertoire…") { game?.present(.repertoire) }.disabled(game == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Link("Epsilon Chess Help", destination: Self.help)
         }
     }
 }

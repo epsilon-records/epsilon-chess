@@ -1,9 +1,53 @@
 #if os(macOS)
 import ChessCore
+import SwiftUI
 import XCTest
 @testable import EpsilonChessApp
 
 final class GameCommandTests: XCTestCase {
+    func testMenuShortcutsAreUniqueAndLeaveStandardKeysAlone() {
+        func name(_ keys: KeyboardShortcut) -> String {
+            "\(keys.modifiers.rawValue)+\(keys.key.character)"
+        }
+        let used = GameShortcut.allCases.map { name($0.keys) }
+        XCTAssertEqual(Set(used).count, used.count)
+        let standard = "qwhm,zxcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
+            name(KeyboardShortcut("z", modifiers: [.command, .shift])),
+            name(KeyboardShortcut("h", modifiers: [.command, .option])),
+            name(KeyboardShortcut("f", modifiers: [.command, .control])),
+            name(KeyboardShortcut("v", modifiers: [.command, .option, .shift]))
+        ]
+        XCTAssertTrue(Set(used).isDisjoint(with: standard))
+        XCTAssertEqual(GameShortcut.newWhite.keys.modifiers, .command)
+        XCTAssertEqual(GameShortcut.newWhite.keys.key.character, "n")
+    }
+
+    @MainActor
+    func testHistoryMenuStepsThroughTheGame() async throws {
+        let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game
+        let model = GameModel(competitive: false, record: game)
+        func targets() -> [Int?] { HistoryStep.allCases.map { $0.target(in: model) } }
+        XCTAssertEqual(targets(), [0, 2, nil, nil])
+        HistoryStep.previous.perform(on: model)
+        XCTAssertEqual(model.reviewPly, 2)
+        XCTAssertEqual(targets(), [0, 1, 3, 3])
+        HistoryStep.start.perform(on: model)
+        XCTAssertEqual(model.reviewPly, 0)
+        XCTAssertEqual(targets(), [nil, nil, 1, 3])
+        HistoryStep.next.perform(on: model)
+        XCTAssertEqual(model.reviewPly, 1)
+        HistoryStep.latest.perform(on: model)
+        XCTAssertFalse(model.isReviewing)
+        XCTAssertEqual(model.record.moves, game.moves)
+
+        let empty = GameModel(competitive: false, record: GameRecord())
+        let live = GameModel(competitive: true, record: game)
+        for step in HistoryStep.allCases {
+            XCTAssertNil(step.target(in: empty))
+            XCTAssertNil(step.target(in: live))
+        }
+    }
+
     @MainActor
     func testClaimsRespectTurnReviewCompetitionAndUndo() async throws {
         let game = try PGNImporter.importGame("Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 *").game
