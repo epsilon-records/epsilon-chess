@@ -88,7 +88,18 @@ struct BoardView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
+                #if os(macOS)
+                if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
+                    Spacer(minLength: 0)
+                    Text(markupHint)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .minimumScaleFactor(0.75)
+                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, C: clear annotations.")
+                }
+                #else
                 if showsAnnotationControls { annotationControls }
+                #endif
                 Spacer(minLength: 0)
                 // Status changes must never consume any of the board's square.
                 if model.position.isCheckmate {
@@ -129,7 +140,12 @@ struct BoardView: View {
     private var interactiveBoard: some View {
         animatedBoard
             // Entering final-ply review can leave the position itself unchanged.
-            .onChange(of: annotationTarget?.context) { _, _ in preview = nil }
+            .onChange(of: annotationTarget?.context) { _, _ in
+                preview = nil
+                #if os(macOS)
+                tool = .move
+                #endif
+            }
             .onChange(of: settings.boardPerspective) { _, _ in
                 moving = nil
                 preview = nil
@@ -253,6 +269,27 @@ struct BoardView: View {
         .onKeyPress(.downArrow) { moveKeyboardCursor(horizontal: 0, vertical: -1); return .handled }
         .onKeyPress(.return) { activateSquare(keyboardSquare); return .handled }
         .onKeyPress(.space) { activateSquare(keyboardSquare); return .handled }
+        #if os(macOS)
+        .onKeyPress(keys: ["a", "h", "n", "c"], phases: .down) { press in
+            guard press.modifiers.isEmpty, annotationTarget != nil else { return .ignored }
+            switch press.characters {
+            case "a": markArrow()
+            case "h": markSquare()
+            case "n": editNote()
+            case "c": clearMarks()
+            default: return .ignored
+            }
+            return .handled
+        }
+        .accessibilityActions {
+            if annotationTarget != nil {
+                Button("Mark arrow endpoint", action: markArrow)
+                Button("Toggle square highlight", action: markSquare)
+                Button("Edit position note", action: editNote)
+                Button("Clear position annotations", action: clearMarks)
+            }
+        }
+        #endif
         .onKeyPress(.escape) {
             if tool != .move { tool = .move; return .handled }
             model.cancelPremove()
@@ -306,6 +343,35 @@ struct BoardView: View {
         return Sq.name(move.to) + ", " + quality.explanation
     }
 
+    #if os(macOS)
+    private var markupHint: String {
+        if let from = tool.arrowStart { return "Arrow from \(Sq.name(from)) · A to finish · Esc to cancel" }
+        if model.canQueuePremove { return "Shift-right-click two squares to premove · Right-drag for arrows" }
+        return "Right-drag for arrows · Right-click to highlight · N for notes"
+    }
+
+    private func markArrow() {
+        if tool.arrowStart == nil { tool = .arrow(from: nil) }
+        tool.activate(keyboardSquare, on: model)
+        if tool.arrowStart == nil { tool = .move }
+    }
+
+    private func markSquare() {
+        tool = .move
+        model.toggleAnnotationSquare(keyboardSquare)
+    }
+
+    private func editNote() {
+        tool = .move
+        noteDraft = model.annotationNote
+        showingNoteEditor = true
+    }
+
+    private func clearMarks() {
+        tool = .move
+        model.clearPositionAnnotations()
+    }
+    #else
     private var annotationControls: some View {
         HStack(spacing: 5) {
             Toggle("Highlight Squares", systemImage: "square.dashed", isOn: Binding(
@@ -334,10 +400,15 @@ struct BoardView: View {
         .controlSize(.small)
     }
 
+    #endif
+
     private func activateSquare(_ square: Int) {
         boardFocused = true
         keyboardSquare = square
         tool.activate(square, on: model)
+        #if os(macOS)
+        tool = .move
+        #endif
     }
 
     private func moveKeyboardCursor(horizontal: Int, vertical: Int) {

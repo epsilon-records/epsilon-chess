@@ -836,7 +836,7 @@ final class GameModel {
         return position.isInCheck ? "\(side): check." : "\(side)."
     }
 
-    private var canQueuePremove: Bool {
+    var canQueuePremove: Bool {
         !isEngineMatchRunning && settings.enablePremoves && !isLocalTwoPlayer && !isReviewing &&
             result == nil && isThinking && position.sideToMove != humanColor
     }

@@ -15,8 +15,26 @@ final class GameFeedbackTests: XCTestCase {
         XCTAssertEqual(game.captured(by: .white, through: 2), [Piece(.rook, .black)])
         XCTAssertTrue(game.captured(by: .black, through: 1).isEmpty)
         XCTAssertEqual(game.captured(by: .black, through: 2), [Piece(.queen, .white)])
+        XCTAssertEqual(CaptureSummary(record: game, ply: 1).lead(for: .white), 5)
+        XCTAssertEqual(CaptureSummary(record: game, ply: 2).lead(for: .black), 4)
+        XCTAssertNil(CaptureSummary(record: game, ply: 2).lead(for: .white))
         game.undo()
+        XCTAssertEqual(CaptureSummary(record: game, ply: 2).lead(for: .white), 5)
         XCTAssertTrue(game.captured(by: .black, through: 2).isEmpty)
+    }
+
+    func testEqualCapturesHideBothLeads() throws {
+        var game = GameRecord()
+        XCTAssertTrue(CaptureSummary(record: game, ply: 0).isEmpty)
+        for uci in ["e2e4", "d7d5", "e4d5", "d8d5"] {
+            let move = try XCTUnwrap(game.current.legalMoves().first { $0.uci == uci })
+            XCTAssertTrue(game.play(move))
+        }
+        let tied = CaptureSummary(record: game, ply: 4)
+        XCTAssertFalse(tied.isEmpty)
+        XCTAssertNil(tied.lead(for: .white))
+        XCTAssertNil(tied.lead(for: .black))
+        XCTAssertEqual(CaptureSummary(record: game, ply: 3).lead(for: .white), 1)
     }
 
     func testSearchUsesRecordedScoreAndExternalHasNoProcedure() throws {
