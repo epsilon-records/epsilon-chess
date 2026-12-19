@@ -8,4 +8,4 @@ Epsilon Chess is a chess GUI by Epsilon Records, powered by Epsilon Engine.
 - Epsilon Engine is the default chess engine and has a UCI interface.
 - Features include game play, engine explanations, PGN import, FEN positions, opening exploration and game analysis.
 - Mac app, standalone UCI engines and checksums: https://github.com/epsilon-records/epsilon-chess/releases/latest
-- Epsilon Chess 0.2.6 for Apple silicon requires macOS 14 or later. It adds library backup and restore, keyboard navigation in Game Analysis and a fixed White or Black perspective in Engine Reasoning.
+- Epsilon Chess 0.2.6 for Apple silicon requires macOS 14 or later. It adds Ask the GM for casual play and Game Analysis, key-move commentary for casual computer games and engine matches, library backup and restore, keyboard navigation in Game Analysis and a fixed White or Black perspective in Engine Reasoning.
