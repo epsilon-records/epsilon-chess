@@ -95,7 +95,7 @@ struct ContentView: View {
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
-                    HStack(spacing: 0) {
+                    HStack(spacing: GameColumns.gap) {
                         header.frame(width: columns.history)
                         capturedStrip(captures).frame(width: columns.board)
                         VStack(spacing: 3) {
@@ -106,7 +106,7 @@ struct ContentView: View {
                     }
                     .frame(height: GameColumns.headerHeight)
                     Divider().frame(height: 1)
-                    HStack(alignment: .top, spacing: 0) {
+                    HStack(alignment: .top, spacing: GameColumns.gap) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
                                 timeoutBanner
@@ -780,6 +780,7 @@ struct GameColumns {
     // Reserve the capture row before the first capture. Status, prompts and
     // recorded moves must never change the space proposed to the board.
     static let headerHeight: CGFloat = 88
+    static let gap: CGFloat = 4
     let board: CGFloat
     let history: CGFloat
     let reasoning: CGFloat
@@ -790,7 +791,8 @@ struct GameColumns {
         let width = max(0, size.width)
         board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
         openingBelowBoard = size.height - board - BoardView.toolbarHeight >= 36
-        let remainder = width - board
+        // Take both gutters from the side panes to preserve the board size.
+        let remainder = max(0, width - board - 2 * Self.gap)
         history = max(0, (remainder * 0.48).rounded(.down))
         reasoning = remainder - history
     }

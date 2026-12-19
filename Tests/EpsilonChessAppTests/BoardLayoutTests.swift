@@ -80,7 +80,7 @@ final class BoardLayoutTests: XCTestCase {
             let columns = GameColumns(size: CGSize(width: 1661, height: 960 - GameColumns.headerHeight - 2))
             let cell = columns.board / 8
             return try [CGFloat(0), CGFloat(7)].map { row in
-                let region = CGRect(x: columns.history + 16,
+                let region = CGRect(x: columns.history + GameColumns.gap + 16,
                                     y: 960 - columns.board + row * cell + 16,
                                     width: cell - 32, height: cell - 32)
                 return try png(XCTUnwrap(image.cropping(to: region)))
