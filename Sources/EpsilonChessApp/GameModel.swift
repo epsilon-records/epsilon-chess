@@ -162,6 +162,11 @@ final class GameModel {
     private var activeEngineMatchSettings: EngineMatchSettings?
     private var engineMatchGames: [EngineMatchGameReport] = []
     private var matchGameID = UUID().uuidString
+    /// `gameID` when a match put its game on the board. Every replacement changes `gameID`.
+    private var matchBoardID: Int?
+    /// Also true after the match, so a late save cannot touch the active slot,
+    /// which may hold an unfinished game from before the match.
+    private var boardHoldsMatchGame: Bool { matchBoardID == gameID }
     private(set) var lessons = SelfPlayLessons.load() {
         didSet {
             do { try lessons.save() }
@@ -475,7 +480,7 @@ final class GameModel {
 
     private func saveGame() -> Bool {
         guard storage.canSave() else { return false }
-        if isEngineMatchRunning {
+        if boardHoldsMatchGame {
             if record.result != nil {
                 guard archiveCompletedGame() else { return false }
                 storage.write(nil, to: .interrupted)
@@ -499,7 +504,7 @@ final class GameModel {
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
-            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
+            isLocalTwoPlayer: boardHoldsMatchGame || isLocalTwoPlayer,
             pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations,
             eventID: eventID,
             eventHeaders: matchHeaders
@@ -508,8 +513,8 @@ final class GameModel {
             storageError = "The active game could not be encoded for storage."
             return false
         }
-        guard storage.write(data, to: isEngineMatchRunning ? .interrupted : .active) else { return false }
-        if !isEngineMatchRunning { storage.write(nil, to: .interrupted) }
+        guard storage.write(data, to: boardHoldsMatchGame ? .interrupted : .active) else { return false }
+        if !boardHoldsMatchGame { storage.write(nil, to: .interrupted) }
         if record.result == nil { storageError = nil }
         return true
     }
@@ -521,7 +526,7 @@ final class GameModel {
         let pgn = annotatedPGN
         let archiveID: String
         var entries = archivedGames
-        if isEngineMatchRunning {
+        if boardHoldsMatchGame {
             archiveID = matchGameID
             guard !entries.contains(where: { $0.id == archiveID }) else { return true }
         } else {
@@ -545,7 +550,7 @@ final class GameModel {
             result: result.description,
             timeControl: timeControl?.label,
             pgn: pgn,
-            engineMatch: isEngineMatchRunning,
+            engineMatch: boardHoldsMatchGame,
             pgnVersion: 2
         )
         entries.insert(entry, at: 0)
@@ -1450,6 +1455,7 @@ final class GameModel {
         engineCancellation = nil
         thinkingID += 1
         gameID += 1
+        matchBoardID = gameID
         isThinking = false
         eventID = UUID()
         matchGameID = UUID().uuidString

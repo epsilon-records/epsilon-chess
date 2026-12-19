@@ -230,6 +230,30 @@ extension GameStorage {
         return nil
     }
 
+    /// The recovery file can be newer, after an interrupted save, or older,
+    /// after saving without it. Say what each copy holds before one is chosen.
+    var recoveryComparison: String? {
+        guard let file = expected[.recovery].flatMap(Self.decodeLibrary)?.games else { return nil }
+        func summary(_ name: String, _ games: [ArchivedGame]) -> String {
+            let count = games.count == 1 ? "1 game" : "\(games.count) games"
+            guard let latest = games.map(\.playedAt).max() else { return "\(name): \(count)." }
+            return "\(name): \(count), latest \(latest.formatted(date: .abbreviated, time: .shortened))."
+        }
+        func missing(_ games: [ArchivedGame], from others: [ArchivedGame]) -> Int {
+            let known = Dictionary(uniqueKeysWithValues: others.map { ($0.id, $0) })
+            return games.filter { known[$0.id]?.isSameGame(as: $0) != true }.count
+        }
+        let stored = isStored(.currentLibrary)
+            ? expected[.currentLibrary].flatMap(Self.decodeLibrary)?.games
+            : isStored(.library) ? expected[.library].flatMap(Self.decodeGames) : []
+        guard let stored else {
+            return summary("Recovery file", file) + "\nCurrent library: cannot be read."
+        }
+        return [summary("Recovery file", file), summary("Current library", stored),
+                "Only in the recovery file: \(missing(file, from: stored)).",
+                "Only in the current library: \(missing(stored, from: file))."].joined(separator: "\n")
+    }
+
     private func isReadable(_ slot: Slot) -> Bool { contains(slot) && !blocked.contains(slot) }
 
     /// The library list itself cannot be shown. A damaged v1 copy alone does not count.
@@ -253,6 +277,7 @@ extension GameStorage {
             }
         case .recovery where isReadable(.currentLibrary):
             effect = "Reset removes only the recovery file. The library in preferences keeps its games."
+                + (recoveryComparison.map { "\n\n\($0)\n\n" } ?? "")
         case .recovery where canRestoreRecovery:
             effect = "This file holds the only current library. Reset removes it. To keep its games, cancel and use the recovery file instead."
         case .recovery:
@@ -280,6 +305,13 @@ struct ArchivedGame: Codable, Equatable, Identifiable, Sendable {
 
     // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
     var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
+
+    /// Versions 0.2.0 and 0.2.1 drop `pgnVersion` when they rewrite a library.
+    func isSameGame(as other: ArchivedGame) -> Bool {
+        var copy = self
+        if copy.pgnVersion == nil || other.pgnVersion == nil { copy.pgnVersion = other.pgnVersion }
+        return copy == other
+    }
 }
 
 /// Migrate on the first successful mutation. Keep the legacy key intact for
@@ -333,15 +365,20 @@ extension GameStorage {
         return try JSONEncoder().encode(Library(version: 2, legacy: legacy, games: games))
     }
 
-    /// Every game from both lists. Only an identical record counts as the same
-    /// game. A different record under a used ID is kept under a new one.
+    /// Every game from both lists. Only an identical record, apart from a dropped
+    /// PGN version, counts as the same game. A different record under a used ID
+    /// is kept under a new one.
     static func union(_ first: [ArchivedGame], _ second: [ArchivedGame]) -> [ArchivedGame] {
         var games = first
-        var known = Dictionary(uniqueKeysWithValues: first.map { ($0.id, $0) })
-        for game in second where known[game.id] != game {
-            guard known[game.id] != nil else {
-                known[game.id] = game
+        var known = Dictionary(uniqueKeysWithValues: first.indices.map { (first[$0].id, $0) })
+        for game in second {
+            guard let index = known[game.id] else {
+                known[game.id] = games.count
                 games.append(game)
+                continue
+            }
+            if games[index].isSameGame(as: game) {
+                games[index].pgnVersion = games[index].pgnVersion ?? game.pgnVersion
                 continue
             }
             func copy(_ id: String) -> ArchivedGame {
@@ -350,9 +387,9 @@ extension GameStorage {
             }
             let prefix = game.id + ArchivedGame.variantMarker
             // Restoring the same backup again must not add another copy.
-            guard !games.contains(where: { $0.id.hasPrefix(prefix) && $0 == copy($0.id) }) else { continue }
+            guard !games.contains(where: { $0.id.hasPrefix(prefix) && $0.isSameGame(as: copy($0.id)) }) else { continue }
             let added = copy(prefix + UUID().uuidString)
-            known[added.id] = added
+            known[added.id] = games.count
             games.append(added)
         }
         return games
@@ -419,7 +456,7 @@ extension GameStorage {
         }
         let legacy = store?.legacy ?? data
         let restored: Data
-        if contains(.currentLibrary) || contains(.library) && expected[.library] != legacy {
+        if contains(.currentLibrary) || contains(.library) {
             restored = try encodeLibrary(Self.union(games, added))
         } else {
             restored = try store == nil ? encode(added, legacy: legacy) : data

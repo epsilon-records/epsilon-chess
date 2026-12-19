@@ -57,6 +57,41 @@ final class GameIdentityTests: XCTestCase {
         }
     }
 
+    /// An older build kept the same game without an adjudication tag, so after
+    /// combining only the ID still says that it was resigned.
+    @MainActor
+    func testResignedGameReopensAfterCombiningLibraries() async throws {
+        try withDefaults { defaults in
+            defaults.set(Data("[]".utf8), forKey: "archivedGames.v1")
+            let model = GameModel(competitive: false, defaults: defaults)
+            model.newLocalGame()
+            try play(model, ["e2e4", "e7e5"])
+            model.resign()
+            let entry = try XCTUnwrap(model.archivedGames.first)
+            let untagged = entry.pgn.split(separator: "\n", omittingEmptySubsequences: false)
+                .filter { !$0.hasPrefix("[EpsilonAdjudication ") }.joined(separator: "\n")
+            XCTAssertNotEqual(untagged, entry.pgn)
+            let older = ArchivedGame(id: entry.id, playedAt: entry.playedAt, result: entry.result,
+                                     timeControl: entry.timeControl, pgn: untagged, engineMatch: false, pgnVersion: 2)
+            defaults.set(try JSONEncoder().encode([older]), forKey: "archivedGames.v1")
+
+            let storage = GameModel(competitive: false, defaults: defaults).storage
+            let export = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: export) }
+            try storage.export(.currentLibrary, to: export)
+            try storage.combineLibraries(afterExportTo: export)
+
+            let combined = GameModel(competitive: false, defaults: defaults)
+            XCTAssertEqual(combined.archivedGames.count, 2)
+            XCTAssertEqual(combined.archivedGames.filter { $0.id.contains(ArchivedGame.variantMarker) }.map(\.pgn), [untagged])
+            for game in combined.archivedGames {
+                combined.loadArchivedGame(game)
+                XCTAssertNil(combined.storageError)
+                XCTAssertEqual(combined.result, model.result, game.id)
+            }
+        }
+    }
+
     @MainActor
     func testFinishedGameIsArchivedWhenSavingContinuesWithoutRecoveryFile() async throws {
         try withDefaults { defaults in

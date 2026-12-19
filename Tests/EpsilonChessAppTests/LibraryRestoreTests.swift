@@ -210,6 +210,51 @@ final class LibraryRestoreTests: XCTestCase {
         let (reopened, kept) = open(defaults)
         XCTAssertEqual(kept.count, 4)
         XCTAssertEqual(reopened.blocked, [.recovery])
+        let comparison = try XCTUnwrap(reopened.recoveryComparison).components(separatedBy: "\n")
+        XCTAssertTrue(comparison[0].hasPrefix("Recovery file: 3 games, latest "), comparison[0])
+        XCTAssertTrue(comparison[1].hasPrefix("Current library: 4 games, latest "), comparison[1])
+        XCTAssertEqual(comparison[2], "Only in the recovery file: 0.")
+        XCTAssertEqual(comparison[3], "Only in the current library: 1.")
+        XCTAssertTrue(reopened.resetEffect(.recovery).contains(comparison[3]))
+    }
+
+    /// 0.2.0 and 0.2.1 do not know the PGN version and drop it when they save.
+    @MainActor
+    func testCombiningIgnoresAPGNVersionDroppedByAnOlderBuild() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let plain = [game("a"), game("b")]
+        let versioned = plain.map { game -> ArchivedGame in
+            var copy = game
+            copy.pgnVersion = 2
+            return copy
+        }
+        defaults.set(try JSONEncoder().encode(versioned), forKey: "archivedGames.v1")
+        let (storage, games) = open(defaults)
+        XCTAssertTrue(storage.write(try storage.encodeLibrary(games + [game("c")]), to: .currentLibrary))
+        defaults.set(try JSONEncoder().encode(plain + [game("d")]), forKey: "archivedGames.v1")
+        let (changed, _) = open(defaults)
+        try changed.export(.currentLibrary, to: backup)
+        try changed.combineLibraries(afterExportTo: backup)
+        let all = open(defaults).games
+        XCTAssertEqual(all.map(\.id).sorted(), ["a", "b", "c", "d"])
+        for game in versioned { XCTAssertTrue(all.contains(game)) }
+        // The known version wins in either order.
+        XCTAssertEqual(GameStorage.union(plain, versioned), versioned)
+    }
+
+    @MainActor
+    func testRestoreAfterRollbackKeepsTheGameThatReturned() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        _ = try migrate(defaults)
+        let (storage, games) = open(defaults)
+        let kept = games.filter { $0.id != "a" }
+        XCTAssertTrue(storage.write(try storage.encodeLibrary(kept), to: .currentLibrary))
+        try storage.export(.currentLibrary, to: backup)
+        try storage.rollbackLibrary(afterExportTo: backup)
+        let (older, returned) = open(defaults)
+        XCTAssertEqual(Set(returned.map(\.id)), ["a", "b"])
+        try older.restoreLibrary(from: backup)
+        XCTAssertEqual(open(defaults).games.map(\.id).sorted(), ["a", "b", "c"])
     }
 
     @MainActor

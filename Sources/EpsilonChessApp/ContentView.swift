@@ -1266,7 +1266,7 @@ struct GameLibraryView: View {
     private func restoreLibrary() {
         let panel = NSOpenPanel()
         panel.prompt = "Restore Library"
-        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Relaunch after restoring."
+        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try model.storage.restoreLibrary(from: url)

@@ -80,7 +80,9 @@ struct StorageWarning: View {
 
     private func useRecovery() {
         guard confirm("Restore the library from the recovery file?",
-                      "This file may contain an interrupted save. If a current library exists you must export it before replacing it. Reopen the app after restoring.",
+                      "The recovery file replaces the current library. It is newer if a save was interrupted, and older if you saved without it.\n\n"
+                          + (storage.recoveryComparison.map { $0 + "\n\n" } ?? "")
+                          + "If a current library exists you must export it first. Restore Library can add its games again later. Reopen the app after restoring.",
                       action: "Restore") else { return }
         do {
             var backup: URL?

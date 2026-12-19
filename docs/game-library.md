@@ -13,8 +13,10 @@ count limit.
 
 The recovery file is replaced atomically and read back before preferences
 change. If the app stops between the two writes, the next launch finds that they
-differ, keeps both and pauses saving. **Use Recovery File…** restores the file,
-after exporting any current library. **Export** then **Reset** keeps the version
+differ, keeps both and pauses saving. The file is then newer. After **Save Without
+Recovery File…** it is older. **Use Recovery File…** shows the number of games, the
+latest date and the games missing from each copy. It restores the file after
+exporting any current library. **Export** then **Reset** keeps the version
 in preferences. If preferences were lost entirely, recovery also restores the
 legacy bytes. It never replaces a legacy library that differs.
 
@@ -28,15 +30,16 @@ save in preferences only until the app is reopened. The item is left unchanged.
 ## Restoring a backup
 
 **Restore Library…** accepts a backup from **Back Up Library…** or an exported
-legacy list, also on another Mac. Games already in the library stay, so restoring
-only adds games. A game you deleted returns if the backup contains it.
+legacy list, also on another Mac. Games already in the library stay, also after a
+rollback, so restoring only adds games. A game you deleted returns if the backup contains it.
 
 ## Using an older app version after migration
 
 Older versions read and write only the legacy library. If one changes it, the
 next launch of a current version shows the current library, pauses saving and
 offers **Combine Libraries…**. Combining first exports the current library, then
-keeps every game from both. Games that share an ID but differ are both kept.
+keeps every game from both. Games that share an ID but differ are both kept. Only
+a PGN version dropped by 0.2.0 or 0.2.1 is ignored.
 Games deleted from only one library return. The legacy library is not changed.
 
 A damaged legacy copy pauses saving but does not hide the current library. Export
