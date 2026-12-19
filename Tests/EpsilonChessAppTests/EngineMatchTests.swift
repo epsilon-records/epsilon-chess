@@ -603,6 +603,41 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    func testStopMatchAsksBeforeDiscardingPositionAndResumesEarlierGame() async throws {
+        try await withMatch(priorGame: true) { model in
+            let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: "savedCurrentGame"))
+            model.requestMatchStop { false }
+            XCTAssertTrue(model.isEngineMatchRunning)
+            model.requestMatchStop { true }
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertTrue(model.isLocalTwoPlayer)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(UserDefaults.standard.data(forKey: "savedCurrentGame"), saved)
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+        }
+    }
+
+    @MainActor
+    func testNewGameAfterMatchAsksBeforeReplacingEarlierGame() async throws {
+        try await withMatch(priorGame: true) { model in
+            let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: "savedCurrentGame"))
+            for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertNotNil(model.latestEngineMatchReport)
+            XCTAssertNotNil(model.result)
+            var prompts = 0
+            NewGameChoice.local.start(on: model) { prompts += 1; return false }
+            XCTAssertEqual(prompts, 1)
+            XCTAssertNotNil(model.result)
+            XCTAssertEqual(UserDefaults.standard.data(forKey: "savedCurrentGame"), saved)
+            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            NewGameChoice.local.start(on: model) { prompts += 1; return true }
+            XCTAssertEqual(prompts, 2)
+            XCTAssertTrue(model.isLocalTwoPlayer)
+            XCTAssertTrue(model.record.moves.isEmpty)
+        }
+    }
+
+    @MainActor
     func testPriorLocalGameSurvivesMatchAndRelaunch() async throws {
         try await withMatch(priorGame: true) { model in
             let defaults = UserDefaults.standard
@@ -625,7 +660,7 @@ final class EngineMatchTests: XCTestCase {
             let move = try XCTUnwrap(model.position.legalMoves().first)
             model.play(move)
             XCTAssertTrue(model.record.moves.isEmpty)
-            model.stopEngineMatch()
+            model.requestMatchStop { XCTFail("No earlier game"); return false }
             XCTAssertTrue(model.isLocalTwoPlayer)
             model.play(move)
             let reply = try XCTUnwrap(model.position.legalMoves().first)
