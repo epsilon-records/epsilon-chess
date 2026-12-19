@@ -6,6 +6,7 @@ import Observation
 @MainActor @Observable
 final class GameStorage {
     enum Slot: String, CaseIterable {
+        case recovery = "library-recovery.json"
         case currentLibrary = "archivedGames.v2"
         case library = "archivedGames.v1"
         case active = "savedCurrentGame"
@@ -13,13 +14,16 @@ final class GameStorage {
     }
 
     private let defaults: UserDefaults
+    private let recoveryURL: URL?
+    private(set) var recoveryError: String?
     private var expected: [Slot: Data] = [:]
     private(set) var blocked: Set<Slot> = []
     private(set) var needsRestart = false
 
-    init(_ defaults: UserDefaults) {
+    init(_ defaults: UserDefaults, recoveryURL: URL? = nil) {
+        self.recoveryURL = recoveryURL
         self.defaults = defaults
-        for slot in Slot.allCases {
+        for slot in Slot.allCases where slot != .recovery {
             if let value = defaults.object(forKey: slot.rawValue) {
                 guard let data = value as? Data else {
                     blocked.insert(slot)
@@ -28,6 +32,36 @@ final class GameStorage {
                 expected[slot] = data
             }
         }
+        do {
+            expected[.recovery] = try recoveryBytes()
+            if let copy = expected[.recovery], copy != expected[.currentLibrary] {
+                blocked.insert(.recovery)
+            }
+        } catch {
+            recoveryError = error.localizedDescription
+        }
+    }
+
+    private func recoveryBytes() throws -> Data? {
+        guard let recoveryURL else { return nil }
+        do { return try Data(contentsOf: recoveryURL) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    // Write and verify the independent copy first. A crash before publishing
+    // preferences leaves both candidates available for explicit recovery.
+    private func publishRecovery(_ data: Data?) throws {
+        guard let recoveryURL else { return }
+        guard try recoveryBytes() == expected[.recovery] else { throw CocoaError(.fileWriteUnknown) }
+        if let data {
+            try FileManager.default.createDirectory(at: recoveryURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try data.write(to: recoveryURL, options: .atomic)
+        } else if expected[.recovery] != nil {
+            try FileManager.default.removeItem(at: recoveryURL)
+        }
+        guard try recoveryBytes() == data else { throw CocoaError(.fileWriteUnknown) }
+        expected[.recovery] = data
     }
 
     func contains(_ slot: Slot) -> Bool { expected[slot] != nil }
@@ -42,8 +76,8 @@ final class GameStorage {
     }
 
     func canSave() -> Bool {
-        guard blocked.isEmpty, !needsRestart else { return false }
-        for slot in Slot.allCases {
+        guard blocked.isEmpty, recoveryError == nil, !needsRestart else { return false }
+        for slot in Slot.allCases where slot != .recovery {
             let value = defaults.object(forKey: slot.rawValue)
             if value != nil && !(value is Data) || value as? Data != expected[slot] {
                 needsRestart = true
@@ -55,15 +89,33 @@ final class GameStorage {
 
     @discardableResult
     func write(_ data: Data?, to slot: Slot) -> Bool {
-        guard canSave() else { return false }
+        guard slot != .recovery, canSave() else { return false }
+        if slot == .currentLibrary {
+            do { try publishRecovery(data) }
+            catch {
+                recoveryError = error.localizedDescription
+                return false
+            }
+            guard canSave() else { return false }
+        }
         defaults.set(data, forKey: slot.rawValue)
         expected[slot] = data
         return canSave()
     }
 
+    private func checkDestination(_ url: URL) throws {
+        guard let recoveryURL else { return }
+        let path = url.resolvingSymlinksInPath().path
+        if path.caseInsensitiveCompare(recoveryURL.resolvingSymlinksInPath().path) == .orderedSame {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+    }
+
     /// Export the exact bytes, even for a truncated or future format.
     func export(_ slot: Slot, to url: URL) throws {
-        guard let value = defaults.object(forKey: slot.rawValue) else { throw CocoaError(.fileNoSuchFile) }
+        try checkDestination(url)
+        let source: Any? = slot == .recovery ? try recoveryBytes() : defaults.object(forKey: slot.rawValue)
+        guard let value = source else { throw CocoaError(.fileNoSuchFile) }
         let bytes = try (value as? Data) ?? PropertyListSerialization.data(
             fromPropertyList: value, format: .binary, options: 0)
         try bytes.write(to: url, options: .atomic)
@@ -73,12 +125,18 @@ final class GameStorage {
     /// Only after explicit confirmation. Keep autosave disabled until a fresh
     /// model has loaded the remaining slots. Never reset a changed value.
     func resetAfterExport(_ slot: Slot, url: URL) throws {
-        guard blocked.contains(slot), let current = defaults.data(forKey: slot.rawValue),
+        try checkDestination(url)
+        let source = slot == .recovery ? try recoveryBytes() : defaults.data(forKey: slot.rawValue)
+        guard blocked.contains(slot), let current = source,
               current == expected[slot], try Data(contentsOf: url) == current else {
             throw CocoaError(.fileReadCorruptFile)
         }
         needsRestart = true
-        defaults.removeObject(forKey: slot.rawValue)
+        if slot == .recovery {
+            try publishRecovery(nil)
+        } else {
+            defaults.removeObject(forKey: slot.rawValue)
+        }
         blocked.remove(slot)
     }
 }
@@ -131,6 +189,32 @@ extension GameStorage {
         return try JSONEncoder().encode(Library(version: 2, legacy: expected[.library] ?? Data(), games: games))
     }
 
+    /// The recovery file can be ahead of preferences after an interrupted
+    /// write. Keep both versions until the user chooses and exports the other.
+    /// If preferences were lost entirely, also put back the embedded v1 bytes,
+    /// but never replace a v1 value that exists and differs.
+    func recoverLibrary(afterExportTo url: URL?) throws {
+        guard blocked == [.recovery], !needsRestart,
+              let data = expected[.recovery], try recoveryBytes() == data,
+              let store = try? JSONDecoder().decode(Library.self, from: data),
+              store.version == 2, Self.valid(store.games) else { throw CocoaError(.fileReadCorruptFile) }
+        let legacyKey = Slot.library.rawValue
+        let legacy = defaults.object(forKey: legacyKey)
+        guard legacy == nil || legacy as? Data == store.legacy else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let key = Slot.currentLibrary.rawValue
+        if let primary = defaults.object(forKey: key) {
+            guard let url, let bytes = primary as? Data, bytes == expected[.currentLibrary],
+                  try Data(contentsOf: url) == bytes else { throw CocoaError(.fileReadCorruptFile) }
+            try checkDestination(url)
+        }
+        needsRestart = true
+        if legacy == nil, !store.legacy.isEmpty { defaults.set(store.legacy, forKey: legacyKey) }
+        defaults.set(data, forKey: key)
+        blocked.remove(.recovery)
+    }
+
     /// Only undo a rollback into the same, unchanged legacy library. Never
     /// overwrite an existing v2 store or silently merge two divergent histories.
     func restoreLibrary(from url: URL) throws {
@@ -145,6 +229,7 @@ extension GameStorage {
     }
 
     func rollbackLibrary(afterExportTo url: URL) throws {
+        try checkDestination(url)
         guard canSave(), let current = expected[.currentLibrary],
               try Data(contentsOf: url) == current, write(nil, to: .currentLibrary) else {
             throw CocoaError(.fileReadCorruptFile)

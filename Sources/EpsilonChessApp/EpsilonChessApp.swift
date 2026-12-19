@@ -18,7 +18,12 @@ enum DesktopLauncher {
 @main
 #endif
 struct EpsilonChessApp: App {
+    #if os(macOS)
+    @State private var model = GameModel(competitive: false, recoveryURL:
+        URL.applicationSupportDirectory.appending(path: "Epsilon Chess/library-recovery.json"))
+    #else
     @State private var model = GameModel(competitive: false)
+    #endif
     @State private var settings = AppSettings.shared
 
     #if os(macOS)

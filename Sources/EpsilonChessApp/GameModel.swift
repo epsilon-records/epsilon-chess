@@ -353,8 +353,8 @@ final class GameModel {
         validateStorage()
     }
 
-    init(competitive: Bool, defaults: UserDefaults = .standard) {
-        storage = GameStorage(defaults)
+    init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive
         validateStorage()
         preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
