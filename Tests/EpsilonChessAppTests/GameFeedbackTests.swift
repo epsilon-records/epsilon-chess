@@ -43,12 +43,13 @@ final class GameFeedbackTests: XCTestCase {
         XCTAssertTrue(game.play(decision.move))
         let choice = RecordedChoice(decision: decision, before: game.start, after: game.current)
         let score = try XCTUnwrap(decision.evaluation)
-        XCTAssertTrue(choice.explanation.contains(score))
+        let shown = try XCTUnwrap(Reasoning(side: .white).search(score, mover: .white))
+        XCTAssertTrue(choice.explanation(for: .white).contains(shown))
         let external = Decision(move: decision.move, san: decision.san, source: .quiet,
                                 summary: "External", notes: [], line: decision.san, evaluation: score)
         let unknown = RecordedChoice(decision: external, before: game.start, after: game.current)
         XCTAssertEqual(unknown.sourceLabel, "Engine move")
-        XCTAssertTrue(unknown.explanation.contains("without a Procedure trace"))
+        XCTAssertTrue(unknown.explanation(for: .white).contains("without a Procedure trace"))
     }
 
     func testImportedEnPassant() throws {
@@ -185,9 +186,9 @@ final class GameFeedbackTests: XCTestCase {
                 XCTAssertTrue(model.commentary.caption.isEmpty)
             } else {
                 let choice = try XCTUnwrap(model.lastChoice)
-                XCTAssertTrue(choice.explanation.contains("skipped search"))
-                XCTAssertEqual(choice.before, Position.start.positionExplanation)
-                XCTAssertEqual(choice.after, model.position.positionExplanation)
+                XCTAssertTrue(choice.explanation(for: .white).contains("skipped search"))
+                XCTAssertEqual(choice.before.fen, Position.start.fen)
+                XCTAssertEqual(choice.after.fen, model.position.fen)
                 model.reviewMove(0)
                 XCTAssertNil(model.lastChoice)
             }

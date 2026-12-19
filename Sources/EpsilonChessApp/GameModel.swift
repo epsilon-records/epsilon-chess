@@ -126,6 +126,7 @@ final class GameModel {
     /// The side whose clock expired in this session; nil for other game endings.
     private(set) var flaggedColor: PieceColor?
     var flipped = false
+    var reasoningSide: PieceColor = .white
     var selected: Int?
     private(set) var pendingMove: Move?
     private(set) var premove: Move?
@@ -656,6 +657,9 @@ final class GameModel {
     var displayedPositionExplanation: String? {
         guard !competitive || (isReviewing && result != nil) else { return nil }
         return position.positionExplanation
+    }
+    var displayedReading: PositionReading? {
+        displayedPositionExplanation == nil ? nil : position.reading
     }
     var explorerPosition: Position? { explorerRecord?.current }
     /// PGN for the current isolated exploration, with its continuation exported as an

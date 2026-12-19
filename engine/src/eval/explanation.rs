@@ -11,9 +11,43 @@ enum Factor {
     King,
 }
 
+pub(crate) struct Reading {
+    pub position: i32,
+    pub material: i32,
+    pub strengths: [Option<String>; 2],
+    pub targets: [Option<String>; 2],
+}
+
+impl Reading {
+    pub fn summary(&self) -> String {
+        let Self {
+            position,
+            material,
+            strengths,
+            ..
+        } = self;
+        let edge = if *position == 0 {
+            "Neither side has a clear positional edge.".to_owned()
+        } else {
+            let c = if *position > 0 { WHITE } else { BLACK };
+            format!(
+                "{} has the positional edge thanks to {}.",
+                COLOR_NAMES[c],
+                strengths[c].as_ref().unwrap()
+            )
+        };
+        format!("{edge}\nPosition {position:+} cp · Material {material:+} cp")
+    }
+}
+
+#[cfg(test)]
+fn explain(b: &Board) -> String {
+    read(b).summary()
+}
+
 /// Compare the static buckets before draw scaling and tempo. Keep the common
 /// denominator until after summing so small opposing terms can cancel.
-pub(crate) fn explain(b: &Board) -> String {
+pub(crate) fn read(b: &Board) -> Reading {
     let d = breakdown(b);
     let weight = |s: Score| s.0 * d.phase + s.1 * (MAX_PHASE - d.phase);
     let difference = |v: [Score; 2]| weight(v[WHITE]) - weight(v[BLACK]);
@@ -26,21 +60,33 @@ pub(crate) fn explain(b: &Board) -> String {
     ];
     let material = difference(d.material) / MAX_PHASE;
     let position = factors.iter().map(|(_, v)| v).sum::<i32>() / MAX_PHASE;
-    let edge = if position == 0 {
-        "Neither side has a clear positional edge.".to_owned()
-    } else {
-        let c = if position > 0 { WHITE } else { BLACK };
-        let (factor, _) = factors
+    let strengths = [WHITE, BLACK].map(|c| {
+        let sign = if c == WHITE { 1 } else { -1 };
+        factors
             .into_iter()
-            .max_by_key(|(_, v)| v * position.signum())
-            .unwrap();
-        format!(
-            "{} has the positional edge thanks to {}.",
-            COLOR_NAMES[c],
-            evidence(b, c, factor, weight)
-        )
-    };
-    format!("{edge}\nPosition {position:+} cp · Material {material:+} cp")
+            .filter(|(_, v)| v * sign > 0)
+            .max_by_key(|(_, v)| v * sign)
+            .map(|(factor, _)| evidence(b, c, factor, weight))
+    });
+    // Geometric attacks only. A defended or pinned target need not be lost.
+    let targets = [WHITE, BLACK].map(|c| {
+        squares(b.by_color[c])
+            .filter(|&sq| b.attackers_bb(sq, 1 - c) != 0)
+            .max_by_key(|&sq| b.piece_at(sq).unwrap().1)
+            .map(|sq| {
+                format!(
+                    "{} on {}",
+                    PIECE_NAMES[b.piece_at(sq).unwrap().1],
+                    square_name(sq)
+                )
+            })
+    });
+    Reading {
+        position,
+        material,
+        strengths,
+        targets,
+    }
 }
 
 fn squares(bb: Bitboard) -> impl Iterator<Item = usize> {
