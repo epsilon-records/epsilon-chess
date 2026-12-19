@@ -12,6 +12,10 @@ import XCTest
     func stream(_ prompt: String, emit: (String) -> Void) async throws {
         prompts.append(prompt)
         if fail { throw URLError(.notConnectedToInternet) }
+        if prompt.hasSuffix("Question What is Black threatening?") {
+            emit("IDEA BLACK")
+            return
+        }
         emit("IDEA PLAN\nLINE e2")
         while pause {
             do { try await Task.sleep(for: .milliseconds(5)) }
@@ -76,6 +80,30 @@ final class GMTests: XCTestCase {
         XCTAssertEqual(fake.prompts.count, 1)
         XCTAssertEqual(model.record.moves.count, 2)
         XCTAssertEqual(model.reviewPly, 1)
+    }
+
+    @MainActor func testFollowUpCompletesWithItsOwnEvidence() async throws {
+        let model = fixture(try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game)
+        let fake = FakeGM()
+        let chat = model.gm
+        for question in ["What is the plan here?", "What is Black threatening?"] {
+            chat.draft = question
+            chat.ask(model, using: fake)
+            let pending = try XCTUnwrap(chat.running)
+            await pending.value
+        }
+        let reading = try XCTUnwrap(model.position.reading)
+        XCTAssertEqual(fake.prompts.count, 2)
+        XCTAssertEqual(chat.turns.count, 2)
+        let first = try XCTUnwrap(chat.turns.first)
+        let second = try XCTUnwrap(chat.turns.last)
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertEqual(first.position.board.fen, second.position.board.fen)
+        guard case .idea(let plan) = first.blocks.first,
+              case .idea(let threat) = second.blocks.first else { return XCTFail("Missing completed advice") }
+        XCTAssertEqual(plan, first.facts?.explanation)
+        XCTAssertEqual(threat, Reasoning(side: .black).outlook(reading))
+        XCTAssertNotEqual(plan, threat)
     }
 
     @MainActor func testOnlyVerifiedEnginePrefixesAndTemplatesArePublished() async throws {

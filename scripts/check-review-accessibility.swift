@@ -136,7 +136,19 @@ print("Review accessibility passed")
 func windows() -> [AXUIElement] {
     value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 }
-func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) {
+func coachingText(_ root: AXUIElement) -> [String] {
+    all(root) { role($0) == kAXStaticTextRole }.map(text)
+}
+
+func engineAnswerCount(_ labels: [String]) -> Int {
+    labels.filter { $0.hasPrefix("Local engine only") }.count
+}
+
+func completedSubmission(_ labels: [String], expected: String, previous: Int) -> Bool {
+    labels.contains(expected) && engineAnswerCount(labels) == previous + 1
+}
+
+func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String, previous: Int) {
     let field = wait("coaching question field") {
         all(root) { item in
             [kAXTextAreaRole, kAXTextFieldRole].contains(role(item)) &&
@@ -151,16 +163,24 @@ func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) {
     _ = wait("typed question") {
         value(field, kAXValueAttribute) as? String == expected ? true : nil
     }
-    key(36, flags: .maskCommand)
-    _ = wait("Command-Return to answer \(expected)") {
-        all(root) { role($0) == kAXStaticTextRole && text($0) == expected }.first
+    // The analysis sheet shares the live transcript. A question appears before
+    // its answer, so the first turn's status cannot prove the second completed.
+    let before = wait("history with \(previous) completed answers") {
+        let labels = coachingText(root)
+        return engineAnswerCount(labels) == previous ? labels : nil
     }
-    _ = wait("engine evidence") { all(root) { text($0).hasPrefix("Local engine only") }.first }
+    expect(!completedSubmission(before + [expected], expected: expected, previous: previous),
+           "A pending question matched an earlier answer")
+    key(36, flags: .maskCommand)
+    _ = wait("Command-Return to complete answer \(previous + 1) for \(expected)") {
+        completedSubmission(coachingText(root), expected: expected, previous: previous) ? true : nil
+    }
+    print("Completed coaching answer \(previous + 1) for \(expected)")
 }
 
 let liveBefore = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
 let window = wait("game window") { windows().first { !all($0, { text($0).hasPrefix("Chess board, ") }).isEmpty } }
-askWithKeyboard(window, keys: [35, 37, 0, 45], expected: "plan")
+askWithKeyboard(window, keys: [35, 37, 0, 45], expected: "plan", previous: 0)
 let preview = wait("evidence move button") {
     all(window) { text($0).hasPrefix("Show ") && text($0).hasSuffix(" on board") }.first
 }
@@ -181,6 +201,6 @@ let sheet = wait("analysis sheet") {
     windows().flatMap { all($0) { role($0) == kAXSheetRole } }.first
 }
 let reviewBefore = text(wait("review board") { board(readOnly) })
-askWithKeyboard(sheet, keys: [13, 4, 16], expected: "why")
+askWithKeyboard(sheet, keys: [13, 4, 16], expected: "why", previous: 1)
 expect(board(readOnly).map(text) == reviewBefore, "Coaching changed the analysis board")
 print("Coaching keyboard submission in play and review, evidence preview and highlights passed")
