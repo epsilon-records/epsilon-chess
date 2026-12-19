@@ -4,8 +4,6 @@ import SwiftUI
 
 struct GMPanel: View {
     let model: GameModel
-    @State private var confirm = false
-    @State private var keyStatus = ""
     private let suggestions = ["What is the plan here?", "Why was that move a mistake?", "What is Black threatening?"]
 
     var body: some View {
@@ -18,9 +16,8 @@ struct GMPanel: View {
                         ForEach(GMSource.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     .disabled(chat.busy)
-                    .onChange(of: chat.source) { keyStatus = "" }
-                    if chat.source != .automatic {
-                        credentials
+                    if chat.source == .ollama {
+                        GMOllamaPicker(chat: chat)
                     } else {
                         Text(GMDevice.available ? "Apple Intelligence · Free on device" : "Epsilon engine · Offline")
                             .font(.caption)
@@ -39,15 +36,14 @@ struct GMPanel: View {
                             ProgressView().controlSize(.small).accessibilityLabel("Preparing answer")
                             Button("Stop") { chat.stop() }
                         } else {
-                            Button("Ask") { submit() }
+                            Button("Ask") { chat.ask(model) }
                                 .buttonStyle(.borderedProminent)
                                 .keyboardShortcut(.return, modifiers: .command)
                                 .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                                          chat.draft.count > 600 || missingKey)
+                                          chat.draft.count > 600)
                             if !chat.turns.isEmpty {
-                                Button("Retry") { submit(retry: true) }
+                                Button("Retry") { chat.ask(model, retry: true) }
                                     .help("Repeat the last question at its original position")
-                                    .disabled(missingKey)
                             }
                         }
                     }
@@ -77,55 +73,7 @@ struct GMPanel: View {
             } label: {
                 Label("Ask the GM", systemImage: "bubble.left.and.bubble.right").font(.headline)
             }
-            .confirmationDialog("Send to \(chat.source.rawValue)?", isPresented: $confirm, titleVisibility: .visible) {
-                Button("Send and allow for this session") {
-                    chat.consent.insert(chat.source)
-                    chat.ask(model, retry: retrying)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your question, the previous exchange for this position with this provider, FEN, turn, recent and legal moves, engine line, score and Procedure explanation go to \(chat.source.rawValue) using your key. They may charge you. No player names, notes or PGN headers are added.")
-            }
         }
-    }
-
-    private var missingKey: Bool {
-        model.gm.source != .automatic && (model.gm.keys[model.gm.source] ?? "").isEmpty
-    }
-
-    @State private var retrying = false
-    private func submit(retry: Bool = false) {
-        let chat = model.gm
-        if chat.source != .automatic && !chat.consent.contains(chat.source) {
-            retrying = retry
-            confirm = true
-        } else {
-            chat.ask(model, retry: retry)
-        }
-    }
-
-    @ViewBuilder private var credentials: some View {
-        let chat = model.gm
-        let source = chat.source
-        Text("\(source.model) · Charges may apply").font(.caption)
-        SecureField("Your \(source.rawValue) API key", text: Binding(
-            get: { chat.keys[source] ?? "" }, set: { chat.keys[source] = $0; keyStatus = "" }
-        )).id(source)
-        Menu("Keychain") {
-            Button("Use saved key") {
-                chat.keys[source] = source.savedKey()
-                keyStatus = missingKey ? "No key retrieved." : "Loaded from Keychain."
-            }
-            Button("Save this key") {
-                keyStatus = source.saveKey(chat.keys[source]) ? "Saved to Keychain." : "Could not save."
-            }.disabled(missingKey)
-            Button("Forget key") {
-                chat.keys[source] = nil
-                chat.consent.remove(source)
-                keyStatus = source.saveKey(nil) ? "Key removed." : "Could not delete from Keychain."
-            }
-        }
-        if !keyStatus.isEmpty { Text(keyStatus).font(.caption) }
     }
 
     @ViewBuilder private func block(_ block: GMBlock) -> some View {
@@ -135,6 +83,40 @@ struct GMPanel: View {
         case .references(let refs):
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], alignment: .leading) {
                 ForEach(refs) { GMPreview(reference: $0) }
+            }
+        }
+    }
+}
+
+private struct GMOllamaPicker: View {
+    @Bindable var chat: GMChat
+    @State private var models = [GMOllama]()
+    @State private var refresh = 0
+    @State private var status = "Looking for local models…"
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            if !models.isEmpty {
+                Picker("Model", selection: $chat.ollama) {
+                    ForEach(models, id: \.self) { Text(verbatim: $0.name).tag(Optional($0)) }
+                }
+            }
+            Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
+            Button("Refresh local models") { refresh += 1 }
+        }
+        .disabled(chat.busy)
+        .task(id: refresh) {
+            do {
+                let found = try await GMOllama.discover()
+                try Task.checkCancellation()
+                models = found
+                if !found.contains(where: { $0 == chat.ollama }) { chat.ollama = found.first }
+                status = found.isEmpty ? "Install a local chat model in Ollama. Using Epsilon." : "Local Ollama · This Mac"
+            } catch {
+                guard !Task.isCancelled else { return }
+                models = []
+                chat.ollama = nil
+                status = "Start Ollama and refresh. Using Epsilon for now."
             }
         }
     }

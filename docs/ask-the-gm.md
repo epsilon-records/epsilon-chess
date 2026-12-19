@@ -11,7 +11,7 @@ position. Select a move or square for a read-only board preview. **Stop** ends
 generation and **Retry** repeats the question on its original board with the
 currently selected provider. Starting another game clears the conversation.
 
-**On this Mac** uses Apple Foundation Models when built with the framework and
+**Apple** uses Apple Foundation Models when built with the framework and
 available on macOS 26 or later. On macOS 14 and other unsupported configurations
 the panel still gives Epsilon's short search, score from the mover's perspective
 when available, and Procedure explanation. This also works if a provider fails.
@@ -19,10 +19,15 @@ The model's strategic interpretation can be wrong. Epsilon replays each proposed
 line from the answer's position before showing it. Illegal or malformed lines
 are withheld. Legality doesn't prove a tactic or establish a mistake.
 
-Cloud use is optional and may cost money. Select Anthropic or OpenAI and enter
-your own key. Use **Keychain** to save, load or forget it. Otherwise keys stay
-in memory. The app asks once per provider per session before sending a question,
-the previous exchange if from that provider at the same position, FEN, turn,
-ply, up to eight recent moves, legal moves, search line, score and explanation.
-PGN headers, comments, notes and player identities aren't added. Anything you
-type into the question itself is included.
+For **Ollama**, run a current Ollama server on this Mac, install a chat model,
+then select Ollama and choose the model. Use **Refresh local models** after
+installing another model. The app contacts only `127.0.0.1:11434`, filters
+remote entries and requests the `:local` model variant. Older servers without
+local selection may return an error. Epsilon never downloads a model or asks
+for an API key. For additional protection, disable cloud features in Ollama
+with [local-only mode](https://docs.ollama.com/faq#how-can-i-disable-ollamas-cloud-features).
+
+The selected model receives your question, the previous exchange at the same
+position with that model, FEN, turn, ply, up to eight recent moves, legal moves,
+search line, score and explanation. PGN headers, comments, notes and player
+identities aren't added. Anything typed into the question itself is included.

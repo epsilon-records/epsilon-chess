@@ -96,7 +96,7 @@ final class GMTests: XCTestCase {
         XCTAssertTrue(chat.turns.isEmpty)
     }
 
-    @MainActor func testCompetitiveAndCloudConsentGates() async throws {
+    @MainActor func testCompetitiveLockout() async throws {
         let game = try PGNImporter.importGame("1. e4 e5 *").game
         let restricted = GameModel(competitive: true, record: game)
         let fake = FakeGM()
@@ -107,13 +107,6 @@ final class GMTests: XCTestCase {
             XCTAssertTrue(restricted.gm.turns.isEmpty)
         }
         XCTAssertTrue(fake.prompts.isEmpty)
-        let casual = GameModel(competitive: false, record: game)
-        casual.gm.source = .anthropic
-        casual.gm.draft = "Why?"
-        casual.gm.keys[.anthropic] = "fixture"
-        casual.gm.consent.insert(.openAI)
-        casual.gm.ask(casual)
-        XCTAssertTrue(casual.gm.turns.isEmpty)
     }
 
     @MainActor func testEngineOnlyAndFollowUpPrivacy() async throws {
@@ -135,37 +128,50 @@ final class GMTests: XCTestCase {
         }
         XCTAssertFalse(try XCTUnwrap(fake.prompts.first).contains("Local question"))
         XCTAssertTrue(try XCTUnwrap(fake.prompts.last).contains("Previous question: Plan?"))
-        chat.source = .openAI
+        chat.source = .ollama
         chat.draft = "What now?"
         chat.ask(model, using: fake)
         try await waitUntil { !chat.busy }
         XCTAssertFalse(try XCTUnwrap(fake.prompts.last).contains("Previous question"))
     }
 
-    func testDisposableKeychainRoundTrip() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
-                          "Keychain writes run only on disposable CI runners")
-        let service = "EpsilonChess.GMTests." + UUID().uuidString
-        let source = GMSource.anthropic
-        defer { _ = source.saveKey(nil, service: service) }
-        XCTAssertNil(source.savedKey(service: service))
-        XCTAssertTrue(source.saveKey("first fixture", service: service))
-        XCTAssertEqual(source.savedKey(service: service), "first fixture")
-        XCTAssertNil(GMSource.openAI.savedKey(service: service))
-        XCTAssertTrue(source.saveKey("second fixture", service: service))
-        XCTAssertEqual(source.savedKey(service: service), "second fixture")
-        XCTAssertTrue(source.saveKey(nil, service: service))
-        XCTAssertNil(source.savedKey(service: service))
+    @MainActor func testOllamaLocalOnlyWithoutNetwork() async throws {
+        let catalog = """
+        {"models":[
+            {"name":"demo:4b","size":1000,"capabilities":["completion"]},
+            {"name":"demo:cloud","size":1000},
+            {"name":"demo:4b-cloud","size":1000},
+            {"name":"alias:latest","size":1000,"remote_model":"remote"},
+            {"name":"remote:latest","size":1000,"remote_host":"https://example.org"},
+            {"name":"embed:latest","size":1000,"capabilities":["embedding"]}
+        ]}
+        """
+        let installed = try GMOllama.installed(in: Data(catalog.utf8))
+        XCTAssertEqual(installed.map(\.name), ["demo:4b"])
+        let request = try XCTUnwrap(installed.first).request("Plan?")
+        XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:11434/api/chat")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        let data = try XCTUnwrap(request.httpBody)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(body["model"] as? String, "demo:4b:local")
+        XCTAssertEqual(body["stream"] as? Bool, true)
+
+        let model = GameModel(competitive: false, record: GameRecord())
+        model.gm.source = .ollama
+        model.gm.draft = "Plan?"
+        model.gm.ask(model)
+        try await waitUntil { !model.gm.busy }
+        XCTAssertEqual(model.gm.turns.first?.provider, "Epsilon")
+        XCTAssertNotNil(model.gm.turns.first?.facts)
     }
 
-    @MainActor func testCloudRequestsWithoutNetwork() async throws {
-        for source in [GMSource.anthropic, .openAI] {
-            let request = try GMCloud(source: source, key: "fixture").request("Plan?")
-            let data = try XCTUnwrap(request.httpBody)
-            XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("fixture"))
-            XCTAssertEqual(request.url?.host, source == .anthropic ? "api.anthropic.com" : "api.openai.com")
-            XCTAssertThrowsError(try GMCloud(source: source, key: "bad\nheader").request("Plan?"))
-        }
+    @MainActor func testOllamaStreamRecords() async throws {
+        let delta = try GMOllama.Chunk.parse(#"{"message":{"content":"IDEA Develop."},"done":false}"#)
+        XCTAssertEqual(delta.message?.content, "IDEA Develop.")
+        XCTAssertFalse(delta.done)
+        XCTAssertTrue(try GMOllama.Chunk.parse(#"{"done":true,"done_reason":"stop"}"#).done)
+        XCTAssertThrowsError(try GMOllama.Chunk.parse(#"{"done":true,"done_reason":"length"}"#))
+        XCTAssertThrowsError(try GMOllama.Chunk.parse(#"{"error":"unavailable"}"#))
     }
 }
 #endif

@@ -34,10 +34,12 @@ final class GMChat {
     var captureEngineOnly = false
     #endif
     var expanded = false
-    var source = GMSource.automatic
+    var source = GMSource.apple
     var draft = ""
-    var keys: [GMSource: String] = [:]
-    var consent = Set<GMSource>()
+    var ollama: GMOllama?
+    var providerName: String {
+        source == .apple ? "Apple Intelligence" : "Ollama · " + (ollama?.name ?? "Local")
+    }
     private(set) var turns = [GMTurn]()
     private var running: Task<Void, Never>?
     var busy: Bool { running != nil }
@@ -69,19 +71,18 @@ final class GMChat {
             provider = nil
         } else if let testProvider {
             provider = testProvider
-        } else if source == .automatic {
+        } else if source == .apple {
             provider = GMDevice.available ? GMDevice() : nil
         } else {
-            guard consent.contains(source), let key = keys[source], !key.isEmpty else { return }
-            provider = GMCloud(source: source, key: key)
+            provider = ollama
         }
         let position = retry ? turns.last?.position ?? GMPosition(model) : GMPosition(model)
         if !retry { draft = "" }
         let previous = turns.last
         let followUp = !retry && previous?.position.board.fen == position.board.fen &&
-            previous?.provider == source.model ? previous?.context : nil
+            previous?.provider == providerName ? previous?.context : nil
         let index = turns.count
-        turns.append(GMTurn(position: position, question: question, provider: provider == nil ? "Epsilon" : source.model))
+        turns.append(GMTurn(position: position, question: question, provider: provider == nil ? "Epsilon" : providerName))
         running = Task { [weak model, weak self] in
             let facts = await position.evidence()
             guard let self, let model, !Task.isCancelled else { return }

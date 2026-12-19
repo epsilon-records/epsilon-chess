@@ -1,6 +1,5 @@
 #if os(macOS)
 import Foundation
-import Security
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -38,46 +37,8 @@ struct GMDevice: GMProvider {
 }
 
 enum GMSource: String, CaseIterable {
-    case automatic = "On this Mac"
-    case anthropic = "Anthropic"
-    case openAI = "OpenAI"
-
-    var model: String {
-        switch self {
-        case .automatic: return "Apple Intelligence"
-        case .anthropic: return "claude-opus-5-5"
-        case .openAI: return "gpt-4.1"
-        }
-    }
-
-    private func query(service: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-         kSecAttrAccount as String: rawValue]
-    }
-
-    func savedKey(service: String = "EpsilonChess.AskGM") -> String? {
-        var request = query(service: service)
-        request[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    func saveKey(_ key: String?, service: String = "EpsilonChess.AskGM") -> Bool {
-        let query = query(service: service)
-        guard let key else {
-            let result = SecItemDelete(query as CFDictionary)
-            return result == errSecSuccess || result == errSecItemNotFound
-        }
-        let fields: [String: Any] = [kSecValueData as String: Data(key.utf8),
-                                     kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-        let result = SecItemUpdate(query as CFDictionary, fields as CFDictionary)
-        if result == errSecItemNotFound {
-            return SecItemAdd(query.merging(fields) { _, value in value } as CFDictionary, nil) == errSecSuccess
-        }
-        return result == errSecSuccess
-    }
+    case apple = "Apple"
+    case ollama = "Ollama"
 }
 
 private final class GMTransport: NSObject, URLSessionTaskDelegate {
@@ -88,62 +49,91 @@ private final class GMTransport: NSObject, URLSessionTaskDelegate {
     }
 }
 
-struct GMCloud: GMProvider {
-    let source: GMSource
-    let key: String
+/// Local Ollama can also proxy cloud models. Only offer installed weights and
+/// require local resolution again at generation time, even if an alias changed.
+struct GMOllama: GMProvider, Hashable {
+    let name: String
+    private init(name: String) { self.name = name }
 
-    func request(_ prompt: String) throws -> URLRequest {
-        guard source != .automatic, !key.isEmpty, key.utf8.allSatisfy({ (33...126).contains($0) })
-        else { throw URLError(.userAuthenticationRequired) }
-        let claude = source == .anthropic
-        let endpoint = claude ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/responses"
-        var request = URLRequest(url: URL(string: endpoint)!)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body: [String: Any] = ["model": source.model, "stream": true]
-        if claude {
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
-            request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-            body["system"] = GMFacts.instructions
-            body["messages"] = [["role": "user", "content": prompt]]
-            body["max_tokens"] = 768
-        } else {
-            request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-            body["instructions"] = GMFacts.instructions
-            body["input"] = prompt
-            body["store"] = false
-            body["max_output_tokens"] = 768
+    private struct Catalog: Decodable {
+        struct Entry: Decodable {
+            let name: String
+            let size: Int64
+            let remote_host: String?
+            let remote_model: String?
+            let capabilities: [String]?
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return request
+        let models: [Entry]
     }
 
-    func stream(_ prompt: String, emit: (String) -> Void) async throws {
+    static func installed(in data: Data) throws -> [GMOllama] {
+        let catalog = try JSONDecoder().decode(Catalog.self, from: data)
+        let names = catalog.models.filter {
+            $0.remote_host == nil && $0.remote_model == nil && $0.size > 0 &&
+            !$0.name.lowercased().contains("cloud") &&
+            $0.name.range(of: #"^[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+$"#, options: .regularExpression) != nil &&
+            ($0.capabilities?.contains("completion") ?? true)
+        }.map(\.name)
+        return Set(names).sorted().map { GMOllama(name: $0) }
+    }
+
+    private static func session() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 60
-        let session = URLSession(configuration: config, delegate: GMTransport(), delegateQueue: nil)
+        config.connectionProxyDictionary = [:]
+        config.timeoutIntervalForResource = 120
+        return URLSession(configuration: config, delegate: GMTransport(), delegateQueue: nil)
+    }
+
+    static func discover() async throws -> [GMOllama] {
+        let session = session()
+        defer { session.invalidateAndCancel() }
+        let request = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/tags")!, timeoutInterval: 4)
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try installed(in: data)
+    }
+
+    func request(_ prompt: String) throws -> URLRequest {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/chat")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "model": name + ":local", "stream": true, "options": ["num_predict": 768],
+            "messages": [["role": "system", "content": GMFacts.instructions],
+                         ["role": "user", "content": prompt]]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    struct Chunk: Decodable {
+        struct Message: Decodable { let content: String }
+        let message: Message?
+        let done: Bool
+        let done_reason: String?
+        let error: String?
+
+        static func parse(_ line: String) throws -> Chunk {
+            let chunk = try JSONDecoder().decode(Chunk.self, from: Data(line.utf8))
+            guard chunk.error == nil, !chunk.done || chunk.done_reason == nil || chunk.done_reason == "stop"
+            else { throw URLError(.cannotParseResponse) }
+            return chunk
+        }
+    }
+
+    func stream(_ prompt: String, emit: (String) -> Void) async throws {
+        let session = Self.session()
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request(prompt))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        for try await line in bytes.lines where line.hasPrefix("data:") {
+        for try await line in bytes.lines where !line.isEmpty {
             try Task.checkCancellation()
-            let data = Data(line.dropFirst(5).utf8)
-            guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            switch event["type"] as? String {
-            case "response.output_text.delta":
-                if let text = event["delta"] as? String { emit(text) }
-            case "content_block_delta":
-                if let delta = event["delta"] as? [String: Any], let text = delta["text"] as? String { emit(text) }
-            case "message_delta":
-                if let delta = event["delta"] as? [String: Any], let stop = delta["stop_reason"] as? String,
-                   stop != "end_turn" { throw URLError(.cannotParseResponse) }
-            case "response.completed", "message_stop": return
-            case "error", "response.failed", "response.incomplete": throw URLError(.badServerResponse)
-            default: continue
-            }
+            let chunk = try Chunk.parse(line)
+            if let text = chunk.message?.content { emit(text) }
+            if chunk.done { return }
         }
         throw URLError(.networkConnectionLost)
     }
