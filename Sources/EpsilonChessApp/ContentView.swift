@@ -9,11 +9,11 @@ import UIKit
 #endif
 
 @MainActor
-private func confirmGameReplacement() -> Bool {
+func confirmGameReplacement() -> Bool {
     #if os(macOS)
     let alert = NSAlert()
     alert.messageText = "Replace the current game?"
-    alert.informativeText = "You will lose the game in progress."
+    alert.informativeText = "You will lose the current game. To keep it, cancel and choose File → Save PGN."
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Replace").hasDestructiveAction = true
     return alert.runModal() == .alertSecondButtonReturn
@@ -97,6 +97,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
+            StorageWarning(storage: model.storage)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -141,6 +142,17 @@ struct ContentView: View {
                                     .font(.system(size: 17, weight: .semibold))
                                     .accessibilityAddTraits(.isHeader)
                                     .padding(8)
+                                Picker("Reasoning perspective", selection: $model.reasoningSide) {
+                                    Text("White").tag(PieceColor.white)
+                                    Text("Black").tag(PieceColor.black)
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .accessibilityLabel("Reasoning perspective")
+                                .accessibilityValue(model.reasoningSide.name)
+                                .help("Show strengths, threats and scores for the selected side")
+                                .padding(.horizontal, 8)
                                 if model.permitsCommentary {
                                     CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
                                     Divider()
@@ -847,23 +859,41 @@ private struct EngineDetails: View {
     var standalone = false
 
     var body: some View {
-        if let hint = model.hint, !model.isReviewing {
-            DecisionView(title: "Your best move", decision: hint)
-        }
-        if let choice = model.lastChoice, AppSettings.shared.showExplanations {
-            let name = choice.decision.source == .neural ? "Neural search" : (standalone ? "Played" : "Engine reasoning")
-            DecisionView(title: "\(name) · \(choice.decision.san)", decision: choice.decision, choice: choice)
-        } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
-            Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
+        let side = model.reasoningSide
+        let reasoning = Reasoning(side: side)
+        let ply = model.reviewPly ?? model.record.moves.count
         if AppSettings.shared.showExplanations || model.hint != nil {
-            PositionExplanationView(explanation: model.displayedPositionExplanation)
+            VStack(alignment: .leading, spacing: 4) {
+                if ply > 0 {
+                    Text("\(model.position.sideToMove.opposite.name) played \(model.record.sanMoves[ply - 1])")
+                        .font(.headline)
+                }
+                if ply == model.record.moves.count, let result = model.result {
+                    Text(result.description)
+                } else {
+                    Text("\(model.isReviewing ? "History" : "Board") · \(model.position.sideToMove.name) to move")
+                }
+                if let reading = model.displayedReading {
+                    Text(reasoning.outlook(reading))
+                    Text(reasoning.scores(reading)).monospacedDigit()
+                    Text("Static, before draw scaling and tempo. Positive favors \(side.name).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(8)
         } else if standalone {
             Text("Enable “Explain the computer’s moves” in Settings → Game to see move analysis.")
                 .foregroundStyle(.secondary)
                 .padding(8)
+        }
+        if let hint = model.hint, !model.isReviewing {
+            DecisionView(title: "Hint · \(model.position.sideToMove.name) \(hint.san)", decision: hint,
+                         mover: model.position.sideToMove, reasoning: reasoning)
+        }
+        if let choice = model.lastChoice, AppSettings.shared.showExplanations {
+            DecisionView(title: "\(choice.mover.name)’s decision · \(choice.decision.san)",
+                         decision: choice.decision, mover: choice.mover, reasoning: reasoning, choice: choice)
         }
     }
 }
@@ -969,6 +999,8 @@ private struct PositionExplanationView: View {
 struct DecisionView: View {
     let title: String
     let decision: Decision
+    let mover: PieceColor
+    let reasoning: Reasoning
     var choice: RecordedChoice? = nil
 
     var body: some View {
@@ -980,36 +1012,39 @@ struct DecisionView: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(EpsilonPalette.amber.opacity(0.16), in: Capsule())
                     .foregroundStyle(EpsilonPalette.amber)
-                Text(decision.summary).font(.system(size: 14))
+                Text(reasoning.trace(decision.summary, mover: mover)).font(.system(size: 14))
             }
             if let choice {
-                Text(choice.explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
-                DisclosureGroup("Position around \(decision.san)") {
+                Text(choice.explanation(for: reasoning.side)).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Move comparison · \(decision.san)") {
                     VStack(alignment: .leading, spacing: 6) {
-                        if let before = choice.before { Text("Before · " + before) }
-                        if let after = choice.after { Text("After · " + after) }
-                        Text("Static estimates in centipawns. Positive favors White.").foregroundStyle(.secondary)
+                        if let before = choice.before.reading {
+                            Text("Before · " + reasoning.scores(before))
+                        }
+                        if let after = choice.after.reading {
+                            Text("After · " + reasoning.scores(after))
+                        }
+                        Text("Static · positive favors \(reasoning.side.name)").foregroundStyle(.secondary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !decision.line.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("LINE").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
-                    Text(decision.line).font(.system(size: 13, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
-                    if let evaluation = decision.evaluation {
-                        Text(evaluation).font(.system(size: 13, design: .monospaced)).foregroundStyle(EpsilonPalette.amber)
-                    }
-                }
+                Text((choice == nil ? "Hint line · " : "Recorded line · ") + decision.line).font(.system(size: 13, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if decision.evaluation != nil && !decision.line.isEmpty {
-                Text("Numeric search scores are in pawns. Positive favors the player who starts the line.")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+            if let score = reasoning.search(decision.evaluation, mover: mover),
+               choice == nil || decision.notes.isEmpty || decision.source == .neural {
+                Text("Search for \(reasoning.side.name) · \(score)").monospacedDigit()
+            }
+            if decision.evaluation != nil || decision.variations.contains(where: { $0.evaluation != nil }) {
+                Text("Numeric scores in pawns · positive favors \(reasoning.side.name).")
+                    .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top Lines").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
+                    Text(choice == nil ? "Hint lines" : "Recorded alternatives").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Text("\(variation.rank)").font(.system(size: 14, design: .monospaced).bold())
@@ -1017,7 +1052,7 @@ struct DecisionView: View {
                             Text(variation.line).font(.system(size: 14, design: .monospaced))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
-                            if let score = variation.evaluation {
+                            if let score = reasoning.search(variation.evaluation, mover: mover) {
                                 Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
                             }
                         }
@@ -1034,7 +1069,7 @@ struct DecisionView: View {
                             .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(note.step.title).font(.system(size: 15, weight: .semibold))
-                            Text(note.text).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
+                            Text(reasoning.trace(note.text, mover: mover)).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -1246,7 +1281,9 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.archivedGames.isEmpty {
+                if model.storage.blocked.contains(.library) {
+                    Text("Library quarantined. Close this window to export the original data.")
+                } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
                         "No completed games yet",
                         systemImage: "books.vertical",
@@ -1271,7 +1308,7 @@ struct GameLibraryView: View {
                                 Button("Review Game") {
                                     guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
                                     model.loadArchivedGame(game)
-                                    dismiss()
+                                    if model.storageError == nil { dismiss() }
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!model.canImportGame)

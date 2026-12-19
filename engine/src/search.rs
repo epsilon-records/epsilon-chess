@@ -968,11 +968,31 @@ impl Searcher {
             return 0;
         }
         self.seldepth = self.seldepth.max(ply);
+        let in_check = b.in_check();
+        // A quiet escape suffices. Outside check, vacating the king square
+        // cannot uncover a slider attack on a neighboring destination.
+        if !in_check {
+            let mut steps = crate::attacks::KING_ATTACKS[b.king_square(b.side)] & !b.by_color[b.side];
+            while steps != 0 && b.is_attacked(steps.trailing_zeros() as usize, 1 - b.side) {
+                steps &= steps - 1;
+            }
+            if steps == 0 && !b.has_legal_move() {
+                return 0;
+            }
+        }
+        // Avoid scanning all squares in ordinary middlegames.
+        if (0..2).all(|c| [PAWN, ROOK, QUEEN].iter().all(|&p| b.pieces[6 * c + p] == 0))
+            && b.has_insufficient_material()
+        {
+            return 0;
+        }
         if ply >= MAX_PLY - 1 {
+            if in_check && !b.has_legal_move() {
+                return ply as i32 - MATE;
+            }
             return self.corrected_eval(b, evaluate(b));
         }
         if b.halfmove >= 100 {
-            let in_check = b.in_check();
             return Self::halfmove_score(b, in_check, ply);
         }
         if b.is_repetition() {
@@ -994,7 +1014,6 @@ impl Searcher {
                 }
             }
         }
-        let in_check = b.in_check();
         let mut list = MoveList::new();
 
         if in_check {
@@ -1469,6 +1488,43 @@ pub fn search_threads(
 mod tests {
     use super::*;
     use crate::game::{Game, GameResult};
+
+    #[test]
+    fn horizon_stalemate_precedes_stand_pat() {
+        for (fen, mv) in [
+            ("k7/8/2K5/8/1Q6/8/8/8 w - - 0 1", "b4b6"),
+            ("8/8/8/1q6/8/2k5/8/K7 b - - 0 1", "b5b3"),
+        ] {
+            let mut b = Board::from_fen(fen).unwrap();
+            let m = b.parse_uci(mv).unwrap();
+            let mut s = Searcher::new(&Limits::depth(2));
+            assert_eq!(s.score_of(&mut b, m, 1).0, 0);
+            b.make(m);
+            assert_eq!(Game::new(&b.to_fen()).unwrap().result(), Some(GameResult::Stalemate));
+            for (alpha, beta) in [(-INFINITY, INFINITY), (-2001, -2000), (-1, 0), (0, 1)] {
+                assert_eq!(s.quiescence(&mut b, alpha, beta, 1), 0);
+            }
+            // A cached bound must not bypass terminal detection in a null window.
+            s.tt.store(b.hash, TtEntry { mv: Move::NONE, score: -984, eval: -984, depth: 1, bound: UPPER });
+            assert_eq!(s.quiescence(&mut b, -1, 0, 1), 0);
+            b.unmake();
+            assert_eq!(s.score_of(&mut b, m, 2).0, 0);
+            assert_eq!(s.score_of(&mut b, m, 1).0, 0);
+            assert_eq!(b.to_fen(), fen);
+        }
+    }
+
+    #[test]
+    fn horizon_distinguishes_escape_mate_and_dead_material() {
+        let mut s = Searcher::new(&Limits::depth(1));
+        let mut escape = Board::from_fen("k7/8/2K5/1Q6/8/8/8/8 b - - 0 1").unwrap();
+        assert_eq!(escape.legal_moves().len(), 1);
+        assert!(s.quiescence(&mut escape, -INFINITY, INFINITY, 1) < 0);
+        let mut mate = Board::from_fen("k7/1Q6/2K5/8/8/8/8/8 b - - 0 1").unwrap();
+        assert_eq!(s.quiescence(&mut mate, -INFINITY, INFINITY, 1), 1 - MATE);
+        let mut dead = Board::from_fen("k7/8/2K5/1N6/8/8/8/8 b - - 0 1").unwrap();
+        assert_eq!(s.quiescence(&mut dead, -INFINITY, INFINITY, 1), 0);
+    }
 
     #[test]
     fn mate_precedes_halfmove_draw_in_both_searches() {

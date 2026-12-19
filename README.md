@@ -69,7 +69,12 @@ activates the existing window to protect the game in progress.
 **Explanations**
 - After every computer move, the Engine Reasoning pane walks through the seven steps and names the
   one that decided it, with the expected line and evaluation (for example "mate in 2").
-- A hint runs the same procedure for your side.
+- On Mac, select **White** or **Black** in Engine Reasoning to read the board from that side.
+  The selection starts on White and stays put through moves, history and board flips.
+  Positive numbers favor the selected side. Position and material are static centipawn
+  estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
+- Recorded lines start at the computer’s decision. A hint shows a line for the current
+  turn. Changing perspective reuses those results without starting another search.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.
