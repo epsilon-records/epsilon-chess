@@ -26,36 +26,18 @@ enum Stockfish {
     static func install(_ archive: URL, into root: URL = directory) throws -> URL {
         try verify(archive, hash: archiveHash)
         try Task.checkCancellation()
-        let fm = FileManager.default
-        let staging = root.appending(path: UUID().uuidString)
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let candidate = staging.appending(path: "engine")
-        defer {
-            _ = unlink(candidate.path)
-            _ = rmdir(staging.path)
+        let target = ManagedStockfish(directory: root, hash: binaryHash)
+        try target.install { output in
+            // tar emits a single named member and never creates archive paths.
+            let tar = Process()
+            tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            tar.arguments = ["-xOzf", archive.path, "stockfish/stockfish-macos-universal"]
+            tar.standardOutput = output
+            try tar.run()
+            tar.waitUntilExit()
+            guard tar.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
         }
-        guard fm.createFile(atPath: candidate.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        // Stream one named member. tar never writes archive paths, links or modes.
-        let output = try FileHandle(forWritingTo: candidate)
-        let tar = Process()
-        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xOzf", archive.path, "stockfish/stockfish-macos-universal"]
-        tar.standardOutput = output
-        try tar.run()
-        tar.waitUntilExit()
-        try output.close()
-        guard tar.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
-        try verify(candidate, hash: binaryHash)
-        try Task.checkCancellation()
-        if removexattr(candidate.path, "com.apple.quarantine", XATTR_NOFOLLOW) != 0 && errno != ENOATTR {
-            throw EngineCheckError(message: "Could not prepare the verified Stockfish executable.")
-        }
-        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: candidate.path)
-        let destination = root.appending(path: binary.lastPathComponent)
-        try fm.moveItem(at: candidate, to: destination)
-        return destination
+        return target.file
     }
 
     static func existing(_ selected: String, installed: Bool) -> String? {

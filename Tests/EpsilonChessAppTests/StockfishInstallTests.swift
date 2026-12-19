@@ -14,6 +14,84 @@ final class StockfishInstallTests: XCTestCase {
 
     private var files: FileManager { .default }
 
+    func testMissingEngineUnderRedirectedParentIsBlockedBeforeStaging() throws {
+        for redirectApp in [true, false] {
+            try withFixture { fixture in
+                let outside = fixture.directory.appending(path: "outside")
+                let app = fixture.directory.appending(path: "app")
+                let engines = app.appending(path: "Engines")
+                try files.createDirectory(at: outside, withIntermediateDirectories: false)
+                if !redirectApp { try files.createDirectory(at: app, withIntermediateDirectories: false) }
+                try files.createSymbolicLink(at: redirectApp ? app : engines, withDestinationURL: outside)
+                let sentinel = outside.appending(path: "keep")
+                try Data("keep".utf8).write(to: sentinel)
+                let managed = ManagedStockfish(directory: engines, hash: fixtureHash)
+                if case .blocked = managed.state() {} else { XCTFail("Offered install through a redirected parent") }
+                XCTAssertThrowsError(try managed.install { output in
+                    XCTFail("Staging began outside the installation")
+                    try output.write(contentsOf: Data("fixture".utf8))
+                })
+                XCTAssertEqual(try files.contentsOfDirectory(atPath: outside.path), ["keep"])
+                XCTAssertEqual(try Data(contentsOf: sentinel), Data("keep".utf8))
+            }
+        }
+    }
+
+    func testFirstInstallCreatesMissingDirectoriesAndNeverOverwrites() throws {
+        try withFixture { fixture in
+            let root = fixture.directory.appending(path: "app/Engines")
+            let managed = ManagedStockfish(directory: root, hash: fixtureHash)
+            XCTAssertEqual(managed.state(), .missing)
+            XCTAssertFalse(files.fileExists(atPath: root.path))
+            XCTAssertThrowsError(try managed.install { try $0.write(contentsOf: Data("invalid".utf8)) })
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: root.path), [])
+            try managed.install { output in
+                // Match tar's Process.standardOutput path using known fixture bytes.
+                let writer = Process()
+                writer.executableURL = URL(fileURLWithPath: "/usr/bin/printf")
+                writer.arguments = ["fixture"]
+                writer.standardOutput = output
+                try writer.run()
+                writer.waitUntilExit()
+                XCTAssertEqual(writer.terminationStatus, 0)
+            }
+            XCTAssertEqual(managed.state(), .installed)
+            XCTAssertTrue(files.isExecutableFile(atPath: managed.file.path))
+            XCTAssertThrowsError(try managed.install { try $0.write(contentsOf: Data("fixture".utf8)) })
+            XCTAssertEqual(try Data(contentsOf: managed.file), Data("fixture".utf8))
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: root.path), ["stockfish-19"])
+            try managed.uninstall()
+        }
+    }
+
+    func testPublicationCannotReplaceLateDestination() throws {
+        try withFixture { managed in
+            XCTAssertThrowsError(try managed.install { output in
+                try output.write(contentsOf: Data("fixture".utf8))
+                try Data("keep".utf8).write(to: managed.file)
+            })
+            XCTAssertEqual(try Data(contentsOf: managed.file), Data("keep".utf8))
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: managed.directory.path), ["stockfish-19"])
+        }
+    }
+
+    func testRedirectDuringExtractionCannotPublishOrLeaveStagingFiles() throws {
+        try withFixture { fixture in
+            let root = fixture.directory.appending(path: "app/Engines")
+            let moved = fixture.directory.appending(path: "moved")
+            let outside = fixture.directory.appending(path: "outside")
+            try files.createDirectory(at: outside, withIntermediateDirectories: false)
+            let managed = ManagedStockfish(directory: root, hash: fixtureHash)
+            XCTAssertThrowsError(try managed.install { output in
+                try files.moveItem(at: root, to: moved)
+                try files.createSymbolicLink(at: root, withDestinationURL: outside)
+                try output.write(contentsOf: Data("fixture".utf8))
+            })
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: outside.path), [])
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: moved.path), [])
+        }
+    }
+
     func testUninstallRejectsDirectoryWithoutRemovingContents() throws {
         try withFixture { managed in
             try files.createDirectory(at: managed.file, withIntermediateDirectories: false)
