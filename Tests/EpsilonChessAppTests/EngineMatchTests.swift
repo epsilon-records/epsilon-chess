@@ -708,6 +708,25 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    func testMatchKeepsFinishedGameThatCouldNotBeSaved() async throws {
+        try await withMatch { model in
+            // Another writer changes storage, which pauses saving during game one.
+            UserDefaults.standard.set(Data("{".utf8), forKey: "savedCurrentGame")
+            for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertNil(model.latestEngineMatchReport)
+            XCTAssertTrue(model.archivedGames.isEmpty)
+            XCTAssertFalse(model.isCurrentGameSaved)
+            XCTAssertNotNil(model.engineMatchError)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["f2f3", "e7e5", "g2g4", "d8h4"])
+            XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["Event"], "Epsilon Chess Engine Match")
+            var asked = false
+            XCTAssertFalse(model.permitsReplacement { asked = true; return false })
+            XCTAssertTrue(asked)
+        }
+    }
+
+    @MainActor
     func testLegacyMatchTimeoutIsTerminalWhenReopened() async throws {
         try await withMatch { model in
             var game = GameRecord()
