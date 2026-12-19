@@ -62,7 +62,13 @@ final class GameStorage {
     // Write and verify the independent copy first. A crash before publishing
     // preferences leaves both candidates available for explicit recovery.
     private func publishRecovery(_ data: Data?) throws {
-        guard let recoveryURL, !savesWithoutRecovery else { return }
+        guard let recoveryURL else { return }
+        if savesWithoutRecovery {
+            // Ordinary saves leave the file alone. Rollback must not leave
+            // a recovery candidate that blocks saving on the next launch.
+            if data == nil, try recoveryBytes() != nil { throw CocoaError(.fileWriteUnknown) }
+            return
+        }
         guard try recoveryBytes() == expected[.recovery] else { throw CocoaError(.fileWriteUnknown) }
         if let data {
             try FileManager.default.createDirectory(at: recoveryURL.deletingLastPathComponent(),
@@ -131,6 +137,8 @@ final class GameStorage {
                 return false
             }
             guard isUnchanged() else { return false }
+            // Only rollback removes v2. Verify recovery cleanup before touching v1.
+            if data == nil, let legacy = embeddedLegacy { restoreLegacy(legacy) }
         }
         defaults.set(data, forKey: slot.rawValue)
         expected[slot] = data
@@ -240,8 +248,10 @@ extension GameStorage {
             return "\(name): \(count), latest \(latest.formatted(date: .abbreviated, time: .shortened))."
         }
         func missing(_ games: [ArchivedGame], from others: [ArchivedGame]) -> Int {
-            let known = Dictionary(uniqueKeysWithValues: others.map { ($0.id, $0) })
-            return games.filter { known[$0.id]?.isSameGame(as: $0) != true }.count
+            let known = Dictionary(grouping: others, by: \.originalID)
+            return games.filter { game in
+                known[game.originalID]?.contains(where: { $0.isSameGame(as: game) }) != true
+            }.count
         }
         let stored = isStored(.currentLibrary)
             ? expected[.currentLibrary].flatMap(Self.decodeLibrary)?.games
@@ -306,11 +316,14 @@ struct ArchivedGame: Codable, Equatable, Identifiable, Sendable {
     // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
     var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
 
+    var originalID: String { id.components(separatedBy: Self.variantMarker)[0] }
+
     /// Versions 0.2.0 and 0.2.1 drop `pgnVersion` when they rewrite a library.
     func isSameGame(as other: ArchivedGame) -> Bool {
-        var copy = self
-        if copy.pgnVersion == nil || other.pgnVersion == nil { copy.pgnVersion = other.pgnVersion }
-        return copy == other
+        originalID == other.originalID && playedAt == other.playedAt &&
+            result == other.result && timeControl == other.timeControl && pgn == other.pgn &&
+            isMatch == other.isMatch &&
+            (pgnVersion == nil || other.pgnVersion == nil || pgnVersion == other.pgnVersion)
     }
 }
 
@@ -370,26 +383,25 @@ extension GameStorage {
     /// is kept under a new one.
     static func union(_ first: [ArchivedGame], _ second: [ArchivedGame]) -> [ArchivedGame] {
         var games = first
-        var known = Dictionary(uniqueKeysWithValues: first.indices.map { (first[$0].id, $0) })
+        // A conflict can acquire different UUID suffixes on two Macs. Its
+        // original ID and record contents identify it across both backups.
+        var families = Dictionary(grouping: games.indices) { games[$0].originalID }
+        var ids = Set(games.map(\.id))
         for game in second {
-            guard let index = known[game.id] else {
-                known[game.id] = games.count
-                games.append(game)
-                continue
-            }
-            if games[index].isSameGame(as: game) {
+            let root = game.originalID
+            let family = families[root] ?? []
+            if let index = family.first(where: { games[$0].isSameGame(as: game) }) {
                 games[index].pgnVersion = games[index].pgnVersion ?? game.pgnVersion
                 continue
             }
-            func copy(_ id: String) -> ArchivedGame {
-                ArchivedGame(id: id, playedAt: game.playedAt, result: game.result, timeControl: game.timeControl,
-                             pgn: game.pgn, engineMatch: game.isMatch, pgnVersion: game.pgnVersion)
+            var added = game
+            if ids.contains(game.id) {
+                added = ArchivedGame(id: root + ArchivedGame.variantMarker + UUID().uuidString,
+                                     playedAt: game.playedAt, result: game.result, timeControl: game.timeControl,
+                                     pgn: game.pgn, engineMatch: game.isMatch, pgnVersion: game.pgnVersion)
             }
-            let prefix = game.id + ArchivedGame.variantMarker
-            // Restoring the same backup again must not add another copy.
-            guard !games.contains(where: { $0.id.hasPrefix(prefix) && $0.isSameGame(as: copy($0.id)) }) else { continue }
-            let added = copy(prefix + UUID().uuidString)
-            known[added.id] = games.count
+            families[root, default: []].append(games.count)
+            ids.insert(added.id)
             games.append(added)
         }
         return games
@@ -455,19 +467,21 @@ extension GameStorage {
             throw CocoaError(.fileReadCorruptFile)
         }
         let legacy = store?.legacy ?? data
+        let emptyTarget = !contains(.currentLibrary) && !contains(.library)
         let restored: Data
         if !contains(.currentLibrary), let store, expected[.library] == store.legacy {
             // After rollback, preserve the exact backup if it already covers
             // every visible game. A deletion in v2 may have come back in v1.
             let combined = Self.union(added, games)
             restored = try combined == added ? data : encodeLibrary(combined)
-        } else if contains(.currentLibrary) || contains(.library) {
+        } else if !emptyTarget {
             restored = try encodeLibrary(Self.union(games, added))
         } else {
             restored = try store == nil ? encode(added, legacy: legacy) : data
-            restoreLegacy(legacy)
         }
         guard write(restored, to: .currentLibrary) else { throw CocoaError(.fileWriteUnknown) }
+        // Installing v1 early would turn a failed restore into a merge on retry.
+        if emptyTarget { restoreLegacy(legacy) }
         needsRestart = true
     }
 
@@ -475,7 +489,6 @@ extension GameStorage {
         try checkDestination(url)
         guard canSave(), let current = expected[.currentLibrary],
               try Data(contentsOf: url) == current else { throw CocoaError(.fileReadCorruptFile) }
-        if let legacy = embeddedLegacy { restoreLegacy(legacy) }
         guard write(nil, to: .currentLibrary) else { throw CocoaError(.fileWriteUnknown) }
         needsRestart = true
     }

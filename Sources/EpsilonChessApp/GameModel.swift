@@ -164,8 +164,8 @@ final class GameModel {
     private var matchGameID = UUID().uuidString
     /// `gameID` when a match put its game on the board. Every replacement changes `gameID`.
     private var matchBoardID: Int?
-    /// Also true after the match, so a late save cannot touch the active slot,
-    /// which may hold an unfinished game from before the match.
+    /// Remains true for a finished match game awaiting a late save. Explicit
+    /// Stop Match changes gameID when it returns to local play.
     private var boardHoldsMatchGame: Bool { matchBoardID == gameID }
     private(set) var lessons = SelfPlayLessons.load() {
         didSet {
@@ -588,7 +588,7 @@ final class GameModel {
         } else {
             // Native IDs can append a winner or annotation variant after the kind.
             // Combining libraries can also append a variant to any ID, so drop that first.
-            let original = entry.id.components(separatedBy: ArchivedGame.variantMarker)[0]
+            let original = entry.originalID
             let parts = original.split(separator: "|", omittingEmptySubsequences: false)
             legacyKind = parts.count >= 3 ? String(parts[2]) : parts.last.map(String.init)
         }

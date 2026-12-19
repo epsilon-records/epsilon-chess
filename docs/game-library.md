@@ -26,6 +26,8 @@ itself is refused as an export destination.
 If the recovery file cannot be read or written, the banner shows its location.
 Fix the location and reopen the app, or choose **Save Without Recovery File…** to
 save in preferences only until the app is reopened. The item is left unchanged.
+Rollback requires a verified removal or absence of that file. If rollback fails,
+fix the location and reopen the app before trying again.
 
 ## Restoring a backup
 
@@ -39,7 +41,8 @@ Older versions read and write only the legacy library. If one changes it, the
 next launch of a current version shows the current library, pauses saving and
 offers **Combine Libraries…**. Combining first exports the current library, then
 keeps every game from both. Games that share an ID but differ are both kept. Only
-a PGN version dropped by 0.2.0 or 0.2.1 is ignored.
+a PGN version dropped by 0.2.0 or 0.2.1 and the random suffix assigned to the
+same conflict on different Macs are ignored.
 Games deleted from only one library return. The legacy library is not changed.
 
 A damaged legacy copy pauses saving but does not hide the current library. Export

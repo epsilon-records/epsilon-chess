@@ -45,6 +45,16 @@ final class LibraryMigrationTests: XCTestCase {
         try GameStorage(defaults).restoreLibrary(from: url)
         XCTAssertEqual(GameStorage(defaults).loadLibrary().count, 405)
         let merged = try XCTUnwrap(defaults.data(forKey: "archivedGames.v2"))
+        // Re-encoding a union may change order. Check every field and the
+        // exact embedded legacy copy independently of JSON ordering.
+        struct Backup: Decodable {
+            let legacy: Data
+            let games: [ArchivedGame]
+        }
+        let decoded = try JSONDecoder().decode(Backup.self, from: merged)
+        XCTAssertEqual(decoded.legacy, legacy)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: decoded.games.map { ($0.id, $0) }),
+                       Dictionary(uniqueKeysWithValues: reopened.archivedGames.map { ($0.id, $0) }))
         defaults.set(Data("[]".utf8), forKey: "archivedGames.v1")
         let conflict = GameModel(competitive: false, defaults: defaults)
         XCTAssertTrue(conflict.storage.legacyChanged)

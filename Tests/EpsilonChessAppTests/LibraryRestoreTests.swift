@@ -205,6 +205,12 @@ final class LibraryRestoreTests: XCTestCase {
         XCTAssertTrue(storage.write(next, to: .currentLibrary))
         XCTAssertEqual(try Data(contentsOf: file), v2)
         XCTAssertEqual(storage.warning?.canContinueWithoutRecovery, false)
+        try storage.export(.currentLibrary, to: backup)
+        XCTAssertThrowsError(try storage.rollbackLibrary(afterExportTo: backup))
+        XCTAssertEqual(try Data(contentsOf: backup), next)
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), next)
+        XCTAssertEqual(try Data(contentsOf: file), v2)
+        XCTAssertTrue(storage.canSave())
         // Once readable again, the older file is offered, never dropped.
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path)
         let (reopened, kept) = open(defaults)
@@ -240,6 +246,51 @@ final class LibraryRestoreTests: XCTestCase {
         for game in versioned { XCTAssertTrue(all.contains(game)) }
         // The known version wins in either order.
         XCTAssertEqual(GameStorage.union(plain, versioned), versioned)
+    }
+
+    @MainActor
+    func testConflictsFromTwoMacsShareIdentityOnlyWhenContentsMatch() async {
+        let local = game("b")
+        let changed = game("b", pgn: "1. d4 *")
+        let first = GameStorage.union([local], [changed])
+        let second = GameStorage.union([local], [changed])
+        XCTAssertNotEqual(first.last?.id, second.last?.id)
+        XCTAssertEqual(GameStorage.union(first, second), first)
+        let different = GameStorage.union([local], [game("b", pgn: "1. c4 *")])
+        XCTAssertEqual(GameStorage.union(first, different).count, 3)
+        XCTAssertEqual(GameStorage.union(first, [game("other", pgn: changed.pgn)]).count, 3)
+    }
+
+    @MainActor
+    func testRetryAfterFailedRestoreToEmptyMacDoesNotResurrectDeletedGame() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        _ = try migrate(defaults)
+        let (source, games) = open(defaults)
+        XCTAssertTrue(source.write(try source.encodeLibrary(games.filter { $0.id != "a" }), to: .currentLibrary))
+        try source.export(.currentLibrary, to: backup)
+        wipe(defaults)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support.path)
+        XCTAssertThrowsError(try open(defaults).storage.restoreLibrary(from: backup))
+        XCTAssertNil(defaults.object(forKey: "archivedGames.v1"))
+        XCTAssertNil(defaults.object(forKey: "archivedGames.v2"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path)
+        try open(defaults).storage.restoreLibrary(from: backup)
+        XCTAssertEqual(open(defaults).games.map(\.id).sorted(), ["b", "c"])
+        XCTAssertNotNil(defaults.data(forKey: "archivedGames.v1"))
+    }
+
+    @MainActor
+    func testRollbackDoesNotInstallMissingLegacyBeforeRecoveryCleanup() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let (_, v2) = try migrate(defaults)
+        defaults.removeObject(forKey: "archivedGames.v1")
+        let (storage, _) = open(defaults)
+        try storage.export(.currentLibrary, to: backup)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support.path)
+        XCTAssertThrowsError(try storage.rollbackLibrary(afterExportTo: backup))
+        XCTAssertNil(defaults.object(forKey: "archivedGames.v1"))
+        XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), v2)
+        XCTAssertEqual(try Data(contentsOf: file), v2)
     }
 
     @MainActor
