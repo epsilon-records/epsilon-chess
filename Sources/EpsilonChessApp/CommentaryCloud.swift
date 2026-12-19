@@ -98,7 +98,9 @@ struct CommentaryCloud {
         speech.setValue(eleven, forHTTPHeaderField: "xi-api-key")
         speech.setValue("application/json", forHTTPHeaderField: "Content-Type")
         speech.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
-        speech.httpBody = try JSONSerialization.data(withJSONObject: ["text": line, "model_id": "eleven_multilingual_v2"])
+        speech.httpBody = try JSONSerialization.data(withJSONObject: ["text": line, "model_id": "eleven_multilingual_v2",
+            "voice_settings": ["stability": script.priority >= 3 ? 0.35 : 0.55,
+                               "style": script.priority >= 3 ? 0.55 : 0.2, "similarity_boost": 0.7]])
         try Task.checkCancellation()
         return (line, try await send(speech))
     }

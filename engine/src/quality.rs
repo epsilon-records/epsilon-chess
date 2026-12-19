@@ -34,11 +34,13 @@ fn classify(best: i32, played: i32, depth: u32) -> Option<(&'static str, i32)> {
     Some((label, loss))
 }
 
-// Narrow sacrifice proof: every legal reply captures the offered queen,
+// Narrow sacrifice proof: every legal reply captures the offered piece,
 // and each resulting position has a legal checkmate in one.
-fn queen_sacrifice(board: &Board, played: crate::Move) -> bool {
-    use crate::types::{NO_PIECE, QUEEN};
-    if board.mailbox[played.from()] as usize % 6 != QUEEN || board.captured(played) != NO_PIECE {
+fn forced_sacrifice(board: &Board, played: crate::Move) -> bool {
+    use crate::types::{BISHOP, KNIGHT, NO_PIECE, QUEEN, ROOK};
+    if !matches!(board.mailbox[played.from()] as usize % 6, KNIGHT | BISHOP | ROOK | QUEEN)
+        || board.captured(played) != NO_PIECE
+    {
         return false;
     }
     let mut child = board.clone();
@@ -64,10 +66,24 @@ fn only_save(score: i32, best_alternative: i32) -> bool {
     score >= 0 && best_alternative < 0 && mate_in(best_alternative).is_some()
 }
 
-pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<(&'static str, Option<i32>)> {
+// Commentary evidence from the very same root scores as the badge.
+// Keep estimated swings separate from a search-proven missed mate.
+fn swing(best: i32, played: i32) -> &'static str {
+    if mate_in(best).is_some() && best > 0 && played <= 0 {
+        "missedMate"
+    } else if (best >= 120 && played <= 0) || (best >= 0 && played <= -120) {
+        "swing"
+    } else {
+        ""
+    }
+}
+
+type Assessment = (&'static str, Option<i32>, &'static str);
+
+pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<Assessment> {
     let played = board.parse_uci(uci)?;
     if crate::book::contains(board, uci) {
-        return Some(("Book", None));
+        return Some(("Book", None, ""));
     }
     let moves = board.legal_moves();
     if moves.len() < 2 {
@@ -82,15 +98,20 @@ pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<(&'static str, Opti
         .filter(|&m| m != played)
         .map(|m| search.score_of(board, m, DEPTH).0)
         .max()?;
-    if score >= alternative && mate_in(score) == Some(2) && queen_sacrifice(board, played) {
-        return Some(("Brilliant", Some(0)));
+    if score >= alternative && mate_in(score) == Some(2) && forced_sacrifice(board, played) {
+        let label = if board.mailbox[played.from()] as usize % 6 == crate::types::QUEEN {
+            "Brilliant"
+        } else {
+            "Best"
+        };
+        return Some((label, Some(0), "sacrifice"));
     }
     // Only move avoiding a proven forced mate while holding at least equality.
     if only_save(score, alternative) {
-        return Some(("Great", Some(0)));
+        return Some(("Great", Some(0), ""));
     }
     let (label, loss) = classify(score.max(alternative), score, DEPTH)?;
-    Some((label, Some(loss)))
+    Some((label, Some(loss), swing(score.max(alternative), score)))
 }
 
 #[cfg(test)]
@@ -142,15 +163,27 @@ mod tests {
     #[test]
     fn smothered_mate() {
         let mut b = Board::from_position_command("fen 5r1k/6pp/7N/3Q4/8/8/8/K7 w - - 0 1").unwrap();
-        assert_eq!(assess(&mut b, "d5g8"), Some(("Brilliant", Some(0))));
+        assert_eq!(assess(&mut b, "d5g8"), Some(("Brilliant", Some(0), "sacrifice")));
+    }
+
+    #[test]
+    fn commentary_evidence() {
+        assert_eq!(swing(130, 20), "");
+        assert_eq!(swing(120, 0), "swing");
+        assert_eq!(swing(0, -120), "swing");
+        assert_eq!(swing(crate::search::MATE - 1, 0), "missedMate");
+        let mut b = Board::from_position_command("fen 4Nr1k/6Rp/7N/8/8/8/8/K7 w - - 0 1").unwrap();
+        assert_eq!(assess(&mut b, "g7g8"), Some(("Best", Some(0), "sacrifice")));
+        let quiet = b.parse_uci("g7g6").unwrap();
+        assert!(!forced_sacrifice(&b, quiet));
     }
 
     #[test]
     fn black_mate_and_book() {
         let mut start = Board::from_position_command("startpos").unwrap();
         assert_eq!(assess(&mut start, "e2e5"), None);
-        assert_eq!(assess(&mut start, "e2e4"), Some(("Book", None)));
+        assert_eq!(assess(&mut start, "e2e4"), Some(("Book", None, "")));
         let mut b = Board::from_position_command("fen 7k/8/8/8/8/5q2/6r1/7K b - - 0 1").unwrap();
-        assert_eq!(assess(&mut b, "f3f1"), Some(("Best", Some(0))));
+        assert_eq!(assess(&mut b, "f3f1"), Some(("Best", Some(0), "")));
     }
 }
