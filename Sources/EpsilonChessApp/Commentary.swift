@@ -43,12 +43,15 @@ final class Commentary {
     @ObservationIgnored private(set) var pending: Task<Void, Never>?
     @ObservationIgnored private var voice: CommentaryVoice?
     private let defaults: UserDefaults
+    private let play: (CommentaryVoice, Data) throws -> Void
     private let speak: (CommentaryVoice, CommentaryScript) -> Void
 
     init(defaults: UserDefaults = .standard,
+         play: @escaping (CommentaryVoice, Data) throws -> Void = { try $0.play($1) },
          speak: @escaping (CommentaryVoice, CommentaryScript) -> Void = { $0.speak($1) }) {
         self.defaults = defaults
         self.speak = speak
+        self.play = play
     }
 
     var modeLabel: String {
@@ -76,17 +79,27 @@ final class Commentary {
     }
 
     func start(_ service: CommentaryCloud? = nil, speak: Bool = true) {
-        // Changing modes affects future lines. Let an active line finish.
+        generation = UUID()
+        // A mode change revokes the old provider before any waiting line starts.
+        // Leave the displayed caption and an already playing line alone.
         stopped = false
         localVoice = service == nil && speak
         cloud = service
         enabled = true
         status = modeLabel
+        cancelPreparation()
+    }
+
+    private func cancelPreparation() {
+        guard let pending, let current else { return }
+        pending.cancel()
+        finish(current.id)
     }
 
     func review() {
         generation = UUID()
         waiting = nil
+        cancelPreparation()
         caption = ""
     }
 
@@ -121,7 +134,10 @@ final class Commentary {
     func advance(to ply: Int) {
         latest = ply
         if let waiting, ply - waiting.ply > 2 { self.waiting = nil }
-        if current == nil && ply - last > 2 { caption = "" }
+        if ply - last > 2 {
+            cancelPreparation()
+            if current == nil && ply - last > 2 { caption = "" }
+        }
     }
 
     func call(before: Position, move: Move, speaker: MoveSpeaker, quality: MoveQuality?, ply: Int) {
@@ -135,6 +151,8 @@ final class Commentary {
         if current != nil {
             if let waiting, (waiting.script.priority, waiting.ply) >= (script.priority, ply) { return }
             waiting = Line(ply: ply, script: script)
+            // A mate can supersede an unspoken request, never playing audio.
+            if script.priority == 5 { cancelPreparation() }
         } else {
             deliver(Line(ply: ply, script: script))
         }
@@ -170,20 +188,18 @@ final class Commentary {
         status = "Preparing voice…"
         pending = Task { [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(350))
-                guard let latest = self?.latest, latest - line.ply <= 2, self?.generation == session else {
-                    self?.finish(line.id)
-                    return
-                }
+                if line.script.priority < 5 { try await Task.sleep(for: .milliseconds(350)) }
+                try Task.checkCancellation()
                 let (text, audio) = try await cloud.render(line.script)
                 try Task.checkCancellation()
-                guard let self else { return }
+                guard let self, self.current?.id == line.id, self.generation == session else { return }
+                try self.play(voice, audio)
+                self.pending = nil
                 self.status = self.modeLabel
-                guard self.latest - line.ply <= 2, self.generation == session else { self.finish(line.id); return }
-                try voice.play(audio)
                 self.caption = text
             } catch {
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, self.current?.id == line.id,
+                      self.generation == session else { return }
                 self.cloud = nil
                 self.status = "Voice unavailable · local captions only"
                 self.finish(line.id)

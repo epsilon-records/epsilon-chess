@@ -51,6 +51,27 @@ final class CommentaryTests: XCTestCase {
         }
     }
 
+    func testNonMateSacrificeTradeAndDeclinableOffer() async throws {
+        for (fen, uci, expected) in [
+            ("1kb5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1", "c1c8", "sacrifice"),
+            ("1kr5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1", "c1c8", ""),
+            ("1kb4R/5q2/2K5/8/4N3/8/8/8 w - - 0 1", "h8c8", "offer")
+        ] {
+            let position = try XCTUnwrap(Position(fen: fen))
+            let move = try XCTUnwrap(position.legalMoves().first { $0.uci == uci })
+            let quality = await MoveQualityAnalyzer.shared.evaluate(position, move: move)
+            XCTAssertEqual(quality?.moment, expected)
+            let script = CommentaryScript(before: position, move: move, speaker: .human, quality: quality)
+            if expected.isEmpty {
+                XCTAssertNil(script)
+            } else {
+                let lines = try XCTUnwrap(script?.choices)
+                XCTAssertTrue(lines.allSatisfy { $0.contains("rook") })
+                XCTAssertEqual(lines.allSatisfy { $0.contains("offer") }, expected == "offer")
+            }
+        }
+    }
+
     func testRookProofAndMate() async throws {
         let before = try XCTUnwrap(Position(fen: "4Nr1k/6Rp/7N/8/8/8/8/K7 w - - 0 1"))
         for uci in ["g7g8", "g7g6"] {
@@ -69,7 +90,7 @@ final class CommentaryTests: XCTestCase {
     @MainActor
     func testRapidGameKeepsCaptionThenPlaysHighestPriority() throws {
         var voices: [CommentaryVoice] = []
-        let commentary = Commentary { voice, _ in voices.append(voice) }
+        let commentary = Commentary(speak: { voice, _ in voices.append(voice) })
         commentary.start()
         let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
         for ply in 1...4 {
@@ -92,7 +113,7 @@ final class CommentaryTests: XCTestCase {
     @MainActor
     func testStaleRewindStopAndLateCompletion() throws {
         var voices: [CommentaryVoice] = []
-        let commentary = Commentary { voice, _ in voices.append(voice) }
+        let commentary = Commentary(speak: { voice, _ in voices.append(voice) })
         commentary.start()
         func offer(_ ply: Int) {
             commentary.advance(to: ply)

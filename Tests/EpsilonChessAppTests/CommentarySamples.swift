@@ -4,6 +4,17 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class CommentarySamples: XCTestCase {
+    func testPacingScalesWithMomentAndLeavesBreathingRoom() {
+        let quiet = CommentaryVoice.utterance("An interesting pin.", priority: 1)
+        let mate = CommentaryVoice.utterance("Checkmate!", priority: 5)
+        XCTAssertLessThan(quiet.rate, mate.rate)
+        XCTAssertLessThan(quiet.pitchMultiplier, mate.pitchMultiplier)
+        XCTAssertLessThan(quiet.volume, mate.volume)
+        XCTAssertLessThan(quiet.preUtteranceDelay, mate.preUtteranceDelay)
+        XCTAssertLessThan(quiet.postUtteranceDelay, mate.postUtteranceDelay)
+        XCTAssertGreaterThan(quiet.postUtteranceDelay, 0)
+    }
+
     // The existing window-capture artifact includes everything in game-window.
     func testRenderOfflineSamples() throws {
         let environment = ProcessInfo.processInfo.environment

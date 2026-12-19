@@ -33,6 +33,11 @@ struct CommentaryScript {
             let name = piece.kind.name
             lines = ["Wait… \(side) sacrifices the \(name)!", "A \(name) sacrifice on \(square)! Incredible!",
                      "Brilliant! \(side) gives up the \(name)!"]
+        } else if quality?.moment == "offer" {
+            priority = 4
+            let name = piece.kind.name
+            lines = ["What a risk! \(side) offers the \(name)!", "A \(name) offer on \(square)!",
+                     "\(action)… that’s a sacrifice offer!"]
         } else if quality?.moment == "missedMate" {
             priority = 4
             lines = ["Oh! \(side) missed a forced mate!", "\(action)… the win slips away!",

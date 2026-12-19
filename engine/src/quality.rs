@@ -62,6 +62,31 @@ fn forced_sacrifice(board: &Board, played: crate::Move) -> bool {
         })
 }
 
+// The best line must actually give up material on the destination square.
+// SEE rules out swaps and immediate recaptures. The legal reply check
+// distinguishes a forced sacrifice from an offer the opponent can decline.
+fn compensated_offer(board: &Board, played: crate::Move, pv: &[crate::Move]) -> Option<&'static str> {
+    use crate::types::{BISHOP, KNIGHT, QUEEN, ROOK};
+    let reply = *pv.get(1)?;
+    if reply.to() != played.to()
+        || !matches!(board.mailbox[played.from()] as usize % 6, KNIGHT | BISHOP | ROOK | QUEEN)
+        || board.see_ge(played, -149)
+    {
+        return None;
+    }
+    let mut child = board.clone();
+    child.make(played);
+    let replies = child.legal_moves();
+    if !replies.contains(&reply) {
+        return None;
+    }
+    if replies.iter().all(|m| m.to() == played.to()) {
+        Some("sacrifice")
+    } else {
+        Some("offer")
+    }
+}
+
 fn only_save(score: i32, best_alternative: i32) -> bool {
     score >= 0 && best_alternative < 0 && mate_in(best_alternative).is_some()
 }
@@ -92,7 +117,7 @@ pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<Assessment> {
     // Full-window root scores already face the mover, including Black. No
     // clock, node cutoff, style bias or comparison with a different depth.
     let mut search = Searcher::new(&Limits::depth(DEPTH));
-    let score = search.score_of(board, played, DEPTH).0;
+    let (score, pv) = search.score_of(board, played, DEPTH);
     let alternative = moves
         .into_iter()
         .filter(|&m| m != played)
@@ -105,6 +130,13 @@ pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<Assessment> {
             "Best"
         };
         return Some((label, Some(0), "sacrifice"));
+    }
+    // A speculative hang or a losing move is never a sacrifice call.
+    if score >= 0 && score >= alternative {
+        if let Some(moment) = compensated_offer(board, played, &pv) {
+            let label = if only_save(score, alternative) { "Great" } else { "Best" };
+            return Some((label, Some(0), moment));
+        }
     }
     // Only move avoiding a proven forced mate while holding at least equality.
     if only_save(score, alternative) {
@@ -176,6 +208,26 @@ mod tests {
         assert_eq!(assess(&mut b, "g7g8"), Some(("Best", Some(0), "sacrifice")));
         let quiet = b.parse_uci("g7g6").unwrap();
         assert!(!forced_sacrifice(&b, quiet));
+    }
+
+    #[test]
+    fn rook_deflection_for_fork() {
+        // Rxc8+ Kxc8 forces the king onto a fork square. The payoff is
+        // Nd6+ winning the queen. Trading rooks instead is routine.
+        for (piece, expected) in [("b", "sacrifice"), ("r", "")] {
+            let fen = format!("fen 1k{piece}5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1");
+            let mut board = Board::from_position_command(&fen).unwrap();
+            let played = board.parse_uci("c1c8").unwrap();
+            let (score, _) = Searcher::new(&Limits::depth(DEPTH)).score_of(&mut board, played, DEPTH);
+            assert_eq!(mate_in(score), None);
+            let result = assess(&mut board, "c1c8").unwrap();
+            assert_eq!(result.2, expected, "{result:?} {score}");
+        }
+        let mut optional = Board::from_position_command("fen 1kb4R/5q2/2K5/8/4N3/8/8/8 w - - 0 1").unwrap();
+        let offer = assess(&mut optional, "h8c8").unwrap();
+        assert_eq!(offer.2, "offer", "{offer:?}");
+        let mut hang = Board::from_position_command("fen 1kb5/8/1K6/8/8/8/8/2R5 w - - 0 1").unwrap();
+        assert_ne!(assess(&mut hang, "c1c8").unwrap().2, "sacrifice");
     }
 
     #[test]
