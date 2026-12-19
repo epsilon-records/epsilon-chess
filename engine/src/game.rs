@@ -360,3 +360,47 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod mate_possibility_tests {
+    use super::*;
+
+    #[test]
+    fn only_reply_removes_the_last_mating_piece() {
+        for (fen, capture) in [
+            ("kR6/8/1K6/8/8/8/8/8 b - - 0 1", "a8b8"),
+            ("8/8/8/8/8/1k6/8/Kr6 w - - 0 1", "a1b1"),
+        ] {
+            let mut game = Game::new(fen).unwrap();
+            let side = game.current().side;
+            let mut witness = game.clone();
+            assert_eq!(witness.current().clone().legal_moves().len(), 1);
+            assert!(witness.play_uci(capture));
+            assert_eq!(witness.result(), Some(GameResult::InsufficientMaterial));
+            game.flag_fell(side);
+            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            game.undo();
+            game.resign(side);
+            assert_eq!(game.result(), Some(GameResult::ResignationWithInsufficientMaterial));
+        }
+        // Move White's king away and Ka7 keeps the rook on the board.
+        let escape = Board::from_fen("kR6/8/3K4/8/8/8/8/8 b - - 0 1").unwrap();
+        assert!(escape.has_mating_material(WHITE));
+    }
+
+    #[test]
+    fn sealed_pawn_wall_and_open_file_control() {
+        for turn in ["w", "b"] {
+            let mut game = Game::new(&format!("4k3/8/8/p1p1p1p1/P1P1P1P1/8/8/4K3 {turn} - - 0 1")).unwrap();
+            let side = game.current().side;
+            assert!(game.current().clone().has_legal_move());
+            game.flag_fell(side);
+            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            game.undo();
+            game.resign(side);
+            assert_eq!(game.result(), Some(GameResult::ResignationWithInsufficientMaterial));
+            let open = Board::from_fen(&format!("4k3/8/8/p1p1p3/P1P1P3/8/8/4K3 {turn} - - 0 1")).unwrap();
+            assert!(open.has_mating_material(side));
+        }
+    }
+}
