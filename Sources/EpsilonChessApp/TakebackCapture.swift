@@ -40,7 +40,8 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
             menu.update()
             guard let edit = menu.item(withTitle: "Edit")?.submenu else { return false }
             edit.update()
-            return edit.item(withTitle: title)?.isEnabled == true
+            guard let item = edit.item(withTitle: title) else { return false }
+            return item.isEnabled && item.target is MoveMenuTarget
         }
         guard enabled, let window = NSApp.keyWindow, let menu = NSApp.mainMenu else {
             let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu
@@ -49,14 +50,21 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
                        "canUndo=\(model.canUndo), canRedo=\(model.canRedo)")
         }
         let start = ContinuousClock.now
-        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+        let key = redo ? "Z" : "z"
+        @MainActor func keyEvent(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.keyEvent(with: type, location: .zero,
                   modifierFlags: redo ? [.command, .shift] : [.command],
                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                  context: nil, characters: redo ? "Z" : "z",
-                  charactersIgnoringModifiers: redo ? "Z" : "z", isARepeat: false, keyCode: 6),
-              menu.performKeyEquivalent(with: event) else {
-            fatalError("The Edit menu did not handle \(redo ? "Redo" : "Undo")")
+                  context: nil, characters: key, charactersIgnoringModifiers: key,
+                  isARepeat: false, keyCode: 6)
         }
+        guard let event = keyEvent(.keyDown), let release = keyEvent(.keyUp),
+              menu.performKeyEquivalent(with: event) else {
+            let item = menu.item(withTitle: "Edit")?.submenu?.item(withTitle: title)
+            fatalError("Edit did not handle \(title), key=\(item?.keyEquivalent ?? "-"), " +
+                       "flags=\(item?.keyEquivalentModifierMask.rawValue ?? 0), enabled=\(item?.isEnabled == true)")
+        }
+        window.sendEvent(release)
         let expected = redo ? after : before
         let restored = try await waitForTakebackState {
             model.position.fen == expected && model.isHumanTurn &&
@@ -69,8 +77,11 @@ func verifyTakebackShortcuts(_ model: GameModel) async throws {
         // The capture runner terminates the app after the screenshot. Write
         // synchronously so both shortcut results survive in the CI log.
         let shortcut = redo ? "Shift-Cmd-Z" : "Cmd-Z"
-        let message = "\(shortcut) restored Black’s turn at \(model.record.moves.count) plies in \(start.duration(to: .now))\n"
+        let message = "\(shortcut) restored Black’s turn at ply \(model.record.moves.count) in \(start.duration(to: .now))\n"
         FileHandle.standardError.write(Data(message.utf8))
+        // Finish the first menu highlight before pressing the same physical
+        // key with different modifiers. Neither action is retried.
+        if !redo { try await Task.sleep(for: .milliseconds(350)) }
     }
 }
 #endif

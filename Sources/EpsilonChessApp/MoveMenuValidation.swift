@@ -59,6 +59,12 @@ final class MoveMenuTarget: NSView, NSMenuItemValidation {
             guard let item = menu.item(withTitle: command.title(editingText: false)),
                   item.keyEquivalent.lowercased() == "z" else { continue }
             let action = command == .undo ? #selector(undoMove(_:)) : #selector(redoMove(_:))
+            // Register Shift explicitly on the native item. The menu outline
+            // also prints uppercase Z as Shift-Z, masking a different binding.
+            if command == .redo && item.target !== self && item.keyEquivalent == "Z" {
+                item.keyEquivalent = "z"
+                item.keyEquivalentModifierMask = [.command, .shift]
+            }
             if item.target !== self { item.target = self }
             if item.action != action { item.action = action }
             // SwiftUI menus may have automatic item validation turned off.

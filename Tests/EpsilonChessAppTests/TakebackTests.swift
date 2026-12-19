@@ -295,7 +295,13 @@ final class TakebackTests: XCTestCase {
             edit.autoenablesItems = true
             edit.update()
             XCTAssertTrue(!undo.isEnabled && redo.isEnabled)
-            edit.performActionForItem(at: 1)
+            XCTAssertEqual(redo.keyEquivalent, "z")
+            XCTAssertEqual(redo.keyEquivalentModifierMask, [.command, .shift])
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "Z",
+                charactersIgnoringModifiers: "Z", isARepeat: false, keyCode: 6))
+            XCTAssertTrue(edit.performKeyEquivalent(with: event))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3"])
             target.model = nil
             edit.update()
