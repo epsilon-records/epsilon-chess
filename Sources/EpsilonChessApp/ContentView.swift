@@ -68,7 +68,8 @@ struct ContentView: View {
             return icon
         }
         #endif
-        return NSApp.applicationIconImage
+        // Release tests can render the toolbar before NSApplication exists.
+        return NSApp?.applicationIconImage ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
     }()
 
     @State private var dialogs = GameDialogs()
@@ -226,7 +227,12 @@ struct ContentView: View {
                     .accessibilityLabel("Epsilon Chess")
             }
             ToolbarItem(placement: .principal) {
-                GameClocks(model: model)
+                if model.timeControl != nil {
+                    GameClocks(model: model)
+                } else {
+                    // Without a principal item AppKit packs actions beside the logo.
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                }
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {

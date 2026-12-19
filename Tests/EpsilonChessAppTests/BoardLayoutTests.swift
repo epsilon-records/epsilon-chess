@@ -121,7 +121,9 @@ final class BoardLayoutTests: XCTestCase {
         let model = GameModel(competitive: true, record: try PGNImporter.importGame("1. e4 e5 *").game)
         for size in [CGSize(width: 880, height: 620), CGSize(width: 1440, height: 900)] {
             @MainActor func sample(_ view: some View, _ name: String) throws {
-                let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+                let content = view.frame(width: size.width, height: size.height)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                let renderer = ImageRenderer(content: content)
                 renderer.scale = 1
                 let image = try XCTUnwrap(renderer.cgImage)
                 XCTAssertEqual(image.width, Int(size.width))
