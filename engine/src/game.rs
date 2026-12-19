@@ -314,8 +314,8 @@ mod tests {
         for (fen, line) in [
             ("k1n5/2K5/8/3N4/8/8/8/8 b - - 0 1", ["c8a7", "d5b6"]),
             ("8/8/8/8/3n4/8/2k5/K1N5 w - - 0 1", ["c1a2", "d4b3"]),
-            ("k1n5/2K5/8/8/2B5/8/8/8 b - - 0 1", ["c8a7", "c4d5"]),
-            ("8/8/8/2b5/8/8/2k5/K1N5 w - - 0 1", ["c1a2", "c5d4"]),
+            ("k1n5/2K5/B7/8/8/8/8/8 b - - 0 1", ["c8a7", "a6b7"]),
+            ("8/8/8/8/8/b7/2k5/K1N5 w - - 0 1", ["c1a2", "a3b2"]),
         ] {
             let mut game = Game::new(fen).unwrap();
             let loser = game.current().side;
