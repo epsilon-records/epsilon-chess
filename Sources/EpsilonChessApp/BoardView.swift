@@ -90,31 +90,38 @@ struct BoardView: View {
             HStack(spacing: 6) {
                 if showsAnnotationControls { annotationControls }
                 Spacer(minLength: 0)
-                if let ply = model.reviewPly {
-                    Label("Historical position · \(ply)/\(model.record.moves.count)", systemImage: "clock.arrow.circlepath")
+                // Status changes must never consume any of the board's square.
+                if model.position.isCheckmate {
+                    Text("CHECKMATE")
                         .font(.caption.bold())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(.white)
                         .padding(5)
-                        .background(Color.orange.opacity(0.2), in: Capsule())
-                        .accessibilityLabel("Historical position, ply \(ply) of \(model.record.moves.count)")
+                        .background(Color.red, in: Capsule())
+                        .accessibilityLabel("Checkmate")
+                }
+                if boardFocused && settings.boardPerspective != .flat {
+                    Label(Sq.name(keyboardSquare), systemImage: "keyboard")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityLabel("Keyboard square: \(Sq.name(keyboardSquare))")
+                }
+                if let ply = model.reviewPly {
+                    let progress = "\(ply)/\(model.record.moves.count)"
+                    ViewThatFits(in: .horizontal) {
+                        Label("Historical position · \(progress)", systemImage: "clock.arrow.circlepath")
+                            .fixedSize()
+                        Text(progress)
+                    }
+                    .font(.caption.bold())
+                    .minimumScaleFactor(0.7)
+                    .padding(5)
+                    .background(Color.orange.opacity(0.2), in: Capsule())
+                    .accessibilityLabel("Historical position, ply \(ply) of \(model.record.moves.count)")
                 }
             }
+            .lineLimit(1)
             .frame(height: Self.toolbarHeight)
             .frame(width: boardWidth, alignment: .leading)
 
-            if model.position.isCheckmate {
-                Text("CHECKMATE")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .padding(5)
-                    .background(Color.red, in: Capsule())
-                    .accessibilityLabel("Checkmate")
-            }
-            if boardFocused && settings.boardPerspective != .flat {
-                Text("Keyboard square: \(Sq.name(keyboardSquare))")
-                    .font(.caption.weight(.semibold))
-            }
             interactiveBoard
         }
     }
