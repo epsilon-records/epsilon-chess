@@ -24,6 +24,22 @@ The runner uses the position's UCI history and requests positive movetime in sec
   aggregator converts to White. Mate stays textual. Spread measures disagreement
   in reported scores, with no calibration across engines.
 
-EPSILON-313 remains open for WDL, stability across searches and product integration.
+Open **Game → Compare Engines…** while idle outside a competitive game or live
+timed game. The bundled Epsilon helper is offered when available. Choose two
+distinct trusted local executables and click **Compare**. Each gets the displayed
+position with its history, two fresh one-second searches and a five-second
+deadline per round. Closing the sheet cancels further rounds. Results are
+temporary and do not enter the game or influence move selection.
+
+The view shows agreement per round and the absolute pawn score spread when
+both scores are numeric. Stability counts engines repeating the same legal
+best move in both rounds, excluding engines missing either vote. This small
+sample is descriptive and does not measure playing strength.
+
+Engines advertising the UCI_ShowWDL check option receive a request to enable it.
+Only a matching primary line with an exact score and three nonnegative values
+summing to 1,000 supplies W/D/L. White wins appear first even when Black moves.
+No estimate is synthesized for missing values. Epsilon’s WDL is heuristic.
+Different engines can use different models and calibration.
 Run `swift test --filter UCIConsensusTests` on macOS with the engine framework built.
 The tests use temporary shell executables and require no installed chess engine.
