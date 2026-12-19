@@ -297,3 +297,59 @@ impl Board {
         Some(board)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooperative_mates_count_for_flags_and_resignations() {
+        for (fen, line) in [
+            ("k1n5/2K5/8/3N4/8/8/8/8 b - - 0 1", ["c8a7", "d5b6"]),
+            ("8/8/8/8/3n4/8/2k5/K1N5 w - - 0 1", ["c1a2", "d4b3"]),
+            ("k1n5/2K5/8/8/2B5/8/8/8 b - - 0 1", ["c8a7", "c4d5"]),
+            ("8/8/8/2b5/8/8/2k5/K1N5 w - - 0 1", ["c1a2", "c5d4"]),
+        ] {
+            let mut game = Game::new(fen).unwrap();
+            let loser = game.current().side;
+            let winner = 1 - loser;
+            let mut witness = game.clone();
+            for mv in line {
+                assert!(witness.play_uci(mv), "{fen} {mv}");
+            }
+            assert_eq!(witness.result(), Some(GameResult::Checkmate { winner }));
+            game.flag_fell(loser);
+            assert_eq!(game.result(), Some(GameResult::TimeForfeit { winner }));
+            game.undo();
+            game.resign(loser);
+            assert_eq!(game.result(), Some(GameResult::Resignation { winner }));
+        }
+    }
+
+    #[test]
+    fn resignation_cannot_award_a_bare_king_a_win() {
+        for fen in ["k7/8/8/8/8/8/8/4K2R w - - 0 1", "4k2r/8/8/8/8/8/8/K7 b - - 0 1"] {
+            let mut game = Game::new(fen).unwrap();
+            let side = game.current().side;
+            game.resign(side);
+            assert_eq!(game.result().unwrap().winner(), None);
+            game.undo();
+            game.flag_fell(side);
+            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            game.undo();
+            game.resign(1 - side);
+            assert_eq!(game.result(), Some(GameResult::Resignation { winner: side }));
+        }
+    }
+
+    #[test]
+    fn minor_piece_needs_a_compatible_blocker() {
+        for (rank, possible) in [
+            ("4K2N", false), ("Q3K2N", true), ("q3K2N", false), ("r3K2N", true),
+            ("4K2B", false), ("r3K2B", false), ("1b2K2B", false), ("b3K2B", true),
+        ] {
+            let board = Board::from_fen(&format!("4k3/8/8/8/8/8/8/{rank} w - - 0 1")).unwrap();
+            assert_eq!(board.has_mating_material(WHITE), possible, "{rank}");
+        }
+    }
+}
