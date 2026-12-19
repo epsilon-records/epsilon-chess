@@ -1498,6 +1498,13 @@ final class GameModel {
         engineCancellation = nil
 
         if engineMatchProgress < configuration.games {
+            // The next game would replace this one, so keep it on the board.
+            guard isCurrentGameSaved else {
+                isEngineMatchRunning = false
+                activeEngineMatchSettings = nil
+                engineMatchError = "Match stopped because the finished game could not be saved. Save it as PGN to keep it."
+                return
+            }
             beginNextEngineMatchGame()
             return
         }
