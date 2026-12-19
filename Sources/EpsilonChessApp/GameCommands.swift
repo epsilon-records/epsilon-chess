@@ -3,7 +3,22 @@ import AppKit
 import SwiftUI
 import ChessCore
 
-enum GameAction {
+enum NewGameChoice: CaseIterable {
+    case white, black, local
+
+    @MainActor
+    func start(on model: GameModel, confirm: () -> Bool) {
+        guard model.permitsReplacement(confirm: confirm) else { return }
+        switch self {
+        case .white: model.newGame(as: .white)
+        case .black: model.newGame(as: .black)
+        case .local: model.newLocalGame()
+        }
+    }
+}
+
+enum GameAction: Equatable {
+    case newGame(NewGameChoice)
     case match, tournament, gallery, library, importPGN, loadFEN
     case pastePGN, practice, consensus
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
@@ -77,14 +92,28 @@ enum HistoryStep: CaseIterable {
 
     @MainActor
     func perform(on model: GameModel) {
-        // Menu shortcuts run before text editing. Give the arrows back to a focused field.
-        if NSApp?.currentEvent?.type == .keyDown,
-           let text = NSApp.keyWindow?.firstResponder as? NSTextView {
-            if self == .previous { text.moveToLeftEndOfLine(nil) }
-            if self == .next { text.moveToRightEndOfLine(nil) }
+        perform(on: model, event: NSApp?.currentEvent, responder: NSApp?.keyWindow?.firstResponder)
+    }
+
+    @MainActor
+    func perform(on model: GameModel, event: NSEvent?, responder: NSResponder?) {
+        // Preserve the original modifiers and the user's AppKit key bindings.
+        if let event, event.type == .keyDown, let editor = responder as? NSTextView {
+            editor.interpretKeyEvents([event])
             return
         }
         if let ply = target(in: model) { model.reviewMove(ply) }
+    }
+}
+
+struct GameDialogs {
+    var positionNote = false
+    var voiceSettings = false
+
+    @MainActor
+    func context(for model: GameModel, sheetOpen: Bool, present: @escaping (GameAction) -> Void) -> GameContext? {
+        guard !sheetOpen, !positionNote, !voiceSettings else { return nil }
+        return GameContext(model: model, present: present)
     }
 }
 
@@ -118,9 +147,11 @@ struct NewGameChoices: View {
     let game: GameContext?
 
     var body: some View {
-        Button("Play as White") { game?.model.newGame(as: .white) }
-        Button("Play as Black") { game?.model.newGame(as: .black) }
-        Button("Local Two-Player Game") { game?.model.newLocalGame() }
+        Group {
+            Button("Play as White") { game?.present(.newGame(.white)) }
+            Button("Play as Black") { game?.present(.newGame(.black)) }
+            Button("Local Two-Player Game") { game?.present(.newGame(.local)) }
+        }.disabled(game?.model.canImportGame != true)
         Button("Board Editor…") { game?.present(.editBoard) }
             .disabled(game?.model.editorSession == nil)
         Button("Computer vs Computer…") { game?.present(.match) }
@@ -161,11 +192,13 @@ struct GameCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
-                Button("New Game as White") { model?.newGame(as: .white) }
-                    .keyboardShortcut(GameShortcut.newWhite.keys)
-                Button("New Game as Black") { model?.newGame(as: .black) }
-                    .keyboardShortcut(GameShortcut.newBlack.keys)
-                Button("New Two-Player Game") { model?.newLocalGame() }
+                Group {
+                    Button("New Game as White") { game?.present(.newGame(.white)) }
+                        .keyboardShortcut(GameShortcut.newWhite.keys)
+                    Button("New Game as Black") { game?.present(.newGame(.black)) }
+                        .keyboardShortcut(GameShortcut.newBlack.keys)
+                    Button("New Two-Player Game") { game?.present(.newGame(.local)) }
+                }.disabled(model?.canImportGame != true)
                 Divider()
                 Group {
                     Button("Open PGN…") { game?.present(.importPGN) }

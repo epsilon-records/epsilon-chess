@@ -58,6 +58,11 @@ private enum EpsilonPalette {
 struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
+    #if os(macOS)
+    @State private var dialogs = GameDialogs()
+    #else
+    @State private var showingNoteEditor = false
+    #endif
     @State private var showingSettings = false
     @State private var showingAnalysis = false
     @State private var confirmingResign = false
@@ -123,7 +128,7 @@ struct ContentView: View {
                         .frame(width: columns.history)
                         .background(.bar)
                         VStack(spacing: 0) {
-                            BoardView(model: model)
+                            BoardView(model: model, showingNoteEditor: $dialogs.positionNote)
                                 .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
                             if columns.openingBelowBoard {
                                 openingLineBanner.padding(6)
@@ -137,7 +142,7 @@ struct ContentView: View {
                                     .accessibilityAddTraits(.isHeader)
                                     .padding(8)
                                 if model.permitsCommentary {
-                                    CommentaryBar(model: model).padding(.horizontal, 8)
+                                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
                                     Divider()
                                 }
                                 EngineDetails(model: model, standalone: true)
@@ -175,7 +180,7 @@ struct ContentView: View {
                         boardToolbar
                         playerStrip
                         openingLineBanner
-                        BoardView(model: model)
+                        BoardView(model: model, showingNoteEditor: $showingNoteEditor)
                             .frame(maxWidth: .infinity)
                     }
                     .frame(maxWidth: .infinity)
@@ -192,7 +197,7 @@ struct ContentView: View {
                         boardToolbar
                         playerStrip
                         openingLineBanner
-                        BoardView(model: model)
+                        BoardView(model: model, showingNoteEditor: $showingNoteEditor)
                         SidePanel(model: model).frame(minHeight: 360)
                     }
                     .padding(8)
@@ -201,14 +206,15 @@ struct ContentView: View {
             #endif
         }
         #if os(macOS)
-        .focusedSceneValue(\.boardModel, presentingDialog ? nil : model)
-        .focusedSceneValue(\.game, presentingDialog || model.promotionChoices != nil ? nil : gameContext)
+        .focusedSceneValue(\.boardModel, gameContext?.model)
+        .focusedSceneValue(\.game, activeGame)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    NewGameChoices(game: gameContext)
+                    NewGameChoices(game: activeGame)
                 } label: { Label("New Game", systemImage: "plus") }
                 .help("New Game")
+                .disabled(activeGame == nil)
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if !model.availableClaims.isEmpty {
@@ -473,20 +479,26 @@ struct ContentView: View {
         importError != nil || exportError != nil
     }
 
-    private var gameContext: GameContext {
-        GameContext(model: model, present: present)
+    private var gameContext: GameContext? {
+        dialogs.context(for: model, sheetOpen: presentingDialog, present: present)
+    }
+
+    private var activeGame: GameContext? {
+        model.promotionChoices == nil ? gameContext : nil
     }
 
     private func present(_ action: GameAction) {
+        guard activeGame != nil else { return }
         switch action {
+        case .newGame(let choice):
+            choice.start(on: model, confirm: confirmGameReplacement)
         case .consensus:
-            guard !presentingDialog, model.canCompareEngines else { return }
+            guard model.canCompareEngines else { return }
             showingConsensus = true
         case .practice:
-            guard !presentingDialog, model.canPractice else { return }
+            guard model.canPractice else { return }
             showingPractice = true
         case .editBoard:
-            guard !presentingDialog else { return }
             editorSession = model.editorSession
         case .match: showingEngineMatch = true
         case .tournament: showingEngineTournament = true
@@ -500,7 +512,6 @@ struct ContentView: View {
         case .savePGN: prepareExport(model.annotatedPGN, filename: "epsilon-chess-game.pgn")
         case .saveFEN: prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
         case .pastePGN:
-            guard !presentingDialog else { return }
             do {
                 try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
                                     confirm: confirmGameReplacement)
@@ -1095,10 +1106,10 @@ struct MoveList: View {
             #endif
             MoveLegendView()
             HStack(spacing: 8) {
-                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0).keyboardShortcut(.leftArrow, modifiers: [.command])
-                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command])
-                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count).keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
+                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
+                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count)
+                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count)
                 Spacer()
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
@@ -1292,7 +1303,17 @@ struct GameLibraryView: View {
 }
 
 
-private struct SavedAnalysisVariation: Codable, Identifiable {
+struct SavedAnalysisVariation: Codable, Identifiable {
+    @MainActor
+    func promote(on model: GameModel, confirm: () -> Bool) -> Bool {
+        #if os(macOS)
+        guard model.permitsReplacement(confirm: confirm) else { return false }
+        #endif
+        return model.loadExplorerVariation(startFEN: gameStartFEN, prefixMoves: prefixMoves,
+                                           continuationMoves: continuationMoves)
+            && model.promoteExplorerVariation()
+    }
+
     let id: UUID
     var name: String
     var parentID: UUID? = nil
@@ -1496,14 +1517,12 @@ struct OpeningExplorerView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
-                                        let loaded = model.loadExplorerVariation(
-                                            startFEN: variation.gameStartFEN,
-                                            prefixMoves: variation.prefixMoves,
-                                            continuationMoves: variation.continuationMoves
-                                        )
-                                        if loaded && model.promoteExplorerVariation() { dismiss() }
+                                        if variation.promote(on: model, confirm: confirmGameReplacement) { dismiss() }
                                     }
                                     .buttonStyle(.borderedProminent)
+                                    #if os(macOS)
+                                    .disabled(!model.canImportGame)
+                                    #endif
                                 }
                             }
                             .padding(.leading, CGFloat(variationDepth(variation, in: variations)) * 16)

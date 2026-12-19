@@ -14,7 +14,7 @@ The app already had a real menu bar, native Settings, system appearance support,
 4. Deleting saved items depends on a trackpad swipe.
 5. An engine tournament locks the window until it ends.
 
-The pull request that adds this file fixes item 2 only.
+This pull request addresses items 1 and 2, protects variation promotion and suspends game commands during note and voice editing.
 
 ## Findings
 
@@ -24,8 +24,8 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 
 | # | Finding | Where | One-line fix | Status |
 |---|---|---|---|---|
-| C1 | New Game (⌘N, ⇧⌘N and the toolbar) replaces a game in progress with no confirmation. Opening a PGN or loading a FEN does ask. | `GameCommands.swift:41-45`, `GameModel.swift:1447`; compare `GameModel.swift:1191`, `ContentView.swift:12` | Ask through the existing replacement alert when a game is in progress. | Open, owner decision |
-| C2 | "Promote to Main Line" also replaces the game and restarts its clocks without asking. | `ContentView.swift:1493-1500`, `GameModel.swift:688` | Use the same replacement alert. | Open |
+| C1 | New Game (⌘N, ⇧⌘N and the toolbar) replaces a game in progress with no confirmation. Opening a PGN or loading a FEN does ask. | `GameCommands.swift:41-45`, `GameModel.swift:1447`; compare `GameModel.swift:1191`, `ContentView.swift:12` | Ask through the existing replacement alert when a game is in progress. | Fixed |
+| C2 | "Promote to Main Line" also replaces the game and restarts its clocks without asking. | `ContentView.swift:1493-1500`, `GameModel.swift:688` | Use the same replacement alert. | Fixed |
 
 ### Important: menus and shortcuts
 
@@ -41,7 +41,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | I8 | Confirm Move, Cancel Move and Cancel Premove are buttons only (Escape works with the board focused). | `ContentView.swift:526-541`, `BoardView.swift:314` | Add Game items enabled only when a move is pending. | Open |
 | I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Open |
 | I10 | Commentary voice and its Stop button are in the window only. | `CommentaryBar.swift:12-25` | Add a Game > Commentary submenu. | Open |
-| I11 | Menu commands stay live behind the position-note alert and the voice popover. | `BoardView.swift:239`, `CommentaryBar.swift:21`, `ContentView.swift:467` | Include both in the "dialog open" state. | Open |
+| I11 | Menu commands stay live behind the position-note alert and the voice popover. | `BoardView.swift:239`, `CommentaryBar.swift:21`, `ContentView.swift:467` | Include both in the "dialog open" state. | Fixed |
 
 ### Important: everything else
 
@@ -89,7 +89,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 
 ## Shortcut conflicts
 
-None of the app shortcuts use a system-reserved or standard Edit key. A unit test now checks this and checks for duplicates. Known overlaps are ⌥⌘C and ⌥⌘F, which mean Copy Style and Find and Replace in text apps. This app offers neither. ⌘← and ⌘→ are also text-editing keys, so the new menu items pass them back to a focused text field.
+None of the app shortcuts use a system-reserved or standard Edit key. A unit test now checks this and checks for duplicates. Known overlaps are ⌥⌘C and ⌥⌘F, which mean Copy Style and Find and Replace in text apps. This app offers neither. All four history shortcuts pass the original key event to AppKit when a text editor has focus. Only the Game menu registers those shortcuts.
 
 ## Recommended menu bar
 
@@ -115,8 +115,7 @@ Help            Epsilon Chess Help
 
 ## Owner decisions
 
-1. **C1:** should ⌘N ask before replacing a game in progress? Recommended: yes.
-2. **I7:** should ⌘Z take back a move, and should Redo exist? Recommended: yes to both, once Redo is built.
-3. **I20:** should spoken commentary be off until the player turns it on? Recommended: yes.
-4. **I21:** should closing the window quit the app?
-5. **I5:** is the GitHub README the right Help destination until a help book exists?
+1. **I7:** should ⌘Z take back a move, and should Redo exist? Recommended: yes to both, once Redo is built.
+2. **I20:** should spoken commentary be off until the player turns it on? Recommended: yes.
+3. **I21:** should closing the window quit the app?
+4. **I5:** is the GitHub README the right Help destination until a help book exists?

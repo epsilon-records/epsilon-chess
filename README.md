@@ -88,7 +88,7 @@ activates the existing window to protect the game in progress.
 | Analysis | Hint (⇧⌘H), Analyze Game (⇧⌘A), Opening Explorer, Repertoire |
 | Help | Epsilon Chess Help |
 
-New Game starts at once and replaces the game in progress. Commands are dimmed when they do not apply.
+New Game and Promote to Main Line ask before replacing a game in progress. Finish or cancel pending moves and stop any engine match before replacing a game. Game shortcuts pause while editing a position note or configuring voice settings.
 
 ## How the computer chooses a move
 

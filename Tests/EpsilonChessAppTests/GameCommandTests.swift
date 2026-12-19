@@ -1,10 +1,84 @@
 #if os(macOS)
+import AppKit
 import ChessCore
 import SwiftUI
 import XCTest
 @testable import EpsilonChessApp
 
 final class GameCommandTests: XCTestCase {
+    private final class RecordingEditor: NSTextView {
+        var received: [NSEvent] = []
+        override func interpretKeyEvents(_ eventArray: [NSEvent]) {
+            received.append(contentsOf: eventArray)
+            super.interpretKeyEvents(eventArray)
+        }
+    }
+
+    @MainActor
+    func testEditorReceivesAllHistoryKeyEventsIntact() async throws {
+        _ = NSApplication.shared
+        let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game
+        let model = GameModel(competitive: false, record: game)
+        model.reviewMove(1)
+        let editor = RecordingEditor(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        editor.string = "Position note"
+        for step in HistoryStep.allCases {
+            let left = step == .start || step == .previous
+            let flags: NSEvent.ModifierFlags = step.shortcut.keys.modifiers.contains(.option)
+                ? [.command, .option] : [.command]
+            let key = String(step.shortcut.keys.key.character)
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                isARepeat: false, keyCode: left ? 123 : 124))
+            editor.setSelectedRange(NSRange(location: 4, length: 0))
+            step.perform(on: model, event: event, responder: editor)
+            XCTAssertTrue(editor.received.last === event)
+            XCTAssertEqual(model.reviewPly, 1)
+        }
+        XCTAssertEqual(editor.received.count, 4)
+    }
+
+    @MainActor
+    func testNoteVoiceAndSheetsSuspendCommandContextUntilDismissed() async {
+        let model = GameModel(competitive: false, record: GameRecord())
+        var dialogs = GameDialogs()
+        var actions: [GameAction] = []
+        func context(sheet: Bool = false) -> GameContext? {
+            dialogs.context(for: model, sheetOpen: sheet) { actions.append($0) }
+        }
+        dialogs.positionNote = true
+        XCTAssertNil(context())
+        dialogs.voiceSettings = true
+        dialogs.positionNote = false
+        XCTAssertNil(context())
+        dialogs.voiceSettings = false
+        XCTAssertNil(context(sheet: true))
+        context()?.present(.newGame(.black))
+        XCTAssertEqual(actions, [.newGame(.black)])
+    }
+
+    @MainActor
+    func testCancelPreservesGameAndExplorerForEveryReplacement() async throws {
+        let game = try PGNImporter.importGame("1. e4 e5 *").game
+        let model = GameModel(competitive: false, record: game)
+        model.beginOpeningExplorer()
+        let before = model.explorerRecord?.moves
+        let id = model.gameID
+        var prompts = 0
+        func cancel() -> Bool { prompts += 1; return false }
+        for choice in NewGameChoice.allCases {
+            choice.start(on: model, confirm: cancel)
+        }
+        let branch = SavedAnalysisVariation(id: UUID(), name: "Queen pawn", gameStartFEN: Position.startFEN,
+                                            prefixMoves: [], continuationMoves: ["d2d4"], savedAt: Date())
+        XCTAssertFalse(branch.promote(on: model, confirm: cancel))
+        XCTAssertEqual(prompts, 4)
+        XCTAssertEqual(model.gameID, id)
+        XCTAssertEqual(model.record.moves, game.moves)
+        XCTAssertEqual(model.explorerRecord?.moves, before)
+    }
+
     func testMenuShortcutsAreUniqueAndLeaveStandardKeysAlone() {
         func name(_ keys: KeyboardShortcut) -> String {
             "\(keys.modifiers.rawValue)+\(keys.key.character)"
