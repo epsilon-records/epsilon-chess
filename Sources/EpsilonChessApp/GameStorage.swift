@@ -153,6 +153,14 @@ final class GameStorage {
         }
     }
 
+    /// A match reuses the interrupted slot. Verify the exact snapshot in
+    /// the active slot before removing its only other copy.
+    func preserveInterruptedGame() -> Bool {
+        guard !needsRestart else { return false }
+        guard !contains(.active), let snapshot = expected[.interrupted] else { return true }
+        return write(snapshot, to: .active) && write(nil, to: .interrupted)
+    }
+
     /// Export the exact bytes, even for a truncated or future format.
     func export(_ slot: Slot, to url: URL) throws {
         try checkDestination(url)

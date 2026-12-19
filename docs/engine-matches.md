@@ -7,6 +7,10 @@
 3. Choose an even game count, base time, increment and opening book preference. Scroll down to **Start engine match**. Colors swap after every game. Each turn uses a fresh native search or UCI process. Each game resets both clocks.
 4. Watch the board or click **Stop Match**. Open **NEW GAME → Game Library…** for individual completed games (a separate 200-game limit). Reopen **Computer vs Computer** for series standings and the latest lesson.
 
+If an unfinished game is saved, **Stop Match** asks before discarding the current match position and resuming that game. Without an earlier game, the stopped position becomes a local two-player game. After a match finishes, **New Game** asks before replacing an earlier save. Cancel and reopen the app to resume it.
+
+After relaunch, an interrupted match resumes as local play. Starting another match first saves that position as the active game. If the save or cleanup fails, the new match does not start.
+
 Autoplay makes no optional draw claims. A match can continue past a third occurrence or 100 halfmoves without a capture or pawn move. Five occurrences or 150 such halfmoves end the game automatically, with checkmate taking priority. Earlier archived repetition and fifty-move draws retain their result when reopened.
 
 ### Local Epsilon self-play
