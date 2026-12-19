@@ -35,7 +35,9 @@ activates the existing window to protect the game in progress.
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
-- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. The board also supports the highlight and arrow tools with the keyboard and VoiceOver. Press Escape or release off the board to cancel an annotation drag.
+- **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
+- **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
+- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **C** to clear position annotations. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
 - **Move animation** The board animates committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
@@ -211,7 +213,7 @@ Rebuild with `scripts/build-engine.sh` after engine changes. In Xcode, open `Pac
 | `Sources/EpsilonChessApp` | Native game model, accessory panels and SwiftUI interface |
 | `engine/` | The engine (Rust): rules, procedure, search, game record, C interface, `epsilon-engine` UCI binary |
 | `Tests/ChessCoreTests` | Swift tests of the engine bridge and clocks |
-| `Resources/AppIcon.png` | App icon master, drawn by `scripts/make-icon.py` |
+| `Resources/AppIcon.png` | Green chessboard app icon master (1024×1024 transparent PNG), packaged by `scripts/bundle-app.sh` |
 | `scripts/` | App bundling, icon, Elo fit, gauntlet openings |
 
 ### Continuous integration

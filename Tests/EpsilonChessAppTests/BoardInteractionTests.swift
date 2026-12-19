@@ -192,6 +192,49 @@ final class BoardInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testShiftRightClickQueuesOnlyDuringEngineTurn() async {
+        withBoard {
+            let model = GameModel(competitive: true, record: GameRecord(), human: .black) { _ in }
+            let input = BoardMouseInput()
+            input.target = BoardAnnotationTarget(model: model) { _ in }
+            let from = Sq.parse("e7")!, to = Sq.parse("e5")!
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from, shift: true))
+            XCTAssertTrue(input.handle(.rightMouseDragged, at: to))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: from))
+            XCTAssertNil(model.selected)
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from, shift: true))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: from))
+            XCTAssertEqual(model.selected, from)
+            XCTAssertTrue(input.handle(.rightMouseDown, at: to, shift: true))
+            input.escape()
+            XCTAssertFalse(input.handle(.rightMouseUp, at: to))
+            XCTAssertNil(model.selected)
+            XCTAssertTrue(input.handle(.rightMouseDown, at: to, shift: true))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: to))
+            XCTAssertNil(model.premove)
+            for square in [from, to] {
+                XCTAssertTrue(input.handle(.rightMouseDown, at: square, shift: true))
+                XCTAssertTrue(input.handle(.rightMouseUp, at: square))
+            }
+            XCTAssertTrue(input.handle(.rightMouseDown, at: from))
+            input.escape()
+            XCTAssertEqual(model.premove?.uci, "e7e5")
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertTrue(model.annotationArrows.isEmpty)
+
+            let live = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            input.target = BoardAnnotationTarget(model: live) { _ in }
+            live.tap(Sq.parse("e2")!)
+            let destination = Sq.parse("e4")!
+            XCTAssertTrue(input.handle(.rightMouseDown, at: destination, shift: true))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: destination))
+            XCTAssertTrue(live.record.moves.isEmpty)
+            XCTAssertNil(live.premove)
+            XCTAssertTrue(live.annotationSquares.isEmpty)
+        }
+    }
+
+    @MainActor
     func testSecondaryTogglePreviewAndCancellationPreservePremove() async throws {
         withBoard {
             let model = GameModel(competitive: true, record: GameRecord(), human: .black) { _ in }

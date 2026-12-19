@@ -1,7 +1,8 @@
-"""Draws the Epsilon Chess app icon (1024x1024 PNG) in the Epsilon neobrutalist look:
+"""Draws the legacy yellow Epsilon Chess icon (1024x1024 PNG) in the Epsilon neobrutalist look:
 flat colour, thick black outlines, hard offset shadows, a bold epsilon over a chessboard.
 Needs cairocffi, fontTools and the Inter Display Black font.
-Usage: python3 scripts/make-icon.py Resources/AppIcon.png
+The current green master is Resources/AppIcon.png.
+Usage: python3 scripts/make-icon.py LegacyAppIcon.png
 """
 import sys
 import cairocffi as cairo
@@ -73,4 +74,4 @@ def main(out):
     surf.write_to_png(out)
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "AppIcon.png")
+    main(sys.argv[1] if len(sys.argv) > 1 else "LegacyAppIcon.png")

@@ -40,17 +40,27 @@ struct BoardAnnotationGesture {
     let from: Int
     private var leftOrigin = false
 
-    init(from: Int) { self.from = from }
+    let premoveClick: Bool
+
+    init(from: Int, premoveClick: Bool = false) {
+        self.from = from
+        self.premoveClick = premoveClick
+    }
 
     mutating func drag(to square: Int?) -> BoardAnnotationArrow? {
         if square != from { leftOrigin = true }
-        guard let square, square != from else { return nil }
+        guard !premoveClick, let square, square != from else { return nil }
         return BoardAnnotationArrow(from: from, to: square)
     }
 
     @MainActor
     func finish(at square: Int?, on model: GameModel) {
         guard let square, BoardAnnotationTarget.isEnabled(on: model) else { return }
+        if premoveClick {
+            // Never fall through to a live move if the engine has replied.
+            if !leftOrigin && square == from && model.canQueuePremove { model.tap(square) }
+            return
+        }
         if square != from {
             // Different down/up hits alone do not establish a drag.
             guard leftOrigin else { return }
@@ -121,17 +131,17 @@ final class BoardMouseInput: NSObject {
             }
             if event.type == .keyDown {
                 guard event.keyCode == 53, self.gesture != nil else { return event }
-                self.cancel()
+                self.escape()
                 return nil
             }
             let point = view.convert(event.locationInWindow, from: nil)
             let hit = view.visibleRect.contains(point) ? square(point, view, target.context.whiteAtBottom) : nil
-            return self.handle(event.type, at: hit) ? nil : event
+            return self.handle(event.type, at: hit, shift: event.modifierFlags.contains(.shift)) ? nil : event
         }
     }
 
     /// Consume only gestures that started on this board.
-    func handle(_ type: NSEvent.EventType, at hit: Int?) -> Bool {
+    func handle(_ type: NSEvent.EventType, at hit: Int?, shift: Bool = false) -> Bool {
         guard let target, target.isCurrent, origin?.isCurrent != false else {
             cancel()
             return false
@@ -141,7 +151,7 @@ final class BoardMouseInput: NSObject {
             cancel()
             guard let hit else { return false }
             origin = target
-            gesture = BoardAnnotationGesture(from: hit)
+            gesture = BoardAnnotationGesture(from: hit, premoveClick: shift)
         case .rightMouseDragged:
             guard gesture != nil else { return false }
             target.preview(gesture?.drag(to: hit))
@@ -156,6 +166,16 @@ final class BoardMouseInput: NSObject {
     }
 
     @objc private func windowResigned(_ notification: Notification) { cancel() }
+
+    func escape() {
+        // Only discard an unfinished premove. Cancelling an arrow must
+        // preserve any premove that was already queued.
+        if gesture?.premoveClick == true, let origin, origin.isCurrent,
+           origin.model.canQueuePremove, origin.model.premove == nil {
+            origin.model.cancelPremove()
+        }
+        cancel()
+    }
 
     func cancel() {
         guard gesture != nil else { return }

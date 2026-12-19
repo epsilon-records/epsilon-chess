@@ -22,7 +22,7 @@ final class BoardLayoutTests: XCTestCase {
                 @MainActor func render(_ ply: Int?, controls: Bool = true) throws -> CGImage {
                     model.reviewMove(ply)
                     XCTAssertEqual(model.reviewPly, ply)
-                    let view = BoardView(model: model, showsAnnotationControls: controls).frame(width: side, height: side + 40)
+                    let view = BoardView(model: model, showsAnnotationControls: controls).frame(width: side, height: side + BoardView.toolbarHeight)
                     let renderer = ImageRenderer(content: view)
                     renderer.scale = 1
                     let image = try XCTUnwrap(renderer.cgImage)
@@ -42,7 +42,7 @@ final class BoardLayoutTests: XCTestCase {
                 // The four-point review stroke casts a shadow up to 11 pixels inward
                 // at scale 1. Clip only the board perimeter when comparing states.
                 func rank(_ image: CGImage, _ row: Int, margin: CGFloat = 12) throws -> Data {
-                    let board = CGRect(x: 2, y: 42, width: 8 * cell, height: 8 * cell)
+                    let board = CGRect(x: 2, y: BoardView.toolbarHeight + 2, width: 8 * cell, height: 8 * cell)
                     let strip = CGRect(x: board.minX, y: board.minY + CGFloat(row) * cell,
                                        width: board.width, height: cell)
                     // The adjacent last-move highlight also casts a shadow across ranks.
@@ -59,6 +59,37 @@ final class BoardLayoutTests: XCTestCase {
                 XCTAssertNotEqual(try rank(live, 0), try rank(live, 7))
                 XCTAssertNotEqual(try rank(live, flipped ? 4 : 3), try rank(review, flipped ? 4 : 3))
             }
+        }
+    }
+
+    @MainActor
+    func testWindowKeepsBoardInPlaceAcrossQuietMoveCaptureAndReview() async throws {
+        let settings = AppSettings.shared
+        let previous = settings.boardPerspective
+        defer { settings.boardPerspective = previous }
+        settings.boardPerspective = .flat
+        let record = try PGNImporter.importGame("1. e4 d5 2. exd5 Qxd5 *").game
+        let model = GameModel(competitive: true, record: record)
+        // Height-limited like the reported window. A header change would move both rooks.
+        @MainActor func corners(_ ply: Int?) throws -> [Data] {
+            model.reviewMove(ply)
+            XCTAssertEqual(model.reviewPly, ply)
+            let renderer = ImageRenderer(content: ContentView(model: model).frame(width: 1661, height: 960))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            let columns = GameColumns(size: CGSize(width: 1661, height: 960 - GameColumns.headerHeight - 2))
+            let cell = columns.board / 8
+            return try [CGFloat(0), CGFloat(7)].map { row in
+                let region = CGRect(x: columns.history + GameColumns.gap + 16,
+                                    y: 960 - columns.board + row * cell + 16,
+                                    width: cell - 32, height: cell - 32)
+                return try png(XCTUnwrap(image.cropping(to: region)))
+            }
+        }
+        let start = try corners(0)
+        XCTAssertNotEqual(start[0], start[1])
+        for ply: Int? in [1, 2, 3, nil] {
+            XCTAssertEqual(try corners(ply), start)
         }
     }
 

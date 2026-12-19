@@ -55,7 +55,7 @@ if model.get("engine_source_revision") != revision:
     print(f"::warning::Accuracy calibration unavailable for engine {revision}; scores remain disabled until recalibration.")
 PY
 
-# App icon: every size macOS asks for, from the 1024 px master (scripts/make-icon.py draws it).
+# App icon: every size macOS asks for, from the 1024 px master in Resources.
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do

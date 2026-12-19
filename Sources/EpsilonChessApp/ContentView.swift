@@ -86,37 +86,32 @@ struct ContentView: View {
         VStack(spacing: 0) {
             #if !os(macOS)
             header
+            timeoutBanner
             #endif
-            if let timeoutMessage = model.timeoutMessage {
-                Label(timeoutMessage, systemImage: "flag.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-            }
             Divider()
             #if os(macOS)
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    header
-                    movePrompt
-                    capturedStrip
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.trailing, 8)
-                .padding(.vertical, 4)
-                Divider()
-                GeometryReader { proxy in
-                    let columns = GameColumns(size: proxy.size)
-                    HStack(alignment: .top, spacing: 0) {
+            GeometryReader { proxy in
+                let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
+                let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
+                let columns = GameColumns(size: available)
+                VStack(spacing: 0) {
+                    HStack(spacing: GameColumns.gap) {
+                        header.frame(width: columns.history)
+                        capturedStrip(captures).frame(width: columns.board)
+                        VStack(spacing: 3) {
+                            gameActions
+                            movePrompt
+                        }
+                        .frame(width: columns.reasoning)
+                    }
+                    .frame(height: GameColumns.headerHeight)
+                    Divider().frame(height: 1)
+                    HStack(alignment: .top, spacing: GameColumns.gap) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
+                                timeoutBanner
                                 GameClocks(model: model)
-                                MoveList(model: model, listHeight: max(160, proxy.size.height - 310))
+                                MoveList(model: model, listHeight: max(160, available.height - 310))
                                 if !columns.openingBelowBoard {
                                     Divider()
                                     openingLineBanner.padding(.horizontal, 8)
@@ -127,7 +122,7 @@ struct ContentView: View {
                         .background(.bar)
                         VStack(spacing: 0) {
                             BoardView(model: model)
-                                .frame(height: columns.board + BoardView.toolbarHeight)
+                                .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
                             if columns.openingBelowBoard {
                                 openingLineBanner.padding(6)
                             }
@@ -150,6 +145,7 @@ struct ContentView: View {
                         .frame(width: columns.reasoning)
                         .background(.bar)
                     }
+                    .frame(width: available.width, height: available.height, alignment: .top)
                 }
             }
             .onChange(of: model.result == nil, initial: true) { _, active in
@@ -331,6 +327,20 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder private var timeoutBanner: some View {
+        if let timeoutMessage = model.timeoutMessage {
+            Label(timeoutMessage, systemImage: "flag.fill")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
     private var header: some View {
         HStack {
             #if !os(macOS)
@@ -347,18 +357,12 @@ struct ContentView: View {
                 #endif
                 .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
                 .lineLimit(2)
+                .minimumScaleFactor(0.75)
                 .accessibilityLabel("Game status")
                 .accessibilityValue(model.status)
                 .accessibilityAddTraits(.updatesFrequently)
-            if model.isReviewing {
-                Button("Resume Live Game") { model.reviewMove(nil) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-            }
-            if model.isEngineMatchRunning {
-                Button("Stop Match") { model.stopEngineMatch() }
-            }
             #if !os(macOS)
+            gameActions
             Button("Settings…") { showingSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
             #endif
@@ -367,25 +371,46 @@ struct ContentView: View {
         .padding(.vertical, 6)
     }
 
+    @ViewBuilder private var gameActions: some View {
+        if model.isReviewing {
+            Button("Resume Live Game") { model.reviewMove(nil) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+        }
+        if model.isEngineMatchRunning {
+            Button("Stop Match") { model.stopEngineMatch() }
+        }
+    }
+
     #if os(macOS)
-    private var capturedStrip: some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func capturedStrip(_ captures: CaptureSummary) -> some View {
+        HStack(alignment: .top, spacing: 8) {
             ForEach(PieceColor.allCases, id: \.self) { side in
-                let pieces = model.record.captured(by: side, through: model.reviewPly ?? model.record.moves.count)
+                let pieces = captures.pieces(for: side)
                 let player = model.isEngineMatchRunning
                     ? (side == .white ? model.engineMatchWhiteName : model.engineMatchBlackName)
                     : (model.isLocalTwoPlayer ? "" : (model.humanColor == side ? "You" : "Computer"))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                VStack(spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        if let lead = captures.lead(for: side) {
+                            Text("+\(lead)").bold().monospacedDigit().fixedSize()
+                                .accessibilityLabel("Ahead by \(lead) in captured material")
+                        }
+                    }
+                    .font(.system(size: 15, weight: .semibold))
                     if !pieces.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 0) {
-                                ForEach(pieces.indices, id: \.self) { index in
-                                    PieceView(piece: pieces[index], style: .classic, size: 70)
-                                        .fixedSize()
-                                        .frame(width: 56, height: 62)
+                        GeometryReader { area in
+                            ScrollView(.horizontal) {
+                                HStack(spacing: 0) {
+                                    ForEach(pieces.indices, id: \.self) { index in
+                                        PieceView(piece: pieces[index], style: .classic, size: 70)
+                                            .fixedSize()
+                                            .frame(width: 56, height: 62)
+                                    }
                                 }
+                                .frame(minWidth: area.size.width)
                             }
                         }
                         .frame(height: 62)
@@ -394,7 +419,7 @@ struct ContentView: View {
                         .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity)
             }
         }
     }
@@ -495,13 +520,15 @@ struct ContentView: View {
 
     @ViewBuilder private var movePrompt: some View {
         if let move = model.pendingMove {
-            HStack {
+            VStack(spacing: 3) {
                 Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))")
-                Button("Cancel") { model.cancelPendingMove() }
-                Button("Play") { model.confirmPendingMove() }.buttonStyle(.borderedProminent)
+                HStack {
+                    Button("Cancel") { model.cancelPendingMove() }
+                    Button("Play") { model.confirmPendingMove() }.buttonStyle(.borderedProminent)
+                }
             }
         } else if let move = model.premove {
-            HStack {
+            VStack(spacing: 3) {
                 Text("Premove \(Sq.name(move.from)) → \(Sq.name(move.to))")
                 Button("Cancel Premove") { model.cancelPremove() }
             }
@@ -725,9 +752,35 @@ private struct BoardToolbarLayout: Layout {
 #endif
 
 #if os(macOS)
+struct CaptureSummary {
+    private let white: [Piece]
+    private let black: [Piece]
+    private let difference: Int
+
+    init(record: GameRecord, ply: Int) {
+        white = record.captured(by: .white, through: ply)
+        black = record.captured(by: .black, through: ply)
+        let whiteValue = white.reduce(0) { $0 + $1.kind.value }
+        let blackValue = black.reduce(0) { $0 + $1.kind.value }
+        difference = (whiteValue - blackValue) / 100
+    }
+
+    var isEmpty: Bool { white.isEmpty && black.isEmpty }
+    func pieces(for side: PieceColor) -> [Piece] { side == .white ? white : black }
+
+    func lead(for side: PieceColor) -> Int? {
+        let points = side == .white ? difference : -difference
+        return points > 0 ? points : nil
+    }
+}
+
 /// Give the board the largest square that fits. Every remaining point belongs
 /// to the two panes, with a little more room for prose than notation.
 struct GameColumns {
+    // Reserve the capture row before the first capture. Status, prompts and
+    // recorded moves must never change the space proposed to the board.
+    static let headerHeight: CGFloat = 88
+    static let gap: CGFloat = 4
     let board: CGFloat
     let history: CGFloat
     let reasoning: CGFloat
@@ -738,7 +791,8 @@ struct GameColumns {
         let width = max(0, size.width)
         board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
         openingBelowBoard = size.height - board - BoardView.toolbarHeight >= 36
-        let remainder = width - board
+        // Take both gutters from the side panes to preserve the board size.
+        let remainder = max(0, width - board - 2 * Self.gap)
         history = max(0, (remainder * 0.48).rounded(.down))
         reasoning = remainder - history
     }
