@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum PlayInk {
+struct PlayInk {
     static let black = Color(red: 0.07, green: 0.06, blue: 0.11)
     static let paper = Color(red: 1, green: 0.98, blue: 0.91)
     static let lemon = Color(red: 1, green: 0.85, blue: 0.17)
