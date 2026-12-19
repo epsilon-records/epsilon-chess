@@ -91,6 +91,7 @@ enum EngineCheck {
 
     private static func run(_ path: String, _ timeout: TimeInterval, _ cancellation: EngineCancellationToken) throws -> String {
         if let problem = EngineFile.problem(path) { throw EngineCheckError(message: problem) }
+        try Stockfish.checkManaged(URL(fileURLWithPath: path))
         let file = URL(fileURLWithPath: path).lastPathComponent
         let process = Process()
         let input = Pipe()
