@@ -1,5 +1,5 @@
 #if os(macOS)
-import ChessCore
+@testable import ChessCore
 import Foundation
 import Darwin
 import Observation
@@ -95,9 +95,12 @@ final class EngineMatchTests: XCTestCase {
                     XCTAssertEqual(chosen.evaluation, score, info)
                 }
                 let actor: MoveSpeaker = choice == .neural ? .epsilon(decision) : .external
-                let script = try XCTUnwrap(CommentaryScript(before: .start, move: decision.move, speaker: actor))
+                XCTAssertNil(CommentaryScript(before: .start, move: decision.move, speaker: actor, quality: nil))
+                // Simulate a noteworthy classification to exercise the provider text boundary.
+                let script = try XCTUnwrap(CommentaryScript(before: .start, move: decision.move, speaker: actor,
+                                                           quality: MoveQuality(label: "Blunder", loss: 250)))
                 for call in script.choices {
-                    XCTAssertTrue(call.contains("e2 to e4"))
+                    XCTAssertTrue(call.contains("e4"))
                     XCTAssertFalse(call.contains("d2") || call.contains("9.99") || call.contains("quiet move"))
                     XCTAssertFalse(call.contains("0.42") || call.contains("mate in 3") || call.contains("mated in 3"))
                 }
@@ -214,6 +217,7 @@ final class EngineMatchTests: XCTestCase {
     @MainActor
     func testSameExecutableCompletesWithoutLessons() async throws {
         try await withMatch(samePath: true) { model in
+            XCTAssertTrue(model.permitsCommentary)
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             let report = try XCTUnwrap(model.latestEngineMatchReport)
             XCTAssertEqual(report.games.count, 2)

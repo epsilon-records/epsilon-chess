@@ -292,3 +292,40 @@ fn preserves_static_evaluation_scores() {
     );
     assert_eq!(w_eval + b_eval, 2 * TEMPO, "flipping side to move without moving pieces keeps whiteTotal constant and adds TEMPO to each side to move");
 }
+
+#[test]
+fn knight_against_bishop_values_king_support_on_a_single_file() {
+    let board = Board::from_fen("8/8/2n2k2/5p2/5p2/8/2B2K2/8 w - - 0 1").unwrap();
+    let supported = Board::from_fen("8/8/2n5/5p2/5pk1/8/2B2K2/8 w - - 0 1").unwrap();
+    let d = detailed_breakdown(&board);
+    assert_eq!(d.summary.scale, 64);
+    assert_flipped_terms_match(&d, &detailed_breakdown(&board.flipped()));
+    let passer = |b: &Board| detailed_breakdown(b).passed_pawns[BLACK].1;
+    assert!(passer(&supported) > passer(&board));
+
+    // Same front square, but outside the knight vs bishop material class.
+    // The defender is two steps closer, so the extra term costs 40 cp.
+    for fen in [
+        "8/8/2b2k2/5p2/5p2/8/2B2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/2N2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/P1B2K2/8 w - - 0 1",
+        "8/8/2n2k2/5p2/5p2/8/2B2K2/r7 w - - 0 1",
+    ] {
+        assert_eq!(passer(&Board::from_fen(fen).unwrap()), passer(&board) + 40, "{fen}");
+    }
+}
+
+#[test]
+fn attacking_the_defending_bishop_gains_one_tempo_for_the_passer() {
+    // Same kings and pawns. The bishop escapes the knight's attack with Bb1.
+    let attacked = Board::from_fen("8/8/5k2/5p2/1n3p2/8/2B5/7K w - - 1 2").unwrap();
+    let escaped = Board::from_fen("8/8/5k2/5p2/1n3p2/8/8/1B5K b - - 2 2").unwrap();
+    let passer = |b: &Board| detailed_breakdown(b).passed_pawns[BLACK].1;
+    assert_eq!(passer(&attacked) - passer(&escaped), TEMPO);
+    assert_flipped_terms_match(&detailed_breakdown(&attacked), &detailed_breakdown(&attacked.flipped()));
+
+    // Without the rear pawn, attacking the bishop gets no extra credit.
+    let lone = Board::from_fen("8/8/5k2/8/1n3p2/8/2B5/7K w - - 1 2").unwrap();
+    let away = Board::from_fen("8/8/5k2/8/1n3p2/8/8/1B5K b - - 2 2").unwrap();
+    assert_eq!(passer(&lone), passer(&away));
+}

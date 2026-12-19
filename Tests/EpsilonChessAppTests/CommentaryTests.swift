@@ -13,9 +13,9 @@ final class CommentaryTests: XCTestCase {
     }
 
     private func script() throws -> CommentaryScript {
-        let book = Decision(move: move, san: "e4", source: .book, summary: "PRIVATE",
+        let book = Decision(move: move, san: "e4", source: .neural, summary: "PRIVATE",
                             notes: [], line: "PRIVATE", evaluation: "PRIVATE")
-        return try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(book)))
+        return try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(book), quality: blunder))
     }
 
     func testRecordedScoreDoesNotPromiseAnUnfinishedComparison() throws {
@@ -29,72 +29,184 @@ final class CommentaryTests: XCTestCase {
         XCTAssertFalse(explanation.contains("records the actual comparison"))
     }
 
-    func testNeuralMoveOnlyDescribesBoardFactsEvenWithStrayProcedureNote() throws {
+    private let blunder = MoveQuality(label: "Blunder", loss: 280)
+
+    func testSelectiveAndLegal() throws {
         let stray = StepNote(step: .fork, text: "PRIVATE", decisive: true)
         let decision = Decision(move: move, san: "e4", source: .neural, summary: "PRIVATE",
                                 notes: [stray], line: "PRIVATE", evaluation: "PRIVATE")
-        let script = try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(decision)))
-        let call = "Epsilon Neural moves White's pawn from e2 to e4!"
-        XCTAssertEqual(script.choices, [call, "Eyes on e4! " + call, "And here we go! " + call])
-    }
-
-    func testBoundToLegalMoveAndActor() throws {
-        for line in try script().choices {
-            XCTAssertTrue(line.contains("Epsilon"))
-            XCTAssertTrue(line.contains("opening book"))
-            XCTAssertFalse(line.contains("PRIVATE"))
+        for speaker in [MoveSpeaker.human, .external, .epsilon(decision)] {
+            for label in ["Book", "Best", "Good", "Inaccuracy", "Mistake"] {
+                XCTAssertNil(CommentaryScript(before: .start, move: move, speaker: speaker,
+                                              quality: MoveQuality(label: label, loss: nil)))
+            }
         }
         let wrong = Decision(move: move, san: "d4", source: .fork, summary: "", notes: [], line: "", evaluation: nil)
-        XCTAssertNil(CommentaryScript(before: .start, move: move, speaker: .epsilon(wrong)))
-        XCTAssertNil(CommentaryScript(before: .start, move: Move(from: 12, to: 44), speaker: .human))
-        for speaker in [MoveSpeaker.human, .external] {
-            let call = try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: speaker))
-            XCTAssertTrue(call.choices.allSatisfy { $0.contains("e2 to e4") && !$0.contains("Epsilon") })
+        XCTAssertNil(CommentaryScript(before: .start, move: move, speaker: .epsilon(wrong), quality: blunder))
+        XCTAssertNil(CommentaryScript(before: .start, move: Move(from: 12, to: 44), speaker: .human, quality: blunder))
+        for moment in ["swing", "missedMate"] {
+            let quality = MoveQuality(label: "Mistake", loss: 150, moment: moment)
+            let script = try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .human, quality: quality))
+            XCTAssertEqual(script.priority, moment == "swing" ? 2 : 4)
         }
+    }
+
+    func testNonMateSacrificeTradeAndDeclinableOffer() async throws {
+        for (fen, uci, expected) in [
+            ("1kb5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1", "c1c8", "sacrifice"),
+            ("1kr5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1", "c1c8", ""),
+            ("1kb4R/5q2/2K5/8/4N3/8/8/8 w - - 0 1", "h8c8", "offer")
+        ] {
+            let position = try XCTUnwrap(Position(fen: fen))
+            let move = try XCTUnwrap(position.legalMoves().first { $0.uci == uci })
+            let quality = await MoveQualityAnalyzer.shared.evaluate(position, move: move)
+            XCTAssertEqual(quality?.moment, expected)
+            let script = CommentaryScript(before: position, move: move, speaker: .human, quality: quality)
+            if expected.isEmpty {
+                XCTAssertNil(script)
+            } else {
+                let lines = try XCTUnwrap(script?.choices)
+                XCTAssertTrue(lines.allSatisfy { $0.contains("rook") })
+                XCTAssertEqual(lines.allSatisfy { $0.contains("offer") }, expected == "offer")
+            }
+        }
+    }
+
+    func testRookProofAndMate() async throws {
+        let before = try XCTUnwrap(Position(fen: "4Nr1k/6Rp/7N/8/8/8/8/K7 w - - 0 1"))
+        for uci in ["g7g8", "g7g6"] {
+            let play = try XCTUnwrap(before.legalMoves().first { $0.uci == uci })
+            let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: play)
+            let script = CommentaryScript(before: before, move: play, speaker: .external, quality: quality)
+            XCTAssertEqual(script?.choices.first?.contains("sacrifices the rook") == true, uci == "g7g8")
+        }
+        let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
+        let mate = try XCTUnwrap(CommentaryScript(before: XCTUnwrap(game.position(atPly: 3)), move: game.moves[3],
+                                                 speaker: .external, quality: nil))
+        XCTAssertEqual(mate.priority, 5)
+        XCTAssertTrue(mate.choices[0].contains("Checkmate"))
+    }
+
+    @MainActor
+    func testRapidGameKeepsCaptionThenPlaysHighestPriority() throws {
+        var voices: [CommentaryVoice] = []
+        let commentary = Commentary(speak: { voice, _ in voices.append(voice) })
+        commentary.start()
+        let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
+        for ply in 1...4 {
+            let quality = ply == 2 ? MoveQuality(label: "Great", loss: 0) : blunder
+            commentary.advance(to: ply)
+            commentary.call(before: try XCTUnwrap(game.position(atPly: ply - 1)), move: game.moves[ply - 1],
+                            speaker: .human, quality: quality, ply: ply)
+            XCTAssertTrue(commentary.caption.contains("f3"))
+        }
+        XCTAssertEqual(voices.count, 1)
+        try XCTUnwrap(voices.first).done()
+        XCTAssertEqual(voices.count, 2)
+        XCTAssertTrue(commentary.caption.contains("mate"))
+        commentary.rewind(to: 3)
+        XCTAssertTrue(commentary.caption.isEmpty)
+        voices.last?.done()
+        XCTAssertEqual(voices.count, 2)
+    }
+
+    @MainActor
+    func testStaleRewindStopAndLateCompletion() throws {
+        var voices: [CommentaryVoice] = []
+        let commentary = Commentary(speak: { voice, _ in voices.append(voice) })
+        commentary.start()
+        func offer(_ ply: Int) {
+            commentary.advance(to: ply)
+            commentary.call(before: .start, move: move, speaker: .human,
+                            quality: MoveQuality(label: "Great", loss: 0), ply: ply)
+        }
+        offer(1)
+        offer(2)
+        commentary.advance(to: 5)
+        try XCTUnwrap(voices.first).done()
+        XCTAssertEqual(voices.count, 1)
+        offer(6)
+        offer(7)
+        commentary.rewind(to: 6)
+        XCTAssertFalse(commentary.caption.isEmpty)
+        voices.last?.done()
+        XCTAssertEqual(voices.count, 2)
+        offer(12)
+        offer(13)
+        commentary.stop()
+        voices.last?.done()
+        XCTAssertEqual(voices.count, 3)
+        XCTAssertTrue(commentary.caption.isEmpty)
+    }
+
+    @MainActor
+    func testFrequencyAndVariety() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let commentary = Commentary(defaults: defaults)
+        commentary.chooseAutomatic(false)
+        commentary.resetGame()
+        commentary.startIfAutomatic()
+        XCTAssertFalse(commentary.enabled)
+        commentary.start(speak: false)
+        func offer(_ ply: Int, _ quality: MoveQuality) {
+            commentary.advance(to: ply)
+            commentary.call(before: .start, move: move, speaker: .human, quality: quality, ply: ply)
+        }
+        let swing = MoveQuality(label: "Mistake", loss: 150, moment: "swing")
+        defaults.set("Highlights", forKey: "commentaryFrequency")
+        offer(1, swing)
+        XCTAssertTrue(commentary.caption.isEmpty)
+        defaults.set("Balanced", forKey: "commentaryFrequency")
+        offer(2, swing)
+        let first = commentary.caption
+        XCTAssertFalse(first.isEmpty)
+        offer(3, swing)
+        XCTAssertEqual(first, commentary.caption)
+        defaults.set("More", forKey: "commentaryFrequency")
+        offer(4, swing)
+        XCTAssertNotEqual(first, commentary.caption)
+        XCTAssertFalse(commentary.caption.isEmpty)
     }
 
     @MainActor
     func testGameCommitReviewAndFairPlay() async throws {
         let forbidden = GameModel(competitive: true, record: GameRecord(), human: .white, requestReply: { _ in })
-        forbidden.commentary.start()
-        forbidden.play(move)
-        XCTAssertTrue(forbidden.commentary.caption.isEmpty)
+        XCTAssertFalse(forbidden.permitsCommentary)
         let model = GameModel(competitive: false, record: GameRecord(), human: .white, requestReply: { _ in })
-        XCTAssertFalse(model.commentary.enabled)
-        model.commentary.start()
-        model.play(move)
-        XCTAssertTrue(model.commentary.caption.contains("human player"))
-        model.commentary.stop()
-        XCTAssertTrue(model.commentary.caption.isEmpty)
-
-        let game = try PGNImporter.importGame("1. e4 e5 *").game
-        let review = GameModel(competitive: false, record: game)
-        review.commentary.start()
-        review.commentary.call(before: .start, move: move, speaker: .human)
-        review.reviewMove(0)
-        XCTAssertFalse(review.permitsCommentary)
-        XCTAssertTrue(review.commentary.caption.isEmpty)
+        let old = model.preferredTimeControl
+        defer { model.preferredTimeControl = old }
+        model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
+        model.newGame(as: .white)
+        XCTAssertNotNil(model.timeControl)
+        XCTAssertTrue(model.permitsCommentary)
+        model.newLocalGame()
+        XCTAssertFalse(model.permitsCommentary)
     }
 
     @MainActor
-    func testSupersededVoiceLookupCannotContinue() async throws {
+    func testQuickReplyKeepsVoiceLookupUntilStop() async throws {
         let commentary = Commentary()
         let started = expectation(description: "Voice lookup")
         let service = try cloud { request in
             XCTAssertEqual(request.httpMethod, "GET")
             started.fulfill()
-            // Simulate a transport that still returns a response on cancellation.
             try? await Task.sleep(for: .seconds(5))
             return Data(#"{"voice_id":"abcdefghijklmnopqrst","category":"premade"}"#.utf8)
         }
         commentary.start(service)
-        commentary.call(before: .start, move: move, speaker: .human)
+        commentary.advance(to: 1)
+        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
         let old = try XCTUnwrap(commentary.pending)
         await fulfillment(of: [started], timeout: 3)
-        commentary.call(before: .start, move: Move(from: 11, to: 27), speaker: .human)
-        await old.value
-        XCTAssertTrue(commentary.caption.contains("d2 to d4"))
+        commentary.advance(to: 2)
+        commentary.call(before: .start, move: Move(from: 11, to: 27), speaker: .human, quality: blunder, ply: 2)
+        XCTAssertFalse(old.isCancelled)
+        XCTAssertTrue(commentary.caption.contains("e4"))
         commentary.stop()
+        await old.value
+        XCTAssertTrue(commentary.caption.isEmpty)
     }
 
     func testOnlyApprovedScriptReachesSpeech() async throws {
@@ -116,6 +228,7 @@ final class CommentaryTests: XCTestCase {
                 return Data(#"{"voice_id":"abcdefghijklmnopqrst","category":"premade"}"#.utf8)
             }
             XCTAssertTrue(body.contains(script.choices[1]))
+            XCTAssertTrue(body.contains("voice_settings"))
             return Data([1])
         }
         let (line, audio) = try await service.render(script)
@@ -149,7 +262,8 @@ final class CommentaryTests: XCTestCase {
             XCTFail("Stopped before debounce")
             throw URLError(.cancelled)
         })
-        commentary.call(before: .start, move: move, speaker: .human)
+        commentary.advance(to: 1)
+        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
         let old = try XCTUnwrap(commentary.pending)
         XCTAssertEqual(commentary.modeLabel, "Paid cloud voice")
         commentary.stop()
@@ -157,9 +271,10 @@ final class CommentaryTests: XCTestCase {
         await old.value
         XCTAssertTrue(commentary.caption.isEmpty)
         commentary.start(try cloud { _ in throw URLError(.notConnectedToInternet) })
-        commentary.call(before: .start, move: move, speaker: .human)
+        commentary.advance(to: 1)
+        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
         await commentary.pending?.value
-        XCTAssertTrue(commentary.caption.contains("human player"))
+        XCTAssertTrue(commentary.caption.contains("e4"))
         XCTAssertTrue(commentary.status.contains("local captions only"))
         XCTAssertEqual(commentary.modeLabel, "Captions only")
     }

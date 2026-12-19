@@ -88,17 +88,17 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
+    let gm = GMChat()
+    var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
-        !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
+        !competitive && !isLocalTwoPlayer && !isReviewing
     }
     #endif
 
     private(set) var record = GameRecord() {
         didSet {
             #if os(macOS)
-            // Preserve queued offline speech across a quick reply. Other mutations
-            // (including undo and adjudication) immediately silence the broadcast.
-            if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
+            gm.positionChanged(in: self)
             #endif
         }
     }
@@ -111,7 +111,13 @@ final class GameModel {
     private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
-    private var reviewedPosition: Position?
+    private var reviewedPosition: Position? {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
@@ -230,6 +236,7 @@ final class GameModel {
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            gm.reset()
             reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
@@ -255,6 +262,7 @@ final class GameModel {
 
     private func rewindQuality(to ply: Int) {
         #if os(macOS)
+        commentary.rewind(to: ply)
         reactions.cancel()
         #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
@@ -283,12 +291,16 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+    private func requestQuality(before: Position, move: Move, ply: Int, speaker: MoveSpeaker? = nil) {
         #if os(macOS)
         // Remember the attempt even when evaluations are disabled or later cancelled.
-        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let reaction = speaker != nil ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let broadcast = speaker != nil && permitsCommentary && commentary.enabled && !record.current.isCheckmate
+        let generation = commentary.generation
+        #else
+        let broadcast = false
         #endif
-        guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
+        guard permitsQuality || broadcast, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
@@ -296,6 +308,9 @@ final class GameModel {
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
+            if broadcast, let speaker, self.permitsCommentary, self.commentary.generation == generation {
+                self.commentary.call(before: before, move: move, speaker: speaker, quality: quality, ply: ply)
+            }
             if let reaction,
                let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
@@ -355,20 +370,23 @@ final class GameModel {
 
     let storage: GameStorage
     private let competitive: Bool
+    private let matchDefaults: UserDefaults
 
     /// Open an explicit record without restoring a different saved session.
-    init(competitive: Bool, record: GameRecord) {
+    init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
-        storage = GameStorage(.standard)
+        matchDefaults = defaults
+        storage = GameStorage(defaults)
         self.record = record
         validateStorage()
     }
 
     init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        matchDefaults = defaults
         storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive
         validateStorage()
-        preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
+        preferredEngineMatchSettings = Self.readEngineMatchSettings(defaults) ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
@@ -391,8 +409,9 @@ final class GameModel {
     }
 
     convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     defaults: UserDefaults = .standard,
                      requestReply: @escaping (AppChessEngine, @escaping ReplyHandler) -> Void) {
-        self.init(competitive: competitive, record: record)
+        self.init(competitive: competitive, record: record, defaults: defaults)
         self.humanColor = human
         self.requestReply = requestReply
         engineMoveIfNeeded()
@@ -406,8 +425,8 @@ final class GameModel {
         }
     }
 
-    private static func readEngineMatchSettings() -> EngineMatchSettings? {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+    private static func readEngineMatchSettings(_ defaults: UserDefaults) -> EngineMatchSettings? {
+        guard let data = defaults.data(forKey: "engineMatchSettings.v1") else { return nil }
         return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
     }
 
@@ -419,7 +438,7 @@ final class GameModel {
 
     private func persistEngineMatchSettings() {
         guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
-        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+        matchDefaults.set(data, forKey: "engineMatchSettings.v1")
     }
 
     private func persistEngineMatchReports() {
@@ -845,7 +864,7 @@ final class GameModel {
         guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         #if os(macOS)
-        commentary.invalidate()
+        commentary.review()
         reactions.cancel()
         #endif
         boardMotion = nil
@@ -1066,10 +1085,14 @@ final class GameModel {
         #if os(macOS)
         if permitsCommentary {
             commentary.startIfAutomatic()
-            commentary.call(before: positionBefore, move: move, speaker: speaker)
+            commentary.advance(to: record.moves.count)
+            if record.current.isCheckmate {
+                commentary.call(before: positionBefore, move: move, speaker: speaker,
+                                quality: nil, ply: record.moves.count)
+            }
         }
         #endif
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, speaker: speaker)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
