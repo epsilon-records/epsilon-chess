@@ -418,19 +418,17 @@ struct ContentView: View {
                 .font(.title2.weight(.semibold))
             Spacer()
             #endif
-            Text(model.status)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(macOS)
-                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
-                #else
-                .font(.headline.weight(.semibold))
-                #endif
-                .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .accessibilityLabel("Game status")
-                .accessibilityValue(model.status)
-                .accessibilityAddTraits(.updatesFrequently)
+            if let offer = model.epsilonOffer, model.isHumanTurn, settings.engineChoice == .epsilon {
+                VStack(alignment: .leading) {
+                    Text("Epsilon offers a draw").font(.headline)
+                    HStack {
+                        Button("Accept") { model.answerDraw(offer, accept: true) }
+                        Button("Decline") { model.answerDraw(offer, accept: false) }
+                    }
+                }
+            } else {
+                turnStatus
+            }
             #if !os(macOS)
             gameActions
             Button("Settings…") { showingSettings = true }
@@ -439,6 +437,22 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    private var turnStatus: some View {
+        Text(model.status)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(macOS)
+            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+            #else
+            .font(.headline.weight(.semibold))
+            #endif
+            .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel("Game status")
+            .accessibilityValue(model.status)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     @ViewBuilder private var gameActions: some View {

@@ -44,6 +44,7 @@ activates the existing window to protect the game in progress.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
 - **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
+- **Draw offers** In casual games Epsilon offers or accepts on an [exact tablebase draw](docs/draw-offers.md). Bishop versus knight works offline. Other endings require opting into Lichess lookups in Settings → Game.
 - **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Untimed solo practice includes [offline commentary](docs/AI_COMMENTARY.md). Adjust automatic speech, laughter, applause and optional music in Settings → Game.
 
 ## Features

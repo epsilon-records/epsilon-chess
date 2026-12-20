@@ -100,6 +100,8 @@ final class GameModel {
             #if os(macOS)
             gm.positionChanged(in: self)
             #endif
+            // Includes undo, replay to the same FEN, replacement and adjudication.
+            invalidateDrawProbes()
         }
     }
     private var eventID = UUID()
@@ -153,6 +155,13 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private var activeDrawOffer: UUID?
+    private var prospectiveOffer: UUID?
+    private(set) var epsilonOffer: UUID?
+    private var offeredThisGame = false
+    @ObservationIgnored private var onlineProbeID: UUID?
+    @ObservationIgnored private var onlineProbe: Task<Void, Never>?
+    typealias ProbeReply = @MainActor (Bool) -> Void
+    @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
     /// False once the latest state of this game could not be stored, such as
@@ -246,6 +255,8 @@ final class GameModel {
             reactions = ReactionHistory()
             #endif
             boardMotion = nil
+            invalidateDrawProbes()
+            offeredThisGame = false
         }
     }
     #if os(macOS)
@@ -902,9 +913,13 @@ final class GameModel {
         timeControl == nil && !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
+    private var casualEpsilonTurn: Bool {
+        !competitive && !isLocalTwoPlayer && isHumanTurn && settings.engineChoice == .epsilon
+    }
+
     var canOfferDraw: Bool {
-        !isLocalTwoPlayer && isHumanTurn && promotionChoices == nil && !isConsideringDraw &&
-            !record.moves.isEmpty && drawOfferedAt != record.moves.count
+        casualEpsilonTurn && epsilonOffer == nil && promotionChoices == nil && !isConsideringDraw &&
+            (!record.moves.isEmpty || DrawTablebase.eligible(position)) && drawOfferedAt != record.moves.count
     }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
@@ -1243,24 +1258,74 @@ final class GameModel {
         persistGame()
     }
 
-    /// Offers the engine a draw. It answers after a short search; one offer per move.
+    private func invalidateDrawProbes() {
+        if let id = onlineProbeID {
+            onlineProbeID = nil
+            settings.removeDrawProbe(id)
+        }
+        onlineProbe?.cancel()
+        onlineProbe = nil
+        prospectiveOffer = nil
+        epsilonOffer = nil
+        activeDrawOffer = nil
+    }
+
+    private func probeDraw(_ finish: @escaping ProbeReply) {
+        let start = position
+        if let local = DrawTablebase.local(start) { finish(local); return }
+        guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
+        let id = UUID()
+        onlineProbeID = id
+        settings.registerDrawProbe(id) { [weak self] in
+            guard let self, self.onlineProbeID == id else { return }
+            self.invalidateDrawProbes()
+        }
+        let complete: ProbeReply = { [weak self, settings] draw in
+            settings.removeDrawProbe(id)
+            guard let self, self.onlineProbeID == id else { return }
+            self.onlineProbeID = nil
+            self.onlineProbe = nil
+            finish(draw && settings.onlineDrawProbes)
+        }
+        if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
+        onlineProbe = Task { [weak self] in
+            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { complete(false); return }
+            let draw = await DrawTablebase.online(start)
+            guard !Task.isCancelled else { return }
+            complete(draw)
+        }
+    }
+
+    private func afterEpsilonMove() {
+        let ply = record.moves.count
+        executePremoveIfPossible()
+        guard record.moves.count == ply, casualEpsilonTurn, !offeredThisGame else { return }
+        let id = UUID()
+        prospectiveOffer = id
+        probeDraw { [weak self] draw in
+            guard let self, self.prospectiveOffer == id else { return }
+            self.prospectiveOffer = nil
+            guard draw, self.casualEpsilonTurn, self.promotionChoices == nil else { return }
+            self.offeredThisGame = true
+            self.epsilonOffer = id
+        }
+    }
+
+    func answerDraw(_ id: UUID, accept: Bool) {
+        guard epsilonOffer == id, casualEpsilonTurn else { return }
+        epsilonOffer = nil
+        if accept { agreeDraw(at: Date()) }
+    }
+
     func offerDraw() {
         guard let finish = beginDrawOffer() else { return }
-        let start = position
-        let engineColor = humanColor.opposite
-        let engine = engine
-        Task {
-            let accepts = await Task.detached(priority: .userInitiated) {
-                engine.acceptsDraw(in: start, as: engineColor)
-            }.value
-            try? await Task.sleep(for: .milliseconds(400))
-            finish(accepts)
-        }
+        probeDraw(finish)
     }
 
     /// A delayed reply belongs only to this offer, even after undo or a repeated position.
     func beginDrawOffer(clock: @escaping () -> Date = { Date() }) -> (@MainActor (Bool) -> Void)? {
         guard canOfferDraw else { return nil }
+        invalidateDrawProbes()
         let id = UUID()
         activeDrawOffer = id
         drawOfferedAt = record.moves.count
@@ -1268,27 +1333,29 @@ final class GameModel {
         return { [weak self] accepts in
             guard let self, self.activeDrawOffer == id else { return }
             self.activeDrawOffer = nil
-            guard self.isHumanTurn else { return }
+            guard self.casualEpsilonTurn else { return }
             if accepts {
-                // A flag can fall between display ticks. Charge the same instant we checked.
-                let side = self.record.current.sideToMove
-                let instant = clock()
-                if let start = self.turnStart, let left = self.remaining[side],
-                   instant.timeIntervalSince(start) >= left {
-                    self.flagFall(side)
-                    return
-                }
-                self.stopClocks(at: instant)
-                self.selected = nil
-                self.hint = nil
-                self.promotionChoices = nil
-                self.pendingMove = nil
-                self.record.agreeDraw()
-                self.persistGame()
+                self.agreeDraw(at: clock())
             } else {
                 self.drawOfferReply = "Draw declined. Your move."
             }
         }
+    }
+
+    private func agreeDraw(at instant: Date) {
+        // Charge the same instant we checked, including flags between ticks.
+        let side = record.current.sideToMove
+        if let start = turnStart, let left = remaining[side], instant.timeIntervalSince(start) >= left {
+            flagFall(side)
+            return
+        }
+        stopClocks(at: instant)
+        selected = nil
+        hint = nil
+        promotionChoices = nil
+        pendingMove = nil
+        record.agreeDraw()
+        persistGame()
     }
 
     func play(_ move: Move) {
@@ -1798,7 +1865,7 @@ final class GameModel {
             guard commit(bookMove, speaker: .epsilon(decision), learnMove: false) else { return }
             recordedChoice = RecordedChoice(decision: decision, before: start, after: record.current)
             hint = nil
-            executePremoveIfPossible()
+            afterEpsilonMove()
             return
         }
 
@@ -1857,7 +1924,8 @@ final class GameModel {
                     self.engineMoveIfNeeded()
                 }
             } else {
-                self.executePremoveIfPossible()
+                if nativeReply { self.afterEpsilonMove() }
+                else { self.executePremoveIfPossible() }
             }
         }
         if let requestReply {
