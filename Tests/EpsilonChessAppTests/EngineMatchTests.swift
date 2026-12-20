@@ -689,6 +689,37 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
+    func testFinishedMatchKeepsEpsilonPerspectiveUntilBoardReplacement() async throws {
+        try await withMatch { original, defaults in
+            var settings = original.preferredEngineMatchSettings
+            original.stopEngineMatch()
+            settings.secondEngine = EngineMatchSide(choice: .epsilon, executablePath: "")
+            var replies: [GameModel.ReplyHandler] = []
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { _, reply in
+                replies.append(reply)
+            }
+            XCTAssertTrue(model.startEngineMatch(settings))
+            defer { model.stopEngineMatch() }
+            for side in [PieceColor.black, .white] {
+                XCTAssertEqual(model.reasoningSide, side)
+                for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
+                    let reply = try XCTUnwrap(replies.popLast())
+                    let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
+                    reply(Decision(move: move, san: model.position.san(move), source: .quiet,
+                                   summary: "", notes: [], line: "", evaluation: nil))
+                }
+            }
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertEqual(model.reasoningSide, .white)
+            model.reviewMove(1)
+            XCTAssertEqual(model.reviewPly, 1)
+            XCTAssertEqual(GMPosition(model).perspective, .white)
+            model.newGame(as: .white)
+            XCTAssertEqual(model.reasoningSide, .black)
+        }
+    }
+
+    @MainActor
     func testStopConfirmationDoesNotStopTheNextMatchGame() async throws {
         try await withMatch(priorGame: true) { original, defaults in
             original.stopEngineMatch()

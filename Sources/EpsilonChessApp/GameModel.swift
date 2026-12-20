@@ -130,13 +130,8 @@ final class GameModel {
     private(set) var flaggedColor: PieceColor?
     var flipped = false
     var reasoningSide: PieceColor {
-        if let match = activeEngineMatchSettings {
-            if (match.firstEngine.choice == .epsilon) != (match.secondEngine.choice == .epsilon) {
-                let first = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress,
-                                                                 startsWhite: match.firstEngineStartsWhite)
-                return match.firstEngine.choice == .epsilon ? first : first.opposite
-            }
-            return lastChoice?.mover ?? position.sideToMove
+        if boardHoldsMatchGame {
+            return matchBoardEpsilonSide ?? lastChoice?.mover ?? position.sideToMove
         }
         return isLocalTwoPlayer ? position.sideToMove : humanColor.opposite
     }
@@ -192,6 +187,8 @@ final class GameModel {
     private var matchGameID = UUID().uuidString
     /// `gameID` when a match put its game on the board. Every replacement changes `gameID`.
     private var matchBoardID: Int?
+    // Keep the side with the board after match progress advances and settings clear.
+    private var matchBoardEpsilonSide: PieceColor?
     /// Remains true for a finished match game awaiting a late save. Explicit
     /// Stop Match changes gameID when it returns to local play.
     private var boardHoldsMatchGame: Bool { matchBoardID == gameID }
@@ -1627,6 +1624,14 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         matchBoardID = gameID
+        let firstIsEpsilon = configuration.firstEngine.choice == .epsilon
+        if firstIsEpsilon != (configuration.secondEngine.choice == .epsilon) {
+            let first = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress,
+                                                             startsWhite: configuration.firstEngineStartsWhite)
+            matchBoardEpsilonSide = firstIsEpsilon ? first : first.opposite
+        } else {
+            matchBoardEpsilonSide = nil
+        }
         isThinking = false
         eventID = UUID()
         matchGameID = UUID().uuidString

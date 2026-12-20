@@ -20,7 +20,7 @@ struct GMPosition: Sendable {
         let engine = ProcedureEngine(limits: SearchLimits(maxDepth: 5, timeLimit: 0.35))
         guard board.hasLegalMove, let decision = engine.decide(board) else {
             return GMFacts(snapshot: self, line: [], score: nil,
-                           explanation: board.positionExplanation ?? "There are no legal moves to recommend.")
+                           explanation: "There are no legal moves to recommend.")
         }
         var game = GameRecord(start: board)
         for token in decision.line.split(separator: " ") {
@@ -29,8 +29,8 @@ struct GMPosition: Sendable {
                   game.play(move) else { break }
         }
         let line = game.moves.first == decision.move ? game.moves : [decision.move]
-        let explanation = [decision.summary, decision.notes.first(where: { $0.decisive })?.text,
-                           board.positionExplanation].compactMap { $0 }.joined(separator: " ")
+        let explanation = [decision.summary, decision.notes.first(where: { $0.decisive })?.text]
+            .compactMap { $0 }.joined(separator: " ")
         return GMFacts(snapshot: self, line: line.map(\.uci), score: decision.evaluation,
                        explanation: explanation)
     }
@@ -55,7 +55,13 @@ struct GMFacts: Sendable {
         self.snapshot = snapshot
         let reasoning = Reasoning(side: snapshot.perspective)
         self.score = reasoning.search(score, mover: snapshot.board.sideToMove)
-        self.explanation = reasoning.trace(explanation, mover: snapshot.board.sideToMove)
+        let trace = reasoning.trace(explanation, mover: snapshot.board.sideToMove)
+        // The static reading is White-relative, independent of the search mover.
+        if let reading = snapshot.board.reading {
+            self.explanation = [trace, reasoning.outlook(reading), reasoning.scores(reading)].joined(separator: " ")
+        } else {
+            self.explanation = trace
+        }
         engineReferences = Self.references(for: line, from: snapshot.board)
         self.line = engineReferences.isEmpty ? [] : line
     }

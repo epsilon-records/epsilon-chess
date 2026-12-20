@@ -65,11 +65,13 @@ final class GMTests: XCTestCase {
         XCTAssertTrue(chat.turns.isEmpty)
     }
 
-    @MainActor func testReviewScoresUseEnginePerspective() async {
-        let model = fixture()
-        let facts = GMFacts(snapshot: GMPosition(model), line: ["e2e4"], score: "+1.2", explanation: "Score +1.2")
+    @MainActor func testReviewScoresUseEnginePerspective() async throws {
+        let board = try XCTUnwrap(Position(fen: "4k3/6pp/2P5/8/8/8/8/4K3 w - - 0 1"))
+        let model = fixture(GameRecord(start: board))
+        let facts = GMFacts(snapshot: GMPosition(model), line: [], score: "+1.2", explanation: "Score +1.2")
         XCTAssertEqual(facts.score, "-1.2")
-        XCTAssertEqual(facts.explanation, "Score -1.2")
+        XCTAssertTrue(facts.explanation.hasPrefix("Score -1.2"))
+        XCTAssertTrue(facts.explanation.hasSuffix("Position -72 cp · Material +115 cp"))
     }
 
     @MainActor func testStopBeforeSearch() async {
