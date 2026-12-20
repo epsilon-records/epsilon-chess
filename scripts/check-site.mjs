@@ -22,3 +22,16 @@ for (const host of alternateHosts) {
   assert.deepEqual(rule, { from: `https://${host}/*`, to: 'https://epsilonchess.org/:splat', status: '301', force: 'true' });
 }
 assert.ok(!redirects.some(({ from }) => /^(?:https?:)?\/\/epsilonchess\.org(?:\/|$)/.test(from)), 'Canonical domain must not redirect');
+
+// The signup and confirmation destinations have different jobs.
+const signup = home.match(/<form class="book-form"[\s\S]*?<\/form>/)?.[0] ?? '';
+assert.match(signup, /action="https:\/\/app\.kit\.com\/forms\/10360724\/subscriptions"/);
+assert.match(signup, /method="post"/i);
+assert.match(signup, /name="email_address"/);
+assert.ok(!signup.includes('target="_blank"'), 'Keep the Kit security check in the signup tab');
+const inbox = fs.readFileSync(path.join(root, 'book/check-email/index.html'), 'utf8');
+assert.match(inbox, /confirm your subscription/i);
+assert.doesNotMatch(inbox + home + llms, /\/book\/#/);
+for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'mp3.bin']) {
+  assert.ok(fs.statSync(path.join(root, 'book', name)).size > 0, 'Missing reader asset ' + name);
+}
