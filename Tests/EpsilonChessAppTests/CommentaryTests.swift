@@ -4,19 +4,7 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class CommentaryTests: XCTestCase {
-    private let voice = "abcdefghijklmnopqrst"
     private let move = Move(from: 12, to: 28)
-
-    private func cloud(_ send: @escaping CommentaryCloud.Send) throws -> CommentaryCloud {
-        try XCTUnwrap(CommentaryCloud(openAI: "editor", eleven: "reader", model: "test-model",
-                                      voice: voice, licensed: true, send: send))
-    }
-
-    private func script() throws -> CommentaryScript {
-        let book = Decision(move: move, san: "e4", source: .neural, summary: "PRIVATE",
-                            notes: [], line: "PRIVATE", evaluation: "PRIVATE")
-        return try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .epsilon(book), quality: blunder))
-    }
 
     func testRecordedScoreDoesNotPromiseAnUnfinishedComparison() throws {
         let note = StepNote(step: .verification, text: "Searched 4 plies.", decisive: false)
@@ -183,100 +171,6 @@ final class CommentaryTests: XCTestCase {
         XCTAssertTrue(model.permitsCommentary)
         model.newLocalGame()
         XCTAssertFalse(model.permitsCommentary)
-    }
-
-    @MainActor
-    func testQuickReplyKeepsVoiceLookupUntilStop() async throws {
-        let commentary = Commentary()
-        let started = expectation(description: "Voice lookup")
-        let service = try cloud { request in
-            XCTAssertEqual(request.httpMethod, "GET")
-            started.fulfill()
-            try? await Task.sleep(for: .seconds(5))
-            return Data(#"{"voice_id":"abcdefghijklmnopqrst","category":"premade"}"#.utf8)
-        }
-        commentary.start(service)
-        commentary.advance(to: 1)
-        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
-        let old = try XCTUnwrap(commentary.pending)
-        await fulfillment(of: [started], timeout: 3)
-        commentary.advance(to: 2)
-        commentary.call(before: .start, move: Move(from: 11, to: 27), speaker: .human, quality: blunder, ply: 2)
-        XCTAssertFalse(old.isCancelled)
-        XCTAssertTrue(commentary.caption.contains("e4"))
-        commentary.stop()
-        await old.value
-        XCTAssertTrue(commentary.caption.isEmpty)
-    }
-
-    func testOnlyApprovedScriptReachesSpeech() async throws {
-        let script = try script()
-        let service = try cloud { request in
-            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
-            XCTAssertFalse(body.contains("PRIVATE"))
-            XCTAssertFalse(body.contains(Position.startFEN))
-            if request.url?.host == "api.openai.com" {
-                XCTAssertNil(request.value(forHTTPHeaderField: "xi-api-key"))
-                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer editor")
-                XCTAssertTrue(body.contains("test-model"))
-                return Data(#"{"choices":[{"message":{"content":"1"}}]}"#.utf8)
-            }
-            XCTAssertEqual(request.url?.host, "api.elevenlabs.io")
-            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
-            XCTAssertEqual(request.value(forHTTPHeaderField: "xi-api-key"), "reader")
-            if request.httpMethod == "GET" {
-                return Data(#"{"voice_id":"abcdefghijklmnopqrst","category":"premade"}"#.utf8)
-            }
-            XCTAssertTrue(body.contains(script.choices[1]))
-            XCTAssertTrue(body.contains("voice_settings"))
-            return Data([1])
-        }
-        let (line, audio) = try await service.render(script)
-        XCTAssertEqual(line, script.choices[1])
-        XCTAssertEqual(audio, Data([1]))
-    }
-
-    func testFailClosed() async throws {
-        XCTAssertNil(CommentaryCloud(openAI: "a", eleven: "b", model: "m", voice: voice, licensed: false))
-        XCTAssertNil(CommentaryCloud(openAI: "a", eleven: "b", model: "m", voice: "../x", licensed: true))
-        for category in ["cloned", "premade"] {
-            let service = try cloud { request in
-                if request.httpMethod == "GET" {
-                    return Data("{\"voice_id\":\"abcdefghijklmnopqrst\",\"category\":\"\(category)\"}".utf8)
-                }
-                XCTAssertEqual(category, "premade")
-                XCTAssertEqual(request.url?.host, "api.openai.com")
-                return Data(#"{"choices":[{"message":{"content":"1 mate in 2"}}]}"#.utf8)
-            }
-            do {
-                _ = try await service.render(script())
-                XCTFail("Untrusted voice or text accepted")
-            } catch { }
-        }
-    }
-
-    @MainActor
-    func testCancellationAndOfflineFallback() async throws {
-        let commentary = Commentary()
-        commentary.start(try cloud { _ in
-            XCTFail("Stopped before debounce")
-            throw URLError(.cancelled)
-        })
-        commentary.advance(to: 1)
-        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
-        let old = try XCTUnwrap(commentary.pending)
-        XCTAssertEqual(commentary.modeLabel, "Paid cloud voice")
-        commentary.stop()
-        XCTAssertEqual(commentary.modeLabel, "Commentary off")
-        await old.value
-        XCTAssertTrue(commentary.caption.isEmpty)
-        commentary.start(try cloud { _ in throw URLError(.notConnectedToInternet) })
-        commentary.advance(to: 1)
-        commentary.call(before: .start, move: move, speaker: .human, quality: blunder, ply: 1)
-        await commentary.pending?.value
-        XCTAssertTrue(commentary.caption.contains("e4"))
-        XCTAssertTrue(commentary.status.contains("local captions only"))
-        XCTAssertEqual(commentary.modeLabel, "Captions only")
     }
 }
 #endif

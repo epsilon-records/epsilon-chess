@@ -13,7 +13,7 @@ check_dimensions() {
 }
 
 swiftc scripts/check-review-accessibility.swift -o "$RUNNER_TEMP/check-match"
-for sample in 1240 960 960-light 1240-dark reasoning reasoning-black gm-light gm-dark 960-3d 1240-3d; do
+for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm-dark 960-3d 1240-3d; do
   width="$sample"
   reasoning=0
   gm=0
@@ -25,7 +25,7 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-black gm-light gm
   if [[ "$sample" == gm-light ]]; then width=1240; gm=1; fi
   if [[ "$sample" == gm-dark ]]; then width=960; gm=1; fi
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
-  if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
+  if [[ "$sample" == reasoning-white ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   if [[ -n "${EPSILON_CAPTURE_FAN:-}" ]]; then
@@ -58,7 +58,7 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-black gm-light gm
   for item in "File > New Game as White [@n]" "File > New Game as Black [\$@n]" \
     "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
     "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
-    "Game > Commentary > Voice Settings…" "Game > Commentary > Stop" \
+    "Game > Commentary > Synthetic Speech" "Game > Commentary > Captions Only" "Game > Commentary > Stop" \
     "Game > Previous Move [@f702]" "Game > Annotate" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
     grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
   done

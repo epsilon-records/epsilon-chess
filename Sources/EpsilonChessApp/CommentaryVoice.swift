@@ -2,10 +2,9 @@
 import AVFoundation
 
 /// Each delegate belongs to just one line, including callbacks arriving after Stop.
-final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate {
     let done: @MainActor () -> Void
     private var synth: AVSpeechSynthesizer?
-    private var player: AVAudioPlayer?
 
     init(done: @escaping @MainActor () -> Void) { self.done = done }
 
@@ -37,27 +36,11 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         synth.speak(Self.utterance(script.choices[0], priority: script.priority))
     }
 
-    func play(_ data: Data) throws {
-        let player = try AVAudioPlayer(data: data)
-        self.player = player
-        player.delegate = self
-        guard player.play() else { throw URLError(.cannotDecodeContentData) }
-    }
-
     func stop() {
         synth?.stopSpeaking(at: .immediate)
-        player?.stop()
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in done() }
-    }
-
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in done() }
-    }
-
-    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
         Task { @MainActor in done() }
     }
 }

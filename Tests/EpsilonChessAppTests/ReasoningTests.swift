@@ -56,11 +56,10 @@ final class ReasoningTests: XCTestCase {
     }
 
     @MainActor
-    func testSelectionFollowsNeitherHistoryNorOrientation() async throws {
+    func testReasoningFollowsEngineAcrossReviewAndBoardFlips() async throws {
         let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 Nc6 *").game
         let model = GameModel(competitive: false, record: game)
-        XCTAssertEqual(model.reasoningSide, .white)
-        model.reasoningSide = .black
+        XCTAssertEqual(model.reasoningSide, .black)
         model.flipped.toggle()
         model.reviewMove(3)
         XCTAssertEqual(model.reasoningSide, .black)
@@ -71,11 +70,11 @@ final class ReasoningTests: XCTestCase {
         XCTAssertNil(model.displayedReading?.blackTarget)
         model.reviewMove(nil)
         XCTAssertEqual(model.reasoningSide, .black)
-        model.reasoningSide = .white
+        let whiteEngine = GameModel(competitive: false, record: game, human: .black, requestReply: { _ in })
+        XCTAssertEqual(whiteEngine.reasoningSide, .white)
         XCTAssertTrue(model.flipped)
         XCTAssertEqual(model.position.fen, game.current.fen)
         let competitive = GameModel(competitive: true, record: game)
-        competitive.reasoningSide = .black
         competitive.reviewMove(3)
         XCTAssertNil(competitive.displayedReading)
     }

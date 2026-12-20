@@ -49,10 +49,7 @@ final class GameCommandTests: XCTestCase {
         }
         dialogs.positionNote = true
         XCTAssertNil(context())
-        dialogs.voiceSettings = true
         dialogs.positionNote = false
-        XCTAssertNil(context())
-        dialogs.voiceSettings = false
         XCTAssertNil(context(sheet: true))
         context()?.present(.newGame(.black))
         XCTAssertEqual(actions, [.newGame(.black)])

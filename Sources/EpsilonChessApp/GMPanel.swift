@@ -4,65 +4,38 @@ import SwiftUI
 
 struct GMPanel: View {
     let model: GameModel
-    private let suggestions = ["What is the plan here?", "Why was that move a mistake?", "What is Black threatening?"]
 
     var body: some View {
         @Bindable var chat = model.gm
         if model.permitsGM {
             DisclosureGroup(isExpanded: $chat.expanded) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Coaching help · Casual play and review").font(.caption).foregroundStyle(.secondary)
-                    Toggle("Use engine only", isOn: $chat.engineOnly)
-                        .accessibilityIdentifier("gm.engineOnly")
-                    if chat.engineOnly {
-                        Text("Epsilon answers offline.").font(.caption)
-                    } else {
-                        GMSetupControls(model: model)
-                    }
-                    Menu("Suggested questions") {
-                        ForEach(suggestions, id: \.self) { question in
-                            Button(question) { chat.draft = question }
-                        }
-                    }
-                    TextField("Ask about this position", text: $chat.draft, axis: .vertical)
-                        .lineLimit(1...4).textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Ask about this position")
-                    if chat.draft.utf8.count > 2400 || chat.draft.count > 600 { Text("Limit: 600 characters and 2,400 UTF-8 bytes.") }
-                    HStack {
-                        if chat.busy {
-                            ProgressView().controlSize(.small).accessibilityLabel("Preparing answer")
+                    if chat.busy {
+                        HStack {
+                            ProgressView().controlSize(.small).accessibilityLabel("Reviewing position")
                             Button("Stop") { chat.stop() }
-                        } else {
-                            Button("Ask") { chat.ask(model) }
-                                .buttonStyle(.borderedProminent)
-                                .keyboardShortcut(.return, modifiers: .command)
-                                .disabled(!GMChat.validQuestion(chat.draft))
-                            if chat.turns.last?.stale(model) == false {
-                                Button("Retry") { chat.ask(model, retry: true) }
-                                    .help("Repeat the last question at its original position")
-                            }
                         }
+                    } else {
+                        Button("Review Position") { chat.review(model) }
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.return, modifiers: .command)
                     }
                     ForEach(chat.turns.reversed()) { turn in
                         Divider()
-                        Text(verbatim: turn.question).bold()
-                            .accessibilityIdentifier("gm.question.\(turn.id.uuidString)")
                         Text(turn.position.label + (turn.stale(model) ? " · Board changed" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                             .help(turn.position.board.fen)
                         if let facts = turn.facts {
-                            if !turn.blocks.isEmpty {
-                                Text("\(turn.provider) · Selected from engine evidence").font(.caption.bold())
-                                ForEach(turn.blocks.indices, id: \.self) { block(turn.blocks[$0]) }
-                            }
-                            if let status = turn.status {
-                                Text(status).foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("gm.status.\(turn.id.uuidString)")
-                            }
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Epsilon · \(turn.position.board.sideToMove.name) · \(facts.score ?? "No score")").font(.caption.bold())
-                                if !facts.engineReferences.isEmpty { block(.references(facts.engineReferences)) }
-                                Text(verbatim: facts.explanation).fixedSize(horizontal: false, vertical: true)
+                                Text("Epsilon · \(turn.position.perspective.name) · \(facts.score ?? "No score")").font(.caption.bold())
+                                if !facts.engineReferences.isEmpty {
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], alignment: .leading) {
+                                        ForEach(facts.engineReferences) { GMPreview(reference: $0) }
+                                    }
+                                }
+                                Text(verbatim: facts.explanation)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("gm.review.\(turn.id.uuidString)")
                             }
                             .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                         } else if let status = turn.status { Text(status) }
@@ -72,17 +45,6 @@ struct GMPanel: View {
                 .padding(.vertical, 6)
             } label: {
                 Label("Ask the GM", systemImage: "bubble.left.and.bubble.right").font(.headline)
-            }
-        }
-    }
-
-    @ViewBuilder private func block(_ block: GMBlock) -> some View {
-        switch block {
-        case .idea(let text): Text(verbatim: text)
-        case .withheld: Text("I couldn’t verify that claim.").foregroundStyle(.secondary)
-        case .references(let refs):
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], alignment: .leading) {
-                ForEach(refs) { GMPreview(reference: $0) }
             }
         }
     }

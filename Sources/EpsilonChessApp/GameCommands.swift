@@ -19,7 +19,6 @@ enum NewGameChoice: CaseIterable {
 
 enum GameAction: Equatable {
     case newGame(NewGameChoice)
-    case voiceSettings
     case match, tournament, gallery, library, importPGN, loadFEN
     case pastePGN, practice, consensus
     case savePGN, saveFEN, copyPGN, copyFEN, replayLink, positionLink
@@ -110,11 +109,10 @@ enum HistoryStep: CaseIterable {
 
 struct GameDialogs {
     var positionNote = false
-    var voiceSettings = false
 
     @MainActor
     func context(for model: GameModel, sheetOpen: Bool, present: @escaping (GameAction) -> Void) -> GameContext? {
-        guard !sheetOpen, !positionNote, !voiceSettings else { return nil }
+        guard !sheetOpen, !positionNote else { return nil }
         return GameContext(model: model, present: present,
                            canUndo: MoveHistoryCommand.undo.isAvailable(on: model),
                            canRedo: MoveHistoryCommand.redo.isAvailable(on: model))
@@ -200,6 +198,7 @@ struct DrawClaimMenu: View {
 
 @MainActor
 struct GameCommands: Commands {
+    @AppStorage("automaticCommentary") private var automaticCommentary = false
     @FocusedValue(\.boardModel) private var boardModel
     @FocusedValue(\.boardActions) private var boardActions
     @FocusedValue(\.game) private var game
@@ -264,7 +263,14 @@ struct GameCommands: Commands {
             if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
             Divider()
             Menu("Commentary") {
-                Button("Voice Settings…") { game?.present(.voiceSettings) }
+                Toggle("Automatic Speech", isOn: Binding(
+                    get: { automaticCommentary },
+                    set: { model?.commentary.chooseAutomatic($0) }
+                ))
+                .disabled(model?.permitsCommentary != true)
+                Button("Synthetic Speech") { model?.commentary.start() }
+                    .disabled(model?.permitsCommentary != true)
+                Button("Captions Only") { model?.commentary.start(speak: false) }
                     .disabled(model?.permitsCommentary != true)
                 Button("Stop") { model?.commentary.stop() }
                     .disabled(model?.commentary.enabled != true)

@@ -1,7 +1,7 @@
 #if os(macOS)
 import ChessCore
 
-/// Only local descriptions of a committed move can reach speech providers.
+/// Only describe committed moves for offline speech.
 struct CommentaryScript {
     let choices: [String]
     let priority: Int
