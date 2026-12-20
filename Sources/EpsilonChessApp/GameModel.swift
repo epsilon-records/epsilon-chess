@@ -1524,8 +1524,8 @@ final class GameModel {
         }
         #if os(macOS)
         for side in [configuration.firstEngine, configuration.secondEngine] where side.choice == .external {
-            guard FileManager.default.isExecutableFile(atPath: side.executablePath) else {
-                engineMatchError = "Select an executable UCI engine for each external-engine side."
+            if let problem = EngineFile.problem(side.executablePath) {
+                engineMatchError = problem
                 return false
             }
         }

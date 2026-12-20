@@ -5,17 +5,12 @@ struct EngineMatchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: EngineMatchSettings
     @State private var validationError: String?
+    /// Counts presses of Start Match. Zero means no check is under way.
+    @State private var startRequest = 0
 
     init(model: GameModel) {
         self.model = model
-        var settings = model.preferredEngineMatchSettings
-        if !settings.firstEngineStartsWhite {
-            let white = settings.secondEngine
-            settings.secondEngine = settings.firstEngine
-            settings.firstEngine = white
-            settings.firstEngineStartsWhite = true
-        }
-        _draft = State(initialValue: settings)
+        _draft = State(initialValue: model.engineMatchDraft)
     }
 
     var body: some View {
@@ -82,22 +77,22 @@ struct EngineMatchView: View {
                 }
             }
             .formStyle(.grouped)
+            .disabled(startRequest > 0)
             .navigationTitle("Computer vs Computer")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Start Match") {
-                        guard model.permitsMatchStart(confirm: confirmGameReplacement) else { return }
-                        if model.startEngineMatch(draft) {
-                            dismiss()
-                        } else {
-                            validationError = model.engineMatchError
-                        }
-                    }
-                    .disabled(model.isEngineMatchRunning)
+                    Button("Start Match") { startRequest += 1 }
+                        .disabled(model.isEngineMatchRunning || startRequest > 0)
                 }
+            }
+            // Closing the sheet cancels the check, so the match cannot start afterwards.
+            .task(id: startRequest) {
+                guard startRequest > 0 else { return }
+                await start()
+                startRequest = 0
             }
         }
         .frame(minWidth: 480, minHeight: 560)
@@ -109,6 +104,34 @@ struct EngineMatchView: View {
         }
     }
 
+    private func start() async {
+        validationError = nil
+        #if os(macOS)
+        do {
+            if draft.firstEngine.choice == .external {
+                draft.firstEngine.reportedName = try await EngineCheck.name(path: draft.firstEngine.executablePath)
+            }
+        } catch {
+            if !Task.isCancelled { validationError = "White: \(error.localizedDescription)" }
+            return
+        }
+        do {
+            if draft.secondEngine.choice == .external {
+                draft.secondEngine.reportedName = try await EngineCheck.name(path: draft.secondEngine.executablePath)
+            }
+        } catch {
+            if !Task.isCancelled { validationError = "Black: \(error.localizedDescription)" }
+            return
+        }
+        #endif
+        guard !Task.isCancelled, model.permitsMatchStart(confirm: confirmGameReplacement) else { return }
+        if model.startEngineMatch(draft) {
+            dismiss()
+        } else {
+            validationError = model.engineMatchError
+        }
+    }
+
     @ViewBuilder
     private func enginePicker(_ title: String, side: Binding<EngineMatchSide>) -> some View {
         Picker(title, selection: side.choice) {
@@ -117,12 +140,12 @@ struct EngineMatchView: View {
             Text("External UCI engine").tag(EngineChoice.external)
             #endif
         }
+        #if os(macOS)
         if side.wrappedValue.choice == .external {
-            TextField("Executable path", text: side.executablePath)
-                .font(.system(.caption, design: .monospaced))
-            Text("Choose an executable UCI-compatible engine. Each search runs in its own process.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            EngineFileRow(title: "\(title) engine", path: Binding(
+                get: { side.wrappedValue.executablePath }, set: { side.wrappedValue.use($0) }
+            ))
         }
+        #endif
     }
 }
