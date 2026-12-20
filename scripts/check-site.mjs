@@ -35,3 +35,5 @@ assert.doesNotMatch(inbox + home + llms, /\/book\/#/);
 for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'mp3.bin']) {
   assert.ok(fs.statSync(path.join(root, 'book', name)).size > 0, 'Missing reader asset ' + name);
 }
+assert.match(home, /class="hero-copy"[\s\S]*?class="btn hero-book" href="#book-signup"/);
+assert.match(signup, /id="book-signup"/);
