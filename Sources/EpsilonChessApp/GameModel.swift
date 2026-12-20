@@ -206,6 +206,9 @@ final class GameModel {
 
     private var engineMatchStartedAt: Date?
     private var engineCancellation: EngineCancellationToken?
+    #if DEBUG && os(macOS)
+    var runningEngineProcess: Process? { engineCancellation?.runningProcess }
+    #endif
     private(set) var annotationSquares: Set<Int> = []
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
@@ -1527,8 +1530,8 @@ final class GameModel {
         }
         #if os(macOS)
         for side in [configuration.firstEngine, configuration.secondEngine] where side.choice == .external {
-            guard FileManager.default.isExecutableFile(atPath: side.executablePath) else {
-                engineMatchError = "Select an executable UCI engine for each external-engine side."
+            if let problem = EngineFile.problem(side.executablePath) {
+                engineMatchError = problem
                 return false
             }
         }
