@@ -35,6 +35,10 @@ ENGINE_REVISION="$(git rev-parse HEAD:engine)"
 CALIBRATION="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
 python3 scripts/bundle_calibration.py "$CALIBRATION" "$ENGINE_REVISION"
 
+# Include the same privacy declarations as the Xcode target before signing.
+plutil -lint Resources/PrivacyInfo.xcprivacy
+cp Resources/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
+
 # App icon: every size macOS asks for, from the 1024 px master in Resources.
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"

@@ -59,6 +59,10 @@ def verify(archive, version):
         if (manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
                 or manifest["CFBundleExecutable"] != "EpsilonChess"):
             raise RuntimeError("The shipping app identity changed")
+        privacy = app / "Contents/Resources/PrivacyInfo.xcprivacy"
+        source = Path(__file__).resolve().parents[1] / "Resources/PrivacyInfo.xcprivacy"
+        if privacy.read_bytes() != source.read_bytes():
+            raise RuntimeError("The packaged privacy manifest differs from the release source")
         host = app / "Contents/MacOS/EpsilonChess"
         if host.is_symlink() or not host.is_file() or not os.access(host, os.X_OK):
             raise RuntimeError("Missing executable app in ZIP")
