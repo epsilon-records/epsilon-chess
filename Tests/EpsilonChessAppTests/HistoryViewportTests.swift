@@ -12,8 +12,8 @@ final class HistoryViewportTests: XCTestCase {
             for heading in [CGFloat(184), 238, 800] {
                 let content = HistoryViewport {
                     Color.clear.frame(height: heading)
-                } moves: {
-                    Color.clear.frame(height: 900)
+                } moves: { viewport in
+                    Color.clear.frame(height: viewport.height + 900)
                 }
                 let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
                 let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
@@ -26,7 +26,7 @@ final class HistoryViewportTests: XCTestCase {
                 let pinned = heading < size.height
                 XCTAssertEqual(scroll.frame.height, pinned ? size.height - heading : size.height, accuracy: 1)
                 let document = try XCTUnwrap(scroll.documentView)
-                XCTAssertEqual(document.frame.height, pinned ? 900 : 900 + heading, accuracy: 1)
+                XCTAssertEqual(document.frame.height, scroll.frame.height + 900 + (pinned ? 0 : heading), accuracy: 1)
             }
         }
     }

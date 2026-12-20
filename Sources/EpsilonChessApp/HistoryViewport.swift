@@ -4,19 +4,23 @@ import SwiftUI
 /// If even two rows won't fit, scroll the whole stack so a long legend stays reachable.
 struct HistoryViewport<Heading: View, Moves: View>: View {
     @ViewBuilder let heading: Heading
-    @ViewBuilder let moves: Moves
+    @ViewBuilder let moves: (CGSize) -> Moves
 
     var body: some View {
         ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 heading.fixedSize(horizontal: false, vertical: true)
-                ScrollView { moves }
-                    .frame(minHeight: 74, idealHeight: 74, maxHeight: .infinity)
+                GeometryReader { viewport in
+                    ScrollView { moves(viewport.size) }
+                }
+                .frame(minHeight: 74, idealHeight: 74, maxHeight: .infinity)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    heading
-                    moves
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        heading
+                        moves(viewport.size)
+                    }
                 }
             }
         }

@@ -1202,15 +1202,13 @@ struct MoveList: View {
 
     private func turn(_ index: Int) -> some View {
         HStack(spacing: 1) {
-            if layout.ply(turn: index, side: .white) != nil || layout.ply(turn: index, side: .black) != nil {
-                Text("\(model.record.start.fullmoveNumber + index).")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                ForEach([PieceColor.white, .black], id: \.self) { side in
-                    if let ply = layout.ply(turn: index, side: side) {
-                        moveButton(ply, side: side, number: model.record.start.fullmoveNumber + index)
-                    } else {
-                        Color.clear.frame(maxWidth: .infinity)
-                    }
+            Text("\(model.record.start.fullmoveNumber + index).")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+            ForEach([PieceColor.white, .black], id: \.self) { side in
+                if let ply = layout.ply(turn: index, side: side) {
+                    moveButton(ply, side: side, number: model.record.start.fullmoveNumber + index)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity)
                 }
             }
         }
@@ -1228,7 +1226,8 @@ struct MoveList: View {
                     .lineLimit(1).minimumScaleFactor(0.72)
                 if let quality { QualityBadge(label: quality.label, diameter: 17) }
             }
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .frame(maxWidth: .infinity)
+            .frame(height: HistoryRows.height)
             .background {
                 if highlighted {
                     Color.clear.inkCard(PlayInk.lemon, depth: 0)
@@ -1280,32 +1279,45 @@ struct MoveList: View {
         }
     }
 
-    @ViewBuilder private var moves: some View {
+    private func column(_ turns: Range<Int>) -> some View {
+        LazyVStack(spacing: HistoryRows.spacing) {
+            ForEach(turns, id: \.self) { index in
+                turn(index).id(index)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func moves(in size: CGSize, proxy: ScrollViewProxy) -> some View {
         if sanMoves.isEmpty {
             Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
         } else {
-            LazyVStack(spacing: 3) {
-                ForEach(0..<layout.rows, id: \.self) { row in
-                    HStack(spacing: 7) {
-                        turn(2 * row)
-                        turn(2 * row + 1)
-                    }
-                    .id(row)
-                }
+            let columns = layout.columns(in: size)
+            let selected = layout.turn(for: currentPly)
+            HStack(alignment: .top, spacing: 7) {
+                column(columns[0]).accessibilitySortPriority(1)
+                if columns.count == 2 { column(columns[1]) }
             }
-            .overlay { HistoryColumnRule() }
+            .overlay { if columns.count == 2 { HistoryColumnRule() } }
+            .onAppear { proxy.scrollTo(selected) }
+            .onChange(of: currentPly) { _, _ in proxy.scrollTo(selected) }
+            .onChange(of: size) { _, _ in proxy.scrollTo(selected) }
+            .onChange(of: columns) { _, _ in proxy.scrollTo(selected) }
         }
     }
 
-    private var standaloneHistory: some View {
+    private func standaloneHistory(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             controls
             if sanMoves.isEmpty {
-                moves
+                moves(in: .zero, proxy: proxy)
             } else {
-                ScrollView { moves }
-                    .scrollIndicators(.visible)
-                    .frame(height: min(200, CGFloat(layout.rows) * 37))
+                GeometryReader { viewport in
+                    ScrollView { moves(in: viewport.size, proxy: proxy) }
+                        .scrollIndicators(.visible)
+                }
+                .frame(height: min(200, CGFloat(layout.turns) * (HistoryRows.height + HistoryRows.spacing)))
             }
         }
         .padding(8)
@@ -1323,20 +1335,16 @@ struct MoveList: View {
                             Divider()
                             controls.padding(8)
                         }
-                    } moves: {
-                        moves.padding(.horizontal, 8)
+                    } moves: { size in
+                        moves(in: CGSize(width: size.width - 16, height: size.height), proxy: proxy)
+                            .padding(.horizontal, 8)
                     }
                 } else {
-                    standaloneHistory
+                    standaloneHistory(proxy: proxy)
                 }
                 #else
-                standaloneHistory
+                standaloneHistory(proxy: proxy)
                 #endif
-            }
-            .onAppear { proxy.scrollTo(layout.row(for: currentPly)) }
-            .onChange(of: currentPly) { _, ply in proxy.scrollTo(layout.row(for: ply)) }
-            .onChange(of: legendExpanded) { _, expanded in
-                if !expanded { proxy.scrollTo(layout.row(for: currentPly)) }
             }
         }
         #if os(macOS)
