@@ -29,7 +29,7 @@ enum GameAction: Equatable {
 /// Every app-specific shortcut in the menu bar, kept together so tests can catch collisions.
 enum GameShortcut: CaseIterable {
     case newWhite, newBlack, openPGN, savePGN, copyPGN, copyFEN
-    case takeBack, resign, start, previous, next, latest
+    case undo, redo, resign, start, previous, next, latest
     case flip, hint, analyze
 
     var keys: KeyboardShortcut {
@@ -40,7 +40,8 @@ enum GameShortcut: CaseIterable {
         case .savePGN: return KeyboardShortcut("s")
         case .copyPGN: return KeyboardShortcut("c", modifiers: [.command, .option])
         case .copyFEN: return KeyboardShortcut("c", modifiers: [.command, .shift])
-        case .takeBack: return KeyboardShortcut("z", modifiers: [.command, .option])
+        case .undo: return KeyboardShortcut("z")
+        case .redo: return KeyboardShortcut("z", modifiers: [.command, .shift])
         case .resign: return KeyboardShortcut("r", modifiers: [.command, .option])
         case .start: return KeyboardShortcut(.leftArrow, modifiers: [.command, .option])
         case .previous: return KeyboardShortcut(.leftArrow)
@@ -114,13 +115,19 @@ struct GameDialogs {
     @MainActor
     func context(for model: GameModel, sheetOpen: Bool, present: @escaping (GameAction) -> Void) -> GameContext? {
         guard !sheetOpen, !positionNote, !voiceSettings else { return nil }
-        return GameContext(model: model, present: present)
+        return GameContext(model: model, present: present,
+                           canUndo: MoveHistoryCommand.undo.isAvailable(on: model),
+                           canRedo: MoveHistoryCommand.redo.isAvailable(on: model))
     }
 }
 
 struct GameContext {
     let model: GameModel
     let present: (GameAction) -> Void
+    // Publish these values with the scene. The model reference alone stays
+    // identical through both the engine reply and the subsequent Undo.
+    let canUndo: Bool
+    let canRedo: Bool
 }
 
 private struct GameKey: FocusedValueKey {
@@ -188,6 +195,7 @@ struct GameCommands: Commands {
     @FocusedValue(\.game) private var game
     @Bindable private var settings = AppSettings.shared
     private var model: GameModel? { game?.model }
+    private let textEditing = TextEditing.shared
     private static let help = URL(string: "https://github.com/epsilon-records/epsilon-chess#game-controls")!
 
     var body: some Commands {
@@ -217,6 +225,18 @@ struct GameCommands: Commands {
                 }
             }.disabled(game == nil)
         }
+        CommandGroup(replacing: .undoRedo) {
+            Button(MoveHistoryCommand.undo.title(editingText: textEditing.isActive)) {
+                MoveHistoryCommand.undo.perform(on: model)
+            }
+            .keyboardShortcut(GameShortcut.undo.keys)
+            .disabled(!textEditing.isActive && game?.canUndo != true)
+            Button(MoveHistoryCommand.redo.title(editingText: textEditing.isActive)) {
+                MoveHistoryCommand.redo.perform(on: model)
+            }
+            .keyboardShortcut(GameShortcut.redo.keys)
+            .disabled(!textEditing.isActive && game?.canRedo != true)
+        }
         CommandGroup(after: .pasteboard) {
             Button("Copy PGN") { game?.present(.copyPGN) }
                 .keyboardShortcut(GameShortcut.copyPGN.keys)
@@ -233,9 +253,6 @@ struct GameCommands: Commands {
                 .disabled(model?.editorSession == nil)
             if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
             Divider()
-            Button("Take Back Move") { model?.undo() }
-                .keyboardShortcut(GameShortcut.takeBack.keys)
-                .disabled(model?.canUndo != true)
             Menu("Commentary") {
                 Button("Voice Settings…") { game?.present(.voiceSettings) }
                     .disabled(model?.permitsCommentary != true)
