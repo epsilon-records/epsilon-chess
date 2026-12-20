@@ -21,6 +21,14 @@ final class EngineCancellationToken: @unchecked Sendable {
     }
 
     #if os(macOS)
+    #if DEBUG
+    var runningProcess: Process? {
+        lock.lock()
+        defer { lock.unlock() }
+        return process
+    }
+    #endif
+
     func attach(_ process: Process, wakeReader: @escaping @Sendable () -> Void = {}) {
         lock.lock()
         self.process = process
@@ -124,6 +132,7 @@ private struct UCIProcessEngine {
         let input = Pipe()
         let output = Pipe()
         let buffer = UCIOutputBuffer()
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: path)

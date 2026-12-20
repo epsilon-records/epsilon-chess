@@ -206,6 +206,9 @@ final class GameModel {
 
     private var engineMatchStartedAt: Date?
     private var engineCancellation: EngineCancellationToken?
+    #if DEBUG && os(macOS)
+    var runningEngineProcess: Process? { engineCancellation?.runningProcess }
+    #endif
     private(set) var annotationSquares: Set<Int> = []
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
