@@ -186,6 +186,20 @@ func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) -
     }
     expect(all(root) { ["Provider", "Model", "Refresh local models"].contains(text($0)) }.isEmpty,
            "Unexpected coaching selection control")
+    if ProcessInfo.processInfo.physicalMemory >= 8 << 30 {
+        func setupButton(_ identifier: String) -> AXUIElement {
+            wait(identifier) {
+                all(root) { role($0) == kAXButtonRole && value($0, kAXIdentifierAttribute) as? String == identifier }.first
+            }
+        }
+        let enable = setupButton("gm.enable")
+        expect(text(enable).contains("Enable AI Coaching"), "Missing coaching action label")
+        expect(AXUIElementPerformAction(enable, kAXPressAction as CFString) == .success, "Cannot review AI setup")
+        _ = setupButton("gm.approve")
+        expect(AXUIElementPerformAction(setupButton("gm.decline"), kAXPressAction as CFString) == .success,
+               "Cannot decline setup")
+        _ = setupButton("gm.enable")
+    }
     let field = wait("coaching question field") {
         all(root) { item in
             [kAXTextAreaRole, kAXTextFieldRole].contains(role(item)) &&
