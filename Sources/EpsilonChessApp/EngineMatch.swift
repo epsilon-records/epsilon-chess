@@ -24,6 +24,8 @@ struct EngineMatchSettings: Codable, Equatable, Sendable {
     var increment: Double
     var useOpeningBook: Bool
     var eloLimit: Int? = nil
+    // Older saved settings and reports omit this option and advance automatically.
+    var pauseAfterGame: Bool? = nil
 
     var includesEpsilon: Bool {
         firstEngine.choice == .epsilon || secondEngine.choice == .epsilon

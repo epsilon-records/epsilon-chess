@@ -278,6 +278,9 @@ struct GameCommands: Commands {
             Button(settings.confirmResign ? "Resign…" : "Resign") { game?.present(.resign) }
                 .keyboardShortcut(GameShortcut.resign.keys)
                 .disabled(model?.canResign != true)
+            if model?.isBetweenMatchGames == true {
+                Button("Next Game") { model?.advanceEngineMatch() }
+            }
             Button("Stop Match") { model?.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
                 .disabled(model?.isEngineMatchRunning != true)
             Divider()
@@ -286,7 +289,7 @@ struct GameCommands: Commands {
                     .keyboardShortcut(step.shortcut.keys)
                     .disabled(model.flatMap { step.target(in: $0) } == nil)
             }
-            Button("Resume Live Game") { model?.reviewMove(nil) }
+            Button(model?.isBetweenMatchGames == true ? "Final Position" : "Resume Live Game") { model?.reviewMove(nil) }
                 .disabled(model?.isReviewing != true)
             Menu("Annotate") {
                 let groups = boardActions ?? []
