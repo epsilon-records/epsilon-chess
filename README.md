@@ -47,7 +47,7 @@ activates the existing window to protect the game in progress.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
 - **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
 - **Draw offers** In casual games Epsilon offers or accepts on an [exact tablebase draw](docs/draw-offers.md). Bishop versus knight works offline. Other endings require opting into Lichess lookups in Settings → Game.
-- **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Choose [synthetic speech or captions](docs/AI_COMMENTARY.md) in Game → Commentary. [Ask the GM](docs/ask-the-gm.md) explains positions offline.
+- **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Choose [spoken commentary or captions](docs/AI_COMMENTARY.md) in Game → Commentary. [Ask the GM](docs/ask-the-gm.md) explains positions offline.
 
 ## Features
 
@@ -75,8 +75,8 @@ activates the existing window to protect the game in progress.
 - On Mac, Engine Reasoning always uses the computer’s side, even when you flip
   the board or step through history. Positive numbers favor that side. Position and material are static centipawn
   estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
-- Recorded lines start at the computer’s decision. A hint shows a line for the current
-  turn.
+- **Expected line** shows the moves the computer anticipated when it chose its move.
+  The actual game may differ. **Hint line** starts from the current position.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.

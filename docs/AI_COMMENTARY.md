@@ -1,6 +1,6 @@
 # Mac game commentary
 
-Choose **Game → Commentary → Synthetic Speech** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech is off by default. **Stop** clears the queue and silences the current game. Speech uses a built-in macOS voice.
+Choose **Game → Commentary → Start GM Commentary** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech is off by default. **Stop** clears the queue and silences the current game. Speech uses a built-in macOS voice.
 
 Commentary covers local casual play against a computer, including clocks, and computer matches. Two-player, competitive and review positions generate no calls. Online and rated play are outside this local feature. Never use commentary to assist with another game.
 
