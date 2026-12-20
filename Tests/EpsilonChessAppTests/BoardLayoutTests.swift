@@ -80,7 +80,7 @@ final class BoardLayoutTests: XCTestCase {
             let columns = GameColumns(size: CGSize(width: 1661, height: 960 - GameColumns.headerHeight - 2))
             let cell = columns.board / 8
             return try [CGFloat(0), CGFloat(7)].map { row in
-                let region = CGRect(x: columns.history + GameColumns.gap + 16,
+                let region = CGRect(x: columns.history + columns.gap + 16,
                                     y: 960 - columns.board + row * cell + 16,
                                     width: cell - 32, height: cell - 32)
                 return try png(XCTUnwrap(image.cropping(to: region)))
@@ -114,6 +114,32 @@ final class BoardLayoutTests: XCTestCase {
             return try png(XCTUnwrap(image.cropping(to: rect)))
         }
         XCTAssertEqual(try rook(at: 3), try rook(at: 4))
+    }
+
+    @MainActor
+    func testGameAndAnalysisWindowSizes() async throws {
+        let model = GameModel(competitive: true, record: try PGNImporter.importGame("1. e4 e5 *").game)
+        for size in [CGSize(width: 880, height: 620), CGSize(width: 1440, height: 900)] {
+            @MainActor func sample(_ view: some View, _ name: String) throws {
+                let content = view.frame(width: size.width, height: size.height)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = 1
+                let image = try XCTUnwrap(renderer.cgImage)
+                XCTAssertEqual(image.width, Int(size.width))
+                XCTAssertEqual(image.height, Int(size.height))
+                if let path = ProcessInfo.processInfo.environment["BOARD_RENDER_DIR"] {
+                    let dir = URL(fileURLWithPath: path, isDirectory: true)
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try png(image).write(to: dir.appendingPathComponent("\(name)-\(image.width).png"))
+                }
+            }
+            model.reviewMove(nil)
+            try sample(ContentView(model: model), "play")
+            model.reviewMove(1)
+            try sample(ContentView(model: model), "review")
+            try sample(AnalysisScreen(model: model), "analysis")
+        }
     }
 
     private func png(_ image: CGImage) throws -> Data {
