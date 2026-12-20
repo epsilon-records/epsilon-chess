@@ -58,6 +58,7 @@ struct BoardView: View {
     #endif
     let model: GameModel
     var showsAnnotationControls = true
+    private let gridInset: CGFloat
     @State private var boardWidth: CGFloat?
 
     /// The square a piece is being dragged from, and where the pointer is now (board coordinates).
@@ -70,9 +71,10 @@ struct BoardView: View {
     @State private var tool = BoardTool.move
     @Binding private var showingNoteEditor: Bool
 
-    init(model: GameModel, showsAnnotationControls: Bool = true, showingNoteEditor: Binding<Bool> = .constant(false)) {
+    init(model: GameModel, showsAnnotationControls: Bool = true, gridInset: CGFloat = 2, showingNoteEditor: Binding<Bool> = .constant(false)) {
         self.model = model
         self.showsAnnotationControls = showsAnnotationControls
+        self.gridInset = gridInset
         _showingNoteEditor = showingNoteEditor
     }
     @State private var noteDraft = ""
@@ -460,7 +462,7 @@ struct BoardView: View {
                 spokenSquare = destination
             }
         }
-        .padding(2)
+        .padding(gridInset)
     }
 
     @ViewBuilder

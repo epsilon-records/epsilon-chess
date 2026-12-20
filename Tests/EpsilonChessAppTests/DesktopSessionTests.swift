@@ -7,15 +7,28 @@ import Darwin
 final class DesktopSessionTests: XCTestCase {
     @MainActor
     func testGameColumnsFillWindowAndKeepSquareBoard() async {
-        for size in [CGSize(width: 880, height: 520), CGSize(width: 960, height: 560),
-                     CGSize(width: 1240, height: 700), CGSize(width: 1800, height: 875)] {
-            let layout = GameColumns(size: size)
-            XCTAssertEqual(layout.gap, size.width <= 960 ? 5 : 10)
-            XCTAssertEqual(layout.history + layout.board + layout.reasoning + 2 * layout.gap, size.width)
-            XCTAssertGreaterThanOrEqual(layout.history, 240)
-            XCTAssertGreaterThanOrEqual(layout.reasoning, 260)
-            XCTAssertEqual(layout.board, min(size.width - 510, size.height - BoardView.toolbarHeight))
+        for width: CGFloat in [880, 960, 1240, 1800] {
+            for height: CGFloat in [478, 520, 558, 560, 678, 700, 738, 875, 1150] {
+                let layout = GameColumns(size: CGSize(width: width, height: height))
+                XCTAssertEqual(layout.board, min(width, height - BoardView.toolbarHeight))
+                let occupied = layout.history + layout.board + layout.reasoning
+                switch layout.panels {
+                case .split:
+                    XCTAssertEqual(occupied + 2 * layout.gap, width)
+                    XCTAssertGreaterThanOrEqual(layout.history, 208)
+                    XCTAssertGreaterThanOrEqual(layout.reasoning, 208)
+                case .stacked:
+                    XCTAssertEqual(occupied + layout.gap, width)
+                    XCTAssertGreaterThanOrEqual(layout.history, 240)
+                case .popover:
+                    XCTAssertEqual(occupied, layout.board)
+                    XCTAssertLessThan(width - layout.board, 244)
+                }
+            }
         }
+        XCTAssertEqual(GameColumns(size: CGSize(width: 960, height: 558)).panels, .split)
+        XCTAssertEqual(GameColumns(size: CGSize(width: 960, height: 738)).panels, .stacked)
+        XCTAssertEqual(GameColumns(size: CGSize(width: 960, height: 820)).panels, .popover)
     }
 
     @MainActor

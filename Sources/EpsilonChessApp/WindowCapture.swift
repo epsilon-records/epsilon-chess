@@ -1,5 +1,6 @@
 #if os(macOS) && DEBUG
 import AppKit
+import SceneKit
 import ChessCore
 
 /// Used only by the disposable macOS validation runner. Exercise the same
@@ -37,6 +38,7 @@ func prepareWindowCapture(model: GameModel) {
         model.preferredTimeControl = nil
         model.newGame(as: .black)
     } else if let fan = environment["EPSILON_CAPTURE_FAN"] {
+        AppSettings.shared.boardPerspective = BoardPerspective(rawValue: environment["EPSILON_CAPTURE_VIEW"] ?? "") ?? .flat
         HistoryCapture.prepareCaptures(model, review: fan == "review")
     } else if HistoryCapture.enabled {
         HistoryCapture.prepare(model)
@@ -72,7 +74,8 @@ func prepareWindowCapture(model: GameModel) {
         }
         try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
-        let size = compact ? NSSize(width: 960, height: 700) : NSSize(width: 1240, height: 820)
+        let tall = environment["EPSILON_CAPTURE_TALL"] == "1"
+        let size = NSSize(width: compact ? 960 : 1240, height: compact && !tall ? 700 : 820)
         guard let desktop = window.screen?.visibleFrame,
               desktop.width >= size.width, desktop.height >= size.height else {
             fatalError("Capture desktop is too small: \(CGDisplayBounds(display))")
@@ -87,6 +90,9 @@ func prepareWindowCapture(model: GameModel) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             guard let menu = NSApp.mainMenu?.item(withTitle: "Game")?.submenu else { return }
             guard let screen = window.screen else { return }
+            if environment["EPSILON_CAPTURE_VIEW"] != nil {
+                checkSceneLayout(in: window, whiteAtBottom: model.whiteAtBottom)
+            }
             let frame = window.frame
             let region = [frame.minX, screen.frame.maxY - frame.maxY, frame.width, frame.height]
                 .map { String(Int($0)) }.joined(separator: ",")
@@ -95,6 +101,34 @@ func prepareWindowCapture(model: GameModel) {
             let metadata = "\(window.windowNumber) \(region) \(screen.frame.contains(frame))\n"
             try? metadata.write(toFile: marker, atomically: true, encoding: .utf8)
             waitForGameCapture(menu: menu, frame: frame, marker: marker)
+        }
+    }
+}
+
+/// Exercise the resized SceneKit viewport and the same tile-plane picker as annotation input.
+@MainActor
+private func checkSceneLayout(in window: NSWindow, whiteAtBottom: Bool) {
+    func scene(in view: NSView) -> SCNView? {
+        if let board = view as? SCNView { return board }
+        for child in view.subviews {
+            if let board = scene(in: child) { return board }
+        }
+        return nil
+    }
+    guard let root = window.contentView, let board = scene(in: root) else {
+        fatalError("Missing SceneKit board")
+    }
+    let frame = board.convert(board.bounds, to: root)
+    let bottom = root.isFlipped ? root.bounds.maxY - frame.maxY : frame.minY - root.bounds.minY
+    precondition(abs(bottom) <= 1 && abs(frame.width - frame.height) <= 1, "Board frame: \(frame)")
+    for row in 0..<8 {
+        for column in 0..<8 {
+            let p = board.projectPoint(SCNVector3(Float(column) - 3.5, 0.06, Float(row) - 3.5))
+            precondition(board.bounds.contains(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))))
+            let hit = BoardProjection.annotationSquare(
+                near: board.unprojectPoint(SCNVector3(p.x, p.y, 0)),
+                far: board.unprojectPoint(SCNVector3(p.x, p.y, 1)), whiteAtBottom: whiteAtBottom)
+            precondition(hit == BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom))
         }
     }
 }

@@ -7,17 +7,20 @@ import XCTest
 
 final class BoardInteractionTests: XCTestCase {
     func testSecondaryHitsFollowOrientationAndRejectOutsidePoints() {
-        let size = CGSize(width: 336, height: 336)
-        for whiteBelow in [true, false] {
-            for row in 0..<8 {
-                for column in 0..<8 {
-                    let center = CGPoint(x: 42 * column + 21, y: 42 * row + 21)
-                    let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
-                    XCTAssertEqual(BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
+        for side: CGFloat in [336, 532, 652, 712, 960] {
+            let size = CGSize(width: side, height: side)
+            for whiteBelow in [true, false] {
+                for row in 0..<8 {
+                    for column in 0..<8 {
+                        let center = CGPoint(x: (CGFloat(column) + 0.5) * side / 8,
+                                             y: (CGFloat(row) + 0.5) * side / 8)
+                        let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
+                        XCTAssertEqual(BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
+                    }
                 }
-            }
-            for point in [CGPoint(x: -1, y: 0), CGPoint(x: 336, y: 0), CGPoint(x: 0, y: 336)] {
-                XCTAssertNil(BoardAnnotationGesture.square(at: point, size: size, whiteAtBottom: whiteBelow))
+                for point in [CGPoint(x: -1, y: 0), CGPoint(x: side, y: 0), CGPoint(x: 0, y: side)] {
+                    XCTAssertNil(BoardAnnotationGesture.square(at: point, size: size, whiteAtBottom: whiteBelow))
+                }
             }
         }
         XCTAssertNil(BoardAnnotationGesture.square(at: .zero, size: .zero, whiteAtBottom: true))

@@ -116,6 +116,7 @@ struct ContentView: View {
     }()
 
     @State private var dialogs = GameDialogs()
+    @State private var showingSidebars = false
     #else
     @State private var showingNoteEditor = false
     #endif
@@ -159,57 +160,37 @@ struct ContentView: View {
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
                     HStack(spacing: columns.gap) {
-                        header.frame(width: columns.history)
-                        capturedStrip(captures).frame(width: columns.board)
+                        header.frame(width: columns.panels == .split ? columns.history : 208)
+                        capturedStrip(captures)
                         VStack(spacing: 3) {
                             gameActions
                             movePrompt
+                            if columns.panels == .popover {
+                                Button("Moves and reasoning", systemImage: "sidebar.left") { showingSidebars = true }
+                                    .controlSize(.small)
+                                    .popover(isPresented: $showingSidebars) {
+                                        stackedPanels(height: 560).frame(width: 320)
+                                    }
+                            }
                         }
-                        .frame(width: columns.reasoning)
+                        .frame(width: columns.panels == .split ? columns.reasoning : 208)
                     }
                     .frame(height: GameColumns.headerHeight)
                     .background(settings.usesInk ? ink.panel : .clear)
                     Divider().frame(height: 1)
-                    HStack(alignment: .top, spacing: columns.gap) {
-                        MoveList(model: model, playSidebar: true)
-                            .frame(width: columns.history, height: available.height, alignment: .top)
-                            .background { panelBackground }
-                        VStack(spacing: 0) {
-                            BoardView(model: model, showingNoteEditor: $dialogs.positionNote)
-                                .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
+                    HStack(alignment: .bottom, spacing: columns.gap) {
+                        if columns.panels == .split {
+                            historyPanel.frame(width: columns.history, height: available.height)
+                        } else if columns.panels == .stacked {
+                            stackedPanels(height: available.height).frame(width: columns.history)
                         }
-                        .frame(width: columns.board)
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                GMPanel(model: model).padding(.horizontal, 8)
-                                Text("Engine Reasoning")
-                                    .playHeading(PlayInk.mint)
-                                    .accessibilityAddTraits(.isHeader)
-                                    .padding(8)
-                                Picker("Reasoning perspective", selection: $model.reasoningSide) {
-                                    Text("White").tag(PieceColor.white)
-                                    Text("Black").tag(PieceColor.black)
-                                }
-                                .pickerStyle(.segmented)
-                                .labelsHidden()
-                                .controlSize(.small)
-                                .accessibilityLabel("Reasoning perspective")
-                                .accessibilityValue(model.reasoningSide.name)
-                                .help("Show strengths, threats and scores for the selected side")
-                                .padding(.horizontal, 8)
-                                if model.permitsCommentary {
-                                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
-                                    Divider()
-                                }
-                                EngineDetails(model: model, standalone: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        BoardView(model: model, gridInset: 0, showingNoteEditor: $dialogs.positionNote)
+                            .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
+                        if columns.panels == .split {
+                            reasoningPanel.frame(width: columns.reasoning, height: available.height)
                         }
-                        .scrollIndicators(.visible)
-                        .frame(width: columns.reasoning)
-                        .background { panelBackground }
                     }
-                    .frame(width: available.width, height: available.height, alignment: .top)
+                    .frame(width: available.width, height: available.height, alignment: .bottom)
                 }
             }
             .background(settings.usesInk ? ink.canvas : .clear)
@@ -455,6 +436,50 @@ struct ContentView: View {
     }
 
     #if os(macOS)
+    private var historyPanel: some View {
+        MoveList(model: model, playSidebar: true).background { panelBackground }
+    }
+
+    private func stackedPanels(height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            historyPanel.frame(height: (height * 0.62).rounded(.down))
+            Divider()
+            reasoningPanel
+        }
+        .frame(height: height)
+    }
+
+    private var reasoningPanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                GMPanel(model: model).padding(.horizontal, 8)
+                Text("Engine Reasoning")
+                    .playHeading(PlayInk.mint)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(8)
+                Picker("Reasoning perspective", selection: $model.reasoningSide) {
+                    Text("White").tag(PieceColor.white)
+                    Text("Black").tag(PieceColor.black)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel("Reasoning perspective")
+                .accessibilityValue(model.reasoningSide.name)
+                .help("Show strengths, threats and scores for the selected side")
+                .padding(.horizontal, 8)
+                if model.permitsCommentary {
+                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
+                    Divider()
+                }
+                EngineDetails(model: model, standalone: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.visible)
+        .background { panelBackground }
+    }
+
     private func capturedStrip(_ captures: CaptureSummary) -> some View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(PieceColor.allCases, id: \.self) { side in
@@ -841,29 +866,6 @@ struct CaptureSummary {
     }
 }
 
-/// Give the board the largest square that fits. Every remaining point belongs
-/// to the two panes, with a little more room for prose than notation.
-struct GameColumns {
-    // Reserve the capture row before the first capture. Status, prompts and
-    // recorded moves must never change the space proposed to the board.
-    static let headerHeight: CGFloat = 88
-    let gap: CGFloat
-    let board: CGFloat
-    let history: CGFloat
-    let reasoning: CGFloat
-
-    @MainActor
-    init(size: CGSize) {
-        let width = max(0, size.width)
-        board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
-        // Take both gutters from the side panes to preserve the board size.
-        // Preserve at least 240 points for history and 260 for reasoning.
-        gap = min(10, max(0, ((width - board - 500) / 2).rounded(.down)))
-        let remainder = max(0, width - board - 2 * gap)
-        history = max(0, (remainder * 0.48).rounded(.down))
-        reasoning = remainder - history
-    }
-}
 #endif
 
 private struct GameClocks: View {
