@@ -9,6 +9,7 @@ private struct SavedGame: Codable {
     let moves: [String]
     let timeControlMinutes: Double?
     let timeControlIncrement: Double?
+    let clocks: [Int: ClockReading]?
     let whiteSeconds: Double?
     let blackSeconds: Double?
     let startFEN: String?
@@ -97,6 +98,8 @@ final class GameModel {
 
     private(set) var record = GameRecord() {
         didSet {
+            // Any other change to the game starts a new line. Redo belongs to the old one.
+            takebacks.undone = []
             #if os(macOS)
             gm.positionChanged(in: self)
             #endif
@@ -231,9 +234,11 @@ final class GameModel {
     /// The current game's time control; nil when untimed.
     private(set) var timeControl: TimeControl?
     /// Seconds left for each side at the start of the current turn.
+    private var takebacks = TakebackHistory()
     private var remaining: [PieceColor: Double] = [:]
     /// When the side to move's clock started running; nil while clocks are stopped.
     private var turnStart: Date?
+    @ObservationIgnored private var clockTask: Task<Void, Never>?
     /// Refreshed by the clock task so the clock display updates.
     private(set) var now = Date()
 
@@ -247,6 +252,7 @@ final class GameModel {
             annotationUndo.removeAll()
             canUndoAnnotation = false
             activeDrawOffer = nil
+            takebacks = TakebackHistory()
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
@@ -494,6 +500,7 @@ final class GameModel {
                 .white: saved.whiteSeconds ?? minutes * 60,
                 .black: saved.blackSeconds ?? minutes * 60
             ]
+            takebacks.clocks = saved.clocks ?? [:]
             if record.moves.count >= 2, result == nil {
                 turnStart = Date()
                 startClockTask()
@@ -536,6 +543,7 @@ final class GameModel {
             moves: record.moves.map(\.uci),
             timeControlMinutes: timeControl?.minutes,
             timeControlIncrement: timeControl?.increment,
+            clocks: timeControl == nil ? nil : takebacks.clocks,
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
@@ -908,10 +916,22 @@ final class GameModel {
         promotionChoices = nil
     }
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
-    /// Take-backs are off in timed games, as on a real clock.
-    var canUndo: Bool {
-        timeControl == nil && !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+    /// Casual games only. Rated and online games must be created as competitive.
+    private var permitsTakebacks: Bool {
+        !competitive && settings.allowTakebacks && !isEngineMatchRunning && !isReviewing &&
+            // A finished engine match stays on the board as a record of that match.
+            (matchHeaders.isEmpty || timeControl == nil)
     }
+    /// The move count one Undo returns to, or nil when there is nothing to take back.
+    private var undoTarget: Int? {
+        guard permitsTakebacks else { return nil }
+        // A resignation, agreed draw or claim is taken back alone. After a flag fall the
+        // same position has no time left, so go back to the turn before it.
+        if record.adjudication != nil, timeControl == nil || flaggedColor == nil { return record.moves.count }
+        return TakebackHistory.target(in: record, human: isLocalTwoPlayer ? nil : humanColor)
+    }
+    var canUndo: Bool { undoTarget != nil }
+    var canRedo: Bool { permitsTakebacks && !takebacks.undone.isEmpty }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
     private var casualEpsilonTurn: Bool {
         !competitive && !isLocalTwoPlayer && isHumanTurn && settings.engineChoice == .epsilon
@@ -1114,6 +1134,7 @@ final class GameModel {
                 flagFall(mover)
                 return false
             }
+            takebacks.clocks[record.moves.count] = ClockReading(remaining)
             left = t + ((isEngineMatchRunning || record.moves.count >= 2) ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
@@ -1175,6 +1196,7 @@ final class GameModel {
         selected = nil
         promotionChoices = nil
         turnStart = nil
+        takebacks.clocks[record.moves.count] = ClockReading(remaining)
         remaining[side] = 0
         cancelPremove()
         pendingMove = nil
@@ -1207,10 +1229,11 @@ final class GameModel {
     /// Ticks the display and ends the game when a flag falls.
     private func startClockTask() {
         let game = gameID
-        Task {
-            while self.gameID == game, self.timeControl != nil, self.result == nil {
+        clockTask?.cancel()
+        clockTask = Task {
+            while !Task.isCancelled, self.gameID == game, self.timeControl != nil, self.result == nil {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard self.gameID == game, self.result == nil else { return }
+                guard !Task.isCancelled, self.gameID == game, self.result == nil else { return }
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
@@ -1707,32 +1730,65 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
+    /// Takes back one move, or the player's move and the reply to it. Redo restores both.
     func undo() {
-        guard canUndo else { return }
-        boardMotion = nil
+        guard let target = undoTarget, var game = record.fork(atPly: target) else { return }
+        game.restorePGNAnnotations(record.pgnAnnotations)
+        stopClocks()
+        // Records share their native game when copied, so keep this one and continue on the fork.
+        let point = TakebackHistory.Point(record: record, remaining: remaining, clocks: takebacks.clocks,
+                                          flaggedColor: flaggedColor, choice: recordedChoice, headers: matchHeaders)
+        var clocks = remaining
+        if target < record.moves.count {
+            clocks = takebacks.reading(at: target)?.seconds ?? remaining
+            hint = nil
+            recordedChoice = nil
+            if let offer = drawOfferedAt, offer > target { drawOfferedAt = nil }
+        }
+        takebacks.clocks = takebacks.clocks.filter { $0.key < target }
+        flaggedColor = nil
         matchHeaders = [:]
+        show(game, clocks: clocks, undone: takebacks.undone + [point])
+    }
+
+    func redo() {
+        guard canRedo, let point = takebacks.undone.last else { return }
+        let before = record.moves.count
+        stopClocks()
+        if point.record.moves.count > before { hint = nil }
+        takebacks.clocks = point.clocks
+        flaggedColor = point.flaggedColor
+        recordedChoice = point.choice
+        matchHeaders = point.headers
+        show(point.record, clocks: point.remaining, undone: takebacks.undone.dropLast())
+        for ply in before..<max(before, point.record.moves.count) {
+            guard let position = point.record.position(atPly: ply) else { continue }
+            requestQuality(before: position, move: point.record.moves[ply], ply: ply + 1)
+        }
+    }
+
+    /// Put an undone or redone game on the board and resume play from it.
+    private func show(_ game: GameRecord, clocks: [PieceColor: Double], undone: [TakebackHistory.Point]) {
+        engineCancellation?.cancel()
+        engineCancellation = nil
+        thinkingID += 1
+        isThinking = false
+        activeDrawOffer = nil
+        drawOfferReply = nil
+        boardMotion = nil
         cancelPremove()
         pendingMove = nil
         stopAnalysis()
-        drawOfferReply = nil
-        if record.adjudication != nil {
-            flaggedColor = nil
-            // Takes back the off-board result only; the moves stay.
-            record.undo()
-            loadPositionAnnotations()
-            selected = nil
-        } else {
-            record.undo()
-            loadPositionAnnotations()
-            if !isLocalTwoPlayer && position.sideToMove != humanColor {
-                record.undo()
-                loadPositionAnnotations()
-            }
-            selected = nil
-            hint = nil
-            recordedChoice = nil
+        record = game
+        takebacks.undone = undone
+        rewindQuality(to: game.moves.count)
+        loadPositionAnnotations()
+        if timeControl != nil {
+            remaining = clocks
+            now = Date()
+            turnStart = game.moves.count >= 2 && result == nil ? now : nil
+            if result == nil { startClockTask() }
         }
-        rewindQuality(to: record.moves.count)
         persistGame()
         engineMoveIfNeeded()
     }
