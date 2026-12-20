@@ -20,10 +20,13 @@ final class StauntonSet {
         let finish = SCNMaterial()
         finish.lightingModel = .blinn
         finish.diffuse.contents = light
-            ? NSColor(srgbRed: 0.94, green: 0.83, blue: 0.65, alpha: 1)
-            : NSColor(srgbRed: 0.115, green: 0.15, blue: 0.215, alpha: 1)
+            ? NSColor(srgbRed: 0.88, green: 0.795, blue: 0.68, alpha: 1)
+            : NSColor(srgbRed: 0.135, green: 0.174, blue: 0.225, alpha: 1)
         finish.specular.contents = NSColor(white: light ? 0.52 : 0.72, alpha: 1)
-        finish.shininess = 0.46
+        finish.shininess = 0.31
+        // Grazing reflections keep the back rank readable on a dark window.
+        finish.reflective.contents = NSColor(white: light ? 0.16 : 0.55, alpha: 1)
+        finish.fresnelExponent = 2.4
         let body = SCNNode()
         func add(_ geometry: SCNGeometry, x: CGFloat = 0, y: CGFloat = 0,
                  z: CGFloat = 0, yaw: CGFloat = 0) {
@@ -35,7 +38,7 @@ final class StauntonSet {
         }
         func bead(_ radius: CGFloat, _ y: CGFloat) {
             let ball = SCNSphere(radius: radius)
-            ball.segmentCount = 20
+            ball.segmentCount = 24
             add(ball, y: y)
         }
 
@@ -57,7 +60,7 @@ final class StauntonSet {
         case .pawn:
             stem(to: 0.445)
             bead(0.18, 0.63)
-            body.scale = SCNVector3(0.84, 0.86, 0.84)
+            body.scale = SCNVector3(0.8, 0.79, 0.8)
         case .rook:
             profile += [(0.183,0.31), (0.171,0.494), (0.19,0.519), (0.226,0.531),
                         (0.228,0.552), (0.213,0.565), (0.25,0.606), (0.25,0.673),
@@ -95,7 +98,11 @@ final class StauntonSet {
                 let cheek = SCNSphere(radius: 0.092)
                 cheek.segmentCount = 12
                 add(cheek, x: 0.003, y: 0.706, z: sign * 0.045)
-                add(SCNSphere(radius: 0.024), x: 0.105, y: 0.789, z: sign * 0.099)
+                for (x, y, radius) in [(0.108, 0.787, 0.026), (0.28, 0.646, 0.017)] {
+                    let detail = SCNSphere(radius: radius)
+                    detail.segmentCount = 10
+                    add(detail, x: x, y: y, z: sign * 0.093)
+                }
             }
             body.eulerAngles.y = light ? 0.38 : .pi + 0.38
         case .bishop:
@@ -112,8 +119,8 @@ final class StauntonSet {
             mitre.curve(to: NSPoint(x: 0, y: 0.6),
                         controlPoint1: NSPoint(x: -0.22, y: 0.82), controlPoint2: NSPoint(x: -0.24, y: 0.64))
             mitre.close()
-            let top = SCNShape(path: mitre, extrusionDepth: 0.19)
-            top.chamferRadius = 0.018
+            let top = SCNShape(path: mitre, extrusionDepth: 0.22)
+            top.chamferRadius = 0.02
             add(top)
             bead(0.046, 1.0)
         case .queen:

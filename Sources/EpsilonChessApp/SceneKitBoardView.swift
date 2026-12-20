@@ -85,7 +85,7 @@ struct SceneKitBoardView: View {
     }
 }
 
-private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
+func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
     for hit in view.hitTest(point, options: [.categoryBitMask: 1]) {
         var node: SCNNode? = hit.node
         while let current = node {
@@ -132,6 +132,7 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
         projection.view = view
         view.scene = context.coordinator.scene
         view.backgroundColor = .clear
+        view.antialiasingMode = .multisampling4X
         view.autoenablesDefaultLighting = true
         view.allowsCameraControl = true
         view.cameraControlConfiguration.allowsTranslation = false
