@@ -72,6 +72,29 @@ final class EngineSelectionTests: XCTestCase {
         XCTAssertTrue(draft.firstEngineStartsWhite)
     }
 
+    func testCatalogueRequiresSuccessfulProbeForCurrentFile() async throws {
+        let good = try uciEngine()
+        let bad = try engine("not-uci", "exit 1")
+        let probe = EngineProbe()
+        XCTAssertFalse(probe.canAssign(good))
+        await probe.check(good)
+        XCTAssertTrue(probe.canAssign(good))
+        XCTAssertFalse(probe.canAssign(bad))
+        await probe.check(bad)
+        XCTAssertFalse(probe.canAssign(bad))
+        XCTAssertFalse(probe.canAssign(good))
+        await probe.check("")
+        XCTAssertFalse(probe.canAssign(""))
+    }
+
+    func testCatalogueSelectionChangesOneSideAndClearsOldName() {
+        var draft = EngineMatchSettings.defaults()
+        draft.secondEngine.reportedName = "Old"
+        draft.secondEngine.selectExternal("/new")
+        XCTAssertEqual(draft.secondEngine, EngineMatchSide(choice: .external, executablePath: "/new"))
+        XCTAssertEqual(draft.firstEngine, EngineMatchSettings.defaults().firstEngine)
+    }
+
     func testMatchErrorNamesTheProblem() throws {
         AppSettings.shared.externalEnginePath = ""
         let model = try model(saved: .defaults())
