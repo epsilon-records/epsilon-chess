@@ -28,7 +28,7 @@ const signup = home.match(/<form class="book-form"[\s\S]*?<\/form>/)?.[0] ?? '';
 assert.match(signup, /action="https:\/\/app\.kit\.com\/forms\/10360724\/subscriptions"/);
 assert.match(signup, /method="post"/i);
 assert.match(signup, /name="email_address"/);
-assert.ok(!signup.includes('target="_blank"'), 'Keep the Kit security check in the signup tab');
+assert.doesNotMatch(signup, /\s(?:form)?target(?=[\s=/>])/i, 'Keep the Kit security check in the signup tab');
 const inbox = fs.readFileSync(path.join(root, 'book/check-email/index.html'), 'utf8');
 assert.match(inbox, /confirm your subscription/i);
 assert.doesNotMatch(inbox + home + llms, /\/book\/#/);

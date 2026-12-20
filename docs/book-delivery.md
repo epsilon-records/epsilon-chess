@@ -8,7 +8,7 @@ The private URL carries a 256-bit access key in the fragment. Preserve the fragm
 
 Use a fresh, consenting address. Submit the inline form and finish any security check on Kit. Look in Updates and Spam for the Epsilon Records confirmation. Follow the button in a browser. Kit can add campaign query parameters before the fragment. Verify the reader unlocks, clears the key from the address bar and serves all three files. Compare each download with the private edition. Never log the confirmation URL or put it in a ticket.
 
-Before switching redirects, check both /book/check-email/ and /book/ on the target deployment. If production is unavailable, an approved, pinned Netlify deploy URL can host both routes temporarily. Change only the origin in Kit and preserve the private fragment. A later change to the preview branch may replace a branch preview, so use a specific deploy permalink.
+Before switching redirects, check both /book/check-email/ and /book/ on the target deployment. Keep Kit’s redirects on https://epsilonchess.org. The production form-action policy excludes preview hosts. If production is unavailable, pause promotion until both routes are live. For isolated verification, open the pinned preview reader directly with the private fragment in a trusted browser without changing Kit’s redirects.
 
 ## Diagram checks
 
