@@ -156,6 +156,21 @@ app, the UCI program and the Elo gauntlet all play the same code.
   shelter and attacks, drawish-ending scaling. No neural network.
 - Several threads share a lock-free transposition table (lazy SMP).
 
+### Command line
+
+Play a game, get an explained move or export a game directly from the terminal.
+
+```sh
+cargo build --locked --release --manifest-path engine/Cargo.toml --bin epsilon-engine
+engine/target/release/epsilon-engine play
+engine/target/release/epsilon-engine analyze --moves e4 e5 Nf3 --depth 5
+engine/target/release/epsilon-engine status --moves d4 d5 --json
+```
+
+See the [CLI guide](docs/cli.md) for two-player games, FEN, PGN, draw claims, search settings and scripting.
+
+### UCI protocol
+
 The engine also speaks [UCI](https://www.chessprogramming.org/UCI), so any chess GUI or
 tournament manager can run it.
 
@@ -166,8 +181,7 @@ tournament manager can run it.
 | Output | `info depth seldepth multipv score cp/mate [lowerbound/upperbound] [wdl] nodes nps hashfull tbhits time pv`, `currmove` after 3 s, `bestmove … ponder …` |
 | Developer | `bench [hash threads depth]`, `speedtest [threads seconds]`, `perft N`, `go perft N`, `d`, `eval`, `flip`, `compiler`, `export_net` |
 
-In UCI the search plays with the whole time budget; the seven-step explanations are made
-by the app. With `OwnBook` on (the default), opening moves come from the book.
+In UCI the search plays with the whole time budget; the app and the `analyze` command provide the seven-step explanations. With `OwnBook` on (the default), opening moves come from the book.
 
 ```sh
 cd engine

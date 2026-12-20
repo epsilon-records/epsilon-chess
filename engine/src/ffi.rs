@@ -54,7 +54,7 @@ fn move_json(b: &mut Board, m: Move) -> String {
     )
 }
 
-fn state_json(g: &Game) -> String {
+pub fn state_json(g: &Game) -> String {
     let mut b = g.current().clone();
     let board: Vec<String> = (0..64)
         .map(|s| match b.piece_at(s) {
@@ -124,7 +124,7 @@ fn state_json(g: &Game) -> String {
     )
 }
 
-fn decision_json(d: &Decision) -> String {
+pub fn decision_json(d: &Decision) -> String {
     let notes: Vec<String> = d
         .notes
         .iter()
