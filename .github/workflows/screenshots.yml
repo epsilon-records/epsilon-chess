@@ -1,11 +1,31 @@
 name: Capture app screenshots
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  capture:
-    uses: ./.github/workflows/macos-swift-validation.yml
+  site:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57d8292eb518760b3f0e3204685879efbc1b6023
+          persist-credentials: false
+      - name: Build v0.2.10 for website captures
+        run: |
+          test "$(git rev-parse HEAD)" = 57d8292eb518760b3f0e3204685879efbc1b6023
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          scripts/build-engine.sh
+          swift build -c debug
+      - name: Capture the v0.2.10 game and review windows
+        run: |
+          bash scripts/capture-game-window.sh
+          EPSILON_CAPTURE_FAN=review bash scripts/capture-game-window.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-game-window
+          path: ${{ runner.temp }}/game-window/
+          retention-days: 7
+          if-no-files-found: error
