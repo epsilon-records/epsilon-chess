@@ -178,8 +178,7 @@ impl ProcedureLimits {
     pub fn fixed(depth: u32) -> Self {
         ProcedureLimits { max_depth: depth, time: None, mate_moves: 3, use_book: false, style: PlayingStyle::Balanced }
     }
-    fn search_limits(&self) -> Limits {
-        let skill = self.style.skill();
+    fn search_limits(&self, skill: Skill) -> Limits {
         Limits { max_depth: self.max_depth.min(skill.max_depth()), time: self.time, nodes: skill.max_nodes() }
     }
 }
@@ -249,11 +248,18 @@ pub fn format_evaluation(score: i32) -> String {
 
 pub struct ProcedureEngine {
     pub limits: ProcedureLimits,
+    strength: Option<Skill>,
 }
 
 impl ProcedureEngine {
     pub fn new(limits: ProcedureLimits) -> Self {
-        ProcedureEngine { limits }
+        ProcedureEngine { limits, strength: None }
+    }
+
+    /// Use the same search caps and line selection as UCI_LimitStrength.
+    pub fn with_elo(mut self, elo: u32) -> Self {
+        self.strength = Some(Skill::from_elo(elo));
+        self
     }
 
     // MARK: Candidate analysis
@@ -525,7 +531,7 @@ impl ProcedureEngine {
                 let completed = !verifier.stopped && !remaining().is_some_and(|t| t.is_zero());
                 (completed.then_some(score), verifier.nodes)
             };
-            let search_limits = Limits { time: remaining(), ..self.limits.search_limits() };
+            let search_limits = Limits { time: remaining(), ..self.limits.search_limits(self.strength.unwrap_or_else(|| self.limits.style.skill())) };
             let mut searcher = Searcher::new(&search_limits);
             let mut sb = p.clone();
             if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
@@ -543,9 +549,13 @@ impl ProcedureEngine {
                     line_moves = mate;
                 }
             } else {
-                let options = RootOptions { multipv: self.limits.style.search_multipv(), ..RootOptions::default() };
+                let options = RootOptions { multipv: self.strength.map_or_else(|| self.limits.style.search_multipv(), Skill::multipv), ..RootOptions::default() };
                 let lines = searcher.search_root(&mut sb, search_limits.max_depth, &options, &mut |_| {});
-                let root_index = self.limits.style.choose_line(&lines, &candidates, position_seed(&p));
+                let seed = position_seed(&p);
+                let root_index = match self.strength {
+                    Some(skill) => skill.pick(&lines, seed),
+                    None => self.limits.style.choose_line(&lines, &candidates, seed),
+                };
                 if let Some(root) = lines.get(root_index) {
                     searched_depth = root.depth;
                     searched_nodes = root.nodes;

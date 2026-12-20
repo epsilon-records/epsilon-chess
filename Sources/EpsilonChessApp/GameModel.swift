@@ -1233,10 +1233,12 @@ final class GameModel {
     private func startClockTask() {
         let game = gameID
         clockTask?.cancel()
-        clockTask = Task {
-            while !Task.isCancelled, self.gameID == game, self.timeControl != nil, self.result == nil {
+        // A discarded game must not keep ticking and saving after its last owner leaves.
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled, self.gameID == game, self.result == nil else { return }
+                guard !Task.isCancelled, let self, self.gameID == game,
+                      self.timeControl != nil, self.result == nil else { return }
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
@@ -1521,7 +1523,9 @@ final class GameModel {
     }
 
     @discardableResult
-    func startEngineMatch(_ configuration: EngineMatchSettings) -> Bool {
+    func startEngineMatch(_ draft: EngineMatchSettings) -> Bool {
+        var configuration = draft
+        configuration.eloLimit = draft.effectiveEloLimit
         guard (2...20).contains(configuration.games), configuration.games.isMultiple(of: 2),
               configuration.minutes.isFinite, (1...60).contains(configuration.minutes),
               configuration.increment.isFinite, (0...60).contains(configuration.increment) else {
@@ -1941,7 +1945,7 @@ final class GameModel {
             selectedEngine = AppChessEngine(
                 limits: SearchLimits(maxDepth: 64, timeLimit: budget,
                                      useBook: matchSettings.useOpeningBook,
-                                     playingStyle: settings.playingStyle),
+                                     playingStyle: settings.playingStyle, eloLimit: side.choice == .epsilon ? matchSettings.eloLimit : nil),
                 choice: side.choice,
                 executablePath: side.executablePath,
                 multiPV: 1,
@@ -1952,7 +1956,7 @@ final class GameModel {
             selectedEngine = AppChessEngine(
                 limits: SearchLimits(maxDepth: 64, timeLimit: tc.engineBudget(remaining: left) / 2,
                                      useBook: settings.useOpeningBook,
-                                     playingStyle: settings.playingStyle),
+                                     playingStyle: settings.playingStyle, eloLimit: settings.eloLimit),
                 choice: settings.engineChoice,
                 executablePath: settings.externalEnginePath,
                 multiPV: settings.multiPVLines

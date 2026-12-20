@@ -187,6 +187,7 @@ final class AppSettings {
     var learnOpeningMoves: Bool { didSet { defaults.set(learnOpeningMoves, forKey: "learnOpeningMoves") } }
     /// Seconds the computer thinks per move in untimed games.
     var thinkingTime: Double { didSet { defaults.set(thinkingTime, forKey: "thinkingTime") } }
+    var eloLimit: Int? { didSet { defaults.set(eloLimit, forKey: "epsilonElo") } }
     var playingStyle: EnginePlayingStyle { didSet { defaults.set(playingStyle.rawValue, forKey: "playingStyle") } }
     var engineChoice: EngineChoice { didSet { defaults.set(engineChoice.rawValue, forKey: "engineChoice") } }
     var externalEnginePath: String { didSet { defaults.set(externalEnginePath, forKey: "externalEnginePath") } }
@@ -221,6 +222,7 @@ final class AppSettings {
         onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
+        eloLimit = (d.object(forKey: "epsilonElo") as? Int).flatMap { (1000...2400).contains($0) ? $0 : nil }
         playingStyle = EnginePlayingStyle(rawValue: d.object(forKey: "playingStyle") as? Int ?? 0) ?? .balanced
         engineChoice = EngineChoice(rawValue: d.string(forKey: "engineChoice") ?? "") ?? .epsilon
         externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
@@ -239,7 +241,7 @@ final class AppSettings {
 
     /// Search limits for untimed games: deeper caps for longer thinking times.
     var untimedLimits: SearchLimits {
-        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook, playingStyle: playingStyle)
+        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook, playingStyle: playingStyle, eloLimit: eloLimit)
     }
 
     func restoreDefaults() {
@@ -271,6 +273,7 @@ final class AppSettings {
         learnOpeningMoves = false
         thinkingTime = 1.5
         playingStyle = .balanced
+        eloLimit = nil
         engineChoice = .epsilon
         externalEnginePath = ""
         multiPVLines = 3

@@ -478,14 +478,16 @@ public struct SearchLimits: Sendable {
     public var timeLimit: Double?
     public var mateSearchMoves: Int
     public var playingStyle: EnginePlayingStyle
+    public var eloLimit: Int?
 
     public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false,
-                playingStyle: EnginePlayingStyle = .balanced) {
+                playingStyle: EnginePlayingStyle = .balanced, eloLimit: Int? = nil) {
         self.maxDepth = maxDepth
         self.useBook = useBook
         self.timeLimit = timeLimit
         self.mateSearchMoves = mateSearchMoves
         self.playingStyle = playingStyle
+        self.eloLimit = eloLimit
     }
 
     /// For play: deepens until the time is used, up to 8 plies.
@@ -507,9 +509,9 @@ public struct ProcedureEngine: Sendable {
 
     /// The move for the side to move, with the explanation; nil when there is no legal move.
     public func decide(_ p: Position) -> Decision? {
-        let text = take(ec_decide_with_style(p.command, UInt32(limits.maxDepth), limits.milliseconds,
+        let text = take(ec_decide_with_elo(p.command, UInt32(limits.maxDepth), limits.milliseconds,
                                              UInt32(limits.mateSearchMoves), limits.useBook,
-                                             UInt32(limits.playingStyle.rawValue)))
+                                             UInt32(limits.playingStyle.rawValue), UInt32(clamping: limits.eloLimit ?? 0)))
         guard let d = decode(DecisionJSON.self, text) else { return nil }
         let played = p.legalMoves().first { $0.uci == d.uci } ?? move(uci: d.uci)
         guard let played else { return nil }

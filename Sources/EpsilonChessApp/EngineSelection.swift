@@ -11,6 +11,7 @@ extension GameModel {
     /// A side that has no usable engine of its own gets the one chosen in Settings.
     var engineMatchDraft: EngineMatchSettings {
         var draft = preferredEngineMatchSettings
+        draft.eloLimit = AppSettings.shared.eloLimit
         if !draft.firstEngineStartsWhite {
             swap(&draft.firstEngine, &draft.secondEngine)
             draft.firstEngineStartsWhite = true

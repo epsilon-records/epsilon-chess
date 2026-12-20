@@ -159,13 +159,17 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     private func withMatch(samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
-                           library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel) async throws -> Void) async throws {
-        let defaults = UserDefaults.standard
-        let keys = [SelfPlayLessons.key, "savedCurrentGame", "interruptedMatch.v1", "engineMatchSettings.v1", "engineMatchReports.v1", "archivedGames.v1", "archivedGames.v2"]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        keys.forEach { defaults.removeObject(forKey: $0) }
+                           library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel, UserDefaults) async throws -> Void) async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // Reports and lessons still use the app-wide store.
+        let shared = UserDefaults.standard
+        let keys = [SelfPlayLessons.key, "engineMatchReports.v1"]
+        let saved = keys.map { shared.object(forKey: $0) }
+        keys.forEach { shared.removeObject(forKey: $0) }
         defer {
-            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+            for (key, value) in zip(keys, saved) { shared.set(value, forKey: key) }
         }
 
         defaults.set(try JSONEncoder().encode(library), forKey: "archivedGames.v1")
@@ -204,19 +208,19 @@ final class EngineMatchTests: XCTestCase {
         defer {
             for path in [file, second] { try? FileManager.default.removeItem(at: path.appendingPathExtension("pid")) }
         }
-        let model = GameModel(competitive: false, recoveryURL: recoveryURL)
+        let model = GameModel(competitive: false, defaults: defaults, recoveryURL: recoveryURL)
         if priorGame {
             model.newLocalGame()
             model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
         }
         XCTAssertTrue(model.startEngineMatch(settings))
         defer { model.stopEngineMatch() }
-        try await check(model)
+        try await check(model, defaults)
     }
 
     @MainActor
     func testSameExecutableCompletesWithoutLessons() async throws {
-        try await withMatch(samePath: true) { model in
+        try await withMatch(samePath: true) { model, _ in
             XCTAssertTrue(model.permitsCommentary)
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             let report = try XCTUnwrap(model.latestEngineMatchReport)
@@ -238,6 +242,24 @@ final class EngineMatchTests: XCTestCase {
             settings.timeControlCode = code
             UserDefaults.standard.set(stored, forKey: "timeControl")
         }
+    }
+
+    @MainActor
+    func testClockReleasesClosedGameBetweenTicks() throws {
+        let restore = useUntimedPreference()
+        defer { restore() }
+        AppSettings.shared.timeControlCode = "5+0"
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        weak var closed: GameModel?
+        do {
+            let model = GameModel(competitive: false, defaults: defaults)
+            model.newLocalGame()
+            XCTAssertNotNil(model.timeLeft(.white))
+            closed = model
+        }
+        XCTAssertNil(closed, "A discarded clock must not keep saving into another game")
     }
 
     @MainActor
@@ -583,7 +605,7 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testStubbornEngineExitsAfterMoveAndAfterStopDuringHandshake() async throws {
-        try await withMatch(stubborn: true) { model in
+        try await withMatch(stubborn: true) { model, defaults in
             let settings = model.preferredEngineMatchSettings
             let second = settings.secondEngine.executablePath + ".pid"
             for _ in 0..<100 {
@@ -598,7 +620,7 @@ final class EngineMatchTests: XCTestCase {
             let secondPID = try pid(settings.secondEngine)
             XCTAssertEqual(kill(firstPID, 0), -1)
             XCTAssertEqual(model.record.moves.map(\.uci), ["f2f3"])
-            let restored = GameModel(competitive: false)
+            let restored = GameModel(competitive: false, defaults: defaults)
             XCTAssertTrue(restored.isLocalTwoPlayer)
             XCTAssertFalse(restored.isEngineMatchRunning)
             XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
@@ -608,7 +630,7 @@ final class EngineMatchTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(50))
             }
             XCTAssertEqual(kill(secondPID, 0), -1)
-            XCTAssertNil(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            XCTAssertNil(defaults.data(forKey: "interruptedMatch.v1"))
             restored.newLocalGame()
             model.newLocalGame()
         }
@@ -616,11 +638,11 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testImmediateRematchKeepsOnePlyInterruptedGameAcrossRelaunch() async throws {
-        try await withMatch(stubborn: true) { match in
+        try await withMatch(stubborn: true) { match, liveDefaults in
             for _ in 0..<100 where match.record.moves.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertEqual(match.record.moves.map(\.uci), ["f2f3"])
-            XCTAssertNil(UserDefaults.standard.object(forKey: "savedCurrentGame"))
-            let bytes = try XCTUnwrap(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            XCTAssertNil(liveDefaults.object(forKey: "savedCurrentGame"))
+            let bytes = try XCTUnwrap(liveDefaults.data(forKey: "interruptedMatch.v1"))
             // Freeze the on-disk state at interruption, away from the live clock.
             let suite = UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -645,9 +667,9 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testRematchRefusesFailedCopyOrCleanupAndKeepsInterruptedGame() async throws {
-        try await withMatch(stubborn: true) { match in
+        try await withMatch(stubborn: true) { match, liveDefaults in
             for _ in 0..<100 where match.record.moves.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
-            let bytes = try XCTUnwrap(UserDefaults.standard.data(forKey: "interruptedMatch.v1"))
+            let bytes = try XCTUnwrap(liveDefaults.data(forKey: "interruptedMatch.v1"))
             for key in ["savedCurrentGame", "interruptedMatch.v1"] {
                 let suite = UUID().uuidString
                 let defaults = try XCTUnwrap(RefusingMatchDefaults(suiteName: suite))
@@ -668,10 +690,12 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testStopConfirmationDoesNotStopTheNextMatchGame() async throws {
-        try await withMatch(priorGame: true) { original in
+        try await withMatch(priorGame: true) { original, defaults in
             original.stopEngineMatch()
             var replies: [GameModel.ReplyHandler] = []
-            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { replies.append($0) }
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { _, reply in
+                replies.append(reply)
+            }
             XCTAssertTrue(model.startEngineMatch(.defaults()))
             defer { model.stopEngineMatch() }
             model.requestMatchStop {
@@ -689,30 +713,30 @@ final class EngineMatchTests: XCTestCase {
             }
             XCTAssertEqual(model.engineMatchProgress, 1)
             XCTAssertTrue(model.isEngineMatchRunning)
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
         }
     }
 
     @MainActor
     func testStopMatchAsksBeforeDiscardingPositionAndResumesEarlierGame() async throws {
-        try await withMatch(priorGame: true) { model in
-            let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: "savedCurrentGame"))
+        try await withMatch(priorGame: true) { model, defaults in
+            let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
             model.requestMatchStop { false }
             XCTAssertTrue(model.isEngineMatchRunning)
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
             model.requestMatchStop { true }
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
-            XCTAssertEqual(UserDefaults.standard.data(forKey: "savedCurrentGame"), saved)
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
         }
     }
 
     @MainActor
     func testNewGameAfterMatchAsksBeforeReplacingEarlierGame() async throws {
-        try await withMatch(priorGame: true) { model in
-            let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: "savedCurrentGame"))
+        try await withMatch(priorGame: true) { model, defaults in
+            let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertNotNil(model.latestEngineMatchReport)
             XCTAssertNotNil(model.result)
@@ -720,13 +744,13 @@ final class EngineMatchTests: XCTestCase {
             NewGameChoice.local.start(on: model) { prompts += 1; return false }
             XCTAssertEqual(prompts, 1)
             XCTAssertNotNil(model.result)
-            XCTAssertEqual(UserDefaults.standard.data(forKey: "savedCurrentGame"), saved)
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
             NewGameChoice.local.start(on: model) { prompts += 1; return true }
             XCTAssertEqual(prompts, 2)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertTrue(model.record.moves.isEmpty)
-            let reopened = GameModel(competitive: false)
+            let reopened = GameModel(competitive: false, defaults: defaults)
             XCTAssertTrue(reopened.isLocalTwoPlayer)
             XCTAssertTrue(reopened.record.moves.isEmpty)
         }
@@ -734,14 +758,13 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testPriorLocalGameSurvivesMatchAndRelaunch() async throws {
-        try await withMatch(priorGame: true) { model in
-            let defaults = UserDefaults.standard
+        try await withMatch(priorGame: true) { model, defaults in
             let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertNotNil(model.latestEngineMatchReport)
             XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
         }
     }
 
@@ -762,8 +785,7 @@ final class EngineMatchTests: XCTestCase {
             }
             if failsAtStart { setWritable(false) }
             let file = folder.appendingPathComponent("library-recovery.json")
-            try await withMatch(priorGame: true, recoveryURL: file) { model in
-                let defaults = UserDefaults.standard
+            try await withMatch(priorGame: true, recoveryURL: file) { model, defaults in
                 let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
                 if !failsAtStart {
                     // Runs as soon as the first match game is in the library.
@@ -779,14 +801,14 @@ final class EngineMatchTests: XCTestCase {
                 XCTAssertEqual(model.archivedGames.count, failsAtStart ? 1 : 2)
                 XCTAssertTrue(model.archivedGames.allSatisfy { $0.isMatch && UUID(uuidString: $0.id) != nil })
                 XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
-                XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+                XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
             }
         }
     }
 
     @MainActor
     func testStopRejectsStaleMoveAndKeepsLocalClockTicking() async throws {
-        try await withMatch { model in
+        try await withMatch { model, _ in
             XCTAssertFalse(model.canImportGame)
             try model.importPGN(read: { XCTFail("Read during match"); return "1. d4 *" },
                                 confirm: { XCTFail("Prompt during match"); return true })
@@ -811,18 +833,18 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testEngineFailureDoesNotReplacePriorGame() async throws {
-        try await withMatch(illegal: true, priorGame: true) { model in
+        try await withMatch(illegal: true, priorGame: true) { model, defaults in
             for _ in 0..<100 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
-            XCTAssertEqual(GameModel(competitive: false).record.moves.map(\.uci), ["e2e4"])
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
         }
     }
 
     @MainActor
     func testIllegalBestMoveStopsWithoutFallback() async throws {
-        try await withMatch(illegal: true) { model in
+        try await withMatch(illegal: true) { model, _ in
             for _ in 0..<100 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertNotNil(model.engineMatchError)
@@ -842,7 +864,7 @@ final class EngineMatchTests: XCTestCase {
                          pgn: "", engineMatch: true)
         }
         let library = ordinary + matchesBefore
-        try await withMatch(library: library) { model in
+        try await withMatch(library: library) { model, defaults in
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             let report = try XCTUnwrap(model.latestEngineMatchReport)
             XCTAssertEqual(report.games.map { $0.resultCode }, ["0-1", "0-1"])
@@ -859,14 +881,14 @@ final class EngineMatchTests: XCTestCase {
             let ids = model.archivedGames.map(\.id)
             XCTAssertEqual(Set(ids).count, 404)
             XCTAssertTrue(Set(library.map(\.id)).isSubset(of: Set(ids)))
-            let reopened = GameModel(competitive: false)
+            let reopened = GameModel(competitive: false, defaults: defaults)
             XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
             XCTAssertEqual(reopened.archivedGames.filter(\.isMatch).count, 203)
             let newIDs = Set(report.games.map(\.id))
             let matches = reopened.archivedGames.filter { newIDs.contains($0.id) }
             XCTAssertEqual(matches.count, 2)
             XCTAssertTrue(matches.allSatisfy(\.isMatch))
-            let stored = UserDefaults.standard.data(forKey: "archivedGames.v2")
+            let stored = defaults.data(forKey: "archivedGames.v2")
             model.newLocalGame()
             XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["White"], "White")
             for entry in matches {
@@ -875,16 +897,16 @@ final class EngineMatchTests: XCTestCase {
                 let original = try PGNImporter.importGame(entry.pgn)
                 XCTAssertEqual(try PGNImporter.importGame(reopened.annotatedPGN).headers["White"], original.headers["White"])
                 XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
-                XCTAssertEqual(UserDefaults.standard.data(forKey: "archivedGames.v2"), stored)
+                XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), stored)
             }
         }
     }
 
     @MainActor
     func testMatchKeepsFinishedGameThatCouldNotBeSaved() async throws {
-        try await withMatch { model in
+        try await withMatch { model, defaults in
             // Another writer changes storage, which pauses saving during game one.
-            UserDefaults.standard.set(Data("{".utf8), forKey: "savedCurrentGame")
+            defaults.set(Data("{".utf8), forKey: "savedCurrentGame")
             for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertFalse(model.isEngineMatchRunning)
             XCTAssertNil(model.latestEngineMatchReport)
@@ -901,7 +923,7 @@ final class EngineMatchTests: XCTestCase {
 
     @MainActor
     func testLegacyMatchTimeoutIsTerminalWhenReopened() async throws {
-        try await withMatch { model in
+        try await withMatch { model, _ in
             var game = GameRecord()
             game.flagFell(.white)
             let entry = ArchivedGame(id: UUID().uuidString, playedAt: Date(), result: "Timeout",
