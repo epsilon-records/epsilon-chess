@@ -7,14 +7,16 @@ Epsilon Chess is a chess GUI by Epsilon Records, powered by Epsilon Engine.
 - Epsilon Records: https://epsilonrecords.com/
 - Epsilon Engine is the default chess engine and has a UCI interface.
 - Features include game play, engine explanations, PGN import, FEN positions, opening exploration and game analysis.
-- [Epsilon Chess v0.2.8 release notes](https://github.com/epsilon-records/epsilon-chess/releases/tag/v0.2.8)
-- [Mac app for Apple silicon, macOS 14 or later](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.8/EpsilonChess-v0.2.8-macOS.zip)
-- [Mac CLI and UCI engine for Intel and Apple silicon](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.8/epsilon-engine-macos-universal)
-- [Linux CLI and UCI engine for x86-64](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.8/epsilon-engine-linux-x86_64)
-- [SHA-256 checksums](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.8/SHA256SUMS.txt)
-- [CLI guide](https://github.com/epsilon-records/epsilon-chess/blob/v0.2.8/docs/cli.md). Run with play for untimed games or --help for commands. With no arguments the engine accepts UCI.
+- [Epsilon Chess v0.2.10 release notes](https://github.com/epsilon-records/epsilon-chess/releases/tag/v0.2.10)
+- [Mac app for Apple silicon, macOS 14 or later](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/EpsilonChess-v0.2.10-macOS.zip)
+- [Mac CLI and UCI engine for Intel and Apple silicon](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-macos-universal)
+- [Linux CLI and UCI engine for x86-64](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-linux-x86_64)
+- [SHA-256 checksums](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/SHA256SUMS.txt)
+- [CLI guide](https://github.com/epsilon-records/epsilon-chess/blob/v0.2.10/docs/cli.md). Run with play for untimed games or --help for commands. With no arguments the engine accepts UCI.
 - Engine Reasoning follows the computer’s perspective and explains minor-piece trades, coordinated knights and opposite-colored bishops.
 - In knight versus bishop endings with passed pawns on one file, Epsilon weighs king support and the tempo gained when the knight attacks the bishop with doubled pawns.
 - Ask the GM explains the position offline using Epsilon’s engine. Game → Commentary offers spoken commentary and captions.
+- Computer vs Computer matches can continue with the board closed while the Mac stays awake. Use the checkerboard in the menu bar to follow progress or reopen the board. Enable Pause after each game to review the final position.
+- Settings → Sound controls the Quiet Files soundtrack, reactions, move sounds and GM Commentary.
 - Casual games support undo and redo with both clocks, board annotations and offline draw offers for king and bishop versus king and knight. Computer vs Computer can install Stockfish 19 or use another local UCI engine.
 Free beginner book, HTML, EPUB and narrated MP3 via Epsilon Records email signup: https://epsilonchess.org/#book
