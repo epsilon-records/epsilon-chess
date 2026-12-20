@@ -9,7 +9,7 @@ on:
     inputs:
       levels:
         description: "Stockfish UCI_Elo levels, space-separated"
-        default: "2000 2300 2500 2700 2850 3000"
+        default: "2550 2700 2800 2900 3000"
         required: true
         type: string
       games:
@@ -51,7 +51,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2000 2300 2500 2700 2850 3000') }}
+          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2550 2700 2800 2900 3000') }}
           GAMES: ${{ inputs.games || (github.event_name == 'pull_request' && '4' || '100') }}
           TC: ${{ inputs.tc || '10+0.1' }}
         run: |
