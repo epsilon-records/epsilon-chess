@@ -17,3 +17,12 @@
 #coaching kbd{font-family:var(--mono)}
 #coaching .card{min-height:0}
 @media(max-width:800px){#coaching .split{grid-template-columns:1fr}}
+
+.book-form{border:2px solid currentColor;padding:clamp(18px,3vw,40px);border-radius:16px;display:grid;gap:14px;min-width:0}
+.book-form input{font:inherit;padding:12px;border:1px solid currentColor;border-radius:6px;min-width:0;width:100%}
+.book-form button{white-space:normal;cursor:pointer}
+#book li{margin:12px 0 0 1.2em}
+.book-shelf{max-width:740px;padding:8vh 5vw;margin:auto}
+.book-shelf>*{margin-bottom:24px}
+.book-shelf audio{width:100%}
+.book-shelf [hidden]{display:none}

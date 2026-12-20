@@ -17,3 +17,4 @@ Epsilon Chess is a chess GUI by Epsilon Records, powered by Epsilon Engine.
 - In knight versus bishop endings with passed pawns on one file, Epsilon weighs king support and the tempo gained when the knight attacks the bishop with doubled pawns.
 - Ask the GM explains the position offline using Epsilon’s engine. Game → Commentary offers spoken commentary and captions.
 - Casual games support undo and redo with both clocks, board annotations and offline draw offers for king and bishop versus king and knight. Computer vs Computer can install Stockfish 19 or use another local UCI engine.
+Free beginner book, HTML, EPUB and narrated MP3 via Epsilon Records email signup: https://epsilonchess.org/#book
