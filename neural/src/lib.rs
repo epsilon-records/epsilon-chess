@@ -1,5 +1,7 @@
 //! Epsilon v1. Sparse input rows, eight clipped linear units and a White outcome logit.
 use epsilon_engine::Board;
+pub mod policy;
+use policy::Accumulator;
 
 pub const VERSION: u8 = 1;
 const MAGIC: &[u8] = b"EPSNET01";
@@ -214,6 +216,7 @@ impl Search<'_> {
         ply: usize,
         mut alpha: i32,
         beta: i32,
+        acc: Accumulator,
     ) -> Option<i32> {
         self.nodes += 1;
         self.pv[ply].clear();
@@ -234,7 +237,7 @@ impl Search<'_> {
             return Some(0);
         }
         if depth == 0 {
-            return Some(self.model.score(b));
+            return Some(acc.score(self.model, b));
         }
         moves.sort_unstable_by_key(|m| {
             !(m.promotion().is_some()
@@ -244,7 +247,14 @@ impl Search<'_> {
         let mut best = -32000;
         for m in moves {
             b.make(m);
-            let result = self.negamax(b, depth - 1, ply + 1, -beta, -alpha);
+            let result = self.negamax(
+                b,
+                depth - 1,
+                ply + 1,
+                -beta,
+                -alpha,
+                acc.refresh(self.model, b),
+            );
             b.unmake();
             let score = -result?;
             if score > best {
@@ -283,8 +293,9 @@ pub fn search(
         nodes: 0,
         pv: vec![Vec::new(); depth as usize + 1],
     };
+    let root = Accumulator::default().refresh(model, b);
     for d in 1..=depth {
-        let Some(score) = s.negamax(b, d as usize, 0, -32000, 32000) else {
+        let Some(score) = s.negamax(b, d as usize, 0, -32000, 32000, root) else {
             break;
         };
         best = s.pv[0][0];

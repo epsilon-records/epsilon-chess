@@ -2,6 +2,10 @@ name: Epsilon neural pilot
 on:
   workflow_dispatch:
     inputs:
+      policy_games:
+        description: Optional policy training games at 32 simulations (0 to 100)
+        default: '0'
+        required: true
       attempts:
         description: Self-play attempts (5 to 1000)
         default: '20'
@@ -50,6 +54,18 @@ jobs:
             done
             test "$(grep -c '^bestmove ' "$log")" = 3
           done
+      - name: Train an experimental policy candidate
+        if: inputs.policy_games != '0'
+        working-directory: neural
+        env:
+          GAMES: ${{ inputs.policy_games }}
+        run: |
+          [[ "$GAMES" =~ ^([1-9][0-9]?|100)$ ]] || exit 1
+          cargo run --locked --release --bin selfplay -- ../output/policy.bin "$SEED" "$GAMES" 32 | tee ../output/selfplay.log
+          printf 'setoption name PolicyFile value ../output/policy.bin\nsetoption name EpsilonEvaluator value PolicyValue\nposition startpos\ngo nodes 128\n' |
+            target/release/epsilon-neural | tee ../output/policy.log
+          grep -q '^info nodes 128 ' ../output/policy.log
+          grep -Eq '^bestmove [a-h][12][a-h][34]$' ../output/policy.log
       - uses: actions/upload-artifact@v4
         with:
           name: epsilon-neural-v1-${{ github.run_id }}
