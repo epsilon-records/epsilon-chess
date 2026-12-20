@@ -198,7 +198,7 @@ struct DrawClaimMenu: View {
 
 @MainActor
 struct GameCommands: Commands {
-    @AppStorage("automaticCommentary") private var automaticCommentary = false
+    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @FocusedValue(\.boardModel) private var boardModel
     @FocusedValue(\.boardActions) private var boardActions
     @FocusedValue(\.game) private var game
@@ -263,10 +263,7 @@ struct GameCommands: Commands {
             if let model { TimeControlPicker(model: model).pickerStyle(.menu) }
             Divider()
             Menu("Commentary") {
-                Toggle("Automatic Speech", isOn: Binding(
-                    get: { automaticCommentary },
-                    set: { model?.commentary.chooseAutomatic($0) }
-                ))
+                Toggle("Automatic Speech", isOn: $automaticCommentary)
                 .disabled(model?.permitsCommentary != true)
                 Button("Start GM Commentary") { model?.commentary.start() }
                     .disabled(model?.permitsCommentary != true)

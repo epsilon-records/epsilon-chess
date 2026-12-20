@@ -88,6 +88,9 @@ private enum EpsilonPalette {
 }
 
 struct ContentView: View {
+    #if os(macOS)
+    @AppStorage("automaticCommentary") private var automaticCommentary = true
+    #endif
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     @Environment(\.colorScheme) private var scheme
@@ -194,6 +197,12 @@ struct ContentView: View {
                 }
             }
             .background(settings.usesInk ? ink.canvas : .clear)
+            .onChange(of: model.gameID, initial: true) { _, _ in
+                if model.permitsCommentary { model.commentary.startIfAutomatic() }
+            }
+            .onChange(of: automaticCommentary) { _, _ in
+                model.commentary.automaticChanged(permitted: model.permitsCommentary)
+            }
             .onChange(of: model.result == nil, initial: true) { _, active in
                 GameAudio.shared.musicActive = active
             }

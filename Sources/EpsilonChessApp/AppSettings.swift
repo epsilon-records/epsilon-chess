@@ -195,6 +195,7 @@ final class AppSettings {
     /// Time control for new games, as "minutes+increment", or "" for untimed.
     var timeControlCode: String { didSet { defaults.set(timeControlCode, forKey: "timeControl") } }
     /// Play subtle audio feedback for moves and important game events.
+    var moveVolume: Double { didSet { defaults.set(moveVolume, forKey: "moveVolume") } }
     var soundsEnabled: Bool { didSet { defaults.set(soundsEnabled, forKey: "soundsEnabled") } }
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
@@ -228,6 +229,8 @@ final class AppSettings {
         externalEnginePath = d.string(forKey: "externalEnginePath") ?? ""
         multiPVLines = min(5, max(1, d.object(forKey: "multiPVLines") as? Int ?? 3))
         timeControlCode = d.string(forKey: "timeControl") ?? ""
+        let volume = d.object(forKey: "moveVolume") as? Double ?? 0.8
+        moveVolume = volume.isFinite ? min(1, max(0, volume)) : 0.8
         soundsEnabled = d.object(forKey: "soundsEnabled") as? Bool ?? true
     }
 
@@ -246,6 +249,9 @@ final class AppSettings {
 
     func restoreDefaults() {
         #if os(macOS)
+        defaults.removeObject(forKey: "commentaryFrequency")
+        defaults.removeObject(forKey: "automaticCommentary")
+        defaults.removeObject(forKey: "gameAudio.v1")
         if defaults === UserDefaults.standard { GameAudio.shared.preferences = GameAudioPreferences() }
         #endif
         for key in ["appTheme", "liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
@@ -279,6 +285,7 @@ final class AppSettings {
         multiPVLines = 3
         timeControlCode = ""
         soundsEnabled = true
+        moveVolume = 0.8
     }
 }
 

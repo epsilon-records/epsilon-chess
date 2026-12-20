@@ -1177,7 +1177,7 @@ final class GameModel {
             } else {
                 cue = .move
             }
-            ChessSoundEffects.shared.play(cue)
+            ChessSoundEffects.shared.play(cue, volume: settings.moveVolume)
         }
         boardMotion = BoardMotion(move: move, before: positionBefore)
         loadPositionAnnotations()
@@ -1198,7 +1198,7 @@ final class GameModel {
         guard result == nil else { return }
         activeDrawOffer = nil
         flaggedColor = side
-        if settings.soundsEnabled { ChessSoundEffects.shared.play(.timeout) }
+        if settings.soundsEnabled { ChessSoundEffects.shared.play(.timeout, volume: settings.moveVolume) }
         engineCancellation?.cancel()
         engineCancellation = nil
         thinkingID += 1

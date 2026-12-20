@@ -33,7 +33,15 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     }
 
     func speak(_ script: CommentaryScript) {
-        if let url = CoreResources.url(for: "levy-\(script.clipID)", extension: "mp3"),
+        play(clipID: script.clipID, fallback: script.choices[0], priority: script.priority)
+    }
+
+    func preview() {
+        play(clipID: "sacrifice-rook", fallback: "And there goes the rook! A rook sacrifice!", priority: 4)
+    }
+
+    private func play(clipID: String, fallback: String, priority: Int) {
+        if let url = CoreResources.url(for: "levy-\(clipID)", extension: "mp3"),
            let clip = try? AVAudioPlayer(contentsOf: url) {
             clip.delegate = self
             player = clip
@@ -44,7 +52,7 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         let synth = AVSpeechSynthesizer()
         self.synth = synth
         synth.delegate = self
-        synth.speak(Self.utterance(script.choices[0], priority: script.priority))
+        synth.speak(Self.utterance(fallback, priority: priority))
     }
 
     func stop() {

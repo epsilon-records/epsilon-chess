@@ -1,6 +1,6 @@
 # Mac game commentary
 
-Choose **Game → Commentary → Start GM Commentary** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech is off by default. **Stop** clears the queue and silences the current game. Speech uses 14 bundled AI-generated IM Levy Rozman calls with a built-in macOS voice as a fallback.
+Choose **Game → Commentary → Start GM Commentary** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech starts automatically by default. Use **Settings → Sound** to change the default, adjust the frequency or preview a rook sacrifice. **Stop** clears the queue and silences the current game. Speech uses 14 bundled AI-generated IM Levy Rozman calls with a built-in macOS voice as a fallback.
 
 Commentary covers local casual play against a computer, including clocks, and computer matches. Two-player, competitive and review positions generate no calls. Online and rated play are outside this local feature. Never use commentary to assist with another game.
 

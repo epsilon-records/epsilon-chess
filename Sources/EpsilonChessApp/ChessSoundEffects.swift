@@ -1,25 +1,51 @@
 import AVFoundation
 import Foundation
+#if os(macOS)
+import AppKit
+#endif
 
 /// Small, synthesized chess sounds. No downloaded or licensed audio assets are required.
 @MainActor
 final class ChessSoundEffects {
-    enum Cue {
+    enum Cue: CaseIterable, Hashable {
         case move, capture, castle, promotion, check, checkmate, timeout
     }
 
     static let shared = ChessSoundEffects()
-    private var player: AVAudioPlayer?
+    private var players: [AVAudioPlayer] = []
+    private var samples: [Cue: Data] = [:]
 
     private init() {}
 
-    func play(_ cue: Cue) {
+    func play(_ cue: Cue, volume: Double) {
+        guard volume.isFinite, volume > 0 else { return }
+        let data = samples[cue] ?? Self.sample(for: cue)
+        samples[cue] = data
+        // Keep short overlapping cues alive through a fast reply or premove.
+        players.removeAll { !$0.isPlaying }
+        if let audio = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue) {
+            audio.volume = Float(min(1, volume))
+            if audio.play() {
+                if players.count >= 4 { players.removeFirst().stop() }
+                players.append(audio)
+                return
+            }
+        }
+        #if os(macOS)
+        if let fallback = NSSound(named: .init("Tink")) {
+            fallback.volume = Float(min(1, volume))
+            fallback.play()
+        }
+        #endif
+    }
+
+    static func sample(for cue: Cue) -> Data {
         let notes: [Double]
         let duration: Double
         switch cue {
         case .move:
             notes = [520]
-            duration = 0.065
+            duration = 0.125
         case .capture:
             notes = [390, 590]
             duration = 0.075
@@ -40,16 +66,10 @@ final class ChessSoundEffects {
             duration = 0.19
         }
 
-        guard let data = Self.waveform(notes: notes, noteDuration: duration),
-              let audio = try? AVAudioPlayer(data: data) else { return }
-        player?.stop()
-        player = audio
-        audio.volume = 0.32
-        audio.prepareToPlay()
-        audio.play()
+        return waveform(notes: notes, noteDuration: duration)
     }
 
-    private static func waveform(notes: [Double], noteDuration: Double) -> Data? {
+    private static func waveform(notes: [Double], noteDuration: Double) -> Data {
         let sampleRate = 44_100.0
         let gap = 0.018
         let noteSamples = Int(sampleRate * noteDuration)
