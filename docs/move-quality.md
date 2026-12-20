@@ -38,7 +38,7 @@ Clients without proof omit these overrides. Executable fixtures live in
 
 ## Mac legend and audio (EPSILON-301)
 
-Move History shows all nine symbols beside their names. Expand **Move quality legend · details** for thresholds.
+Expand **Move quality legend** in Move History for all nine symbols, names and thresholds.
 It uses the board symbols and colors, with text labels and explanations for
 VoiceOver. Live badges use the fixed classifier above. Game Analysis uses its
 own sensitivity settings. Neither badge counts nor best-move rate provide an
