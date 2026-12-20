@@ -1230,10 +1230,12 @@ final class GameModel {
     private func startClockTask() {
         let game = gameID
         clockTask?.cancel()
-        clockTask = Task {
-            while !Task.isCancelled, self.gameID == game, self.timeControl != nil, self.result == nil {
+        // A discarded game must not keep ticking and saving after its last owner leaves.
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled, self.gameID == game, self.result == nil else { return }
+                guard !Task.isCancelled, let self, self.gameID == game,
+                      self.timeControl != nil, self.result == nil else { return }
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
