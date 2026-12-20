@@ -18,6 +18,26 @@ Retain raw results even when the fit is withheld. Add weaker or stronger
 opponents after sweeps and increase coverage when the interval extends
 outside the tested range.
 
+## Automatic anchor selection
+
+After each gauntlet, the summary and `next-anchors.json` in the games artifact
+record five settings for the next run. The pool centers on the nominal score
+fit rounded to 25 points. Spacing starts at 100 and increases in steps of
+25 to cover the approximate 95% interval with a margin. An unbracketed fit
+can guide sampling but remains unpublished. A sweep shifts the window toward
+stronger or weaker opponents. Stockfish’s advertised limits take precedence,
+so a boundary sweep cannot establish strength past those limits.
+
+Scheduled and manual runs on main share a queue. Leave **levels** blank for
+automatic selection. Explicit levels override the current run and its results
+can inform future runs. The workflow checks up to ten recent successful main
+gauntlets for the latest usable artifact at the same time control, matching
+the recorded commit to the run. Older artifacts can be replayed from PGNs.
+Incomplete games, uneven colors and all draws supply no new recommendation.
+If history is unavailable, the starting pool is 2550, 2700, 2800, 2900 and
+3000, adjusted to the installed opponent’s range. No repository write or
+additional build is needed. This tunes sampling, not the rating scale.
+
 ## Proposed classical baseline for EPSILON-360
 
 Before scoring, freeze a dated CCRL 40/15 standard-chess list snapshot and
