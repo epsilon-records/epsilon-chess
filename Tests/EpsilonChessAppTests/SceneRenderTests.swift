@@ -17,7 +17,7 @@ final class SceneRenderTests: XCTestCase {
             showLegalMoves: false, lastMoveSquares: [], checkedKing: nil, checkmateKing: nil, hintSquares: [],
             arrows: [(Sq.parse("d2")!, Sq.parse("d4")!)], annotationSquares: [],
             annotationTarget: nil, motion: nil, reduceMotion: true)
-        SceneKitBoardRepresentable.updateCamera(root: root, perspective: .isometric)
+        SceneKitBoardRepresentable.updateCamera(root: root, perspective: .cinematic)
         SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
                                                   overlays: overlays, whiteAtBottom: true)
         let renderer = SCNRenderer(device: nil, options: nil)
