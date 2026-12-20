@@ -49,7 +49,15 @@ func prepareWindowCapture(model: GameModel) {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
             model.play(move)
         }
-        if review { model.reviewMove(4) }
+        // Switching positions reloads annotations, so select the capture ply first.
+        if review {
+            model.reviewMove(4)
+            precondition(model.reviewPly == 4, "Expected the fourth ply in the review capture")
+        }
+        // Show the annotation toolbar at both window sizes.
+        model.clearPositionAnnotations()
+        model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
+        model.toggleAnnotationSquare(Sq.parse("f7")!)
     }
     Task { @MainActor in
         if reasoning {

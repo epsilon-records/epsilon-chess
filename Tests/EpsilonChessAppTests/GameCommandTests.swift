@@ -359,7 +359,7 @@ final class GameCommandTests: XCTestCase {
             let settings = AppSettings.shared
             let previous = settings.boardPerspective
             defer { settings.boardPerspective = previous }
-            for perspective in [BoardPerspective.flat, .isometric] {
+            for perspective in BoardPerspective.allCases {
                 settings.boardPerspective = perspective
                 UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
                 let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }

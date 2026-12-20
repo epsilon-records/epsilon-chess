@@ -101,6 +101,10 @@ enum AnnotationCommand: CaseIterable {
         }
     }
 
+    var keyHint: String {
+        key == key.lowercased() ? key.uppercased() : "Shift-\(key)"
+    }
+
     @MainActor
     func isAvailable(on model: GameModel) -> Bool {
         guard BoardAnnotationTarget.isEnabled(on: model) else { return false }
