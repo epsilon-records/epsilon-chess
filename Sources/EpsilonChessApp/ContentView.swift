@@ -9,17 +9,49 @@ import UIKit
 #endif
 
 @MainActor
-private func confirmGameReplacement() -> Bool {
+func confirmGameReplacement() -> Bool {
     #if os(macOS)
     let alert = NSAlert()
     alert.messageText = "Replace the current game?"
-    alert.informativeText = "You will lose the game in progress."
+    alert.informativeText = "You will lose the current game. To keep it, cancel and choose File → Save PGN."
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Replace").hasDestructiveAction = true
     return alert.runModal() == .alertSecondButtonReturn
     #else
     return true
     #endif
+}
+
+@MainActor
+func confirmDiscardMatch() -> Bool {
+    #if os(macOS)
+    let alert = NSAlert()
+    alert.messageText = "Stop the match and resume your earlier game?"
+    alert.informativeText = "The current match position will be discarded. Completed match games stay in the library."
+    alert.addButton(withTitle: "Keep Playing")
+    alert.addButton(withTitle: "Stop Match").hasDestructiveAction = true
+    return alert.runModal() == .alertSecondButtonReturn
+    #else
+    return false
+    #endif
+}
+
+extension GameModel {
+    @MainActor
+    func confirmReplacement() -> Bool {
+        #if os(macOS)
+        if hasEarlierSavedGame {
+            let alert = NSAlert()
+            alert.messageText = "Replace your earlier unfinished game?"
+            alert.informativeText = "To resume the earlier game, cancel and reopen the app." +
+                (isCurrentGameSaved ? "" : " The game on the board is also unsaved. Choose File → Save PGN to keep it.")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+            return alert.runModal() == .alertSecondButtonReturn
+        }
+        #endif
+        return confirmGameReplacement()
+    }
 }
 
 private extension UTType {
@@ -87,7 +119,6 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
-    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var showingConsensus = false
     @State private var showingPractice = false
     @State private var editorSession: GameModel.EditorSession?
@@ -111,6 +142,7 @@ struct ContentView: View {
             #endif
             Divider()
             #if os(macOS)
+            StorageWarning(model: model)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
@@ -155,17 +187,8 @@ struct ContentView: View {
             .onChange(of: !model.isReviewing, initial: true) { _, visible in
                 GameAudio.shared.gameVisible = visible
             }
-            .onChange(of: automaticCommentary) { _, on in
-                if on {
-                    model.commentary.resetGame()
-                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
-                } else {
-                    model.commentary.stop()
-                }
-            }
             .onDisappear {
                 GameAudio.shared.gameVisible = false
-                model.commentary.stop()
             }
             #else
             if horizontalSizeClass == .regular {
@@ -302,7 +325,7 @@ struct ContentView: View {
                                 fenError = "This FEN is invalid or describes a position the chess engine cannot load."
                                 return
                             }
-                            guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                            guard model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                             model.loadPosition(start)
                             showingFENEditor = false
                         }
@@ -329,7 +352,7 @@ struct ContentView: View {
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
                     try model.importPGN(read: { try String(contentsOf: url, encoding: .utf8) },
-                                        confirm: confirmGameReplacement)
+                                        confirm: model.confirmReplacement)
                 } catch { importError = error.localizedDescription }
             case .failure(let error): importError = error.localizedDescription
             }
@@ -351,19 +374,17 @@ struct ContentView: View {
                 .font(.title2.weight(.semibold))
             Spacer()
             #endif
-            Text(model.status)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(macOS)
-                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
-                #else
-                .font(.headline.weight(.semibold))
-                #endif
-                .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .accessibilityLabel("Game status")
-                .accessibilityValue(model.status)
-                .accessibilityAddTraits(.updatesFrequently)
+            if let offer = model.epsilonOffer, model.isHumanTurn, settings.engineChoice == .epsilon {
+                VStack(alignment: .leading) {
+                    Text("Epsilon offers a draw").font(.headline)
+                    HStack {
+                        Button("Accept") { model.answerDraw(offer, accept: true) }
+                        Button("Decline") { model.answerDraw(offer, accept: false) }
+                    }
+                }
+            } else {
+                turnStatus
+            }
             #if !os(macOS)
             gameActions
             Button("Settings…") { showingSettings = true }
@@ -374,6 +395,22 @@ struct ContentView: View {
         .padding(.vertical, 6)
     }
 
+    private var turnStatus: some View {
+        Text(model.status)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(macOS)
+            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+            #else
+            .font(.headline.weight(.semibold))
+            #endif
+            .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel("Game status")
+            .accessibilityValue(model.status)
+            .accessibilityAddTraits(.updatesFrequently)
+    }
+
     @ViewBuilder private var gameActions: some View {
         if model.isReviewing {
             Button("Resume Live Game") { model.reviewMove(nil) }
@@ -381,7 +418,7 @@ struct ContentView: View {
                 .controlSize(.small)
         }
         if model.isEngineMatchRunning {
-            Button("Stop Match") { model.stopEngineMatch() }
+            Button("Stop Match") { model.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
         }
     }
 
@@ -402,10 +439,22 @@ struct ContentView: View {
     private var reasoningPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
+                GMPanel(model: model).padding(.horizontal, 8)
                 Text("Engine Reasoning")
                     .font(.system(size: 17, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                     .padding(8)
+                Picker("Reasoning perspective", selection: $model.reasoningSide) {
+                    Text("White").tag(PieceColor.white)
+                    Text("Black").tag(PieceColor.black)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel("Reasoning perspective")
+                .accessibilityValue(model.reasoningSide.name)
+                .help("Show strengths, threats and scores for the selected side")
+                .padding(.horizontal, 8)
                 if model.permitsCommentary {
                     CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
                     Divider()
@@ -499,13 +548,14 @@ struct ContentView: View {
         guard activeGame != nil else { return }
         switch action {
         case .newGame(let choice):
-            choice.start(on: model, confirm: confirmGameReplacement)
+            choice.start(on: model, confirm: model.confirmReplacement)
         case .consensus:
             guard model.canCompareEngines else { return }
             showingConsensus = true
         case .practice:
             guard model.canPractice else { return }
             showingPractice = true
+        case .voiceSettings: dialogs.voiceSettings = true
         case .editBoard:
             editorSession = model.editorSession
         case .match: showingEngineMatch = true
@@ -522,7 +572,7 @@ struct ContentView: View {
         case .pastePGN:
             do {
                 try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
-                                    confirm: confirmGameReplacement)
+                                    confirm: model.confirmReplacement)
             } catch { importError = error.localizedDescription }
         case .copyPGN: copyToClipboard(model.annotatedPGN)
         case .copyFEN: copyToClipboard(model.position.fen)
@@ -845,23 +895,41 @@ private struct EngineDetails: View {
     var standalone = false
 
     var body: some View {
-        if let hint = model.hint, !model.isReviewing {
-            DecisionView(title: "Your best move", decision: hint)
-        }
-        if let choice = model.lastChoice, AppSettings.shared.showExplanations {
-            let name = choice.decision.source == .neural ? "Neural search" : (standalone ? "Played" : "Engine reasoning")
-            DecisionView(title: "\(name) · \(choice.decision.san)", decision: choice.decision, choice: choice)
-        } else if AppSettings.shared.showExplanations && !model.isLocalTwoPlayer {
-            Text(model.isReviewing ? "Historical position · resume live to see current engine reasoning." : "Engine reasoning appears after its move.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
+        let side = model.reasoningSide
+        let reasoning = Reasoning(side: side)
+        let ply = model.reviewPly ?? model.record.moves.count
         if AppSettings.shared.showExplanations || model.hint != nil {
-            PositionExplanationView(explanation: model.displayedPositionExplanation)
+            VStack(alignment: .leading, spacing: 4) {
+                if ply > 0 {
+                    Text("\(model.position.sideToMove.opposite.name) played \(model.record.sanMoves[ply - 1])")
+                        .font(.headline)
+                }
+                if ply == model.record.moves.count, let result = model.result {
+                    Text(result.description)
+                } else {
+                    Text("\(model.isReviewing ? "History" : "Board") · \(model.position.sideToMove.name) to move")
+                }
+                if let reading = model.displayedReading {
+                    Text(reasoning.outlook(reading))
+                    Text(reasoning.scores(reading)).monospacedDigit()
+                    Text("Static, before draw scaling and tempo. Positive favors \(side.name).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(8)
         } else if standalone {
             Text("Enable “Explain the computer’s moves” in Settings → Game to see move analysis.")
                 .foregroundStyle(.secondary)
                 .padding(8)
+        }
+        if let hint = model.hint, !model.isReviewing {
+            DecisionView(title: "Hint · \(model.position.sideToMove.name) \(hint.san)", decision: hint,
+                         mover: model.position.sideToMove, reasoning: reasoning)
+        }
+        if let choice = model.lastChoice, AppSettings.shared.showExplanations {
+            DecisionView(title: "\(choice.mover.name)’s decision · \(choice.decision.san)",
+                         decision: choice.decision, mover: choice.mover, reasoning: reasoning, choice: choice)
         }
     }
 }
@@ -934,15 +1002,20 @@ struct AnalysisScreen: View {
         VStack(spacing: 6) {
             Text(model.status).font(.headline)
             BoardView(model: model, showsAnnotationControls: false)
+                #if !os(macOS)
                 .allowsHitTesting(false)
                 .focusable(false)
                 .accessibilityHidden(true)
+                #endif
         }
     }
 
     private var analysisDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
             MoveList(model: model)
+            #if os(macOS)
+            GMPanel(model: model)
+            #endif
             if AppSettings.shared.showExplanations {
                 PositionExplanationView(explanation: model.displayedPositionExplanation)
             }
@@ -972,6 +1045,8 @@ private struct PositionExplanationView: View {
 struct DecisionView: View {
     let title: String
     let decision: Decision
+    let mover: PieceColor
+    let reasoning: Reasoning
     var choice: RecordedChoice? = nil
 
     var body: some View {
@@ -983,36 +1058,39 @@ struct DecisionView: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(EpsilonPalette.amber.opacity(0.16), in: Capsule())
                     .foregroundStyle(EpsilonPalette.amber)
-                Text(decision.summary).font(.system(size: 14))
+                Text(reasoning.trace(decision.summary, mover: mover)).font(.system(size: 14))
             }
             if let choice {
-                Text(choice.explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
-                DisclosureGroup("Position around \(decision.san)") {
+                Text(choice.explanation(for: reasoning.side)).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Move comparison · \(decision.san)") {
                     VStack(alignment: .leading, spacing: 6) {
-                        if let before = choice.before { Text("Before · " + before) }
-                        if let after = choice.after { Text("After · " + after) }
-                        Text("Static estimates in centipawns. Positive favors White.").foregroundStyle(.secondary)
+                        if let before = choice.before.reading {
+                            Text("Before · " + reasoning.scores(before))
+                        }
+                        if let after = choice.after.reading {
+                            Text("After · " + reasoning.scores(after))
+                        }
+                        Text("Static · positive favors \(reasoning.side.name)").foregroundStyle(.secondary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !decision.line.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("LINE").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
-                    Text(decision.line).font(.system(size: 13, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
-                    if let evaluation = decision.evaluation {
-                        Text(evaluation).font(.system(size: 13, design: .monospaced)).foregroundStyle(EpsilonPalette.amber)
-                    }
-                }
+                Text((choice == nil ? "Hint line · " : "Recorded line · ") + decision.line).font(.system(size: 13, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if decision.evaluation != nil && !decision.line.isEmpty {
-                Text("Numeric search scores are in pawns. Positive favors the player who starts the line.")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+            if let score = reasoning.search(decision.evaluation, mover: mover),
+               choice == nil || decision.notes.isEmpty || decision.source == .neural {
+                Text("Search for \(reasoning.side.name) · \(score)").monospacedDigit()
+            }
+            if decision.evaluation != nil || decision.variations.contains(where: { $0.evaluation != nil }) {
+                Text("Numeric scores in pawns · positive favors \(reasoning.side.name).")
+                    .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top Lines").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
+                    Text(choice == nil ? "Hint lines" : "Recorded alternatives").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Text("\(variation.rank)").font(.system(size: 14, design: .monospaced).bold())
@@ -1020,7 +1098,7 @@ struct DecisionView: View {
                             Text(variation.line).font(.system(size: 14, design: .monospaced))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
-                            if let score = variation.evaluation {
+                            if let score = reasoning.search(variation.evaluation, mover: mover) {
                                 Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
                             }
                         }
@@ -1037,7 +1115,7 @@ struct DecisionView: View {
                             .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(note.step.title).font(.system(size: 15, weight: .semibold))
-                            Text(note.text).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
+                            Text(reasoning.trace(note.text, mover: mover)).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -1315,6 +1393,42 @@ struct GameLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
+    #if os(macOS)
+    private func restoreLibrary() {
+        let panel = NSOpenPanel()
+        panel.prompt = "Restore Library"
+        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.restoreLibrary(from: url)
+            dismiss()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func backupLibrary() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Epsilon-library-\(UUID().uuidString).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.storage.export(.currentLibrary, to: url)
+            guard model.storage.canSave() else { return }
+            let alert = NSAlert()
+            alert.messageText = "Library backup verified"
+            alert.informativeText = "Rollback restores the pre-migration library (empty for new installations). Later changes remain only in the backup. Relaunch after rollback."
+            alert.addButton(withTitle: "Keep current library")
+            alert.addButton(withTitle: "Roll back").hasDestructiveAction = true
+            if alert.runModal() == .alertSecondButtonReturn {
+                try model.storage.rollbackLibrary(afterExportTo: url)
+                dismiss()
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+    #endif
+
     private var visibleGames: [ArchivedGame] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return model.archivedGames }
@@ -1332,7 +1446,9 @@ struct GameLibraryView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
                 }
-                if model.archivedGames.isEmpty {
+                if model.storage.isLibraryUnavailable {
+                    Text("Library quarantined. Close this window to export the original data.")
+                } else if model.archivedGames.isEmpty {
                     ContentUnavailableView(
                         "No completed games yet",
                         systemImage: "books.vertical",
@@ -1355,9 +1471,9 @@ struct GameLibraryView: View {
                             .foregroundStyle(.secondary)
                             HStack {
                                 Button("Review Game") {
-                                    guard model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                    guard model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                                     model.loadArchivedGame(game)
-                                    dismiss()
+                                    if model.storageError == nil { dismiss() }
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!model.canImportGame)
@@ -1379,6 +1495,17 @@ struct GameLibraryView: View {
                 }
             }
             .navigationTitle("Game Library")
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if model.storage.contains(.currentLibrary) {
+                        Button("Back Up Library…") { backupLibrary() }
+                    }
+                    Button("Restore Library…") { restoreLibrary() }
+                        .disabled(!model.storage.acceptsRestore)
+                }
+            }
+            #endif
             .searchable(text: $searchText, prompt: "Search games")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1605,7 +1732,7 @@ struct OpeningExplorerView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     Button("Promote to Main Line") {
-                                        if variation.promote(on: model, confirm: confirmGameReplacement) { dismiss() }
+                                        if variation.promote(on: model, confirm: model.confirmReplacement) { dismiss() }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     #if os(macOS)
@@ -1717,7 +1844,7 @@ struct OpeningRepertoireView: View {
                                     Spacer()
                                     Button("Load") {
                                         guard let start = Position(fen: entry.fen),
-                                              model.permitsReplacement(confirm: confirmGameReplacement) else { return }
+                                              model.permitsReplacement(confirm: model.confirmReplacement) else { return }
                                         model.loadPosition(start)
                                         dismiss()
                                     }

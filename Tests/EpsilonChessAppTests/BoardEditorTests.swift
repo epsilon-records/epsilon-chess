@@ -91,7 +91,7 @@ final class BoardEditorTests: XCTestCase {
     @MainActor
     func testConfirmationBetweenClockTicks() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1"]
+        let keys = ["savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1", "archivedGames.v2"]
         let saved = keys.map { defaults.object(forKey: $0) }
         let settings = AppSettings.shared
         let control = settings.timeControl

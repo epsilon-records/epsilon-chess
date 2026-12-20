@@ -5,9 +5,12 @@ import XCTest
 
 final class PremoveTests: XCTestCase {
     @MainActor
-    private func withGame(_ fen: String, _ test: (GameModel, () -> [GameModel.ReplyHandler]) throws -> Void) throws {
+    private func withGame(_ fen: String, competitive: Bool = true, _ test: (GameModel, () -> [GameModel.ReplyHandler]) throws -> Void) throws {
         let start = try XCTUnwrap(Position(fen: fen))
         let settings = AppSettings.shared
+        let originalEngine = settings.engineChoice
+        defer { settings.engineChoice = originalEngine }
+        settings.engineChoice = .epsilon
         let saved = (settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
                      settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen)
         defer {
@@ -22,7 +25,7 @@ final class PremoveTests: XCTestCase {
         settings.timeControl = nil
         settings.allowTakebacks = true
         var replies: [GameModel.ReplyHandler] = []
-        let model = GameModel(competitive: true, record: GameRecord(start: start),
+        let model = GameModel(competitive: competitive, record: GameRecord(start: start),
                               human: start.sideToMove == .white ? .black : .white) {
             replies.append($0)
         }
@@ -146,7 +149,7 @@ final class PremoveTests: XCTestCase {
     func testFlipPreservesEveryActionIncludingCancelAcrossPremoveReply() async throws {
         for flipped in [false, true] {
             for beforeReply in [false, true] {
-                try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+                try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1", competitive: false) { model, replies in
                     model.flipped = flipped
                     let finish = try XCTUnwrap(replies().first)
                     if !beforeReply { finish(try decision("e1f1", in: model)) }
@@ -182,7 +185,7 @@ final class PremoveTests: XCTestCase {
 
     @MainActor
     func testDelayedOfferCannotAdjudicatePromotionOrClearNewOffer() async throws {
-        try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+        try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1", competitive: false) { model, replies in
             let white = try XCTUnwrap(replies().first)
             white(try decision("e1f1", in: model))
             let old = try XCTUnwrap(model.beginDrawOffer())
@@ -213,7 +216,7 @@ final class PremoveTests: XCTestCase {
     @MainActor
     func testDrawAcceptanceBetweenClockTicks() async throws {
         for offset in [-0.001, 0.0, 0.001] {
-            try withGame(Position.startFEN) { model, replies in
+            try withGame(Position.startFEN, competitive: false) { model, replies in
                 model.preferredTimeControl = TimeControl(minutes: 1, increment: 5)
                 model.newGame(as: .white)
                 model.play(try decision("e2e4", in: model).move)
@@ -243,7 +246,7 @@ final class PremoveTests: XCTestCase {
 
     @MainActor
     func testStaleDrawAcceptanceCannotFlagReplacementGame() async throws {
-        try withGame(Position.startFEN) { model, replies in
+        try withGame(Position.startFEN, competitive: false) { model, replies in
             model.preferredTimeControl = TimeControl(minutes: 1)
             model.newGame(as: .white)
             model.play(try decision("e2e4", in: model).move)
@@ -272,7 +275,7 @@ final class PremoveTests: XCTestCase {
     @MainActor
     func testAcceptedOfferDismissesUncommittedPromotionAndResignationInvalidatesReply() async throws {
         for resign in [false, true] {
-            try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1") { model, replies in
+            try withGame("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1", competitive: false) { model, replies in
                 let white = try XCTUnwrap(replies().first)
                 white(try decision("e1f1", in: model))
                 let finish = try XCTUnwrap(model.beginDrawOffer())
@@ -284,8 +287,8 @@ final class PremoveTests: XCTestCase {
                 XCTAssertFalse(model.isConsideringDraw)
                 XCTAssertNil(model.promotionChoices)
                 XCTAssertNil(model.timeLeft(.black))
-                XCTAssertEqual(model.result?.kind, resign ? "resignation" : "drawAgreed")
-                XCTAssertEqual(model.result?.winner, resign ? PieceColor.white : nil)
+                XCTAssertEqual(model.result?.kind, resign ? "resignationWithInsufficientMaterial" : "drawAgreed")
+                XCTAssertNil(model.result?.winner) // White has only a king.
                 model.choosePromotion(.queen, for: choice)
                 XCTAssertEqual(model.record.moves.count, 1)
             }

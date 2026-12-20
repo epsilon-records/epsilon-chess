@@ -14,19 +14,8 @@ private struct SavedGame: Codable {
     let startFEN: String?
     let isLocalTwoPlayer: Bool?
     let pgnAnnotations: [Int: [String]]?
-}
-
-struct ArchivedGame: Codable, Identifiable, Sendable {
-    let id: String
-    let playedAt: Date
-    let result: String
-    let timeControl: String?
-    let pgn: String
-    var engineMatch: Bool? = nil
-    var pgnVersion: Int? = nil
-
-    // Earlier match archives used UUIDs, ordinary archive IDs contain the FEN and moves.
-    var isMatch: Bool { engineMatch ?? (UUID(uuidString: id) != nil) }
+    var eventID: UUID?
+    var eventHeaders: [String: String]?
 }
 
 struct BoardAnnotationArrow: Codable, Equatable, Sendable {
@@ -34,7 +23,7 @@ struct BoardAnnotationArrow: Codable, Equatable, Sendable {
     let to: Int
 }
 
-private struct BoardPositionAnnotation: Codable, Sendable {
+private struct BoardPositionAnnotation: Codable, Equatable, Sendable {
     var squares: Set<Int> = []
     var arrows: [BoardAnnotationArrow] = []
     var note: String = ""
@@ -99,33 +88,45 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
+    let gm = GMChat()
+    var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
-        !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
+        !competitive && !isLocalTwoPlayer && !isReviewing
     }
     #endif
 
     private(set) var record = GameRecord() {
         didSet {
             #if os(macOS)
-            // Preserve queued offline speech across a quick reply. Other mutations
-            // (including undo and adjudication) immediately silence the broadcast.
-            if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
+            gm.positionChanged(in: self)
             #endif
+            // Includes undo, replay to the same FEN, replacement and adjudication.
+            invalidateDrawProbes()
         }
     }
+    private var eventID = UUID()
     private var matchHeaders: [String: String] = [:]
+    /// The import already had its result, so importing it again is the same event.
+    private var importedFinished = false
     private var explorerRoot: GameRecord?
     private var explorerStartFEN = Position.startFEN
     private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
-    private var reviewedPosition: Position?
+    private var reviewedPosition: Position? {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
     /// The side whose clock expired in this session; nil for other game endings.
     private(set) var flaggedColor: PieceColor?
     var flipped = false
+    var reasoningSide: PieceColor = .white
     var selected: Int?
     private(set) var pendingMove: Move?
     private(set) var premove: Move?
@@ -154,8 +155,18 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private var activeDrawOffer: UUID?
+    private var prospectiveOffer: UUID?
+    private(set) var epsilonOffer: UUID?
+    private var offeredThisGame = false
+    @ObservationIgnored private var onlineProbeID: UUID?
+    @ObservationIgnored private var onlineProbe: Task<Void, Never>?
+    typealias ProbeReply = @MainActor (Bool) -> Void
+    @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
+    /// False once the latest state of this game could not be stored, such as
+    /// a finished game while saving is paused.
+    private(set) var isCurrentGameSaved = true
     private(set) var archivedGames: [ArchivedGame] = []
     private(set) var preferredEngineMatchSettings = EngineMatchSettings.defaults()
     private(set) var engineMatchReports: [EngineMatchReport] = []
@@ -166,6 +177,11 @@ final class GameModel {
     private var activeEngineMatchSettings: EngineMatchSettings?
     private var engineMatchGames: [EngineMatchGameReport] = []
     private var matchGameID = UUID().uuidString
+    /// `gameID` when a match put its game on the board. Every replacement changes `gameID`.
+    private var matchBoardID: Int?
+    /// Remains true for a finished match game awaiting a late save. Explicit
+    /// Stop Match changes gameID when it returns to local play.
+    private var boardHoldsMatchGame: Bool { matchBoardID == gameID }
     private(set) var lessons = SelfPlayLessons.load() {
         didSet {
             do { try lessons.save() }
@@ -191,6 +207,9 @@ final class GameModel {
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
+    /// Only marks can be undone, within this game and position.
+    private var annotationUndo: [String: [(squares: Set<Int>, arrows: [BoardAnnotationArrow])]] = [:]
+    private(set) var canUndoAnnotation = false
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var estimatedAccuracy: Int?
@@ -225,14 +244,19 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private(set) var gameID = 0 {
         didSet {
+            annotationUndo.removeAll()
+            canUndoAnnotation = false
             activeDrawOffer = nil
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            gm.reset()
             reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
             boardMotion = nil
+            invalidateDrawProbes()
+            offeredThisGame = false
         }
     }
     #if os(macOS)
@@ -254,6 +278,7 @@ final class GameModel {
 
     private func rewindQuality(to ply: Int) {
         #if os(macOS)
+        commentary.rewind(to: ply)
         reactions.cancel()
         #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
@@ -282,12 +307,16 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+    private func requestQuality(before: Position, move: Move, ply: Int, speaker: MoveSpeaker? = nil) {
         #if os(macOS)
         // Remember the attempt even when evaluations are disabled or later cancelled.
-        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let reaction = speaker != nil ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let broadcast = speaker != nil && permitsCommentary && commentary.enabled && !record.current.isCheckmate
+        let generation = commentary.generation
+        #else
+        let broadcast = false
         #endif
-        guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
+        guard permitsQuality || broadcast, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
@@ -295,6 +324,9 @@ final class GameModel {
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
+            if broadcast, let speaker, self.permitsCommentary, self.commentary.generation == generation {
+                self.commentary.call(before: before, move: move, speaker: speaker, quality: quality, ply: ply)
+            }
             if let reaction,
                let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
@@ -352,18 +384,25 @@ final class GameModel {
     }
     #endif
 
+    let storage: GameStorage
     private let competitive: Bool
+    private let matchDefaults: UserDefaults
 
     /// Open an explicit record without restoring a different saved session.
-    init(competitive: Bool, record: GameRecord) {
+    init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
+        matchDefaults = defaults
+        storage = GameStorage(defaults)
         self.record = record
+        validateStorage()
     }
 
-    init(competitive: Bool) {
+    init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        matchDefaults = defaults
+        storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive
-        archivedGames = Self.readArchivedGames()
-        preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
+        validateStorage()
+        preferredEngineMatchSettings = Self.readEngineMatchSettings(defaults) ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
@@ -386,21 +425,24 @@ final class GameModel {
     }
 
     convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     defaults: UserDefaults = .standard,
                      requestReply: @escaping (AppChessEngine, @escaping ReplyHandler) -> Void) {
-        self.init(competitive: competitive, record: record)
+        self.init(competitive: competitive, record: record, defaults: defaults)
         self.humanColor = human
         self.requestReply = requestReply
         engineMoveIfNeeded()
     }
 
-    private static func readArchivedGames() -> [ArchivedGame] {
-        guard let data = UserDefaults.standard.data(forKey: "archivedGames.v1"),
-              let entries = try? JSONDecoder().decode([ArchivedGame].self, from: data) else { return [] }
-        return entries.sorted { $0.playedAt > $1.playedAt }
+    private func validateStorage() {
+        archivedGames = storage.loadLibrary()
+        // A preferred active game must never hide an unreadable interrupted match.
+        for slot in [GameStorage.Slot.active, .interrupted] {
+            _ = storage.read(slot, decode: Self.decodeSnapshot)
+        }
     }
 
-    private static func readEngineMatchSettings() -> EngineMatchSettings? {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+    private static func readEngineMatchSettings(_ defaults: UserDefaults) -> EngineMatchSettings? {
+        guard let data = defaults.data(forKey: "engineMatchSettings.v1") else { return nil }
         return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
     }
 
@@ -412,7 +454,7 @@ final class GameModel {
 
     private func persistEngineMatchSettings() {
         guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
-        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+        matchDefaults.set(data, forKey: "engineMatchSettings.v1")
     }
 
     private func persistEngineMatchReports() {
@@ -424,18 +466,25 @@ final class GameModel {
     }
 
     /// Rebuild the saved game by replaying legal UCI moves through the Rust rules engine.
-    private func restoreSavedGame() {
-        let defaults = UserDefaults.standard
-        guard let data = defaults.data(forKey: "savedCurrentGame") ?? defaults.data(forKey: "interruptedMatch.v1"),
-              let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
+    private static func decodeSnapshot(_ data: Data) -> (SavedGame, GameRecord)? {
+        guard let saved = try? JSONDecoder().decode(SavedGame.self, from: data),
               (saved.version == 1 || saved.version == 2),
-              let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return }
+              let start = Position(fen: saved.startFEN ?? Position.startFEN) else { return nil }
         var restored = GameRecord(start: start)
         for uci in saved.moves {
             guard let move = restored.current.legalMoves().first(where: { $0.uci == uci }),
-                  restored.play(move) else { return }
+                  restored.play(move) else { return nil }
         }
         if let annotations = saved.pgnAnnotations { restored.restorePGNAnnotations(annotations) }
+        return (saved, restored)
+    }
+
+    private func restoreSavedGame() {
+        guard let (saved, restored) = storage.read(.active, decode: Self.decodeSnapshot)
+            ?? storage.read(.interrupted, decode: Self.decodeSnapshot) else { return }
+        eventID = saved.eventID ?? UUID()
+        matchHeaders = saved.eventHeaders ?? [:]
+        isCurrentGameSaved = true
         record = restored
         humanColor = PieceColor(rawValue: saved.humanColor) ?? .white
         isLocalTwoPlayer = saved.isLocalTwoPlayer ?? false
@@ -456,20 +505,30 @@ final class GameModel {
     /// Save a compact, versioned snapshot. Clock time is charged up to the save instant.
     private func persistGame() {
         guard requestReply == nil else { return }
-        let defaults = UserDefaults.standard
-        if isEngineMatchRunning {
+        isCurrentGameSaved = saveGame()
+    }
+
+    func continueWithoutRecovery() {
+        storage.continueWithoutRecovery()
+        if !isCurrentGameSaved { persistGame() }
+    }
+
+    private func saveGame() -> Bool {
+        guard storage.canSave() else { return false }
+        if boardHoldsMatchGame {
             if record.result != nil {
-                if archiveCompletedGame() { defaults.removeObject(forKey: "interruptedMatch.v1") }
-                return
+                guard archiveCompletedGame() else { return false }
+                storage.write(nil, to: .interrupted)
+                return true
             }
             // Prefer a pre-existing game on relaunch. Never auto-launch a match engine.
-            if defaults.data(forKey: "savedCurrentGame") != nil { return }
-        } else {
-            defaults.removeObject(forKey: "interruptedMatch.v1")
+            if storage.contains(.active) { return true }
         }
-        if record.result != nil, archiveCompletedGame() {
-            UserDefaults.standard.removeObject(forKey: "savedCurrentGame")
-            return
+        if record.result != nil {
+            guard archiveCompletedGame() else { return false }
+            storage.write(nil, to: .interrupted)
+            storage.write(nil, to: .active)
+            return true
         }
         let snapshot = SavedGame(
             version: 2,
@@ -480,39 +539,45 @@ final class GameModel {
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
-            isLocalTwoPlayer: isEngineMatchRunning || isLocalTwoPlayer,
-            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations
+            isLocalTwoPlayer: boardHoldsMatchGame || isLocalTwoPlayer,
+            pgnAnnotations: record.pgnAnnotations.isEmpty ? nil : record.pgnAnnotations,
+            eventID: eventID,
+            eventHeaders: matchHeaders
         )
         guard let data = try? JSONEncoder().encode(snapshot) else {
             storageError = "The active game could not be encoded for storage."
-            return
+            return false
         }
-        defaults.set(data, forKey: isEngineMatchRunning ? "interruptedMatch.v1" : "savedCurrentGame")
+        guard storage.write(data, to: boardHoldsMatchGame ? .interrupted : .active) else { return false }
+        if !boardHoldsMatchGame { storage.write(nil, to: .interrupted) }
         if record.result == nil { storageError = nil }
+        return true
     }
 
     private func archiveCompletedGame() -> Bool {
         guard let result else { return false }
         var identity = [record.start.fen, record.moves.map(\.uci).joined(separator: " "), result.kind]
         if let intended = record.acceptedClaim?.uci { identity.append(intended) }
-        let id = isEngineMatchRunning ? matchGameID : identity.joined(separator: "|")
-        var entries = archivedGames
-        // Identical moves can have different recorded winners or resigning sides.
-        var archiveID = result.kind == "recorded" || result.kind == "resignation"
-            ? id + "|" + (result.winner?.name ?? "Draw") : id
         let pgn = annotatedPGN
-        if isEngineMatchRunning {
+        let archiveID: String
+        var entries = archivedGames
+        if boardHoldsMatchGame {
+            archiveID = matchGameID
             guard !entries.contains(where: { $0.id == archiveID }) else { return true }
         } else {
-            // Compare canonical movetext, including annotations but excluding the
-            // generated Date header. Keep the original ID for the first copy.
-            let prefix = archiveID + "|variant:"
-            let variants = entries.filter { $0.id == archiveID || $0.id.hasPrefix(prefix) }
-            let body = pgn.components(separatedBy: "\n\n").dropFirst()
-            if variants.contains(where: { $0.pgn.components(separatedBy: "\n\n").dropFirst() == body }) {
-                return true
+            // Keep the legacy kind in component three for historical replay.
+            // Games finished here have distinct IDs even on the same day, also
+            // when continued from an import. Imports that were already complete
+            // use canonical PGN including source headers and annotations.
+            identity.append(result.winner?.name ?? "Draw")
+            if matchHeaders.isEmpty || !importedFinished {
+                identity.append(eventID.uuidString)
+                archiveID = identity.joined(separator: "|")
+                guard !entries.contains(where: { $0.id == archiveID }) else { return true }
+            } else {
+                guard !entries.contains(where: { $0.pgn == pgn }) else { return true }
+                archiveID = identity.joined(separator: "|") + ArchivedGame.variantMarker + UUID().uuidString
             }
-            if !variants.isEmpty { archiveID = prefix + UUID().uuidString }
         }
         let entry = ArchivedGame(
             id: archiveID,
@@ -520,22 +585,15 @@ final class GameModel {
             result: result.description,
             timeControl: timeControl?.label,
             pgn: pgn,
-            engineMatch: isEngineMatchRunning,
+            engineMatch: boardHoldsMatchGame,
             pgnVersion: 2
         )
         entries.insert(entry, at: 0)
-        // Autoplay must never evict a game from the ordinary library.
-        var count = 0
-        entries.removeAll { candidate in
-            guard candidate.isMatch == entry.isMatch else { return false }
-            count += 1
-            return count > 200
-        }
-        guard let data = try? JSONEncoder().encode(entries) else {
+        guard let data = try? storage.encodeLibrary(entries) else {
             storageError = "Completed game could not be encoded for storage."
             return false
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        guard storage.write(data, to: .currentLibrary) else { return false }
         archivedGames = entries.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
         return true
@@ -543,11 +601,11 @@ final class GameModel {
 
     func deleteArchivedGame(id: String) {
         let remaining = archivedGames.filter { $0.id != id }
-        guard let data = try? JSONEncoder().encode(remaining) else {
+        guard let data = try? storage.encodeLibrary(remaining) else {
             storageError = "The game library could not be updated."
             return
         }
-        UserDefaults.standard.set(data, forKey: "archivedGames.v1")
+        guard storage.write(data, to: .currentLibrary) else { return }
         archivedGames = remaining.sorted { $0.playedAt > $1.playedAt }
         storageError = nil
     }
@@ -557,18 +615,26 @@ final class GameModel {
         // result kind. Old engine matches only ended off-board on time.
         let legacyKind: String?
         if entry.isMatch {
-            let timeout = entry.result == "Timeout" || entry.result.contains("lost on time") ||
-                entry.result.contains("time ran out")
-            legacyKind = timeout ? "timeForfeit" : nil
+            if entry.result.contains("time ran out") {
+                legacyKind = "timeoutWithInsufficientMaterial"
+            } else {
+                legacyKind = entry.result == "Timeout" || entry.result.contains("lost on time") ? "timeForfeit" : nil
+            }
         } else {
-            legacyKind = entry.id.split(separator: "|").last.map(String.init)
+            // Native IDs can append a winner or annotation variant after the kind.
+            // Combining libraries can also append a variant to any ID, so drop that first.
+            let original = entry.originalID
+            let parts = original.split(separator: "|", omittingEmptySubsequences: false)
+            legacyKind = parts.count >= 3 ? String(parts[2]) : parts.last.map(String.init)
         }
-        guard let imported = try? PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
-                                                            result: entry.result, adjudication: legacyKind) else {
-            storageError = "This archived PGN could not be reopened."
-            return
+        do {
+            let imported = try PGNImporter.replayArchive(entry.pgn, version: entry.pgnVersion,
+                                                         result: entry.result, adjudication: legacyKind)
+            storageError = nil
+            loadImportedGame(imported, archive: entry)
+        } catch {
+            storageError = "This archived PGN could not be reopened. " + error.localizedDescription
         }
-        loadImportedGame(imported, archive: entry)
     }
 
     var annotatedPGN: String {
@@ -599,57 +665,74 @@ final class GameModel {
         annotationSquares = annotation.squares
         annotationArrows = annotation.arrows
         annotationNote = annotation.note
+        canUndoAnnotation = annotationUndo[annotationPositionKey]?.isEmpty == false
     }
 
-    private func savePositionAnnotations() {
-        annotationsByPosition[annotationPositionKey] = BoardPositionAnnotation(
-            squares: annotationSquares,
-            arrows: annotationArrows,
-            note: annotationNote
-        )
+    private func editAnnotations(_ change: (inout BoardPositionAnnotation) -> Void) {
+        let before = BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: annotationNote)
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        annotationUndo[annotationPositionKey, default: []].append((before.squares, before.arrows))
+        if annotationUndo[annotationPositionKey]!.count > 100 { annotationUndo[annotationPositionKey]!.removeFirst() }
+        savePositionAnnotation(after)
+    }
+
+    private func savePositionAnnotation(_ annotation: BoardPositionAnnotation) {
+        annotationsByPosition[annotationPositionKey] = annotation
+        loadPositionAnnotations()
         guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
         UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
     }
 
+    /// Reverse the last annotation edit on the displayed position. Never touches the game.
+    func undoAnnotation() {
+        guard let previous = annotationUndo[annotationPositionKey]?.popLast() else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: previous.squares, arrows: previous.arrows, note: annotationNote))
+    }
+
     func toggleAnnotationSquare(_ square: Int) {
         guard (0..<64).contains(square) else { return }
-        if annotationSquares.contains(square) { annotationSquares.remove(square) }
-        else { annotationSquares.insert(square) }
-        savePositionAnnotations()
+        editAnnotations { $0.squares.formSymmetricDifference([square]) }
     }
 
     func addAnnotationArrow(from: Int, to: Int) {
         guard (0..<64).contains(from), (0..<64).contains(to), from != to else { return }
         let arrow = BoardAnnotationArrow(from: from, to: to)
-        if annotationArrows.contains(arrow) {
-            annotationArrows.removeAll { $0 == arrow }
-        } else {
-            annotationArrows.append(arrow)
+        editAnnotations {
+            if $0.arrows.contains(arrow) { $0.arrows.removeAll { $0 == arrow } }
+            else { $0.arrows.append(arrow) }
         }
-        savePositionAnnotations()
     }
 
     func removeAnnotationArrows(from square: Int) {
-        annotationArrows.removeAll { $0.from == square }
-        savePositionAnnotations()
+        editAnnotations { $0.arrows.removeAll { $0.from == square } }
     }
 
     func setAnnotationNote(_ note: String) {
-        annotationNote = String(note.prefix(1000))
-        savePositionAnnotations()
+        let text = String(note.prefix(1000))
+        guard text != annotationNote else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: text))
     }
 
+    func clearAnnotationArrows() { editAnnotations { $0.arrows = [] } }
+
+    func clearAnnotationSquares() { editAnnotations { $0.squares = [] } }
+
     func clearPositionAnnotations() {
-        annotationSquares.removeAll()
-        annotationArrows.removeAll()
-        annotationNote = ""
-        savePositionAnnotations()
+        editAnnotations {
+            $0.squares = []
+            $0.arrows = []
+        }
     }
 
     var position: Position { reviewedPosition ?? record.current }
     var displayedPositionExplanation: String? {
         guard !competitive || (isReviewing && result != nil) else { return nil }
         return position.positionExplanation
+    }
+    var displayedReading: PositionReading? {
+        displayedPositionExplanation == nil ? nil : position.reading
     }
     var explorerPosition: Position? { explorerRecord?.current }
     /// PGN for the current isolated exploration, with its continuation exported as an
@@ -737,6 +820,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = line
         reviewMove(nil)
@@ -810,7 +894,7 @@ final class GameModel {
         guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         #if os(macOS)
-        commentary.invalidate()
+        commentary.review()
         reactions.cancel()
         #endif
         boardMotion = nil
@@ -829,9 +913,13 @@ final class GameModel {
         timeControl == nil && !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
     }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
+    private var casualEpsilonTurn: Bool {
+        !competitive && !isLocalTwoPlayer && isHumanTurn && settings.engineChoice == .epsilon
+    }
+
     var canOfferDraw: Bool {
-        !isLocalTwoPlayer && isHumanTurn && promotionChoices == nil && !isConsideringDraw &&
-            !record.moves.isEmpty && drawOfferedAt != record.moves.count
+        casualEpsilonTurn && epsilonOffer == nil && promotionChoices == nil && !isConsideringDraw &&
+            (!record.moves.isEmpty || DrawTablebase.eligible(position)) && drawOfferedAt != record.moves.count
     }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
@@ -1034,10 +1122,14 @@ final class GameModel {
         #if os(macOS)
         if permitsCommentary {
             commentary.startIfAutomatic()
-            commentary.call(before: positionBefore, move: move, speaker: speaker)
+            commentary.advance(to: record.moves.count)
+            if record.current.isCheckmate {
+                commentary.call(before: positionBefore, move: move, speaker: speaker,
+                                quality: nil, ply: record.moves.count)
+            }
         }
         #endif
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, speaker: speaker)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
@@ -1169,24 +1261,74 @@ final class GameModel {
         persistGame()
     }
 
-    /// Offers the engine a draw. It answers after a short search; one offer per move.
+    private func invalidateDrawProbes() {
+        if let id = onlineProbeID {
+            onlineProbeID = nil
+            settings.removeDrawProbe(id)
+        }
+        onlineProbe?.cancel()
+        onlineProbe = nil
+        prospectiveOffer = nil
+        epsilonOffer = nil
+        activeDrawOffer = nil
+    }
+
+    private func probeDraw(_ finish: @escaping ProbeReply) {
+        let start = position
+        if let local = DrawTablebase.local(start) { finish(local); return }
+        guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
+        let id = UUID()
+        onlineProbeID = id
+        settings.registerDrawProbe(id) { [weak self] in
+            guard let self, self.onlineProbeID == id else { return }
+            self.invalidateDrawProbes()
+        }
+        let complete: ProbeReply = { [weak self, settings] draw in
+            settings.removeDrawProbe(id)
+            guard let self, self.onlineProbeID == id else { return }
+            self.onlineProbeID = nil
+            self.onlineProbe = nil
+            finish(draw && settings.onlineDrawProbes)
+        }
+        if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
+        onlineProbe = Task { [weak self] in
+            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { complete(false); return }
+            let draw = await DrawTablebase.online(start)
+            guard !Task.isCancelled else { return }
+            complete(draw)
+        }
+    }
+
+    private func afterEpsilonMove() {
+        let ply = record.moves.count
+        executePremoveIfPossible()
+        guard record.moves.count == ply, casualEpsilonTurn, !offeredThisGame else { return }
+        let id = UUID()
+        prospectiveOffer = id
+        probeDraw { [weak self] draw in
+            guard let self, self.prospectiveOffer == id else { return }
+            self.prospectiveOffer = nil
+            guard draw, self.casualEpsilonTurn, self.promotionChoices == nil else { return }
+            self.offeredThisGame = true
+            self.epsilonOffer = id
+        }
+    }
+
+    func answerDraw(_ id: UUID, accept: Bool) {
+        guard epsilonOffer == id, casualEpsilonTurn else { return }
+        epsilonOffer = nil
+        if accept { agreeDraw(at: Date()) }
+    }
+
     func offerDraw() {
         guard let finish = beginDrawOffer() else { return }
-        let start = position
-        let engineColor = humanColor.opposite
-        let engine = engine
-        Task {
-            let accepts = await Task.detached(priority: .userInitiated) {
-                engine.acceptsDraw(in: start, as: engineColor)
-            }.value
-            try? await Task.sleep(for: .milliseconds(400))
-            finish(accepts)
-        }
+        probeDraw(finish)
     }
 
     /// A delayed reply belongs only to this offer, even after undo or a repeated position.
     func beginDrawOffer(clock: @escaping () -> Date = { Date() }) -> (@MainActor (Bool) -> Void)? {
         guard canOfferDraw else { return nil }
+        invalidateDrawProbes()
         let id = UUID()
         activeDrawOffer = id
         drawOfferedAt = record.moves.count
@@ -1194,27 +1336,29 @@ final class GameModel {
         return { [weak self] accepts in
             guard let self, self.activeDrawOffer == id else { return }
             self.activeDrawOffer = nil
-            guard self.isHumanTurn else { return }
+            guard self.casualEpsilonTurn else { return }
             if accepts {
-                // A flag can fall between display ticks. Charge the same instant we checked.
-                let side = self.record.current.sideToMove
-                let instant = clock()
-                if let start = self.turnStart, let left = self.remaining[side],
-                   instant.timeIntervalSince(start) >= left {
-                    self.flagFall(side)
-                    return
-                }
-                self.stopClocks(at: instant)
-                self.selected = nil
-                self.hint = nil
-                self.promotionChoices = nil
-                self.pendingMove = nil
-                self.record.agreeDraw()
-                self.persistGame()
+                self.agreeDraw(at: clock())
             } else {
                 self.drawOfferReply = "Draw declined. Your move."
             }
         }
+    }
+
+    private func agreeDraw(at instant: Date) {
+        // Charge the same instant we checked, including flags between ticks.
+        let side = record.current.sideToMove
+        if let start = turnStart, let left = remaining[side], instant.timeIntervalSince(start) >= left {
+            flagFall(side)
+            return
+        }
+        stopClocks(at: instant)
+        selected = nil
+        hint = nil
+        promotionChoices = nil
+        pendingMove = nil
+        record.agreeDraw()
+        persistGame()
     }
 
     func play(_ move: Move) {
@@ -1233,16 +1377,29 @@ final class GameModel {
         !competitive && !isEngineMatchRunning && promotionChoices == nil && pendingMove == nil
     }
 
+    private var hasGameToLose: Bool {
+        result != nil || !record.moves.isEmpty || record.start.fen != Position.startFEN ||
+            isThinking || timeControl != nil || isLocalTwoPlayer
+    }
+
+    // A finished match can leave a different game in the active slot.
+    var hasEarlierSavedGame: Bool { result != nil && storage.contains(.active) }
+
+    /// Ask before replacing an unfinished game, or a finished one that never reached the library.
     func permitsReplacement(confirm: () -> Bool) -> Bool {
         guard canImportGame else { return false }
-        let ongoing = result == nil && (!record.moves.isEmpty || record.start.fen != Position.startFEN ||
-                                       isThinking || timeControl != nil || isLocalTwoPlayer)
-        guard ongoing else { return true }
+        guard hasEarlierSavedGame || (hasGameToLose && (result == nil || !isCurrentGameSaved)) else { return true }
         // A modal confirmation can run the event loop while a clock or reply is pending.
         let originalGame = gameID
         let originalMoves = record.moves
-        return confirm() && gameID == originalGame && result == nil &&
+        let originalResult = result
+        return confirm() && gameID == originalGame && result == originalResult &&
             record.moves == originalMoves && canImportGame
+    }
+
+    /// A match leaves a saved game in storage, so only an unsaved one is at risk.
+    func permitsMatchStart(confirm: () -> Bool) -> Bool {
+        isCurrentGameSaved || !hasGameToLose || permitsReplacement(confirm: confirm)
     }
 
     func importPGN(read: () throws -> String?, confirm: () -> Bool) throws {
@@ -1265,15 +1422,15 @@ final class GameModel {
         isThinking = false
         record = imported.game
         flaggedColor = nil
-        matchHeaders = [:]
+        eventID = UUID()
+        matchHeaders = imported.headers
+        // An absent date must not become a new event on tomorrow's reimport.
+        if matchHeaders["Date"] == nil { matchHeaders["Date"] = "????.??.??" }
         // Older local archives automatically ended at three occurrences or
         // 100 halfmoves. Only restore those results when the rules still agree.
         if let archive, imported.resultToken == "1/2-1/2",
            let legacy = record.drawClaims.first(where: { $0.uci == nil && $0.reason == archive.result }) {
             record.claimDraw(legacy)
-        }
-        if archive?.isMatch == true {
-            matchHeaders = imported.headers.filter { ["Event", "White", "Black", "TimeControl"].contains($0.key) }
         }
         if archive != nil {
             do { try imported.finishArchivedDraw(in: &record) }
@@ -1284,6 +1441,7 @@ final class GameModel {
         } else if record.result?.kind == "timeoutWithInsufficientMaterial" {
             flaggedColor = record.current.sideToMove
         }
+        importedFinished = record.result != nil
         reviewMove(nil)
         humanColor = record.current.sideToMove
         isLocalTwoPlayer = false
@@ -1299,7 +1457,7 @@ final class GameModel {
         remaining = [:]
         turnStart = nil
         now = Date()
-        if archive == nil { persistGame() }
+        if archive == nil { persistGame() } else { isCurrentGameSaved = true }
     }
 
     func loadPosition(_ start: Position) {
@@ -1311,6 +1469,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = GameRecord(start: start)
         flaggedColor = nil
@@ -1358,6 +1517,12 @@ final class GameModel {
         #endif
 
         if isEngineMatchRunning { stopEngineMatch(message: "Previous match stopped.") }
+        // A relaunched match position is local play, but before its first
+        // autosave the only copy may still be in the slot this match will use.
+        guard storage.preserveInterruptedGame() else {
+            engineMatchError = "Could not preserve the interrupted game. Reopen the app before starting another match."
+            return false
+        }
         stopAnalysis()
         preferredEngineMatchSettings = configuration
         persistEngineMatchSettings()
@@ -1372,8 +1537,17 @@ final class GameModel {
         return true
     }
 
-    func stopEngineMatch(message: String = "Match stopped. The current position is saved as a local game.",
-                         restorePriorGame: Bool = false) {
+    func requestMatchStop(confirmDiscard: () -> Bool) {
+        guard isEngineMatchRunning else { return }
+        if storage.contains(.active) {
+            // A modal dialog can outlive the game it was opened for.
+            let originalGame = gameID
+            guard confirmDiscard(), gameID == originalGame else { return }
+        }
+        stopEngineMatch()
+    }
+
+    func stopEngineMatch(message: String? = nil) {
         guard isEngineMatchRunning else { return }
         engineCancellation?.cancel()
         engineCancellation = nil
@@ -1386,8 +1560,8 @@ final class GameModel {
         isLocalTwoPlayer = true
         matchHeaders = [:]
         humanColor = .white
-        engineMatchError = message
-        if restorePriorGame, UserDefaults.standard.data(forKey: "savedCurrentGame") != nil {
+        if storage.contains(.active) {
+            engineMatchError = message
             timeControl = nil
             remaining = [:]
             flaggedColor = nil
@@ -1396,6 +1570,7 @@ final class GameModel {
             loadPositionAnnotations()
             return
         }
+        engineMatchError = message ?? "Match stopped. The current position is saved as a local game."
         // The match clock task belongs to the previous gameID. Resume as a timed local game.
         now = Date()
         if timeControl != nil, result == nil {
@@ -1411,7 +1586,9 @@ final class GameModel {
         engineCancellation = nil
         thinkingID += 1
         gameID += 1
+        matchBoardID = gameID
         isThinking = false
+        eventID = UUID()
         matchGameID = UUID().uuidString
         matchHeaders = ["Event": "Epsilon Chess Engine Match", "White": engineMatchWhiteName,
                         "Black": engineMatchBlackName]
@@ -1446,7 +1623,7 @@ final class GameModel {
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: configuration.firstEngineStartsWhite)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         guard ["1-0", "0-1", "1/2-1/2"].contains(resultToken) else {
-            stopEngineMatch(message: "Engine match result could not be recorded.", restorePriorGame: true)
+            stopEngineMatch(message: "Engine match result could not be recorded.")
             return
         }
         let gameReport = EngineMatchGameReport(
@@ -1465,6 +1642,13 @@ final class GameModel {
         engineCancellation = nil
 
         if engineMatchProgress < configuration.games {
+            // The next game would replace this one, so keep it on the board.
+            guard isCurrentGameSaved else {
+                isEngineMatchRunning = false
+                activeEngineMatchSettings = nil
+                engineMatchError = "Match stopped because the finished game could not be saved. Save it as PGN to keep it."
+                return
+            }
             beginNextEngineMatchGame()
             return
         }
@@ -1498,6 +1682,7 @@ final class GameModel {
         thinkingID += 1
         gameID += 1
         isThinking = false
+        eventID = UUID()
         matchHeaders = [:]
         record = GameRecord()
         flaggedColor = nil
@@ -1683,7 +1868,7 @@ final class GameModel {
             guard commit(bookMove, speaker: .epsilon(decision), learnMove: false) else { return }
             recordedChoice = RecordedChoice(decision: decision, before: start, after: record.current)
             hint = nil
-            executePremoveIfPossible()
+            afterEpsilonMove()
             return
         }
 
@@ -1727,7 +1912,7 @@ final class GameModel {
             guard let decision else {
                 self.cancelPremove()
                 if self.isEngineMatchRunning {
-                    self.stopEngineMatch(message: "An engine failed to return a legal move.", restorePriorGame: true)
+                    self.stopEngineMatch(message: "An engine failed to return a legal move.")
                 }
                 return
             }
@@ -1742,7 +1927,8 @@ final class GameModel {
                     self.engineMoveIfNeeded()
                 }
             } else {
-                self.executePremoveIfPossible()
+                if nativeReply { self.afterEpsilonMove() }
+                else { self.executePremoveIfPossible() }
             }
         }
         if let requestReply {

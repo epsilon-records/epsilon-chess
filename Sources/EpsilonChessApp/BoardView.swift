@@ -101,13 +101,18 @@ struct BoardView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 #if os(macOS)
+                if !showsAnnotationControls {
+                    Text("Inspect with arrows · [ ] to seek")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .layoutPriority(-1)
+                }
                 if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
                     Spacer(minLength: 0)
                     Text(markupHint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .minimumScaleFactor(0.75)
-                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, C: clear annotations.")
+                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept.")
                 }
                 #else
                 if showsAnnotationControls { annotationControls }
@@ -178,7 +183,89 @@ struct BoardView: View {
             }
     }
 
-    private var boardGrid: some View {
+    @ViewBuilder private var boardGrid: some View {
+        #if os(macOS)
+        if showsAnnotationControls {
+            playableBoard
+        } else {
+            reviewDiagram
+        }
+        #else
+        playableBoard
+        #endif
+    }
+
+    #if os(macOS)
+    private func seek(_ delta: Int) {
+        let focus = spokenSquare
+        guard ReviewNavigation.seek(delta, on: model) else { return }
+        if let focus {
+            Task { @MainActor in
+                await Task.yield()
+                guard keyboardSquare == focus else { return }
+                spokenSquare = focus
+            }
+        }
+    }
+
+    private var reviewDiagram: some View {
+        let ply = model.reviewPly ?? model.record.moves.count
+        let marks = Marks(position: model.position, targets: [])
+        return artwork
+            .allowsHitTesting(false)
+            .overlay {
+                Color.clear.contentShape(Rectangle()).onTapGesture { boardFocused = true }
+            }
+            .accessibilityRepresentation {
+                VStack(spacing: 0) {
+                    ForEach(0..<8, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(0..<8, id: \.self) { column in
+                                let s = square(row: row, column: column)
+                                Color.clear
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(squareLabel(s))
+                                    .accessibilityAddTraits(.isStaticText)
+                                    .accessibilityFocused($spokenSquare, equals: s)
+                                    .accessibilityValue(marks.checkAccessibilityValue(at: s) ?? "")
+                                    .accessibilitySortPriority(Double(64 - row * 8 - column))
+                                    .accessibilityAction(named: "Previous ply") { seek(-1) }
+                                    .accessibilityAction(named: "Next ply") { seek(1) }
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Read-only chess board, ply \(ply) of \(model.record.moves.count), \(model.whiteAtBottom ? "white" : "black") at bottom")
+            }
+            .focusable()
+            .focusEffectDisabled()
+            .focused($boardFocused)
+            .onChange(of: spokenSquare) { _, square in
+                if let square { keyboardSquare = square }
+            }
+            .onKeyPress { press in
+                // Some layouts produce brackets with Option (e.g. German Option-5/6).
+                if press.modifiers.isDisjoint(with: [.command, .control]),
+                   press.characters == "[" || press.characters == "]" {
+                    seek(press.characters == "[" ? -1 : 1)
+                    return .handled
+                }
+                // Arrow events also carry numeric-pad and function flags.
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+                if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
+                    keyboardSquare = next
+                    spokenSquare = next
+                } else if press.key != .return && press.key != .space {
+                    return .ignored
+                }
+                return .handled
+            }
+            .padding(2)
+    }
+    #endif
+
+    private var artwork: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
@@ -231,12 +318,13 @@ struct BoardView: View {
                         ),
                         onSquareTap: activateSquare,
                         onBeginDrag: { square in
-                            guard tool == .move else { return false }
+                            guard showsAnnotationControls, tool == .move else { return false }
                             boardFocused = true
                             keyboardSquare = square
                             return model.beginDrag(square)
                         },
                         onDrop: { from, to in
+                            guard showsAnnotationControls else { return }
                             model.drop(from: from, to: to)
                         }
                     )
@@ -281,6 +369,10 @@ struct BoardView: View {
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: {
             boardWidth = $0
         }
+    }
+
+    private var playableBoard: some View {
+        artwork
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
         .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
@@ -297,13 +389,19 @@ struct BoardView: View {
         .onKeyPress(.return) { activateSquare(keyboardSquare); return .handled }
         .onKeyPress(.space) { activateSquare(keyboardSquare); return .handled }
         #if os(macOS)
-        .onKeyPress(keys: ["a", "h", "n", "c"], phases: .down) { press in
-            guard press.modifiers.isEmpty, annotationTarget != nil else { return .ignored }
-            switch press.characters {
+        .onKeyPress(phases: .down) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), annotationTarget != nil else { return .ignored }
+            // Caps Lock must not turn a mark into a clear, so read Shift itself.
+            let letter = press.characters.lowercased()
+            let key = press.modifiers.contains(.shift) ? letter.uppercased() : letter
+            if let command = AnnotationCommand.allCases.first(where: { $0.key == key }) {
+                annotate(command)
+                return .handled
+            }
+            switch key {
             case "a": markArrow(at: keyboardSquare)
             case "h": markSquare(at: keyboardSquare)
             case "n": editNote()
-            case "c": clearMarks()
             default: return .ignored
             }
             return .handled
@@ -316,7 +414,9 @@ struct BoardView: View {
                 Button("Mark arrow endpoint") { markArrow(at: spokenSquare ?? keyboardSquare) }
                 Button("Toggle square highlight") { markSquare(at: spokenSquare ?? keyboardSquare) }
                 Button("Edit position note", action: editNote)
-                Button("Clear position annotations", action: clearMarks)
+                ForEach(AnnotationCommand.allCases.filter { $0.isAvailable(on: model) }, id: \.self) { command in
+                    Button(command.title) { annotate(command) }
+                }
             }
         }
         #endif
@@ -399,9 +499,9 @@ struct BoardView: View {
         showingNoteEditor = true
     }
 
-    private func clearMarks() {
+    private func annotate(_ command: AnnotationCommand) {
         tool = .move
-        model.clearPositionAnnotations()
+        command.perform(on: model)
     }
     #else
     private var annotationControls: some View {
@@ -415,12 +515,12 @@ struct BoardView: View {
                 noteDraft = model.annotationNote
                 showingNoteEditor = true
             }.help("Edit position note")
-            Button("Clear Position Annotations", systemImage: "eraser") {
+            Button("Clear Arrows and Highlights", systemImage: "eraser") {
                 model.clearPositionAnnotations()
                 if tool.drawsArrows { tool = .arrow(from: nil) }
             }
-            .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && model.annotationNote.isEmpty && tool.arrowStart == nil)
-            .help("Clear position annotations")
+            .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && tool.arrowStart == nil)
+            .help("Clear arrows and highlights")
             Toggle("Draw Move Arrows", systemImage: "arrow.up.right", isOn: Binding(
                 get: { tool.drawsArrows },
                 set: { tool = $0 ? .arrow(from: nil) : .move }
@@ -435,6 +535,7 @@ struct BoardView: View {
     #endif
 
     private func activateSquare(_ square: Int) {
+        guard showsAnnotationControls else { return }
         boardFocused = true
         keyboardSquare = square
         tool.activate(square, on: model)
@@ -464,7 +565,7 @@ struct BoardView: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
             .onChanged { value in
                 if dragFrom == nil {
-                    guard tool == .move, let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
+                    guard showsAnnotationControls, tool == .move, let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
                     dragFrom = s
                 }
                 dragPoint = value.location

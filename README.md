@@ -34,15 +34,17 @@ activates the existing window to protect the game in progress.
 ## Game controls
 
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
+- **Analysis board** In Game Analysis on Mac the board is read-only. Click it or press Tab to focus it, use the arrow keys to inspect squares and press **[** or **]** to step through moves. VoiceOver can read all 64 squares and use the Previous ply and Next ply actions. Escape closes the analysis.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
 - **Premoves** With premoves enabled, Shift-right-click your piece and then Shift-right-click its destination while the computer thinks.
 - **Captures** The two centered groups above the board follow the displayed ply. Only the side ahead shows a bonus such as +2, calculated from captured pawns (1), knights and bishops (3), rooks (5) and queens (9).
-- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **C** to clear position annotations. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
+- **Board annotations** Right-click a square to highlight it or right-drag between squares to draw an arrow. Repeat to remove the mark. With the board focused, use the arrow keys to navigate, press **A** at each endpoint for an arrow, **H** to highlight, **N** to edit a position note or **U** to undo the last arrow or highlight change in this game. **Shift-A** clears only the arrows, **Shift-H** clears only the highlights and **C** clears both. Clearing keeps the note. VoiceOver offers the same actions. Press Escape or release off the board to cancel an annotation drag.
 - **Move animation** The board animates committed moves on flat and 3D boards. Turn on Reduce Motion in macOS Accessibility settings for instant moves.
 - **Engine playing styles:** choose Balanced, Tactical, Positional, or Beginner-friendly for Epsilon Engine. These are qualitative behavior presets, not Elo ratings or strength guarantees.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
 - **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
+- **Draw offers** In casual games Epsilon offers or accepts on an [exact tablebase draw](docs/draw-offers.md). Bishop versus knight works offline. Other endings require opting into Lichess lookups in Settings → Game.
 - **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Untimed solo practice includes [offline commentary](docs/AI_COMMENTARY.md). Adjust automatic speech, laughter, applause and optional music in Settings → Game.
 
 ## Features
@@ -54,7 +56,7 @@ activates the existing window to protect the game in progress.
 - Offer a draw (the computer accepts when it stands worse, or when level after move 30),
   resign, take back (untimed games), flip the board, and ask for a hint.
 - Share a read-only replay link or a single-position link from File → Share. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
-- On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Open PGN (⌘O) or Save PGN (⌘S) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps the latest 200 completed games and a separate 200 engine games.
+- On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Open PGN (⌘O) or Save PGN (⌘S) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps every completed game and engine game until you delete it. See [library storage and recovery](docs/game-library.md).
 - PGN import retains main-line comments, annotation glyphs and the recorded score. A finished score closes the game without assuming a resignation or draw agreement. Epsilon writes an `EpsilonAdjudication` tag for known resignations, agreed draws and clock results. Alternative lines are skipped.
 - The computer opens from a book of sound theory (can be turned off in Settings), and the move list names the opening being played, with its ECO code.
 - On Mac, use **Game → Claim Draw** or the toolbar on your turn in a local game.
@@ -68,7 +70,12 @@ activates the existing window to protect the game in progress.
 **Explanations**
 - After every computer move, the Engine Reasoning pane walks through the seven steps and names the
   one that decided it, with the expected line and evaluation (for example "mate in 2").
-- A hint runs the same procedure for your side.
+- On Mac, select **White** or **Black** in Engine Reasoning to read the board from that side.
+  The selection starts on White and stays put through moves, history and board flips.
+  Positive numbers favor the selected side. Position and material are static centipawn
+  estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
+- Recorded lines start at the computer’s decision. A hint shows a line for the current
+  turn. Changing perspective reuses those results without starting another search.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.

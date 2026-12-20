@@ -9,6 +9,7 @@ on:
       - 'Frameworks/**'
       - 'scripts/build-engine.sh'
       - 'scripts/capture-game-window.sh'
+      - 'scripts/check-review-accessibility.*'
       - '.github/workflows/macos-swift-validation.yml'
   push:
     branches: [main]
@@ -52,6 +53,10 @@ jobs:
           path: ${{ runner.temp }}/board-renders/*.png
           retention-days: 7
           if-no-files-found: warn
+      - name: Check the review board through the accessibility API
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: bash scripts/check-review-accessibility.sh
       - name: Capture timed game and Game menu
         if: github.event_name == 'pull_request'
         run: |

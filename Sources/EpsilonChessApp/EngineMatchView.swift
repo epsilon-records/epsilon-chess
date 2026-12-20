@@ -89,6 +89,7 @@ struct EngineMatchView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start Match") {
+                        guard model.permitsMatchStart(confirm: confirmGameReplacement) else { return }
                         if model.startEngineMatch(draft) {
                             dismiss()
                         } else {

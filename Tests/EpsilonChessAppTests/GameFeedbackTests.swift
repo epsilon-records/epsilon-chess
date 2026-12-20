@@ -43,12 +43,13 @@ final class GameFeedbackTests: XCTestCase {
         XCTAssertTrue(game.play(decision.move))
         let choice = RecordedChoice(decision: decision, before: game.start, after: game.current)
         let score = try XCTUnwrap(decision.evaluation)
-        XCTAssertTrue(choice.explanation.contains(score))
+        let shown = try XCTUnwrap(Reasoning(side: .white).search(score, mover: .white))
+        XCTAssertTrue(choice.explanation(for: .white).contains(shown))
         let external = Decision(move: decision.move, san: decision.san, source: .quiet,
                                 summary: "External", notes: [], line: decision.san, evaluation: score)
         let unknown = RecordedChoice(decision: external, before: game.start, after: game.current)
         XCTAssertEqual(unknown.sourceLabel, "Engine move")
-        XCTAssertTrue(unknown.explanation.contains("without a Procedure trace"))
+        XCTAssertTrue(unknown.explanation(for: .white).contains("without a Procedure trace"))
     }
 
     func testImportedEnPassant() throws {
@@ -120,7 +121,7 @@ final class GameFeedbackTests: XCTestCase {
         let draft = PositionDraft(session.position)
         XCTAssertFalse(model.playDraft(draft, session: session, confirmed: false))
         XCTAssertEqual(model.record.captured(by: .white, through: 5), [Piece(.pawn, .black)])
-        XCTAssertTrue(model.commentary.caption.contains("f3 to e5"))
+        XCTAssertTrue(model.commentary.caption.isEmpty)
 
         // Confirm the same board as a fresh start before classification completes.
         XCTAssertTrue(model.playDraft(draft, session: session, confirmed: true))
@@ -141,7 +142,7 @@ final class GameFeedbackTests: XCTestCase {
         }
         XCTAssertNotNil(model.displayedQuality)
         XCTAssertNil(model.qualities[5])
-        XCTAssertTrue(model.commentary.caption.contains("c6 to e5"))
+        XCTAssertTrue(model.commentary.caption.isEmpty)
         XCTAssertEqual(model.record.captured(by: .black, through: 1), [Piece(.knight, .white)])
     }
 
@@ -155,8 +156,12 @@ final class GameFeedbackTests: XCTestCase {
         let model = GameModel(competitive: false, record: GameRecord(), human: .white, requestReply: { _ in })
         let move = Move(from: 12, to: 28)
         model.play(move)
+        XCTAssertFalse(model.commentary.enabled)
+        XCTAssertTrue(model.commentary.needsChoice)
+        model.commentary.chooseAutomatic(true)
+        XCTAssertFalse(model.commentary.needsChoice)
         XCTAssertEqual(model.commentary.status, "Offline voice")
-        XCTAssertTrue(model.commentary.caption.contains("e2 to e4"))
+        XCTAssertTrue(model.commentary.caption.isEmpty)
         model.commentary.stop()
         model.commentary.startIfAutomatic()
         XCTAssertFalse(model.commentary.enabled)
@@ -185,9 +190,9 @@ final class GameFeedbackTests: XCTestCase {
                 XCTAssertTrue(model.commentary.caption.isEmpty)
             } else {
                 let choice = try XCTUnwrap(model.lastChoice)
-                XCTAssertTrue(choice.explanation.contains("skipped search"))
-                XCTAssertEqual(choice.before, Position.start.positionExplanation)
-                XCTAssertEqual(choice.after, model.position.positionExplanation)
+                XCTAssertTrue(choice.explanation(for: .white).contains("skipped search"))
+                XCTAssertEqual(choice.before.fen, Position.start.fen)
+                XCTAssertEqual(choice.after.fen, model.position.fen)
                 model.reviewMove(0)
                 XCTAssertNil(model.lastChoice)
             }

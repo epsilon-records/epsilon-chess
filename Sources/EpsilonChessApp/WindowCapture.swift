@@ -24,6 +24,7 @@ func prepareWindowCapture(model: GameModel) {
     AppSettings.shared.appearanceMode = compact ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
+        if compact { model.reasoningSide = .black }
         let settings = AppSettings.shared
         settings.engineChoice = .epsilon
         settings.thinkingTime = 0.5
@@ -55,6 +56,16 @@ func prepareWindowCapture(model: GameModel) {
                   choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
+        }
+        if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
+            model.gm.expanded = true
+            model.gm.captureEngineOnly = true
+        }
+        if environment["EPSILON_CAPTURE_GM"] == "1" {
+            model.gm.expanded = true
+            model.gm.draft = "What is the plan here?"
+            model.gm.ask(model, engineOnly: true)
+            while model.gm.busy { try await Task.sleep(for: .milliseconds(50)) }
         }
         try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
