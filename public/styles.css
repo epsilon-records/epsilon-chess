@@ -26,3 +26,9 @@
 .book-shelf>*{margin-bottom:24px}
 .book-shelf audio{width:100%}
 .book-shelf [hidden]{display:none}
+
+.hero-book{gap:14px;background:#ffda69;color:#101010;border-color:#101010;font-size:clamp(16px,1.5vw,19px);line-height:1.2;text-align:left;white-space:normal}
+.hero-book svg{flex:none}
+.hero-book small{display:block;margin-top:4px;font-size:13px;font-weight:500}
+.hero-book span:last-child{font-size:24px}
+@media(max-width:480px){.hero-book{padding:10px;gap:8px}.hero-book svg{width:24px}.hero-book small{font-size:12px}}
