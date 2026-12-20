@@ -5,7 +5,7 @@ work="$RUNNER_TEMP/review-accessibility"
 mkdir -p "$work"
 swiftc scripts/check-review-accessibility.swift -o "$work/check"
 marker="$work/frame.txt"
-EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE=960 .build/debug/EpsilonChess &
+EPSILON_CAPTURE_GM=keyboard EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE=960 .build/debug/EpsilonChess &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for _ in {1..30}; do

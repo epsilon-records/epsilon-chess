@@ -323,7 +323,7 @@ pub unsafe extern "C" fn ec_move_quality(position: *const c_char, uci: *const c_
         .and_then(|p| Board::from_position_command(&p))
         .and_then(|mut b| crate::quality::assess(&mut b, &read(uci)?));
     match result {
-        Some((label, loss)) => give(format!(r#"{{"label":"{}","loss":{}}}"#, label,
+        Some((label, loss, moment)) => give(format!(r#"{{"label":"{}","moment":"{}","loss":{}}}"#, label, moment,
             loss.map_or_else(|| "null".to_owned(), |v| v.to_string()))),
         None => std::ptr::null_mut(),
     }

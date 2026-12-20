@@ -133,8 +133,29 @@ final class AppSettings {
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
     var confirmResign: Bool { didSet { defaults.set(confirmResign, forKey: "confirmResign") } }
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
-    /// Allow undo in untimed casual games. Disabled by default.
+    /// Allow undo and redo of moves in casual games, timed or untimed. On by default.
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
+    // Every game window must revoke its pending request before this setter returns.
+    @ObservationIgnored private var drawCancellations: [UUID: () -> Void] = [:]
+    var onlineDrawProbes: Bool {
+        didSet {
+            if !onlineDrawProbes {
+                let pending = drawCancellations
+                drawCancellations.removeAll()
+                for cancel in pending.values { cancel() }
+            }
+            defaults.set(onlineDrawProbes, forKey: "onlineDrawProbes")
+        }
+    }
+
+    func registerDrawProbe(_ id: UUID, cancel: @escaping () -> Void) {
+        drawCancellations[id] = cancel
+    }
+
+    func removeDrawProbe(_ id: UUID) {
+        drawCancellations[id] = nil
+    }
+
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
@@ -156,7 +177,8 @@ final class AppSettings {
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
 
-    private init() {
+    /// The app uses `shared`. Tests read the stored defaults again.
+    init() {
         let d = UserDefaults.standard
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
         boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
@@ -169,11 +191,12 @@ final class AppSettings {
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
-        allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
+        allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? true
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
+        onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         eloLimit = (d.object(forKey: "epsilonElo") as? Int).flatMap { (1000...2400).contains($0) ? $0 : nil }
@@ -203,7 +226,7 @@ final class AppSettings {
         GameAudio.shared.preferences = GameAudioPreferences()
         #endif
         for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "onlineDrawProbes", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -217,11 +240,12 @@ final class AppSettings {
         autoQueen = false
         confirmResign = true
         confirmMove = false
-        allowTakebacks = false
+        allowTakebacks = true
         enablePremoves = true
         showExplanations = true
         analysisSensitivity = .standard
         useOpeningBook = true
+        onlineDrawProbes = false
         learnOpeningMoves = false
         thinkingTime = 1.5
         playingStyle = .balanced

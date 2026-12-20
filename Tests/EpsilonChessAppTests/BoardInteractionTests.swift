@@ -375,7 +375,7 @@ final class BoardInteractionTests: XCTestCase {
     @MainActor
     func testFlipResetReviewAndUndoInvalidateInputAndMotion() async throws {
         try withBoard {
-            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
             @MainActor func target() -> BoardAnnotationTarget { BoardAnnotationTarget(model: model) { _ in } }
             let initial = target()
             model.flipped.toggle()

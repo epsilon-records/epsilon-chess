@@ -115,9 +115,6 @@ struct AppChessEngine: Sendable {
                         notes: fresh.notes, line: fresh.line, evaluation: fresh.evaluation, variations: fresh.variations)
     }
 
-    func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
-        ProcedureEngine(limits: limits).acceptsDraw(in: position, as: color)
-    }
 }
 
 #if os(macOS)

@@ -91,6 +91,19 @@ struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
     #if os(macOS)
+    // SwiftPM's unbundled debug executable has no Finder icon.
+    @MainActor private static let gameIcon: NSImage = {
+        #if DEBUG
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        if let icon = NSImage(contentsOf: root.appendingPathComponent("Resources/AppIcon.png")) {
+            return icon
+        }
+        #endif
+        // Release tests can render the toolbar before NSApplication exists.
+        return NSApp?.applicationIconImage ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+    }()
+
     @State private var dialogs = GameDialogs()
     #else
     @State private var showingNoteEditor = false
@@ -105,7 +118,6 @@ struct ContentView: View {
     @State private var showingGameLibrary = false
     @State private var showingEngineMatch = false
     #if os(macOS)
-    @AppStorage("automaticCommentary") private var automaticCommentary = true
     @State private var showingConsensus = false
     @State private var showingPractice = false
     @State private var editorSession: GameModel.EditorSession?
@@ -135,7 +147,7 @@ struct ContentView: View {
                 let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
-                    HStack(spacing: GameColumns.gap) {
+                    HStack(spacing: columns.gap) {
                         header.frame(width: columns.history)
                         capturedStrip(captures).frame(width: columns.board)
                         VStack(spacing: 3) {
@@ -146,11 +158,10 @@ struct ContentView: View {
                     }
                     .frame(height: GameColumns.headerHeight)
                     Divider().frame(height: 1)
-                    HStack(alignment: .top, spacing: GameColumns.gap) {
+                    HStack(alignment: .top, spacing: columns.gap) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
                                 timeoutBanner
-                                GameClocks(model: model)
                                 MoveList(model: model, listHeight: max(160, available.height - 310))
                                 if !columns.openingBelowBoard {
                                     Divider()
@@ -170,6 +181,7 @@ struct ContentView: View {
                         .frame(width: columns.board)
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {
+                                GMPanel(model: model).padding(.horizontal, 8)
                                 Text("Engine Reasoning")
                                     .font(.system(size: 17, weight: .semibold))
                                     .accessibilityAddTraits(.isHeader)
@@ -205,17 +217,8 @@ struct ContentView: View {
             .onChange(of: !model.isReviewing, initial: true) { _, visible in
                 GameAudio.shared.gameVisible = visible
             }
-            .onChange(of: automaticCommentary) { _, on in
-                if on {
-                    model.commentary.resetGame()
-                    if model.permitsCommentary { model.commentary.startIfAutomatic() }
-                } else {
-                    model.commentary.stop()
-                }
-            }
             .onDisappear {
                 GameAudio.shared.gameVisible = false
-                model.commentary.stop()
             }
             #else
             if horizontalSizeClass == .regular {
@@ -252,7 +255,21 @@ struct ContentView: View {
         #if os(macOS)
         .focusedSceneValue(\.boardModel, gameContext?.model)
         .focusedSceneValue(\.game, activeGame)
+        .background(MoveMenuValidation(game: activeGame).frame(width: 0, height: 0))
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Image(nsImage: Self.gameIcon)
+                    .resizable().scaledToFit().frame(width: 30, height: 30)
+                    .accessibilityLabel("Epsilon Chess")
+            }
+            ToolbarItem(placement: .principal) {
+                if model.timeControl != nil {
+                    GameClocks(model: model)
+                } else {
+                    // Without a principal item AppKit packs actions beside the logo.
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     NewGameChoices(game: activeGame)
@@ -265,7 +282,7 @@ struct ContentView: View {
                     DrawClaimMenu(model: model)
                 }
                 Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
-                    .disabled(!model.canUndo).help("Take Back Move")
+                    .disabled(!model.canUndo).help("Take Back Move (⌘Z)")
                 Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
                     .help("Flip Board")
                 Button("Analyze Game…", systemImage: "waveform.path.ecg") { present(.analyze) }
@@ -281,7 +298,7 @@ struct ContentView: View {
         .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
             Button("Resign", role: .destructive) { model.resign() }
         } message: {
-            Text("In a timed game a resignation cannot be taken back.")
+            Text(settings.allowTakebacks ? "You can take back a resignation with Undo." : "This ends the game.")
         }
         #if !os(macOS)
         .sheet(isPresented: $showingSettings) {
@@ -402,19 +419,17 @@ struct ContentView: View {
                 .font(.title2.weight(.semibold))
             Spacer()
             #endif
-            Text(model.status)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(macOS)
-                .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
-                #else
-                .font(.headline.weight(.semibold))
-                #endif
-                .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .accessibilityLabel("Game status")
-                .accessibilityValue(model.status)
-                .accessibilityAddTraits(.updatesFrequently)
+            if let offer = model.epsilonOffer, model.isHumanTurn, settings.engineChoice == .epsilon {
+                VStack(alignment: .leading) {
+                    Text("Epsilon offers a draw").font(.headline)
+                    HStack {
+                        Button("Accept") { model.answerDraw(offer, accept: true) }
+                        Button("Decline") { model.answerDraw(offer, accept: false) }
+                    }
+                }
+            } else {
+                turnStatus
+            }
             #if !os(macOS)
             gameActions
             Button("Settings…") { showingSettings = true }
@@ -423,6 +438,22 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    private var turnStatus: some View {
+        Text(model.status)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(macOS)
+            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+            #else
+            .font(.headline.weight(.semibold))
+            #endif
+            .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel("Game status")
+            .accessibilityValue(model.status)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     @ViewBuilder private var gameActions: some View {
@@ -542,6 +573,7 @@ struct ContentView: View {
         case .practice:
             guard model.canPractice else { return }
             showingPractice = true
+        case .voiceSettings: dialogs.voiceSettings = true
         case .editBoard:
             editorSession = model.editorSession
         case .match: showingEngineMatch = true
@@ -845,7 +877,7 @@ struct GameColumns {
     // Reserve the capture row before the first capture. Status, prompts and
     // recorded moves must never change the space proposed to the board.
     static let headerHeight: CGFloat = 88
-    static let gap: CGFloat = 4
+    let gap: CGFloat
     let board: CGFloat
     let history: CGFloat
     let reasoning: CGFloat
@@ -857,7 +889,9 @@ struct GameColumns {
         board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
         openingBelowBoard = size.height - board - BoardView.toolbarHeight >= 36
         // Take both gutters from the side panes to preserve the board size.
-        let remainder = max(0, width - board - 2 * Self.gap)
+        // Preserve at least 240 points for history and 260 for reasoning.
+        gap = min(10, max(0, ((width - board - 500) / 2).rounded(.down)))
+        let remainder = max(0, width - board - 2 * gap)
         history = max(0, (remainder * 0.48).rounded(.down))
         reasoning = remainder - history
     }
@@ -874,14 +908,27 @@ private struct GameClocks: View {
     }
 
     var body: some View {
-        if model.timeControl != nil {
+        if let control = model.timeControl {
+            let top: PieceColor = model.whiteAtBottom ? .black : .white
+            let summary = "\(control.category) · \(control.label)"
+            #if os(macOS)
+            HStack(spacing: 6) {
+                ClockView(model: model, color: top, title: clockTitle(top))
+                Text(control.label)
+                    .font(.caption.monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.75).frame(width: 60)
+                    .accessibilityLabel(summary)
+                ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
+            }
+            .fixedSize()
+            .help(summary)
+            #else
             VStack(spacing: 6) {
-                let top: PieceColor = model.whiteAtBottom ? .black : .white
                 ClockView(model: model, color: top, title: clockTitle(top))
                 ClockView(model: model, color: top.opposite, title: clockTitle(top.opposite))
-                Text(model.timeControl.map { "\($0.category) · \($0.label)" } ?? "")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+                Text(summary).font(.system(size: 14)).foregroundStyle(.secondary)
             }
+            #endif
         }
     }
 }
@@ -951,6 +998,13 @@ struct SidePanel: View {
 /// A dedicated review surface. The board is read-only here; history navigation
 /// changes the displayed position, not the live game or its clock.
 struct AnalysisScreen: View {
+    #if os(macOS)
+    private let paneGap: CGFloat = 12
+    private let stackedGap: CGFloat = 10
+    #else
+    private let paneGap: CGFloat = 10
+    private let stackedGap: CGFloat = 8
+    #endif
     let model: GameModel
     @Environment(\.dismiss) private var dismiss
 
@@ -968,12 +1022,12 @@ struct AnalysisScreen: View {
             }
             .padding(8)
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: paneGap) {
                     reviewBoard.frame(minWidth: 320, idealWidth: 540, maxWidth: .infinity)
                     ScrollView { analysisDetails }.frame(minWidth: 300, idealWidth: 360, maxWidth: 450)
                 }
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: stackedGap) {
                         reviewBoard
                         analysisDetails
                     }
@@ -1002,6 +1056,9 @@ struct AnalysisScreen: View {
     private var analysisDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
             MoveList(model: model)
+            #if os(macOS)
+            GMPanel(model: model)
+            #endif
             if AppSettings.shared.showExplanations {
                 PositionExplanationView(explanation: model.displayedPositionExplanation)
             }
@@ -1258,6 +1315,31 @@ struct ClockView: View {
     var body: some View {
         let left = model.timeLeft(color) ?? 0
         let running = model.clockRunning(color)
+        #if os(macOS)
+        let expired = model.flaggedColor == color && model.timeoutMessage != nil
+        HStack(spacing: 6) {
+            Circle().fill(color == .white ? Color.white : Color.black)
+                .overlay(Circle().stroke(Color.primary.opacity(0.35), lineWidth: 1))
+                .frame(width: 9, height: 9)
+            Text(title).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            if expired { Image(systemName: "flag.fill").foregroundStyle(.red) }
+            Text(Self.format(left))
+                .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                .foregroundStyle(expired || (left < 10 && running) ? Color.red : Color.primary)
+                .fixedSize().layoutPriority(1)
+        }
+        .padding(.horizontal, 9)
+        .frame(width: 162, height: 28)
+        .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated,
+                    in: RoundedRectangle(cornerRadius: 7))
+        .overlay(alignment: .leading) {
+            if running { Capsule().fill(EpsilonPalette.amber).frame(width: 3).padding(.vertical, 4) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(color.name) clock, \(title)")
+        .accessibilityValue("\(Self.format(left)), \(expired ? "Out of time" : running ? "Running" : "Stopped")")
+        #else
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
                 .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 1)).frame(width: 8, height: 8)
@@ -1279,6 +1361,7 @@ struct ClockView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title) clock, \(Self.format(left))")
+        #endif
     }
 
     static func format(_ seconds: Double) -> String {

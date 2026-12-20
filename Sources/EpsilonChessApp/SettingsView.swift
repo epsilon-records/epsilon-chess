@@ -107,8 +107,8 @@ struct SettingsView: View {
             #endif
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
-            Toggle("Allow takebacks in untimed games", isOn: $settings.allowTakebacks)
-            Text("Takebacks are disabled by default and unavailable in timed games.")
+            Toggle("Allow takebacks", isOn: $settings.allowTakebacks)
+            Text("Undo and redo moves against the computer or with two players. Undo also restores both clocks. Rated and online games never allow it.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Toggle("Enable premoves", isOn: $settings.enablePremoves)
@@ -122,6 +122,11 @@ struct SettingsView: View {
             Text("Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
+            Section("Draw offers") {
+                Toggle("Allow online tablebase lookups", isOn: $settings.onlineDrawProbes)
+                Text("Bishop versus knight is checked offline. If enabled, casual games against Epsilon may send other positions with up to seven pieces (FEN) to tablebase.lichess.ovh after Epsilon moves or when you offer a draw.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Learned opening book") {
                 Toggle("Learn and use moves from my local games", isOn: $settings.learnOpeningMoves)
                 Text("\(learnedBook.learnedPositionCount) positions · \(learnedBook.learnedMoveCount) recorded moves. Stored only on this device.")

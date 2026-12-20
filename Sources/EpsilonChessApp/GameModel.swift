@@ -9,6 +9,7 @@ private struct SavedGame: Codable {
     let moves: [String]
     let timeControlMinutes: Double?
     let timeControlIncrement: Double?
+    let clocks: [Int: ClockReading]?
     let whiteSeconds: Double?
     let blackSeconds: Double?
     let startFEN: String?
@@ -23,7 +24,7 @@ struct BoardAnnotationArrow: Codable, Equatable, Sendable {
     let to: Int
 }
 
-private struct BoardPositionAnnotation: Codable, Sendable {
+private struct BoardPositionAnnotation: Codable, Equatable, Sendable {
     var squares: Set<Int> = []
     var arrows: [BoardAnnotationArrow] = []
     var note: String = ""
@@ -88,18 +89,22 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
+    let gm = GMChat()
+    var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
-        !competitive && !isLocalTwoPlayer && !isEngineMatchRunning && timeControl == nil && !isReviewing
+        !competitive && !isLocalTwoPlayer && !isReviewing
     }
     #endif
 
     private(set) var record = GameRecord() {
         didSet {
+            // Any other change to the game starts a new line. Redo belongs to the old one.
+            takebacks.undone = []
             #if os(macOS)
-            // Preserve queued offline speech across a quick reply. Other mutations
-            // (including undo and adjudication) immediately silence the broadcast.
-            if record.moves.count != oldValue.moves.count + 1 { commentary.invalidate() }
+            gm.positionChanged(in: self)
             #endif
+            // Includes undo, replay to the same FEN, replacement and adjudication.
+            invalidateDrawProbes()
         }
     }
     private var eventID = UUID()
@@ -111,7 +116,13 @@ final class GameModel {
     private var explorerPrefixMoves: [String] = []
     private(set) var explorerRecord: GameRecord?
     private(set) var reviewPly: Int?
-    private var reviewedPosition: Position?
+    private var reviewedPosition: Position? {
+        didSet {
+            #if os(macOS)
+            gm.positionChanged(in: self)
+            #endif
+        }
+    }
     private var reviewedLastMove: Move?
     private(set) var humanColor: PieceColor = .white
     private(set) var isLocalTwoPlayer = false
@@ -147,6 +158,13 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private var activeDrawOffer: UUID?
+    private var prospectiveOffer: UUID?
+    private(set) var epsilonOffer: UUID?
+    private var offeredThisGame = false
+    @ObservationIgnored private var onlineProbeID: UUID?
+    @ObservationIgnored private var onlineProbe: Task<Void, Never>?
+    typealias ProbeReply = @MainActor (Bool) -> Void
+    @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
     /// False once the latest state of this game could not be stored, such as
@@ -195,6 +213,9 @@ final class GameModel {
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
+    /// Only marks can be undone, within this game and position.
+    private var annotationUndo: [String: [(squares: Set<Int>, arrows: [BoardAnnotationArrow])]] = [:]
+    private(set) var canUndoAnnotation = false
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var estimatedAccuracy: Int?
@@ -216,9 +237,11 @@ final class GameModel {
     /// The current game's time control; nil when untimed.
     private(set) var timeControl: TimeControl?
     /// Seconds left for each side at the start of the current turn.
+    private var takebacks = TakebackHistory()
     private var remaining: [PieceColor: Double] = [:]
     /// When the side to move's clock started running; nil while clocks are stopped.
     private var turnStart: Date?
+    @ObservationIgnored private var clockTask: Task<Void, Never>?
     /// Refreshed by the clock task so the clock display updates.
     private(set) var now = Date()
 
@@ -229,14 +252,20 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private(set) var gameID = 0 {
         didSet {
+            annotationUndo.removeAll()
+            canUndoAnnotation = false
             activeDrawOffer = nil
+            takebacks = TakebackHistory()
             rewindQuality(to: 0)
             #if os(macOS)
             commentary.resetGame()
+            gm.reset()
             reactionAudio.stopReactions()
             reactions = ReactionHistory()
             #endif
             boardMotion = nil
+            invalidateDrawProbes()
+            offeredThisGame = false
         }
     }
     #if os(macOS)
@@ -258,6 +287,7 @@ final class GameModel {
 
     private func rewindQuality(to ply: Int) {
         #if os(macOS)
+        commentary.rewind(to: ply)
         reactions.cancel()
         #endif
         for key in qualityTasks.keys.filter({ $0 > ply }) {
@@ -286,12 +316,16 @@ final class GameModel {
         requestQuality(before: before, move: record.moves[ply - 1], ply: ply)
     }
 
-    private func requestQuality(before: Position, move: Move, ply: Int, committed: Bool = false) {
+    private func requestQuality(before: Position, move: Move, ply: Int, speaker: MoveSpeaker? = nil) {
         #if os(macOS)
         // Remember the attempt even when evaluations are disabled or later cancelled.
-        let reaction = committed ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let reaction = speaker != nil ? reactions.commit(position: before.fen, move: move.uci, eligible: permitsQuality) : nil
+        let broadcast = speaker != nil && permitsCommentary && commentary.enabled && !record.current.isCheckmate
+        let generation = commentary.generation
+        #else
+        let broadcast = false
         #endif
-        guard permitsQuality, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
+        guard permitsQuality || broadcast, qualities[ply] == nil, qualityTasks[ply] == nil else { return }
         let ticket = qualityHistory.begin(ply)
         qualityTasks[ply] = Task(priority: .utility) { [weak self] in
             let quality = await MoveQualityAnalyzer.shared.evaluate(before, move: move)
@@ -299,6 +333,9 @@ final class GameModel {
             self.qualityTasks[ply] = nil
             self.qualityHistory.finish(self.permitsQuality ? quality : nil, ply: ply, ticket: ticket)
             #if os(macOS)
+            if broadcast, let speaker, self.permitsCommentary, self.commentary.generation == generation {
+                self.commentary.call(before: before, move: move, speaker: speaker, quality: quality, ply: ply)
+            }
             if let reaction,
                let track = self.reactions.consume(ticket: reaction, classification: self.qualities[ply]?.label ?? "Unrated",
                                                   competitive: self.competitive, reviewing: self.isReviewing) {
@@ -358,20 +395,23 @@ final class GameModel {
 
     let storage: GameStorage
     private let competitive: Bool
+    private let matchDefaults: UserDefaults
 
     /// Open an explicit record without restoring a different saved session.
-    init(competitive: Bool, record: GameRecord) {
+    init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
-        storage = GameStorage(.standard)
+        matchDefaults = defaults
+        storage = GameStorage(defaults)
         self.record = record
         validateStorage()
     }
 
     init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        matchDefaults = defaults
         storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive
         validateStorage()
-        preferredEngineMatchSettings = Self.readEngineMatchSettings() ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
+        preferredEngineMatchSettings = Self.readEngineMatchSettings(defaults) ?? EngineMatchSettings.defaults(externalPath: settings.externalEnginePath)
         engineMatchReports = Self.readEngineMatchReports()
         latestEngineMatchReport = engineMatchReports.first
         if let data = UserDefaults.standard.data(forKey: "boardAnnotations.v1"),
@@ -394,8 +434,9 @@ final class GameModel {
     }
 
     convenience init(competitive: Bool, record: GameRecord, human: PieceColor,
+                     defaults: UserDefaults = .standard,
                      requestReply: @escaping (AppChessEngine, @escaping ReplyHandler) -> Void) {
-        self.init(competitive: competitive, record: record)
+        self.init(competitive: competitive, record: record, defaults: defaults)
         self.humanColor = human
         self.requestReply = requestReply
         engineMoveIfNeeded()
@@ -409,8 +450,8 @@ final class GameModel {
         }
     }
 
-    private static func readEngineMatchSettings() -> EngineMatchSettings? {
-        guard let data = UserDefaults.standard.data(forKey: "engineMatchSettings.v1") else { return nil }
+    private static func readEngineMatchSettings(_ defaults: UserDefaults) -> EngineMatchSettings? {
+        guard let data = defaults.data(forKey: "engineMatchSettings.v1") else { return nil }
         return try? JSONDecoder().decode(EngineMatchSettings.self, from: data)
     }
 
@@ -422,7 +463,7 @@ final class GameModel {
 
     private func persistEngineMatchSettings() {
         guard let data = try? JSONEncoder().encode(preferredEngineMatchSettings) else { return }
-        UserDefaults.standard.set(data, forKey: "engineMatchSettings.v1")
+        matchDefaults.set(data, forKey: "engineMatchSettings.v1")
     }
 
     private func persistEngineMatchReports() {
@@ -462,6 +503,7 @@ final class GameModel {
                 .white: saved.whiteSeconds ?? minutes * 60,
                 .black: saved.blackSeconds ?? minutes * 60
             ]
+            takebacks.clocks = saved.clocks ?? [:]
             if record.moves.count >= 2, result == nil {
                 turnStart = Date()
                 startClockTask()
@@ -504,6 +546,7 @@ final class GameModel {
             moves: record.moves.map(\.uci),
             timeControlMinutes: timeControl?.minutes,
             timeControlIncrement: timeControl?.increment,
+            clocks: timeControl == nil ? nil : takebacks.clocks,
             whiteSeconds: timeControl == nil ? nil : timeLeft(.white),
             blackSeconds: timeControl == nil ? nil : timeLeft(.black),
             startFEN: record.start.fen,
@@ -633,51 +676,65 @@ final class GameModel {
         annotationSquares = annotation.squares
         annotationArrows = annotation.arrows
         annotationNote = annotation.note
+        canUndoAnnotation = annotationUndo[annotationPositionKey]?.isEmpty == false
     }
 
-    private func savePositionAnnotations() {
-        annotationsByPosition[annotationPositionKey] = BoardPositionAnnotation(
-            squares: annotationSquares,
-            arrows: annotationArrows,
-            note: annotationNote
-        )
+    private func editAnnotations(_ change: (inout BoardPositionAnnotation) -> Void) {
+        let before = BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: annotationNote)
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        annotationUndo[annotationPositionKey, default: []].append((before.squares, before.arrows))
+        if annotationUndo[annotationPositionKey]!.count > 100 { annotationUndo[annotationPositionKey]!.removeFirst() }
+        savePositionAnnotation(after)
+    }
+
+    private func savePositionAnnotation(_ annotation: BoardPositionAnnotation) {
+        annotationsByPosition[annotationPositionKey] = annotation
+        loadPositionAnnotations()
         guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
         UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
     }
 
+    /// Reverse the last annotation edit on the displayed position. Never touches the game.
+    func undoAnnotation() {
+        guard let previous = annotationUndo[annotationPositionKey]?.popLast() else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: previous.squares, arrows: previous.arrows, note: annotationNote))
+    }
+
     func toggleAnnotationSquare(_ square: Int) {
         guard (0..<64).contains(square) else { return }
-        if annotationSquares.contains(square) { annotationSquares.remove(square) }
-        else { annotationSquares.insert(square) }
-        savePositionAnnotations()
+        editAnnotations { $0.squares.formSymmetricDifference([square]) }
     }
 
     func addAnnotationArrow(from: Int, to: Int) {
         guard (0..<64).contains(from), (0..<64).contains(to), from != to else { return }
         let arrow = BoardAnnotationArrow(from: from, to: to)
-        if annotationArrows.contains(arrow) {
-            annotationArrows.removeAll { $0 == arrow }
-        } else {
-            annotationArrows.append(arrow)
+        editAnnotations {
+            if $0.arrows.contains(arrow) { $0.arrows.removeAll { $0 == arrow } }
+            else { $0.arrows.append(arrow) }
         }
-        savePositionAnnotations()
     }
 
     func removeAnnotationArrows(from square: Int) {
-        annotationArrows.removeAll { $0.from == square }
-        savePositionAnnotations()
+        editAnnotations { $0.arrows.removeAll { $0.from == square } }
     }
 
     func setAnnotationNote(_ note: String) {
-        annotationNote = String(note.prefix(1000))
-        savePositionAnnotations()
+        let text = String(note.prefix(1000))
+        guard text != annotationNote else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: text))
     }
 
+    func clearAnnotationArrows() { editAnnotations { $0.arrows = [] } }
+
+    func clearAnnotationSquares() { editAnnotations { $0.squares = [] } }
+
     func clearPositionAnnotations() {
-        annotationSquares.removeAll()
-        annotationArrows.removeAll()
-        annotationNote = ""
-        savePositionAnnotations()
+        editAnnotations {
+            $0.squares = []
+            $0.arrows = []
+        }
     }
 
     var position: Position { reviewedPosition ?? record.current }
@@ -848,7 +905,7 @@ final class GameModel {
         guard let historical = target == record.moves.count ? record.current : record.position(atPly: target) else { return }
         premove = nil
         #if os(macOS)
-        commentary.invalidate()
+        commentary.review()
         reactions.cancel()
         #endif
         boardMotion = nil
@@ -862,14 +919,30 @@ final class GameModel {
         promotionChoices = nil
     }
     var activePlayerColor: PieceColor { isLocalTwoPlayer ? position.sideToMove : humanColor }
-    /// Take-backs are off in timed games, as on a real clock.
-    var canUndo: Bool {
-        timeControl == nil && !isEngineMatchRunning && !isReviewing && settings.allowTakebacks && !isThinking && !isConsideringDraw && (record.adjudication != nil || !record.moves.isEmpty)
+    /// Casual games only. Rated and online games must be created as competitive.
+    private var permitsTakebacks: Bool {
+        !competitive && settings.allowTakebacks && !isEngineMatchRunning && !isReviewing &&
+            // A finished engine match stays on the board as a record of that match.
+            (matchHeaders.isEmpty || timeControl == nil)
     }
+    /// The move count one Undo returns to, or nil when there is nothing to take back.
+    private var undoTarget: Int? {
+        guard permitsTakebacks else { return nil }
+        // A resignation, agreed draw or claim is taken back alone. After a flag fall the
+        // same position has no time left, so go back to the turn before it.
+        if record.adjudication != nil, timeControl == nil || flaggedColor == nil { return record.moves.count }
+        return TakebackHistory.target(in: record, human: isLocalTwoPlayer ? nil : humanColor)
+    }
+    var canUndo: Bool { undoTarget != nil }
+    var canRedo: Bool { permitsTakebacks && !takebacks.undone.isEmpty }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
+    private var casualEpsilonTurn: Bool {
+        !competitive && !isLocalTwoPlayer && isHumanTurn && settings.engineChoice == .epsilon
+    }
+
     var canOfferDraw: Bool {
-        !isLocalTwoPlayer && isHumanTurn && promotionChoices == nil && !isConsideringDraw &&
-            !record.moves.isEmpty && drawOfferedAt != record.moves.count
+        casualEpsilonTurn && epsilonOffer == nil && promotionChoices == nil && !isConsideringDraw &&
+            (!record.moves.isEmpty || DrawTablebase.eligible(position)) && drawOfferedAt != record.moves.count
     }
 
     /// White at the bottom unless the player has Black, inverted by `flipped`.
@@ -1061,6 +1134,7 @@ final class GameModel {
                 flagFall(mover)
                 return false
             }
+            takebacks.clocks[record.moves.count] = ClockReading(remaining)
             left = t + ((isEngineMatchRunning || record.moves.count >= 2) ? tc.increment : 0)
         }
         guard record.play(move) else { return false }
@@ -1069,10 +1143,14 @@ final class GameModel {
         #if os(macOS)
         if permitsCommentary {
             commentary.startIfAutomatic()
-            commentary.call(before: positionBefore, move: move, speaker: speaker)
+            commentary.advance(to: record.moves.count)
+            if record.current.isCheckmate {
+                commentary.call(before: positionBefore, move: move, speaker: speaker,
+                                quality: nil, ply: record.moves.count)
+            }
         }
         #endif
-        requestQuality(before: positionBefore, move: move, ply: record.moves.count, committed: true)
+        requestQuality(before: positionBefore, move: move, ply: record.moves.count, speaker: speaker)
         if settings.soundsEnabled {
             let after = record.current
             let cue: ChessSoundEffects.Cue
@@ -1118,6 +1196,7 @@ final class GameModel {
         selected = nil
         promotionChoices = nil
         turnStart = nil
+        takebacks.clocks[record.moves.count] = ClockReading(remaining)
         remaining[side] = 0
         cancelPremove()
         pendingMove = nil
@@ -1150,10 +1229,11 @@ final class GameModel {
     /// Ticks the display and ends the game when a flag falls.
     private func startClockTask() {
         let game = gameID
-        Task {
-            while self.gameID == game, self.timeControl != nil, self.result == nil {
+        clockTask?.cancel()
+        clockTask = Task {
+            while !Task.isCancelled, self.gameID == game, self.timeControl != nil, self.result == nil {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard self.gameID == game, self.result == nil else { return }
+                guard !Task.isCancelled, self.gameID == game, self.result == nil else { return }
                 let previousSecond = Int(self.now.timeIntervalSince1970)
                 self.now = Date()
                 if Int(self.now.timeIntervalSince1970) != previousSecond { self.persistGame() }
@@ -1204,24 +1284,74 @@ final class GameModel {
         persistGame()
     }
 
-    /// Offers the engine a draw. It answers after a short search; one offer per move.
+    private func invalidateDrawProbes() {
+        if let id = onlineProbeID {
+            onlineProbeID = nil
+            settings.removeDrawProbe(id)
+        }
+        onlineProbe?.cancel()
+        onlineProbe = nil
+        prospectiveOffer = nil
+        epsilonOffer = nil
+        activeDrawOffer = nil
+    }
+
+    private func probeDraw(_ finish: @escaping ProbeReply) {
+        let start = position
+        if let local = DrawTablebase.local(start) { finish(local); return }
+        guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
+        let id = UUID()
+        onlineProbeID = id
+        settings.registerDrawProbe(id) { [weak self] in
+            guard let self, self.onlineProbeID == id else { return }
+            self.invalidateDrawProbes()
+        }
+        let complete: ProbeReply = { [weak self, settings] draw in
+            settings.removeDrawProbe(id)
+            guard let self, self.onlineProbeID == id else { return }
+            self.onlineProbeID = nil
+            self.onlineProbe = nil
+            finish(draw && settings.onlineDrawProbes)
+        }
+        if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
+        onlineProbe = Task { [weak self] in
+            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { complete(false); return }
+            let draw = await DrawTablebase.online(start)
+            guard !Task.isCancelled else { return }
+            complete(draw)
+        }
+    }
+
+    private func afterEpsilonMove() {
+        let ply = record.moves.count
+        executePremoveIfPossible()
+        guard record.moves.count == ply, casualEpsilonTurn, !offeredThisGame else { return }
+        let id = UUID()
+        prospectiveOffer = id
+        probeDraw { [weak self] draw in
+            guard let self, self.prospectiveOffer == id else { return }
+            self.prospectiveOffer = nil
+            guard draw, self.casualEpsilonTurn, self.promotionChoices == nil else { return }
+            self.offeredThisGame = true
+            self.epsilonOffer = id
+        }
+    }
+
+    func answerDraw(_ id: UUID, accept: Bool) {
+        guard epsilonOffer == id, casualEpsilonTurn else { return }
+        epsilonOffer = nil
+        if accept { agreeDraw(at: Date()) }
+    }
+
     func offerDraw() {
         guard let finish = beginDrawOffer() else { return }
-        let start = position
-        let engineColor = humanColor.opposite
-        let engine = engine
-        Task {
-            let accepts = await Task.detached(priority: .userInitiated) {
-                engine.acceptsDraw(in: start, as: engineColor)
-            }.value
-            try? await Task.sleep(for: .milliseconds(400))
-            finish(accepts)
-        }
+        probeDraw(finish)
     }
 
     /// A delayed reply belongs only to this offer, even after undo or a repeated position.
     func beginDrawOffer(clock: @escaping () -> Date = { Date() }) -> (@MainActor (Bool) -> Void)? {
         guard canOfferDraw else { return nil }
+        invalidateDrawProbes()
         let id = UUID()
         activeDrawOffer = id
         drawOfferedAt = record.moves.count
@@ -1229,27 +1359,29 @@ final class GameModel {
         return { [weak self] accepts in
             guard let self, self.activeDrawOffer == id else { return }
             self.activeDrawOffer = nil
-            guard self.isHumanTurn else { return }
+            guard self.casualEpsilonTurn else { return }
             if accepts {
-                // A flag can fall between display ticks. Charge the same instant we checked.
-                let side = self.record.current.sideToMove
-                let instant = clock()
-                if let start = self.turnStart, let left = self.remaining[side],
-                   instant.timeIntervalSince(start) >= left {
-                    self.flagFall(side)
-                    return
-                }
-                self.stopClocks(at: instant)
-                self.selected = nil
-                self.hint = nil
-                self.promotionChoices = nil
-                self.pendingMove = nil
-                self.record.agreeDraw()
-                self.persistGame()
+                self.agreeDraw(at: clock())
             } else {
                 self.drawOfferReply = "Draw declined. Your move."
             }
         }
+    }
+
+    private func agreeDraw(at instant: Date) {
+        // Charge the same instant we checked, including flags between ticks.
+        let side = record.current.sideToMove
+        if let start = turnStart, let left = remaining[side], instant.timeIntervalSince(start) >= left {
+            flagFall(side)
+            return
+        }
+        stopClocks(at: instant)
+        selected = nil
+        hint = nil
+        promotionChoices = nil
+        pendingMove = nil
+        record.agreeDraw()
+        persistGame()
     }
 
     func play(_ move: Move) {
@@ -1600,32 +1732,65 @@ final class GameModel {
         engineMoveIfNeeded()
     }
 
+    /// Takes back one move, or the player's move and the reply to it. Redo restores both.
     func undo() {
-        guard canUndo else { return }
-        boardMotion = nil
+        guard let target = undoTarget, var game = record.fork(atPly: target) else { return }
+        game.restorePGNAnnotations(record.pgnAnnotations)
+        stopClocks()
+        // Records share their native game when copied, so keep this one and continue on the fork.
+        let point = TakebackHistory.Point(record: record, remaining: remaining, clocks: takebacks.clocks,
+                                          flaggedColor: flaggedColor, choice: recordedChoice, headers: matchHeaders)
+        var clocks = remaining
+        if target < record.moves.count {
+            clocks = takebacks.reading(at: target)?.seconds ?? remaining
+            hint = nil
+            recordedChoice = nil
+            if let offer = drawOfferedAt, offer > target { drawOfferedAt = nil }
+        }
+        takebacks.clocks = takebacks.clocks.filter { $0.key < target }
+        flaggedColor = nil
         matchHeaders = [:]
+        show(game, clocks: clocks, undone: takebacks.undone + [point])
+    }
+
+    func redo() {
+        guard canRedo, let point = takebacks.undone.last else { return }
+        let before = record.moves.count
+        stopClocks()
+        if point.record.moves.count > before { hint = nil }
+        takebacks.clocks = point.clocks
+        flaggedColor = point.flaggedColor
+        recordedChoice = point.choice
+        matchHeaders = point.headers
+        show(point.record, clocks: point.remaining, undone: takebacks.undone.dropLast())
+        for ply in before..<max(before, point.record.moves.count) {
+            guard let position = point.record.position(atPly: ply) else { continue }
+            requestQuality(before: position, move: point.record.moves[ply], ply: ply + 1)
+        }
+    }
+
+    /// Put an undone or redone game on the board and resume play from it.
+    private func show(_ game: GameRecord, clocks: [PieceColor: Double], undone: [TakebackHistory.Point]) {
+        engineCancellation?.cancel()
+        engineCancellation = nil
+        thinkingID += 1
+        isThinking = false
+        activeDrawOffer = nil
+        drawOfferReply = nil
+        boardMotion = nil
         cancelPremove()
         pendingMove = nil
         stopAnalysis()
-        drawOfferReply = nil
-        if record.adjudication != nil {
-            flaggedColor = nil
-            // Takes back the off-board result only; the moves stay.
-            record.undo()
-            loadPositionAnnotations()
-            selected = nil
-        } else {
-            record.undo()
-            loadPositionAnnotations()
-            if !isLocalTwoPlayer && position.sideToMove != humanColor {
-                record.undo()
-                loadPositionAnnotations()
-            }
-            selected = nil
-            hint = nil
-            recordedChoice = nil
+        record = game
+        takebacks.undone = undone
+        rewindQuality(to: game.moves.count)
+        loadPositionAnnotations()
+        if timeControl != nil {
+            remaining = clocks
+            now = Date()
+            turnStart = game.moves.count >= 2 && result == nil ? now : nil
+            if result == nil { startClockTask() }
         }
-        rewindQuality(to: record.moves.count)
         persistGame()
         engineMoveIfNeeded()
     }
@@ -1761,7 +1926,7 @@ final class GameModel {
             guard commit(bookMove, speaker: .epsilon(decision), learnMove: false) else { return }
             recordedChoice = RecordedChoice(decision: decision, before: start, after: record.current)
             hint = nil
-            executePremoveIfPossible()
+            afterEpsilonMove()
             return
         }
 
@@ -1820,7 +1985,8 @@ final class GameModel {
                     self.engineMoveIfNeeded()
                 }
             } else {
-                self.executePremoveIfPossible()
+                if nativeReply { self.afterEpsilonMove() }
+                else { self.executePremoveIfPossible() }
             }
         }
         if let requestReply {

@@ -33,7 +33,7 @@ func prepareWindowCapture(model: GameModel) {
         model.preferredTimeControl = nil
         model.newGame(as: .black)
     } else {
-        model.preferredTimeControl = TimeControl(minutes: 5, increment: 0)
+        model.preferredTimeControl = compact ? TimeControl(minutes: 180, increment: 180) : TimeControl(minutes: 5)
         model.newLocalGame()
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f3e5", "c6e5"] {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
@@ -50,6 +50,17 @@ func prepareWindowCapture(model: GameModel) {
                   choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
+            if compact { try await verifyTakebackShortcuts(model) }
+        }
+        if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
+            model.gm.expanded = true
+            model.gm.captureEngineOnly = true
+        }
+        if environment["EPSILON_CAPTURE_GM"] == "1" {
+            model.gm.expanded = true
+            model.gm.draft = "What is the plan here?"
+            model.gm.ask(model, engineOnly: true)
+            while model.gm.busy { try await Task.sleep(for: .milliseconds(50)) }
         }
         try await Task.sleep(for: .seconds(1))
         guard let window = NSApp.mainWindow else { return }
