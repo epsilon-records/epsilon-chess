@@ -315,7 +315,7 @@ struct ContentView: View {
             BoardEditor(model: model, session: session)
         }
         .sheet(isPresented: $showingEngineTournament) {
-            EngineTournamentView()
+            EngineTournamentView(match: model.tournament)
         }
         .sheet(isPresented: $showingEngineGallery) {
             EngineGalleryView()

@@ -57,7 +57,10 @@ final class EngineTournamentController {
     var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) { didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") } }
     var outputDirectory = UserDefaults.standard.string(forKey: "match.outputDirectory") ?? "" { didSet { UserDefaults.standard.set(outputDirectory, forKey: "match.outputDirectory") } }
     private(set) var log = ""
-    private(set) var isRunning = false
+    private let activity = MatchActivity()
+    private(set) var isRunning = false {
+        didSet { activity.setActive(isRunning) }
+    }
     private(set) var error: String?
     private(set) var lastPGN: URL?
     private var process: Process?
@@ -169,7 +172,7 @@ final class EngineTournamentController {
 
 struct EngineTournamentView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var match = EngineTournamentController()
+    @Bindable var match: EngineTournamentController
 
     private func toolRow(_ tool: TournamentTool, _ label: String, _ hint: String) -> some View {
         let path = match[tool]
@@ -226,9 +229,8 @@ struct EngineTournamentView: View {
                 Button("Reveal PGN") { match.revealPGN() }
                     .disabled(match.lastPGN == nil)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(match.isRunning ? "Run in Background" : "Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .disabled(match.isRunning)
             }
             if let error = match.error {
                 Text(error).foregroundStyle(.red)
@@ -243,7 +245,6 @@ struct EngineTournamentView: View {
             .padding(8)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
-        .interactiveDismissDisabled(match.isRunning)
         .padding(20)
         .frame(minWidth: 620, minHeight: 620)
     }

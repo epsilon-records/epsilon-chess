@@ -31,6 +31,12 @@ Open the app normally after upgrading. The same saved game, library,
 annotations, clocks and preferences remain available. A second launch
 activates the existing window to protect the game in progress.
 
+### Running matches with the window closed
+
+On Mac, close the board with the red close button or ⌘W. Computer vs Computer continues while your Mac is awake. For an external Engine Tournament, choose **Run in Background** first. Reopen Game → Engine Tournament to see its log and PGN.
+
+Click the checkerboard in the menu bar and choose **Show Epsilon Chess** to return to the same board. If you enabled a pause between games, choose **Start Next Game** from that menu to continue. **Quit Epsilon Chess** (or ⌘Q) exits the app and stops active play.
+
 ## Game controls
 
 - **Board perspective** Choose Classic 2D (default) or 3D from View → Board Perspective. Drag to orbit and scroll or pinch to zoom in 3D. Both previous 3D selections reopen with the Cinematic camera.

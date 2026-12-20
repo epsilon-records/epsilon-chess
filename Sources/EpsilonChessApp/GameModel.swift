@@ -88,6 +88,25 @@ struct MoveAnalysis: Identifiable, Sendable {
 @Observable
 final class GameModel {
     #if os(macOS)
+    let tournament = EngineTournamentController()
+    private let matchActivity = MatchActivity()
+
+    var matchMenuStatus: String? {
+        guard isEngineMatchRunning, let settings = activeEngineMatchSettings else { return nil }
+        return isBetweenMatchGames
+            ? "Game \(engineMatchProgress) of \(settings.games) finished · Paused"
+            : "Playing game \(engineMatchProgress + 1) of \(settings.games)"
+    }
+
+    func prepareForApplicationQuit() {
+        // Stop workers without turning a quit into a match result or a local takeback.
+        thinkingID += 1
+        engineCancellation?.cancel()
+        clockTask?.cancel()
+        matchActivity.setActive(false)
+        tournament.stop()
+    }
+
     let commentary = Commentary()
     let gm = GMChat()
     var permitsGM: Bool { !competitive && !isEngineMatchRunning }
@@ -174,9 +193,21 @@ final class GameModel {
     private(set) var preferredEngineMatchSettings = EngineMatchSettings.defaults()
     private(set) var engineMatchReports: [EngineMatchReport] = []
     private(set) var latestEngineMatchReport: EngineMatchReport?
-    private(set) var isEngineMatchRunning = false
+    private(set) var isEngineMatchRunning = false {
+        didSet {
+            #if os(macOS)
+            matchActivity.setActive(isEngineMatchRunning && !isBetweenMatchGames)
+            #endif
+        }
+    }
     private(set) var engineMatchProgress = 0
-    private(set) var isBetweenMatchGames = false
+    private(set) var isBetweenMatchGames = false {
+        didSet {
+            #if os(macOS)
+            matchActivity.setActive(isEngineMatchRunning && !isBetweenMatchGames)
+            #endif
+        }
+    }
     private(set) var engineMatchError: String?
     private var activeEngineMatchSettings: EngineMatchSettings?
     private var engineMatchGames: [EngineMatchGameReport] = []
