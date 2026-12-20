@@ -3,17 +3,11 @@ name: Elo gauntlet
 on:
   schedule:
     - cron: '17 2 * * *'
-  push:
-    branches: [main]
-    paths: &performance [engine/**, .github/workflows/elo.yml, scripts/elo_fit.py, scripts/check_elo_anchors.py, scripts/test_elo.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
-  pull_request:
-    paths: *performance
   workflow_dispatch:
     inputs:
       levels:
-        description: "Stockfish UCI_Elo levels, space-separated"
-        default: "2550 2700 2800 2900 3000"
-        required: true
+        description: "Optional Stockfish UCI_Elo levels, space-separated. Leave blank for automatic anchors."
+        required: false
         type: string
       games:
         description: "Games per level (even; both colors)"
@@ -28,10 +22,12 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   gauntlet:
@@ -56,10 +52,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           bash scripts/install-fastchess.sh "$RUNNER_TEMP/bin/fastchess"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Select validated anchors
+        id: anchors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVELS: ${{ inputs.levels }}
+          TC: ${{ inputs.tc || '10+0.1' }}
+        run: |
+          STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
+          levels=$(python3 scripts/gauntlet_anchors.py select "$STOCKFISH" "$LEVELS" "$TC")
+          echo "levels=$levels" >> "$GITHUB_OUTPUT"
       - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2550 2700 2800 2900 3000') }}
-          GAMES: ${{ inputs.games || (github.event_name == 'pull_request' && '4' || '100') }}
+          LEVELS: ${{ steps.anchors.outputs.levels }}
+          GAMES: ${{ inputs.games || '100' }}
           TC: ${{ inputs.tc || '10+0.1' }}
         run: |
           STOCKFISH="$(command -v stockfish || echo /usr/games/stockfish)"
@@ -69,13 +75,9 @@ jobs:
       - name: Estimate Elo
         if: always()
         run: |
-          shopt -s nullglob
-          files=(games/*.pgn)
-          if (("${#files[@]}" > 0)); then
-            python3 scripts/elo_fit.py "${files[@]}" | tee games/elo-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No PGN files were produced." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          set -o pipefail
+          mkdir -p games
+          python3 scripts/gauntlet_anchors.py report games | tee games/elo-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload games and metadata
         if: always()
         uses: actions/upload-artifact@v4

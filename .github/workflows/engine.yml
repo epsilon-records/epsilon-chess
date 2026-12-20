@@ -22,15 +22,15 @@ jobs:
         run: python3 ../scripts/test_classical_audit.py
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal && cargo --version
-      - uses: ./.github/actions/pr-cache
-        if: github.event_name == 'pull_request'
       - name: Test (perft, hashing, search)
+        if: github.event_name != 'push'
         run: cargo test --locked --release
       - name: Build Linux UCI engine
         run: bash ../scripts/build-uci-release.sh linux
       - name: Verify classical binary and save evidence
         run: python3 ../scripts/audit_classical.py --binary target/release/epsilon-engine --require-clean --evidence-out ../dist/classical-audit.json
       - name: UCI smoke test and speed
+        if: github.event_name != 'push'
         run: |
           out=$( (printf 'uci\nisready\ngo perft 5\nbench 6\nposition fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1\ngo depth 3\n'; sleep 2; printf 'quit\n') | target/release/epsilon-engine)
           echo "$out"

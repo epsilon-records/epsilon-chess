@@ -244,12 +244,13 @@ Rebuild with `scripts/build-engine.sh` after engine changes. In Xcode, open `Pac
 
 | Workflow | When | What |
 |---|---|---|
-| Build and test | every push and pull request | native macOS app, Swift tests and app bundle artifact (GitHub macOS runner) |
-| Rust engine | engine changes | Rust tests, perft, UCI smoke test and Linux x86-64 binary artifact (GitHub-hosted Ubuntu) |
-| Elo gauntlet | weekly Monday 02:17 UTC; manual; smoke test on relevant pull requests | Stockfish setting diagnostic with fastchess (GitHub-hosted Ubuntu runner) |
-| Engine tournament | manual | configurable Stockfish head-to-head tournament (GitHub-hosted Ubuntu runner) |
-| Strength regression | engine pull requests | paired candidate-versus-baseline match (GitHub-hosted Ubuntu runner) |
-| Release | main pushes, relevant PRs and manual runs | tested macOS app and UCI artifacts, manual publication only |
+| Build and test | merge into main or manual | Mac app, UCI engines, release checks and applicable site checks |
+| Mistake Replay | daily 00:13 UTC or manual | training and neural pilot tests |
+| Nightly regression tests | daily 01:41 UTC or manual | Rust, Swift, Stockfish, UI and recovery tests |
+| Elo gauntlet | daily 02:17 UTC or manual | Stockfish setting diagnostic with fastchess |
+| Engine tournament | manual | configurable Stockfish head-to-head tournament |
+| Strength regression | daily 05:37 UTC or manual | paired candidate-versus-baseline match |
+| Release | manual only | publish verified artifacts from the exact main merge |
 
 Linux engine CI and tournament workflows use GitHub-hosted `ubuntu-24.04` runners. The desktop build uses GitHub-hosted macOS.
 
@@ -257,18 +258,18 @@ See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, arti
 
 ### Publishing a release
 
-Every push to main runs [Build and test](.github/workflows/build.yml) on hosted runners. A successful first attempt supplies the app and both engines for that exact commit. The [Release workflow](.github/workflows/release.yml) only publishes those verified artifacts. It never builds, restores a cache or publishes on push.
+Every PR merge into main runs [Build and test](.github/workflows/build.yml) on hosted runners. A successful first attempt supplies the app and both engines for that exact commit. The [Release workflow](.github/workflows/release.yml) only publishes those verified artifacts. It never builds, restores a cache or publishes on push.
 
 1. Merge the reviewed stable version in `engine/Cargo.toml`, both lockfiles and `docs/releases/vX.Y.Z.md`. Finish all intended merges and hold main steady. Wait for checks on the final main SHA, including both release archives in its successful push run.
 2. Check remote tags, drafts and published releases. A previous reservation consumes the version, including a legacy `vX.Y.Z+build.<sha>` name. Historical 1.x versions remain reserved.
 3. With authorization, choose **Actions → Release → Run workflow**, ref **main**. Enter `version` as `X.Y.Z` without a v and `sha` as the full current 40-character main commit. Confirming authorizes publication as latest. Never rerun a publisher.
 4. Verify the published tag, release notes, app ZIP, both standalone engines and `SHA256SUMS.txt` before updating the website.
 
-See [CI, rollout and recovery](docs/ci-release.md) for path selection, screenshot artifacts, repository settings and failed runs.
+See [CI, rollout and recovery](docs/ci-release.md) for schedules, screenshot artifacts, repository settings and failed runs.
 
 ### Contributing
 
-Work on a branch and open a pull request; CI must pass before merging. Engine changes should
+Test on a branch and open a pull request for review. Automatic builds run after merge. Engine changes should
 keep perft exact and should not lose Elo in the gauntlet.
 
 ## License

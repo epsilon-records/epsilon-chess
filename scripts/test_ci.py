@@ -11,7 +11,8 @@ import zipfile
 
 import yaml
 
-import ci_paths
+import os
+import subprocess
 import release_artifacts as builds
 from release import REPO
 
@@ -26,41 +27,33 @@ def workflow(name):
 
 
 class Routing(unittest.TestCase):
-    def test_matrix(self):
-        for paths, result in [
-            (["public/index.html", "docs/screenshots/macos-main.png"], (False, False, False)),
-            (["README.md", "scripts/check-site.mjs", "netlify.toml"], (False, False, False)),
-            (["engine/src/search.rs", "engine/tests/search.rs"], (False, True, False)),
-            (["public/a", "engine/data/book.txt"], (False, True, False)),
-            (["Sources/EpsilonChessApp/A.swift", "Resources/AppIcon.png"], (True, False, True)),
-            (["Sources/EpsilonChessApp/PlayHeader.swift"], (True, False, False)),
-            (["Sources/EpsilonChessApp/EngineMatchView.swift"], (True, False, True)),
-            (["Resources/AppIcon.png", "engine/src/search.rs"], (True, True, True)),
-            (["Tests/ChessCoreTests/test.swift"], (True, False, True)),
-            (["Sources/a.swift", "engine/src/rules.rs"], (True, True, True)),
-            (["engine/src/ffi.rs"], (True, True, True)), (["engine/include/epsilon_engine.h"], (True, True, True)),
-            (["engine/build.rs"], (True, True, True)), (["engine/Cargo.lock"], (True, True, True)),
-            (["Package.swift"], (True, True, True)), (["Package.resolved"], (True, True, True)),
-            (["docs/releases/v0.2.6.md"], (True, True, True)), (["scripts/release.py"], (True, True, True)),
-            ([".github/workflows/build.yml"], (True, True, True)), (["unknown"], (True, True, True)),
-            ([], (True, True, True)),
-        ]:
-            with self.subTest(paths=paths):
-                self.assertEqual(ci_paths.classify(paths), result)
-
-    def test_base_missing_or_changed_and_all_non_pr_events_run_full(self):
-        for event in ("push", "workflow_dispatch", "schedule", "pull_request"):
-            self.assertEqual(ci_paths.plan(event, None), (True, True, True))
-        with patch("subprocess.check_output", return_value="b" * 40):
-            self.assertEqual(ci_paths.plan("pull_request", SHA), (True, True, True))
-        with patch("subprocess.check_output", side_effect=[SHA, b"public/a\0engine/src/ffi.rs\0"]) as git:
-            self.assertEqual(ci_paths.plan("pull_request", SHA), (True, True, True))
-            self.assertIn("--no-renames", git.call_args.args[0])
+    def test_merge_filter(self):
+        build = workflow("build")
+        jobs = build["jobs"]
+        self.assertEqual(jobs["version"]["needs"], "merge")
+        self.assertEqual(jobs["version"]["if"], "needs.merge.outputs.eligible == 'true'")
+        for job in ("test", "macos", "website"):
+            self.assertEqual(jobs[job]["needs"], "version")
+        script = jobs["merge"]["steps"][0]["run"]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "output"
+            for event, result, eligible in [
+                ("push", SHA, True), ("push", "", False), ("push", "b" * 40, False),
+                ("workflow_dispatch", "", True)
+            ]:
+                with self.subTest(event=event, result=result):
+                    out.write_text("")
+                    env = dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_SHA=SHA,
+                               GITHUB_REPOSITORY=REPO, GITHUB_OUTPUT=str(out),
+                               GITHUB_STEP_SUMMARY=os.devnull, MATCHES=result)
+                    subprocess.run(["bash", "-c", 'gh() { echo "$MATCHES"; }; sleep() { :; };\n' + script],
+                                   check=True, env=env)
+                    self.assertEqual("eligible=true" in out.read_text(), eligible)
 
     def test_one_mac_and_no_writer(self):
         build = workflow("build")
         self.assertEqual(build["on"]["push"], {"branches": ["main"]})
-        self.assertIn("schedule", build["on"])
+        self.assertEqual(set(build["on"]), {"push", "workflow_dispatch"})
         self.assertEqual(build["jobs"]["macos"]["uses"], "./.github/workflows/macos-swift-validation.yml")
         self.assertEqual(build["jobs"]["test"]["uses"], "./.github/workflows/engine.yml")
         self.assertEqual(set(workflow("screenshots")["on"]), {"workflow_dispatch"})
@@ -70,8 +63,7 @@ class Routing(unittest.TestCase):
             config = workflow(name)
             self.assertEqual(set(config["on"]), {"workflow_call", "workflow_dispatch"})
             steps = next(iter(config["jobs"].values()))["steps"]
-            cache, = [s for s in steps if "cache" in s.get("uses", "")]
-            self.assertEqual(cache["if"], "github.event_name == 'pull_request'")
+            self.assertFalse(any("cache" in step.get("uses", "") for step in steps))
             self.assertIn("github.event_name == 'push'", steps[-2]["if"])
             self.assertEqual(steps[-1]["if"], "steps.stage.outcome == 'success'")
         capture = Path("scripts/capture-screenshots.sh").read_text()
@@ -84,18 +76,26 @@ class Routing(unittest.TestCase):
 
     def test_automatic_workflows_and_benchmarks(self):
         for path in Path(".github/workflows").glob("*.yml"):
-            config = workflow(path.stem)
-            if set(config["on"]) & {"pull_request", "push"}:
-                policy = config["concurrency"]
-                self.assertIn("github.workflow", policy["group"])
-                self.assertIn("github.event.pull_request.number", policy["group"])
-                self.assertIn("github.event_name == 'push'", policy["cancel-in-progress"])
-                self.assertIn("github.event_name == 'pull_request'", policy["cancel-in-progress"])
-        elo = workflow("elo")["on"]
-        self.assertIn("engine/**", elo["push"]["paths"])
-        self.assertIn("engine/**", elo["pull_request"]["paths"])
-        self.assertTrue(elo["schedule"][0]["cron"].endswith("* * *"))
-        self.assertIn("workflow_dispatch", elo)
+            triggers = set(workflow(path.stem)["on"])
+            allowed = {"workflow_dispatch", "workflow_call", "schedule"}
+            if path.stem == "build":
+                allowed.add("push")
+            self.assertFalse(triggers - allowed, path)
+        for name in ("elo", "regression", "training", "nightly"):
+            self.assertEqual(set(workflow(name)["on"]), {"schedule", "workflow_dispatch"})
+        for name in ("macos-swift-validation", "engine"):
+            self.assertIn(f"./.github/workflows/{name}.yml",
+                          [job.get("uses") for job in workflow("nightly")["jobs"].values()])
+            steps = next(iter(workflow(name)["jobs"].values()))["steps"]
+            for step in steps:
+                command = step.get("run", "")
+                if any(x in command for x in ("swift test", "cargo test", "bench 6", "capture-",
+                                               "check-review-accessibility", "check-swiftui-mac")):
+                    self.assertEqual(step.get("if"), "github.event_name != 'push'", command)
+        regression = workflow("regression")["jobs"]["compare"]["steps"]
+        resolve, = [step["run"] for step in regression if step.get("name") == "Resolve baseline"]
+        self.assertIn("--first-parent", resolve)
+        self.assertIn("$change^1", resolve)
 
 
 class Provenance(unittest.TestCase):

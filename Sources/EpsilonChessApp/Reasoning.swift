@@ -28,6 +28,7 @@ struct Reasoning {
         }
         if let danger { lines.append("\(side.name)’s \(danger) is under attack.") }
         if let pressure { lines.append("\(side.name) attacks \(side.opposite.name)’s \(pressure).") }
+        if let plan = white ? reading.whiteMinorPlan : reading.blackMinorPlan { lines.append(plan) }
         return lines.joined(separator: " ")
     }
 

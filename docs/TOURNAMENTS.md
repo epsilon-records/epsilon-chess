@@ -12,7 +12,7 @@ Runs Rust tests, a UCI smoke test, a perft assertion and a release build. It pub
 
 ### Elo gauntlet
 
-[Elo gauntlet](../.github/workflows/elo.yml) runs a short paired sample on relevant PRs. Engine and harness pushes to main and the nightly schedule run the full gauntlet. Use **Actions → Elo gauntlet → Run workflow** to choose anchors, games per level and time control. The workflow defines the current defaults and checks the installed Stockfish bounds before play.
+[Elo gauntlet](../.github/workflows/elo.yml) runs daily at 02:17 UTC. Use **Actions → Elo gauntlet → Run workflow** to choose anchors, games per level and time control. Leave levels blank to use [automatic anchors](elo.md#automatic-anchor-selection) from prior results. The workflow checks the installed Stockfish bounds before play.
 
 The inputs remain configurable. The workflow stores PGN games and metadata as a 90-day artifact. The fitted estimate is on Stockfish's approximate `UCI_Elo` scale and must not be presented as a CCRL or TCEC rating. If Epsilon scores 95% or more against the strongest anchor, add stronger opponents and rerun; the estimate is not well bracketed at the top.
 
@@ -24,7 +24,7 @@ Run **Actions → Engine tournament → Run workflow** to play one Stockfish str
 
 ### Strength regression
 
-Pull requests that change the Rust engine run a paired match between the pull-request build and the base-branch build. The report is advisory: a small sample can identify large regressions, but it cannot prove that a small Elo change is real. Inspect PGN and rerun with a larger sample before rejecting an engine change on strength grounds.
+At 05:37 UTC the paired match compares main with the revision before the last engine source or data change. Manual runs use the requested baseline. The report is advisory: a small sample can identify large regressions, but it cannot prove that a small Elo change is real. Inspect PGN and rerun with a larger sample before rejecting an engine change on strength grounds.
 
 ## Reproducibility
 
