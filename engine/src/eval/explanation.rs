@@ -1,4 +1,5 @@
 //! Display-only reading of the current board, independent of the last decision.
+mod minors;
 use super::*;
 use crate::rules::{COLOR_NAMES, PIECE_NAMES};
 
@@ -15,6 +16,7 @@ pub(crate) struct Reading {
     pub position: i32,
     pub material: i32,
     pub strengths: [Option<String>; 2],
+    pub minor_plans: [Option<String>; 2],
     pub targets: [Option<String>; 2],
 }
 
@@ -85,6 +87,7 @@ pub(crate) fn read(b: &Board) -> Reading {
         position,
         material,
         strengths,
+        minor_plans: [WHITE, BLACK].map(|c| minors::guidance(b, c)),
         targets,
     }
 }

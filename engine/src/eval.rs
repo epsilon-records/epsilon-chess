@@ -51,6 +51,7 @@ pub const MATERIAL: [Score; 6] = [s(90, 115), s(330, 300), s(345, 315), s(480, 5
 const PHASE_WEIGHT: [i32; 6] = [0, 1, 1, 2, 4, 0];
 pub const MAX_PHASE: i32 = 24;
 
+const LIGHT: Bitboard = 0x55AA_55AA_55AA_55AA;
 const BISHOP_PAIR: Score = s(30, 55);
 const ROOK_OPEN: Score = s(28, 10);
 const ROOK_SEMI_OPEN: Score = s(13, 8);
@@ -567,7 +568,6 @@ fn evaluate_core<S: EvalSink>(b: &Board, sink: &mut S) -> Breakdown {
         let only_bishops = |c: usize| b.pieces[c * 6 + KNIGHT] | b.pieces[c * 6 + ROOK] | b.pieces[c * 6 + QUEEN] == 0;
         let wb = b.pieces[BISHOP];
         let bb = b.pieces[6 + BISHOP];
-        const LIGHT: Bitboard = 0x55AA_55AA_55AA_55AA;
         if only_bishops(WHITE) && only_bishops(BLACK) && wb.count_ones() == 1 && bb.count_ones() == 1 && ((wb & LIGHT != 0) != (bb & LIGHT != 0)) {
             scale = 32;
         }
