@@ -152,6 +152,7 @@ struct SettingsView: View {
     private var computer: some View {
         Form {
             #if os(macOS)
+            StockfishInstall(path: $settings.externalEnginePath)
             Picker("Engine", selection: $settings.engineChoice) {
                 ForEach(EngineChoice.allCases) { choice in
                     Text(choice.name).tag(choice)

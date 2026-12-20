@@ -119,6 +119,7 @@ private struct UCIProcessEngine {
 
     func decide(_ position: Position) -> Decision? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        do { try Stockfish.checkManaged(URL(fileURLWithPath: path)) } catch { return nil }
         let process = Process()
         let input = Pipe()
         let output = Pipe()
