@@ -1300,10 +1300,10 @@ struct MoveList: View {
                 if columns.count == 2 { column(columns[1]) }
             }
             .overlay { if columns.count == 2 { HistoryColumnRule() } }
-            .onAppear { proxy.scrollTo(selected) }
-            .onChange(of: currentPly) { _, _ in proxy.scrollTo(selected) }
-            .onChange(of: size) { _, _ in proxy.scrollTo(selected) }
-            .onChange(of: columns) { _, _ in proxy.scrollTo(selected) }
+            .modifier(HistoryScrollSelection(ply: currentPly, size: size, columns: columns,
+                                             legendExpanded: legendExpanded) {
+                proxy.scrollTo(selected)
+            })
         }
     }
 

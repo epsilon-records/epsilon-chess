@@ -31,6 +31,44 @@ final class HistoryViewportTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testLegendCollapseRevealsSelectionWithoutViewportOrPlyChange() async throws {
+        _ = NSApplication.shared
+        let size = CGSize(width: 256, height: 200)
+        let history = HistoryRows(count: 80, blackStarts: false)
+        let legend = LegendState()
+        var requests = 0
+        let view = LegendFixture(legend: legend, size: size, columns: history.columns(in: size)) {
+            requests += 1
+        }
+        let host = BoardHost(view, size: size)
+        defer { host.close() }
+        try await host.settle()
+        XCTAssertEqual(requests, 1)
+        legend.expanded = true
+        try await host.settle()
+        XCTAssertEqual(requests, 1, "Opening the legend should leave manual scrolling alone")
+        legend.expanded = false
+        try await host.settle()
+        XCTAssertEqual(requests, 2, "Collapsing the legend must reveal the same selected turn")
+    }
+
+    private final class LegendState: ObservableObject {
+        @Published var expanded = false
+    }
+
+    private struct LegendFixture: View {
+        @ObservedObject var legend: LegendState
+        let size: CGSize
+        let columns: [Range<Int>]
+        let reveal: () -> Void
+
+        var body: some View {
+            Color.clear.modifier(HistoryScrollSelection(ply: 79, size: size, columns: columns,
+                                                         legendExpanded: legend.expanded, reveal: reveal))
+        }
+    }
+
     @MainActor private func scrollViews(in view: NSView) -> [NSScrollView] {
         let own = (view as? NSScrollView).map { [$0] } ?? []
         return own + view.subviews.flatMap { scrollViews(in: $0) }

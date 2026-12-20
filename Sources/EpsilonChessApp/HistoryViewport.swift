@@ -27,3 +27,23 @@ struct HistoryViewport<Heading: View, Moves: View>: View {
         .scrollIndicators(.visible, axes: .vertical)
     }
 }
+
+struct HistoryScrollSelection: ViewModifier {
+    let ply: Int
+    let size: CGSize
+    let columns: [Range<Int>]
+    let legendExpanded: Bool
+    let reveal: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: reveal)
+            .onChange(of: ply) { _, _ in reveal() }
+            .onChange(of: size) { _, _ in reveal() }
+            .onChange(of: columns) { _, _ in reveal() }
+            // The standalone scroller keeps its height when the legend closes.
+            .onChange(of: legendExpanded) { _, expanded in
+                if !expanded { reveal() }
+            }
+    }
+}
