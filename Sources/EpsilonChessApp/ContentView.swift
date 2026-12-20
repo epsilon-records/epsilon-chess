@@ -449,11 +449,17 @@ struct ContentView: View {
         }
         #endif
         if model.isReviewing {
-            Button("Resume Live Game") { model.reviewMove(nil) }
+            Button(model.isBetweenMatchGames ? "Final Position" : "Resume Live Game") { model.reviewMove(nil) }
                 .playControls(prominent: true)
                 .controlSize(.small)
         }
-        if model.isEngineMatchRunning {
+        if model.isBetweenMatchGames {
+            HStack {
+                Button("Next Game") { model.advanceEngineMatch() }.buttonStyle(.borderedProminent)
+                Button("Stop Match") { model.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
+            }
+            .controlSize(.small)
+        } else if model.isEngineMatchRunning {
             Button("Stop Match") { model.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
         }
     }

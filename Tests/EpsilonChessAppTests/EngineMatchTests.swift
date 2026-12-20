@@ -158,7 +158,7 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
-    private func withMatch(samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
+    private func withMatch(pause: Bool = false, samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
                            library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel, UserDefaults) async throws -> Void) async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -200,6 +200,7 @@ final class EngineMatchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
         var settings = EngineMatchSettings.defaults()
+        if pause { settings.pauseAfterGame = true }
         settings.firstEngine = EngineMatchSide(choice: .external, executablePath: file.path)
         let second = file.appendingPathExtension("second")
         try FileManager.default.copyItem(at: file, to: second)
@@ -216,6 +217,66 @@ final class EngineMatchTests: XCTestCase {
         XCTAssertTrue(model.startEngineMatch(settings))
         defer { model.stopEngineMatch() }
         try await check(model, defaults)
+    }
+
+    @MainActor
+    func testPauseBetweenGamesAllowsReviewAndAdvancesOnlyOnce() async throws {
+        try await withMatch(pause: true) { model, defaults in
+            let white = model.engineMatchWhiteName
+            let black = model.engineMatchBlackName
+            XCTAssertNotEqual(white, black)
+            for _ in 0..<200 where !model.isBetweenMatchGames { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertTrue(model.isBetweenMatchGames)
+            XCTAssertTrue(model.isEngineMatchRunning)
+            XCTAssertEqual(model.engineMatchProgress, 1)
+            XCTAssertTrue(model.position.isCheckmate)
+            XCTAssertFalse(model.status.contains("thinking"))
+            XCTAssertFalse(model.clockRunning(.white))
+            XCTAssertFalse(model.clockRunning(.black))
+            XCTAssertEqual(model.engineMatchWhiteName, white)
+            XCTAssertEqual(model.engineMatchBlackName, black)
+            XCTAssertEqual(model.archivedGames.count, 1)
+            XCTAssertNil(model.latestEngineMatchReport)
+            let saved = try XCTUnwrap(defaults.data(forKey: "engineMatchSettings.v1"))
+            XCTAssertEqual(try JSONDecoder().decode(EngineMatchSettings.self, from: saved).pauseAfterGame, true)
+            model.reviewMove(2)
+            XCTAssertEqual(model.reviewPly, 2)
+            XCTAssertFalse(model.position.isCheckmate)
+            model.reviewMove(nil)
+            XCTAssertTrue(model.position.isCheckmate)
+            model.reviewMove(1)
+            model.advanceEngineMatch()
+            let nextID = model.gameID
+            model.advanceEngineMatch()
+            XCTAssertEqual(model.gameID, nextID)
+            XCTAssertFalse(model.isBetweenMatchGames)
+            XCTAssertFalse(model.isReviewing)
+            XCTAssertEqual(model.engineMatchWhiteName, black)
+            XCTAssertEqual(model.engineMatchBlackName, white)
+            for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertFalse(model.isBetweenMatchGames)
+            let report = try XCTUnwrap(model.latestEngineMatchReport)
+            XCTAssertEqual(report.games.map(\.gameNumber), [1, 2])
+            XCTAssertEqual(Set(report.games.map(\.id)), Set(model.archivedGames.map(\.id)))
+        }
+    }
+
+    @MainActor
+    func testStopWhilePausedLeavesOneArchivedGame() async throws {
+        try await withMatch(pause: true) { model, _ in
+            for _ in 0..<200 where !model.isBetweenMatchGames { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertTrue(model.isBetweenMatchGames)
+            model.reviewMove(1)
+            model.stopEngineMatch()
+            model.advanceEngineMatch()
+            XCTAssertFalse(model.isEngineMatchRunning)
+            XCTAssertFalse(model.isBetweenMatchGames)
+            XCTAssertFalse(model.isReviewing)
+            XCTAssertTrue(model.position.isCheckmate)
+            XCTAssertEqual(model.archivedGames.count, 1)
+            XCTAssertNil(model.latestEngineMatchReport)
+        }
     }
 
     @MainActor

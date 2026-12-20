@@ -181,6 +181,7 @@ final class GameModel {
     private(set) var latestEngineMatchReport: EngineMatchReport?
     private(set) var isEngineMatchRunning = false
     private(set) var engineMatchProgress = 0
+    private(set) var isBetweenMatchGames = false
     private(set) var engineMatchError: String?
     private var activeEngineMatchSettings: EngineMatchSettings?
     private var engineMatchGames: [EngineMatchGameReport] = []
@@ -886,7 +887,7 @@ final class GameModel {
     func reviewMove(_ ply: Int?) {
         // A queued history action must not dismiss a promotion, even at the latest ply.
         guard promotionChoices == nil else { return }
-        guard !isEngineMatchRunning else { return }
+        guard !isEngineMatchRunning || isBetweenMatchGames else { return }
         guard let ply else {
             boardMotion = nil
             promotionChoices = nil
@@ -966,15 +967,20 @@ final class GameModel {
     /// White at the bottom unless the player has Black, inverted by `flipped`.
     var whiteAtBottom: Bool { (humanColor == .white) != flipped }
 
+    // Progress counts completed games. Keep the colors of the game still on screen.
+    private var displayedMatchIndex: Int {
+        isBetweenMatchGames ? engineMatchProgress - 1 : engineMatchProgress
+    }
+
     var engineMatchWhiteName: String {
         guard let settings = activeEngineMatchSettings else { return "White" }
-        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: settings.firstEngineStartsWhite) == .white
+        return EngineMatchSchedule.firstEngineColor(gameIndex: displayedMatchIndex, startsWhite: settings.firstEngineStartsWhite) == .white
             ? settings.firstEngine.name : settings.secondEngine.name
     }
 
     var engineMatchBlackName: String {
         guard let settings = activeEngineMatchSettings else { return "Black" }
-        return EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: settings.firstEngineStartsWhite) == .white
+        return EngineMatchSchedule.firstEngineColor(gameIndex: displayedMatchIndex, startsWhite: settings.firstEngineStartsWhite) == .white
             ? settings.secondEngine.name : settings.firstEngine.name
     }
     var legalTargets: Set<Int> {
@@ -997,7 +1003,10 @@ final class GameModel {
 
     var status: String {
         if let engineMatchError { return engineMatchError }
-        if isEngineMatchRunning, let settings = activeEngineMatchSettings {
+        if isBetweenMatchGames, !isReviewing, let result {
+            return "Game \(engineMatchProgress) · \(timeoutMessage ?? result.description)"
+        }
+        if isEngineMatchRunning, !isBetweenMatchGames, let settings = activeEngineMatchSettings {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
         if reviewPly == record.moves.count, let result { return "Review · \(result.description)" }
@@ -1597,6 +1606,17 @@ final class GameModel {
 
     func stopEngineMatch(message: String? = nil) {
         guard isEngineMatchRunning else { return }
+        if isBetweenMatchGames {
+            if isReviewing { reviewMove(nil) }
+            isBetweenMatchGames = false
+            // The completed game is already archived. Keep its identity and final clocks.
+            if !storage.contains(.active) {
+                isEngineMatchRunning = false
+                activeEngineMatchSettings = nil
+                engineMatchError = message
+                return
+            }
+        }
         engineCancellation?.cancel()
         engineCancellation = nil
         thinkingID += 1
@@ -1628,8 +1648,15 @@ final class GameModel {
         persistGame()
     }
 
+    func advanceEngineMatch() {
+        guard isEngineMatchRunning, isBetweenMatchGames, record.result != nil,
+              let settings = activeEngineMatchSettings, engineMatchProgress < settings.games else { return }
+        beginNextEngineMatchGame()
+    }
+
     private func beginNextEngineMatchGame() {
         guard let configuration = activeEngineMatchSettings else { return }
+        isBetweenMatchGames = false
         engineCancellation?.cancel()
         engineCancellation = nil
         thinkingID += 1
@@ -1675,7 +1702,7 @@ final class GameModel {
     }
 
     private func completeEngineMatchGame() {
-        guard let configuration = activeEngineMatchSettings, record.result != nil else { return }
+        guard !isBetweenMatchGames, let configuration = activeEngineMatchSettings, record.result != nil else { return }
         let firstColor = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress, startsWhite: configuration.firstEngineStartsWhite)
         let resultToken = annotatedPGN.split(whereSeparator: \.isWhitespace).last.map { String($0) } ?? "*"
         guard ["1-0", "0-1", "1/2-1/2"].contains(resultToken) else {
@@ -1705,7 +1732,12 @@ final class GameModel {
                 engineMatchError = "Match stopped because the finished game could not be saved. Save it as PGN to keep it."
                 return
             }
-            beginNextEngineMatchGame()
+            if configuration.pauseAfterGame == true {
+                clockTask?.cancel()
+                isBetweenMatchGames = true
+            } else {
+                beginNextEngineMatchGame()
+            }
             return
         }
 

@@ -47,6 +47,12 @@ struct EngineMatchView: View {
                         Text("Increment: \(draft.increment, specifier: "%.0f") sec")
                     }
                     Toggle("Use opening book", isOn: $draft.useOpeningBook)
+                    Toggle("Pause after each game", isOn: Binding(
+                        get: { draft.pauseAfterGame == true },
+                        set: { draft.pauseAfterGame = $0 }
+                    ))
+                    Text("Review the final position and moves, then choose Next Game to continue.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Local Epsilon self-play") {
                     Toggle("Learn from completed games", isOn: Binding(
