@@ -55,8 +55,10 @@ struct QualityBadge: View {
 }
 
 struct MoveLegendView: View {
+    @Binding var isExpanded: Bool
+
     var body: some View {
-        DisclosureGroup("Move quality legend") {
+        DisclosureGroup("Move quality legend", isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Live badges compare moves at depth 3. One pawn is 100 centipawns (cp). Numeric scores are capped at ±1,000 cp and mates count as ±1,300 cp.")
                 ForEach(MoveLegend.entries, id: \.label) { entry in

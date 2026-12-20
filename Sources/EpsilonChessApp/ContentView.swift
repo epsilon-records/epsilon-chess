@@ -106,7 +106,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             #if !os(macOS)
             header
-            timeoutBanner
+            TimeoutBanner(model: model)
             #endif
             Divider()
             #if os(macOS)
@@ -127,17 +127,9 @@ struct ContentView: View {
                     .frame(height: GameColumns.headerHeight)
                     Divider().frame(height: 1)
                     HStack(alignment: .top, spacing: columns.gap) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                timeoutBanner
-                                OpeningHeading(model: model)
-                                Divider()
-                                MoveList(model: model, listHeight: max(160, available.height - 230))
-                            }
-                        }
-                        .scrollIndicators(.visible)
-                        .frame(width: columns.history)
-                        .background(.bar)
+                        MoveList(model: model, playSidebar: true)
+                            .frame(width: columns.history, height: available.height, alignment: .top)
+                            .background(.bar)
                         VStack(spacing: 0) {
                             BoardView(model: model, showingNoteEditor: $dialogs.positionNote)
                                 .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
@@ -356,20 +348,6 @@ struct ContentView: View {
             Button("OK", role: .cancel) { importError = nil; exportError = nil }
         } message: {
             Text(importError ?? exportError ?? "The operation could not be completed.")
-        }
-    }
-
-    @ViewBuilder private var timeoutBanner: some View {
-        if let timeoutMessage = model.timeoutMessage {
-            Label(timeoutMessage, systemImage: "flag.fill")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -1068,9 +1046,28 @@ struct DecisionView: View {
     }
 }
 
+private struct TimeoutBanner: View {
+    let model: GameModel
+
+    @ViewBuilder var body: some View {
+        if let timeoutMessage = model.timeoutMessage {
+            Label(timeoutMessage, systemImage: "flag.fill")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
 struct MoveList: View {
     let model: GameModel
-    var listHeight: CGFloat = 200
+    var playSidebar = false
+    @State private var legendExpanded = false
     private var sanMoves: [String] { model.record.sanMoves }
     private var currentPly: Int { model.reviewPly ?? sanMoves.count }
 
@@ -1141,7 +1138,8 @@ struct MoveList: View {
         .help(quality?.explanation ?? san)
         .accessibilityLabel(HistoryRows.spokenMove(number: number, side: side, san: san, quality: quality))
     }
-    var body: some View {
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("Move History").font(.system(size: 17, weight: .semibold))
@@ -1159,7 +1157,7 @@ struct MoveList: View {
             }
             .help("Click Move History or a move, then use ← and → to step through the game.")
             #endif
-            MoveLegendView()
+            MoveLegendView(isExpanded: $legendExpanded)
             HStack(spacing: 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
                 Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
@@ -1169,30 +1167,68 @@ struct MoveList: View {
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             .controlSize(.regular)
-            if sanMoves.isEmpty {
-                Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 3) {
-                            ForEach(0..<layout.rows, id: \.self) { row in
-                                HStack(spacing: 7) {
-                                    turn(2 * row)
-                                    turn(2 * row + 1)
-                                }
-                                .id(row)
-                            }
-                        }
-                        .overlay { HistoryColumnRule() }
+        }
+    }
+
+    @ViewBuilder private var moves: some View {
+        if sanMoves.isEmpty {
+            Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+        } else {
+            LazyVStack(spacing: 3) {
+                ForEach(0..<layout.rows, id: \.self) { row in
+                    HStack(spacing: 7) {
+                        turn(2 * row)
+                        turn(2 * row + 1)
                     }
-                    .scrollIndicators(.visible)
-                    .frame(height: min(listHeight, CGFloat(layout.rows) * 37))
-                    .onAppear { proxy.scrollTo(layout.row(for: currentPly)) }
-                    .onChange(of: currentPly) { _, ply in proxy.scrollTo(layout.row(for: ply)) }
+                    .id(row)
                 }
+            }
+            .overlay { HistoryColumnRule() }
+        }
+    }
+
+    private var standaloneHistory: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            controls
+            if sanMoves.isEmpty {
+                moves
+            } else {
+                ScrollView { moves }
+                    .scrollIndicators(.visible)
+                    .frame(height: min(200, CGFloat(layout.rows) * 37))
             }
         }
         .padding(8)
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            Group {
+                #if os(macOS)
+                if playSidebar {
+                    HistoryViewport {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TimeoutBanner(model: model)
+                            OpeningHeading(model: model)
+                            Divider()
+                            controls.padding(8)
+                        }
+                    } moves: {
+                        moves.padding(.horizontal, 8)
+                    }
+                } else {
+                    standaloneHistory
+                }
+                #else
+                standaloneHistory
+                #endif
+            }
+            .onAppear { proxy.scrollTo(layout.row(for: currentPly)) }
+            .onChange(of: currentPly) { _, ply in proxy.scrollTo(layout.row(for: ply)) }
+            .onChange(of: legendExpanded) { _, expanded in
+                if !expanded { proxy.scrollTo(layout.row(for: currentPly)) }
+            }
+        }
         #if os(macOS)
         .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
         .focusEffectDisabled()
