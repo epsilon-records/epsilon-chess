@@ -27,6 +27,19 @@ window.addEventListener("hashchange", () => { if (location.hash) location.reload
     try { sessionStorage.setItem('book-key', token); } catch {}
     message.textContent = 'Your free book is ready.';
     id('editions').hidden = false;
+    const chapters = id('chapters');
+    chapters.onclick = async () => {
+      chapters.disabled = true;
+      chapters.textContent = 'Loading chapters…';
+      try {
+        await edition('zip', 'application/zip');
+        chapters.hidden = true;
+        id('zip').focus();
+      } catch {
+        chapters.disabled = false;
+        chapters.textContent = 'Retry chapter download';
+      }
+    };
     const listen = id('listen');
     listen.onclick = async () => {
       listen.disabled = true;
