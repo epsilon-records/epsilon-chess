@@ -94,6 +94,21 @@ func board(_ prefix: String) -> AXUIElement? {
         all($0) { text($0).hasPrefix(prefix) }
     }.first
 }
+func center(_ element: AXUIElement) -> CGPoint {
+    var origin = CGPoint.zero, size = CGSize.zero
+    AXValueGetValue(value(element, kAXPositionAttribute) as! AXValue, .cgPoint, &origin)
+    AXValueGetValue(value(element, kAXSizeAttribute) as! AXValue, .cgSize, &size)
+    expect(size.width > 20 && size.height > 20, "\(text(element)) has no usable frame")
+    return CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+}
+func click(_ point: CGPoint, flags: CGEventFlags = []) {
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+        usleep(50_000)
+    }
+}
 func isSquare(_ element: AXUIElement) -> Bool {
     text(element).range(of: "^[a-h][1-8], ", options: .regularExpression) != nil
 }
@@ -114,8 +129,17 @@ func button(_ name: String) -> AXUIElement? {
 func liveSquare(_ name: String) -> String {
     board("Chess board, ").flatMap { all($0) { text($0).hasPrefix(name + ", ") }.first }.map(text) ?? ""
 }
+/// Open menus that do not belong to the menu bar.
+func contextMenus() -> [AXUIElement] {
+    func search(_ element: AXUIElement) -> [AXUIElement] {
+        if role(element) == kAXMenuRole { return [element] }
+        if role(element) == kAXMenuBarRole { return [] }
+        return children(element).flatMap(search)
+    }
+    return search(app)
+}
 /// The capture game starts with an arrow from d2 to d4 and f7 highlighted.
-func checkAnnotations() {
+func checkAnnotations(flat: Bool) {
     func press(_ name: String) {
         guard let element = button(name) else { fail("No \(name) button") }
         expect(value(element, kAXEnabledAttribute) as? Bool == true, "\(name) is disabled")
@@ -133,19 +157,45 @@ func checkAnnotations() {
     press("Undo Annotation"); marks(true, true, "highlights restored")
     press("Clear Arrows and Highlights"); marks(false, false, "all marks cleared")
     press("Undo Annotation"); marks(true, true, "all marks restored")
+
+    // Control-click opens the board menu without selecting or marking the square.
+    func choose(_ title: String, at square: String) {
+        guard let element = board("Chess board, ").flatMap({ all($0) { text($0).hasPrefix(square + ", ") }.first }) else { fail("No \(square)") }
+        click(center(element), flags: .maskControl)
+        let item = wait("menu item \(title)") {
+            contextMenus().flatMap { all($0) { role($0) == kAXMenuItemRole && text($0) == title } }.first
+        }
+        AXUIElementPerformAction(item, kAXPressAction as CFString)
+        _ = wait("menu to close") { contextMenus().isEmpty ? true : nil }
+    }
+    if flat {
+        choose("Highlight h5", at: "h5")
+        _ = wait("context highlight") { liveSquare("h5").hasSuffix(", highlighted") ? true : nil }
+        choose("Undo Annotation", at: "a4")
+        _ = wait("context undo") { liveSquare("h5").hasSuffix(", empty") ? true : nil }
+    } else {
+        // Central accessibility cells fall on the projected board, though the
+        // exact square differs. Exercise position-wide commands in the 3D menu.
+        choose("Clear Arrows", at: "e4")
+        marks(false, true, "3D context clear")
+        choose("Undo Annotation", at: "e4")
+        marks(true, true, "3D context undo")
+    }
+    menu("Game", "Annotate", "Clear Arrows"); marks(false, true, "arrows cleared from the menu bar")
+    menu("Game", "Annotate", "Undo Annotation"); marks(true, true, "arrows restored from the menu bar")
 }
 
 let readOnly = "Read-only chess board"
 let files = Array("abcdefgh")
 var orientations: [Bool] = []
-for perspective in ["Classic 2D", "Isometric 3D"] {
+for perspective in ["Classic 2D", "3D"] {
     menu("View", "Board Perspective", perspective)
     for _ in 0..<2 {
         menu("View", "Flip Board")
         usleep(500_000)
-        let live = wait("live board") { board("Chess board, ") }
+        let live = wait("live board") { board("Chess board, \(perspective) perspective") }
         let before = all(live, isSquare).map(text)
-        checkAnnotations()
+        checkAnnotations(flat: perspective == "Classic 2D")
         menu("Analysis", "Analyze Game…")
         let group = wait("review board") { board(readOnly) }
         let white = text(group).contains("white at bottom")
@@ -173,16 +223,7 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
         print("\(perspective): \(start) -> \(earlier) -> \(ply())")
 
         // Keyboard: click to focus, seek and inspect. Return must not play anything.
-        var origin = CGPoint.zero, size = CGSize.zero
-        let frame = all(group, isSquare)[27]
-        AXValueGetValue(value(frame, kAXPositionAttribute) as! AXValue, .cgPoint, &origin)
-        AXValueGetValue(value(frame, kAXSizeAttribute) as! AXValue, .cgSize, &size)
-        expect(size.width > 20 && size.height > 20, "Review square frames are empty")
-        let point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
-        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
-            usleep(50_000)
-        }
+        click(center(all(group, isSquare)[27]))
         usleep(300_000)
         key(33)
         _ = wait("[ to seek back") { ply() == earlier ? true : nil }
@@ -192,7 +233,7 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
         _ = wait("] to seek forward") { ply() == start ? true : nil }
         key(53) // Escape closes the sheet, as it does elsewhere on the Mac.
         _ = wait("review to close") { board(readOnly) == nil ? true : nil }
-        let after = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
+        let after = all(wait("live board") { board("Chess board, \(perspective) perspective") }, isSquare).map(text)
         expect(after == before, "Review changed the live board")
     }
 }
