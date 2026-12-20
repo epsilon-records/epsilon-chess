@@ -941,6 +941,17 @@ final class GameModel {
         return TakebackHistory.target(in: record, human: isLocalTwoPlayer ? nil : humanColor)
     }
     var canUndo: Bool { undoTarget != nil }
+
+    enum TimeoutBonus: Int, CaseIterable {
+        case oneMinute = 1
+        case tenMinutes = 10
+    }
+
+    var canUndoWithTime: Bool {
+        canUndo && !isLocalTwoPlayer && !boardHoldsMatchGame && timeControl != nil &&
+            flaggedColor == humanColor && timeoutMessage != nil
+    }
+
     var canRedo: Bool { permitsTakebacks && !takebacks.undone.isEmpty }
     var canResign: Bool { !isEngineMatchRunning && !isReviewing && result == nil && !record.moves.isEmpty }
     private var casualEpsilonTurn: Bool {
@@ -1230,7 +1241,7 @@ final class GameModel {
     }
 
     @discardableResult
-    private func adjudicateExpiry(at instant: Date) -> Bool {
+    func adjudicateExpiry(at instant: Date) -> Bool {
         guard let deadline = clockDeadline, instant >= deadline else { return false }
         flagFall(record.current.sideToMove)
         return true
@@ -1754,6 +1765,15 @@ final class GameModel {
 
     /// Takes back one move, or the player's move and the reply to it. Redo restores both.
     func undo() {
+        takeBack(bonus: nil)
+    }
+
+    func undoWithTime(_ bonus: TimeoutBonus) {
+        guard canUndoWithTime else { return }
+        takeBack(bonus: bonus)
+    }
+
+    private func takeBack(bonus: TimeoutBonus?) {
         guard let target = undoTarget, var game = record.fork(atPly: target) else { return }
         game.restorePGNAnnotations(record.pgnAnnotations)
         stopClocks()
@@ -1766,6 +1786,10 @@ final class GameModel {
             hint = nil
             recordedChoice = nil
             if let offer = drawOfferedAt, offer > target { drawOfferedAt = nil }
+        }
+        // Apply the bonus to the restored turn before restarting or saving either clock.
+        if let bonus {
+            clocks[humanColor, default: 0] += Double(bonus.rawValue * 60)
         }
         takebacks.clocks = takebacks.clocks.filter { $0.key < target }
         flaggedColor = nil

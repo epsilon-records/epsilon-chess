@@ -429,6 +429,16 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var gameActions: some View {
+        #if os(macOS)
+        if model.canUndoWithTime {
+            Menu("Undo & Add Time") {
+                Button("Undo and add 1 minute") { model.undoWithTime(.oneMinute) }
+                Button("Undo and add 10 minutes") { model.undoWithTime(.tenMinutes) }
+            }
+            .fixedSize()
+            .help("Take back your move and the computer’s reply, then add time to your clock.")
+        }
+        #endif
         if model.isReviewing {
             Button("Resume Live Game") { model.reviewMove(nil) }
                 .playControls(prominent: true)
