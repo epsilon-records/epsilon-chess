@@ -105,6 +105,7 @@ struct ContentView: View {
     }()
 
     @State private var dialogs = GameDialogs()
+    @State private var showingSidebars = false
     #else
     @State private var showingNoteEditor = false
     #endif
@@ -137,7 +138,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             #if !os(macOS)
             header
-            timeoutBanner
+            TimeoutBanner(model: model)
             #endif
             Divider()
             #if os(macOS)
@@ -148,67 +149,36 @@ struct ContentView: View {
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
                     HStack(spacing: columns.gap) {
-                        header.frame(width: columns.history)
-                        capturedStrip(captures).frame(width: columns.board)
+                        header.frame(width: columns.panels == .split ? columns.history : 208)
+                        capturedStrip(captures)
                         VStack(spacing: 3) {
                             gameActions
                             movePrompt
+                            if columns.panels == .popover {
+                                Button("Moves and reasoning", systemImage: "sidebar.left") { showingSidebars = true }
+                                    .controlSize(.small)
+                                    .popover(isPresented: $showingSidebars) {
+                                        stackedPanels(height: 560).frame(width: 320)
+                                    }
+                            }
                         }
-                        .frame(width: columns.reasoning)
+                        .frame(width: columns.panels == .split ? columns.reasoning : 208)
                     }
                     .frame(height: GameColumns.headerHeight)
                     Divider().frame(height: 1)
-                    HStack(alignment: .top, spacing: columns.gap) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                timeoutBanner
-                                MoveList(model: model, listHeight: max(160, available.height - 310))
-                                if !columns.openingBelowBoard {
-                                    Divider()
-                                    openingLineBanner.padding(.horizontal, 8)
-                                }
-                            }
+                    HStack(alignment: .bottom, spacing: columns.gap) {
+                        if columns.panels == .split {
+                            historyPanel.frame(width: columns.history, height: available.height)
+                        } else if columns.panels == .stacked {
+                            stackedPanels(height: available.height).frame(width: columns.history)
                         }
-                        .frame(width: columns.history)
-                        .background(.bar)
-                        VStack(spacing: 0) {
-                            BoardView(model: model, showingNoteEditor: $dialogs.positionNote)
-                                .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
-                            if columns.openingBelowBoard {
-                                openingLineBanner.padding(6)
-                            }
+                        BoardView(model: model, gridInset: 0, showingNoteEditor: $dialogs.positionNote)
+                            .frame(width: columns.board, height: columns.board + BoardView.toolbarHeight)
+                        if columns.panels == .split {
+                            reasoningPanel.frame(width: columns.reasoning, height: available.height)
                         }
-                        .frame(width: columns.board)
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                GMPanel(model: model).padding(.horizontal, 8)
-                                Text("Engine Reasoning")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .accessibilityAddTraits(.isHeader)
-                                    .padding(8)
-                                Picker("Reasoning perspective", selection: $model.reasoningSide) {
-                                    Text("White").tag(PieceColor.white)
-                                    Text("Black").tag(PieceColor.black)
-                                }
-                                .pickerStyle(.segmented)
-                                .labelsHidden()
-                                .controlSize(.small)
-                                .accessibilityLabel("Reasoning perspective")
-                                .accessibilityValue(model.reasoningSide.name)
-                                .help("Show strengths, threats and scores for the selected side")
-                                .padding(.horizontal, 8)
-                                if model.permitsCommentary {
-                                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
-                                    Divider()
-                                }
-                                EngineDetails(model: model, standalone: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(width: columns.reasoning)
-                        .background(.bar)
                     }
-                    .frame(width: available.width, height: available.height, alignment: .top)
+                    .frame(width: available.width, height: available.height, alignment: .bottom)
                 }
             }
             .onChange(of: model.result == nil, initial: true) { _, active in
@@ -398,20 +368,6 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder private var timeoutBanner: some View {
-        if let timeoutMessage = model.timeoutMessage {
-            Label(timeoutMessage, systemImage: "flag.fill")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-                .accessibilityAddTraits(.isHeader)
-        }
-    }
-
     private var header: some View {
         HStack {
             #if !os(macOS)
@@ -459,8 +415,8 @@ struct ContentView: View {
     @ViewBuilder private var gameActions: some View {
         if model.isReviewing {
             Button("Resume Live Game") { model.reviewMove(nil) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
         }
         if model.isEngineMatchRunning {
             Button("Stop Match") { model.requestMatchStop(confirmDiscard: confirmDiscardMatch) }
@@ -468,6 +424,50 @@ struct ContentView: View {
     }
 
     #if os(macOS)
+    private var historyPanel: some View {
+        MoveList(model: model, playSidebar: true).background(.bar)
+    }
+
+    private func stackedPanels(height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            historyPanel.frame(height: (height * 0.62).rounded(.down))
+            Divider()
+            reasoningPanel
+        }
+        .frame(height: height)
+    }
+
+    private var reasoningPanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                GMPanel(model: model).padding(.horizontal, 8)
+                Text("Engine Reasoning")
+                    .font(.system(size: 17, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(8)
+                Picker("Reasoning perspective", selection: $model.reasoningSide) {
+                    Text("White").tag(PieceColor.white)
+                    Text("Black").tag(PieceColor.black)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel("Reasoning perspective")
+                .accessibilityValue(model.reasoningSide.name)
+                .help("Show strengths, threats and scores for the selected side")
+                .padding(.horizontal, 8)
+                if model.permitsCommentary {
+                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
+                    Divider()
+                }
+                EngineDetails(model: model, standalone: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.visible)
+        .background(.bar)
+    }
+
     private func capturedStrip(_ captures: CaptureSummary) -> some View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(PieceColor.allCases, id: \.self) { side in
@@ -480,29 +480,12 @@ struct ContentView: View {
                         Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
                             .lineLimit(1).minimumScaleFactor(0.7)
                         if let lead = captures.lead(for: side) {
-                            Text("+\(lead)").bold().monospacedDigit().fixedSize()
+                            Text("(+\(lead))").bold().monospacedDigit().fixedSize()
                                 .accessibilityLabel("Ahead by \(lead) in captured material")
                         }
                     }
                     .font(.system(size: 15, weight: .semibold))
-                    if !pieces.isEmpty {
-                        GeometryReader { area in
-                            ScrollView(.horizontal) {
-                                HStack(spacing: 0) {
-                                    ForEach(pieces.indices, id: \.self) { index in
-                                        PieceView(piece: pieces[index], style: .classic, size: 70)
-                                            .fixedSize()
-                                            .frame(width: 56, height: 62)
-                                    }
-                                }
-                                .frame(minWidth: area.size.width)
-                            }
-                        }
-                        .frame(height: 62)
-                        .background(Color.gray.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Captured by \(side.name): " + pieces.map(\.label).joined(separator: ", "))
-                    }
+                    CapturedPieces(pieces: pieces, side: side)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
             }
@@ -871,31 +854,6 @@ struct CaptureSummary {
     }
 }
 
-/// Give the board the largest square that fits. Every remaining point belongs
-/// to the two panes, with a little more room for prose than notation.
-struct GameColumns {
-    // Reserve the capture row before the first capture. Status, prompts and
-    // recorded moves must never change the space proposed to the board.
-    static let headerHeight: CGFloat = 88
-    let gap: CGFloat
-    let board: CGFloat
-    let history: CGFloat
-    let reasoning: CGFloat
-    let openingBelowBoard: Bool
-
-    @MainActor
-    init(size: CGSize) {
-        let width = max(0, size.width)
-        board = max(0, min(size.height - BoardView.toolbarHeight, width - 510).rounded(.down))
-        openingBelowBoard = size.height - board - BoardView.toolbarHeight >= 36
-        // Take both gutters from the side panes to preserve the board size.
-        // Preserve at least 240 points for history and 260 for reasoning.
-        gap = min(10, max(0, ((width - board - 500) / 2).rounded(.down)))
-        let remainder = max(0, width - board - 2 * gap)
-        history = max(0, (remainder * 0.48).rounded(.down))
-        reasoning = remainder - history
-    }
-}
 #endif
 
 private struct GameClocks: View {
@@ -1017,8 +975,8 @@ struct AnalysisScreen: View {
                     model.reviewMove(nil)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
             .padding(8)
             ViewThatFits(in: .horizontal) {
@@ -1169,9 +1127,28 @@ struct DecisionView: View {
     }
 }
 
+private struct TimeoutBanner: View {
+    let model: GameModel
+
+    @ViewBuilder var body: some View {
+        if let timeoutMessage = model.timeoutMessage {
+            Label(timeoutMessage, systemImage: "flag.fill")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
 struct MoveList: View {
     let model: GameModel
-    var listHeight: CGFloat = 200
+    var playSidebar = false
+    @State private var legendExpanded = false
     private var sanMoves: [String] { model.record.sanMoves }
     private var currentPly: Int { model.reviewPly ?? sanMoves.count }
 
@@ -1203,25 +1180,56 @@ struct MoveList: View {
         model.reviewMove(ply)
     }
 
-    private func moveButton(_ ply: Int) -> some View {
+    private var layout: HistoryRows {
+        HistoryRows(count: sanMoves.count, blackStarts: model.record.start.sideToMove == .black)
+    }
+
+    private func turn(_ index: Int) -> some View {
+        HStack(spacing: 1) {
+            if layout.ply(turn: index, side: .white) != nil || layout.ply(turn: index, side: .black) != nil {
+                Text("\(model.record.start.fullmoveNumber + index).")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                ForEach([PieceColor.white, .black], id: \.self) { side in
+                    if let ply = layout.ply(turn: index, side: side) {
+                        moveButton(ply, side: side, number: model.record.start.fullmoveNumber + index)
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func moveButton(_ ply: Int, side: PieceColor, number: Int) -> some View {
         let quality = model.qualities[ply]
         let san = sanMoves[ply - 1]
         return Button { onSelect(ply) } label: {
-            HStack(spacing: 3) {
-                Text(san)
-                if let quality { QualityBadge(label: quality.label, diameter: 23) }
+            VStack(spacing: 1) {
+                Text(san).font(.system(size: 13, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.72)
+                if let quality { QualityBadge(label: quality.label, diameter: 17) }
             }
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background(.primary.opacity(currentPly == ply ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 5))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityAddTraits(currentPly == ply ? .isSelected : [])
         .help(quality?.explanation ?? san)
-        .accessibilityLabel(san + " " + (quality?.explanation ?? ""))
+        .accessibilityLabel(HistoryRows.spokenMove(number: number, side: side, san: san, quality: quality))
     }
-    var body: some View {
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("Move History").font(.system(size: 17, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("\(sanMoves.count) ply").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted)
+                Text("\(sanMoves.count) \(sanMoves.count == 1 ? "move" : "moves")")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .help(HistoryRows.plyDefinition)
+                    .accessibilityHint(HistoryRows.plyDefinition)
             }
             #if os(macOS)
             .contentShape(Rectangle())
@@ -1230,7 +1238,7 @@ struct MoveList: View {
             }
             .help("Click Move History or a move, then use ← and → to step through the game.")
             #endif
-            MoveLegendView()
+            MoveLegendView(isExpanded: $legendExpanded)
             HStack(spacing: 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
                 Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
@@ -1240,50 +1248,78 @@ struct MoveList: View {
                 if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             .controlSize(.regular)
-            if model.isReviewing {
-                Button(action: { model.reviewMove(nil) }) {
-                    Label("Resume Live Game", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var moves: some View {
+        if sanMoves.isEmpty {
+            Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+        } else {
+            LazyVStack(spacing: 3) {
+                ForEach(0..<layout.rows, id: \.self) { row in
+                    HStack(spacing: 7) {
+                        turn(2 * row)
+                        turn(2 * row + 1)
+                    }
+                    .id(row)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
             }
+            .overlay { HistoryColumnRule() }
+        }
+    }
+
+    private var standaloneHistory: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            controls
             if sanMoves.isEmpty {
-                Text("No moves yet.").font(.system(size: 14)).foregroundStyle(EpsilonPalette.muted).padding(.vertical, 10)
+                moves
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
-                    ForEach(0..<((sanMoves.count + 1) / 2), id: \.self) { i in
-                        GridRow {
-                            Text(String(format: "%02d", i + 1)).foregroundStyle(EpsilonPalette.muted)
-                            moveButton(2 * i + 1)
-                                .foregroundStyle(currentPly == 2 * i + 1 ? EpsilonPalette.amber : .primary)
-                                .buttonStyle(.borderless)
-                            if 2 * i + 1 < sanMoves.count {
-                                moveButton(2 * i + 2)
-                                    .foregroundStyle(currentPly == 2 * i + 2 ? EpsilonPalette.amber : .primary)
-                                    .buttonStyle(.borderless)
-                            } else { Text("") }
-                        }
-                        .font(.system(size: 16, weight: .medium, design: .monospaced))
-                        .id(i)
-                    }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(height: min(listHeight, CGFloat((sanMoves.count + 1) / 2) * 30))
-                    .onAppear { proxy.scrollTo(max(0, (currentPly - 1) / 2)) }
-                    .onChange(of: currentPly) { _, ply in
-                        proxy.scrollTo(max(0, (ply - 1) / 2))
-                    }
-                }
+                ScrollView { moves }
+                    .scrollIndicators(.visible)
+                    .frame(height: min(200, CGFloat(layout.rows) * 37))
             }
         }
         .padding(8)
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            Group {
+                #if os(macOS)
+                if playSidebar {
+                    HistoryViewport {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TimeoutBanner(model: model)
+                            OpeningHeading(model: model)
+                            Divider()
+                            controls.padding(8)
+                        }
+                    } moves: {
+                        moves.padding(.horizontal, 8)
+                    }
+                } else {
+                    standaloneHistory
+                }
+                #else
+                standaloneHistory
+                #endif
+            }
+            .onAppear { proxy.scrollTo(layout.row(for: currentPly)) }
+            .onChange(of: currentPly) { _, ply in proxy.scrollTo(layout.row(for: ply)) }
+            .onChange(of: legendExpanded) { _, expanded in
+                if !expanded { proxy.scrollTo(layout.row(for: currentPly)) }
+            }
+        }
         #if os(macOS)
         .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
+        .focusEffectDisabled()
         .focused($historyFocused)
+        #if DEBUG
+        .onAppear { if HistoryCapture.enabled { historyFocused = true } }
+        #endif
+        .overlay(alignment: .leading) {
+            if historyFocused { Capsule().fill(.secondary).frame(width: 2).padding(.vertical, 8) }
+        }
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard historyFocused else { return .ignored }
             return Self.step(press.key, modifiers: press.modifiers, voiceOver: voiceOver, model: model)
@@ -1316,29 +1352,8 @@ struct ClockView: View {
         let left = model.timeLeft(color) ?? 0
         let running = model.clockRunning(color)
         #if os(macOS)
-        let expired = model.flaggedColor == color && model.timeoutMessage != nil
-        HStack(spacing: 6) {
-            Circle().fill(color == .white ? Color.white : Color.black)
-                .overlay(Circle().stroke(Color.primary.opacity(0.35), lineWidth: 1))
-                .frame(width: 9, height: 9)
-            Text(title).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 0)
-            if expired { Image(systemName: "flag.fill").foregroundStyle(.red) }
-            Text(Self.format(left))
-                .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                .foregroundStyle(expired || (left < 10 && running) ? Color.red : Color.primary)
-                .fixedSize().layoutPriority(1)
-        }
-        .padding(.horizontal, 9)
-        .frame(width: 162, height: 28)
-        .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated,
-                    in: RoundedRectangle(cornerRadius: 7))
-        .overlay(alignment: .leading) {
-            if running { Capsule().fill(EpsilonPalette.amber).frame(width: 3).padding(.vertical, 4) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(color.name) clock, \(title)")
-        .accessibilityValue("\(Self.format(left)), \(expired ? "Out of time" : running ? "Running" : "Stopped")")
+        TournamentFace(color: color, title: title, seconds: left, running: running,
+                       expired: model.flaggedColor == color && model.timeoutMessage != nil)
         #else
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
