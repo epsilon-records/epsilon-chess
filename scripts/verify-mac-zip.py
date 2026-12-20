@@ -72,7 +72,8 @@ def verify(archive, version):
         binary = app / "Contents/MacOS/epsilon-engine"
         if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError("Missing executable engine in ZIP")
-        subprocess.run(["lipo", binary, "-verify_arch", "arm64", "x86_64"], check=True)
+        for arch in ("arm64", "x86_64"):
+            subprocess.run(["lipo", binary, "-verify_arch", arch], check=True)
         subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
         subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 

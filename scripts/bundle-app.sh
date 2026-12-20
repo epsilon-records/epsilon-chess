@@ -32,7 +32,17 @@ cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 # A source revision mismatch invalidates the empirical model. Keep the app
 # buildable while recalibration is pending, but never relabel old coefficients.
 ENGINE_REVISION="$(git rev-parse HEAD:engine)"
-CALIBRATION="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+CORE_RESOURCES="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle"
+# SwiftPM can emit either a flat bundle or a macOS Contents/Resources layout.
+if [[ -d "$CORE_RESOURCES/Contents/Resources" ]]; then
+    CORE_RESOURCES="$CORE_RESOURCES/Contents/Resources"
+fi
+CALIBRATION="$CORE_RESOURCES/accuracy-calibration.json"
+if [[ ! -f "$CALIBRATION" ]]; then
+    echo "Missing calibration in $CORE_RESOURCES" >&2
+    find "$RESOURCE_BUNDLE" -type f >&2
+    exit 1
+fi
 python3 scripts/bundle_calibration.py "$CALIBRATION" "$ENGINE_REVISION"
 
 # Include the same privacy declarations as the Xcode target before signing.
@@ -92,7 +102,7 @@ import zipfile
 path = pathlib.Path(sys.argv[1])
 revision = sys.argv[2]
 with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
-    name = "Epsilon Chess.app/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+    name = path.relative_to("build").as_posix()
     for track in ("quiet-files.wav", "laugh.wav", "applause.wav"):
         if archive.read(name.rsplit("/", 1)[0] + "/" + track) != (path.parent / track).read_bytes():
             raise SystemExit(f"Packaged audio differs from signed app resource: {track}")

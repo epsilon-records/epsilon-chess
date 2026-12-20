@@ -65,7 +65,9 @@ def inspect_bundle(app, version, build, architectures, channel):
     for name in code:
         binary = contents / name
         require(binary.is_file() and os.access(binary, os.X_OK), f"Missing executable {name}")
-        subprocess.run(["/usr/bin/lipo", binary, "-verify_arch", *architectures], check=True)
+        # Some Xcode versions treat a second architecture as another file.
+        for arch in architectures:
+            subprocess.run(["/usr/bin/lipo", binary, "-verify_arch", arch], check=True)
     return code
 
 

@@ -31,14 +31,14 @@ class Preflight(unittest.TestCase):
 
     def inspect(self, channel="direct"):
         (self.root / "Info.plist").write_bytes(plistlib.dumps(self.info))
-        return check.inspect_bundle(self.app, "1.2.3", "4", ["arm64"], channel)
+        return check.inspect_bundle(self.app, "1.2.3", "4", ["arm64", "x86_64"], channel)
 
     def test_order_and_architecture(self):
         expected = [name for name in [check.HELPER, "MacOS/" + check.HOST] if name]
         self.assertEqual(self.inspect(), expected)
         self.assertEqual([call.args[0] for call in self.run_tool.call_args_list],
-                         [["/usr/bin/lipo", self.root / name, "-verify_arch", "arm64"]
-                          for name in expected])
+                         [["/usr/bin/lipo", self.root / name, "-verify_arch", arch]
+                          for name in expected for arch in ("arm64", "x86_64")])
         self.run_tool.side_effect = subprocess.CalledProcessError(1, "lipo")
         with self.assertRaises(subprocess.CalledProcessError):
             self.inspect()
