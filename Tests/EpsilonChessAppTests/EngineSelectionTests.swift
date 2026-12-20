@@ -9,18 +9,15 @@ import XCTest
 final class EngineSelectionTests: XCTestCase {
     private var folder: URL!
     private var savedPath = ""
-    private var savedMatch: Any?
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         savedPath = AppSettings.shared.externalEnginePath
-        savedMatch = UserDefaults.standard.object(forKey: "engineMatchSettings.v1")
     }
 
     override func tearDown() async throws {
         AppSettings.shared.externalEnginePath = savedPath
-        UserDefaults.standard.set(savedMatch, forKey: "engineMatchSettings.v1")
         UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
     }
@@ -37,8 +34,9 @@ final class EngineSelectionTests: XCTestCase {
     }
 
     private func model(saved: EngineMatchSettings) throws -> GameModel {
-        UserDefaults.standard.set(try JSONEncoder().encode(saved), forKey: "engineMatchSettings.v1")
-        return GameModel(competitive: false, defaults: UserDefaults(suiteName: folder.lastPathComponent)!)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: folder.lastPathComponent))
+        defaults.set(try JSONEncoder().encode(saved), forKey: "engineMatchSettings.v1")
+        return GameModel(competitive: false, defaults: defaults)
     }
 
     /// The reported bug: an engine chosen in Settings, yet the match said to select one.
