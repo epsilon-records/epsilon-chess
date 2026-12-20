@@ -23,7 +23,7 @@ struct BoardAnnotationArrow: Codable, Equatable, Sendable {
     let to: Int
 }
 
-private struct BoardPositionAnnotation: Codable, Sendable {
+private struct BoardPositionAnnotation: Codable, Equatable, Sendable {
     var squares: Set<Int> = []
     var arrows: [BoardAnnotationArrow] = []
     var note: String = ""
@@ -198,6 +198,9 @@ final class GameModel {
     private(set) var annotationArrows: [BoardAnnotationArrow] = []
     private(set) var annotationNote = ""
     private var annotationsByPosition: [String: BoardPositionAnnotation] = [:]
+    /// Only marks can be undone, within this game and position.
+    private var annotationUndo: [String: [(squares: Set<Int>, arrows: [BoardAnnotationArrow])]] = [:]
+    private(set) var canUndoAnnotation = false
     // MARK: Post-game / position analysis
     private(set) var moveAnalysis: [MoveAnalysis] = []
     private(set) var estimatedAccuracy: Int?
@@ -232,6 +235,8 @@ final class GameModel {
     /// Changes on every new game, so results computed for an earlier game are dropped.
     private(set) var gameID = 0 {
         didSet {
+            annotationUndo.removeAll()
+            canUndoAnnotation = false
             activeDrawOffer = nil
             rewindQuality(to: 0)
             #if os(macOS)
@@ -649,51 +654,65 @@ final class GameModel {
         annotationSquares = annotation.squares
         annotationArrows = annotation.arrows
         annotationNote = annotation.note
+        canUndoAnnotation = annotationUndo[annotationPositionKey]?.isEmpty == false
     }
 
-    private func savePositionAnnotations() {
-        annotationsByPosition[annotationPositionKey] = BoardPositionAnnotation(
-            squares: annotationSquares,
-            arrows: annotationArrows,
-            note: annotationNote
-        )
+    private func editAnnotations(_ change: (inout BoardPositionAnnotation) -> Void) {
+        let before = BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: annotationNote)
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        annotationUndo[annotationPositionKey, default: []].append((before.squares, before.arrows))
+        if annotationUndo[annotationPositionKey]!.count > 100 { annotationUndo[annotationPositionKey]!.removeFirst() }
+        savePositionAnnotation(after)
+    }
+
+    private func savePositionAnnotation(_ annotation: BoardPositionAnnotation) {
+        annotationsByPosition[annotationPositionKey] = annotation
+        loadPositionAnnotations()
         guard let data = try? JSONEncoder().encode(annotationsByPosition) else { return }
         UserDefaults.standard.set(data, forKey: "boardAnnotations.v1")
     }
 
+    /// Reverse the last annotation edit on the displayed position. Never touches the game.
+    func undoAnnotation() {
+        guard let previous = annotationUndo[annotationPositionKey]?.popLast() else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: previous.squares, arrows: previous.arrows, note: annotationNote))
+    }
+
     func toggleAnnotationSquare(_ square: Int) {
         guard (0..<64).contains(square) else { return }
-        if annotationSquares.contains(square) { annotationSquares.remove(square) }
-        else { annotationSquares.insert(square) }
-        savePositionAnnotations()
+        editAnnotations { $0.squares.formSymmetricDifference([square]) }
     }
 
     func addAnnotationArrow(from: Int, to: Int) {
         guard (0..<64).contains(from), (0..<64).contains(to), from != to else { return }
         let arrow = BoardAnnotationArrow(from: from, to: to)
-        if annotationArrows.contains(arrow) {
-            annotationArrows.removeAll { $0 == arrow }
-        } else {
-            annotationArrows.append(arrow)
+        editAnnotations {
+            if $0.arrows.contains(arrow) { $0.arrows.removeAll { $0 == arrow } }
+            else { $0.arrows.append(arrow) }
         }
-        savePositionAnnotations()
     }
 
     func removeAnnotationArrows(from square: Int) {
-        annotationArrows.removeAll { $0.from == square }
-        savePositionAnnotations()
+        editAnnotations { $0.arrows.removeAll { $0.from == square } }
     }
 
     func setAnnotationNote(_ note: String) {
-        annotationNote = String(note.prefix(1000))
-        savePositionAnnotations()
+        let text = String(note.prefix(1000))
+        guard text != annotationNote else { return }
+        savePositionAnnotation(BoardPositionAnnotation(squares: annotationSquares, arrows: annotationArrows, note: text))
     }
 
+    func clearAnnotationArrows() { editAnnotations { $0.arrows = [] } }
+
+    func clearAnnotationSquares() { editAnnotations { $0.squares = [] } }
+
     func clearPositionAnnotations() {
-        annotationSquares.removeAll()
-        annotationArrows.removeAll()
-        annotationNote = ""
-        savePositionAnnotations()
+        editAnnotations {
+            $0.squares = []
+            $0.arrows = []
+        }
     }
 
     var position: Position { reviewedPosition ?? record.current }
