@@ -137,7 +137,7 @@ fn both_modes_report_signed_mate_moves_and_ordinary_centipawns() {
 
 #[test]
 fn train_and_use_policy_checkpoint() {
-    let path = std::env::temp_dir().join(format!("epsilon policy {}.bin", std::process::id()));
+    let path = std::env::temp_dir().join(format!("epsilon  policy {}.bin", std::process::id()));
     let train = || {
         Command::new(env!("CARGO_BIN_EXE_selfplay"))
             .arg(&path)
@@ -162,4 +162,25 @@ fn train_and_use_policy_checkpoint() {
     let best = output.split("bestmove ").last().unwrap().trim();
     assert!(epsilon_engine::Board::start().parse_uci(best).is_some());
     assert!(run(&commands).contains("Classical side-to-move"));
+}
+
+#[test]
+fn invalid_policy_preserves_neural() {
+    let output=run("setoption name EpsilonEvaluator value Neural\nsetoption name PolicyFile value <empty>\neval\n");
+    assert!(output.contains("invalid PolicyFile, using Neural v1"));
+    assert!(output.contains("Neural v1 side-to-move"));
+}
+
+#[test]
+fn resuming_with_next_seed_matches_uninterrupted_training() {
+    use epsilon_neural::policy::Network;
+    let mut continuous = Network::new(18);
+    let mut seed = 18;
+    continuous.train_game(&mut seed, 2).unwrap();
+    let mut resumed = Network::read(continuous.encode().as_slice()).unwrap();
+    let mut next = seed;
+    let expected = continuous.train_game(&mut seed, 2).unwrap();
+    assert_eq!(resumed.train_game(&mut next, 2), Some(expected));
+    assert_eq!(next, seed);
+    assert_eq!(continuous.encode(), resumed.encode());
 }

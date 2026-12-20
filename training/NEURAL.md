@@ -155,3 +155,25 @@ reversed colors, fixed resources, and report score and Elo uncertainty
 against the classical engine and versioned Stockfish anchors. No candidate
 is automatically installed. Deep residual networks, batched accelerator
 inference and distributed replay remain open work.
+
+## Scheduled continuation
+
+The separate [self-play schedule](../.github/workflows/policy-selfplay.yml)
+runs daily at 08:23 UTC on main. It has read-only repository access and
+does not run on PRs or merges. The first run starts at seed 286368. Each
+batch attempts 20 games with 32 simulations per move. The next batch takes
+the last successful scheduled run's model and next seed. A failed batch
+cannot advance the chain. Manual pilots never enter it.
+
+Each successful run retains a policy-candidate archive for up to 90 days.
+Its state.json records the parent run, previous and current model hashes,
+source commit, seeds, simulation budget and game counts. The restore step
+checks the run, archive digest and model bytes. The trainer checks the
+checkpoint format. A UCI smoke test reloads the new weights before upload.
+If the initial run fails or the latest successful archive expires or is
+missing, inspect the history and recover a verified checkpoint before
+resuming. Automatic reinitialization is disabled.
+
+Training uses the engine's own games only. No player games leave the app.
+A candidate is a research artifact, with no automatic promotion into the
+Mac app, the default engine or a release. More training can reduce strength.

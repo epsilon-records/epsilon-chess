@@ -58,12 +58,24 @@ fn main() {
                 if name.eq_ignore_ascii_case("PolicyFile") =>
             {
                 worker.finish(true);
-                policy = std::fs::File::open(path.join(" "))
+                // Keep interior spaces in file names exactly as sent by the GUI.
+                let raw = path.first().map_or("", |first| {
+                    let start = first.as_ptr() as usize - line.as_ptr() as usize;
+                    line[start..].trim_end()
+                });
+                policy = std::fs::File::open(raw)
                     .and_then(Network::read)
                     .ok()
                     .map(Arc::new);
                 if policy.is_none() {
-                    println!("info string invalid PolicyFile, using Classical");
+                    println!(
+                        "info string invalid PolicyFile, using {}",
+                        if model.is_some() {
+                            "Neural v1"
+                        } else {
+                            "Classical"
+                        }
+                    );
                 }
             }
             ["setoption", "name", name, "value", value]
