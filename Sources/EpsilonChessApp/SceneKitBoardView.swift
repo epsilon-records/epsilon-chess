@@ -103,7 +103,7 @@ private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
     return nil
 }
 
-private func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
+func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
     guard let hit = view.hitTest(point, options: nil).first(where: {
         (-4.0...4.0).contains($0.worldCoordinates.x) &&
         (-4.0...4.0).contains($0.worldCoordinates.z)
@@ -244,7 +244,7 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
         var onDrop: ((Int, Int?) -> Void)?
         var dragFromSquare: Int?
         var whiteAtBottom = true
-        var contextPerspective: BoardPerspective = .isometric
+        var contextPerspective: BoardPerspective = .cinematic
         var lastThemeRawValue: String?
         var lastPieceSignature: String?
         var lastOverlaySignature: String?
@@ -368,7 +368,7 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         var onDrop: ((Int, Int?) -> Void)?
         var dragFromSquare: Int?
         var whiteAtBottom = true
-        var contextPerspective: BoardPerspective = .isometric
+        var contextPerspective: BoardPerspective = .cinematic
         var lastThemeRawValue: String?
         var lastPieceSignature: String?
         var lastOverlaySignature: String?
@@ -605,11 +605,6 @@ extension SceneKitBoardRepresentable {
         switch perspective {
         case .flat:
             break
-        case .isometric:
-            // Equal axis components produce a true diagonal isometric view.
-            projection.usesOrthographicProjection = true
-            projection.orthographicScale = 6.1
-            camera.position = SCNVector3(12, 12, 12)
         case .cinematic:
             // A low, centered perspective emphasizes foreground depth.
             projection.usesOrthographicProjection = false
