@@ -4,9 +4,12 @@ import ChessCore
 struct EngineMatchSide: Codable, Equatable, Sendable {
     var choice: EngineChoice
     var executablePath: String
+    /// The name the engine gave when it was last checked.
+    var reportedName: String? = nil
 
     var name: String {
         guard choice == .external else { return "Epsilon Engine" }
+        if let reportedName { return reportedName }
         let name = URL(fileURLWithPath: executablePath).lastPathComponent
         return name.isEmpty ? "External UCI" : name
     }

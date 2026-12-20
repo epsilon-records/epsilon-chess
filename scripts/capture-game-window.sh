@@ -12,18 +12,31 @@ check_dimensions() {
   }
 }
 
-for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
+for sample in 1240 960 reasoning reasoning-black gm-light gm-dark 960-3d 1240-3d; do
   width="$sample"
   reasoning=0
   gm=0
+  threeD=0
+  if [[ "$sample" == *-3d ]]; then width="${sample%-3d}"; threeD=1; fi
   if [[ "$sample" == gm-light ]]; then width=1240; gm=1; fi
   if [[ "$sample" == gm-dark ]]; then width=960; gm=1; fi
   if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
+  if [[ -n "${EPSILON_CAPTURE_FAN:-}" ]]; then
+    sample="captures-$EPSILON_CAPTURE_FAN-$width"
+    if [[ "${EPSILON_CAPTURE_TALL:-}" == 1 ]]; then
+      if [[ "$width" != 960 ]]; then continue; fi
+      height=820
+      sample="$sample-tall"
+    fi
+    if [[ -n "${EPSILON_CAPTURE_VIEW:-}" ]]; then sample="$sample-$EPSILON_CAPTURE_VIEW"; fi
+  elif [[ "${EPSILON_CAPTURE_OVERFLOW:-}" == 1 ]]; then
+    if [[ "$width" == 1240 ]]; then sample=overflow-wide; else sample=overflow; fi
+  fi
   marker="$out/$sample-frame.txt"
-  EPSILON_CAPTURE_GM="$gm" EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
+  EPSILON_CAPTURE_3D="$threeD" EPSILON_CAPTURE_GM="$gm" EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   for _ in {1..30}; do
@@ -40,9 +53,9 @@ for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
   cat "$marker.menus"
   for item in "File > New Game as White [@n]" "File > New Game as Black [\$@n]" \
     "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
-    "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Game > Take Back Move [~@z]" \
+    "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
     "Game > Commentary > Voice Settings…" "Game > Commentary > Stop" \
-    "Game > Previous Move [@f702]" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
+    "Game > Previous Move [@f702]" "Game > Annotate" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
     grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
   done
   screencapture -x -o -l "$window" "$out/$sample-game.png"
@@ -60,4 +73,5 @@ for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
   kill "$pid"
   wait "$pid" || true
   trap - EXIT
+  if [[ "$sample" == overflow || ( "$sample" == captures-* && "$width" == 960 ) ]]; then break; fi
 done

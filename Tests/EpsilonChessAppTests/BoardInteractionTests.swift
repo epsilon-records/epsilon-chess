@@ -6,18 +6,80 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class BoardInteractionTests: XCTestCase {
-    func testSecondaryHitsFollowOrientationAndRejectOutsidePoints() {
-        let size = CGSize(width: 336, height: 336)
-        for whiteBelow in [true, false] {
-            for row in 0..<8 {
-                for column in 0..<8 {
-                    let center = CGPoint(x: 42 * column + 21, y: 42 * row + 21)
+    @MainActor
+    func testBoardPerspectiveMigrationAndRelaunch() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(BoardPerspective.allCases.map(\.name), ["Classic 2D", "3D"])
+        XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+        defaults.set("future", forKey: "boardPerspective")
+        XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+        XCTAssertEqual(defaults.string(forKey: "boardPerspective"), "future")
+        let data = Data([1, 2, 3])
+        defaults.set(data, forKey: "boardAnnotations.v1")
+        for legacy in ["isometric", "cinematic"] {
+            defaults.set(legacy, forKey: "boardPerspective")
+            let settings = AppSettings(defaults: defaults)
+            XCTAssertEqual(settings.boardPerspective, .cinematic)
+            XCTAssertEqual(defaults.string(forKey: "boardPerspective"), "cinematic")
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .cinematic)
+            settings.boardPerspective = .flat
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .flat)
+            settings.boardPerspective = .cinematic
+            XCTAssertEqual(AppSettings(defaults: defaults).boardPerspective, .cinematic)
+            XCTAssertEqual(defaults.data(forKey: "boardAnnotations.v1"), data)
+        }
+    }
+
+    @MainActor
+    func test3DCameraAndProjectedSquarePicking() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "SceneKit needs Metal")
+        let view = SCNView(frame: NSRect(x: 0, y: 0, width: 512, height: 512))
+        let scene = SceneKitBoardRepresentable.Coordinator().scene
+        let root = scene.rootNode
+        SceneKitBoardRepresentable.updateCamera(root: root, perspective: .cinematic)
+        let camera = try XCTUnwrap(root.childNode(withName: "board_camera", recursively: false))
+        XCTAssertEqual(camera.camera?.usesOrthographicProjection, false)
+        XCTAssertEqual(camera.camera?.fieldOfView, 46)
+        XCTAssertEqual(camera.position.x, 0)
+        XCTAssertEqual(camera.position.y, 8)
+        XCTAssertEqual(camera.position.z, 14)
+        view.scene = scene
+        view.pointOfView = camera
+        _ = view.snapshot()
+        for row in 0..<8 {
+            for column in 0..<8 {
+                let point = view.projectPoint(SCNVector3(Float(column) - 3.5, 0.06, Float(row) - 3.5))
+                let hit = CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+                XCTAssertTrue(view.bounds.contains(hit))
+                for whiteBelow in [true, false] {
                     let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
-                    XCTAssertEqual(BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
+                    XCTAssertEqual(sceneBoardSquare(at: hit, in: view, whiteAtBottom: whiteBelow), expected)
+                    XCTAssertEqual(BoardProjection.annotationSquare(
+                        near: view.unprojectPoint(SCNVector3(point.x, point.y, 0)),
+                        far: view.unprojectPoint(SCNVector3(point.x, point.y, 1)),
+                        whiteAtBottom: whiteBelow), expected)
                 }
             }
-            for point in [CGPoint(x: -1, y: 0), CGPoint(x: 336, y: 0), CGPoint(x: 0, y: 336)] {
-                XCTAssertNil(BoardAnnotationGesture.square(at: point, size: size, whiteAtBottom: whiteBelow))
+        }
+    }
+
+    func testSecondaryHitsFollowOrientationAndRejectOutsidePoints() {
+        for side: CGFloat in [336, 532, 652, 712, 960] {
+            let size = CGSize(width: side, height: side)
+            for whiteBelow in [true, false] {
+                for row in 0..<8 {
+                    for column in 0..<8 {
+                        let center = CGPoint(x: (CGFloat(column) + 0.5) * side / 8,
+                                             y: (CGFloat(row) + 0.5) * side / 8)
+                        let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
+                        XCTAssertEqual(BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
+                    }
+                }
+                for point in [CGPoint(x: -1, y: 0), CGPoint(x: side, y: 0), CGPoint(x: 0, y: side)] {
+                    XCTAssertNil(BoardAnnotationGesture.square(at: point, size: size, whiteAtBottom: whiteBelow))
+                }
             }
         }
         XCTAssertNil(BoardAnnotationGesture.square(at: .zero, size: .zero, whiteAtBottom: true))
@@ -97,7 +159,7 @@ final class BoardInteractionTests: XCTestCase {
                     annotationTarget: nil, motion: model.boardMotion, reduceMotion: false)
                 let board = SceneKitBoardRepresentable(
                     projection: BoardProjection(), pieces: model.position.board, whiteAtBottom: true,
-                    theme: .green, perspective: .isometric, overlays: overlays,
+                    theme: .green, perspective: .cinematic, overlays: overlays,
                     onSquareTap: { _ in }, onBeginDrag: { _ in false }, onDrop: { _, _ in })
                 board.updatePieces(in: root, coordinator: coordinator)
             }
@@ -375,7 +437,7 @@ final class BoardInteractionTests: XCTestCase {
     @MainActor
     func testFlipResetReviewAndUndoInvalidateInputAndMotion() async throws {
         try withBoard {
-            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
             @MainActor func target() -> BoardAnnotationTarget { BoardAnnotationTarget(model: model) { _ in } }
             let initial = target()
             model.flipped.toggle()
@@ -397,6 +459,63 @@ final class BoardInteractionTests: XCTestCase {
             model.undo()
             XCTAssertNil(model.boardMotion)
             XCTAssertEqual(model.record.moves.count, 1)
+        }
+    }
+
+    @MainActor
+    func testControlClickMenuIgnoresSelectionAfterReply() async throws {
+        try withBoard {
+            var reply: GameModel.ReplyHandler?
+            let model = GameModel(competitive: true, record: GameRecord(), human: .black) { reply = $0 }
+            let input = BoardMouseInput()
+            var target = BoardAnnotationTarget(model: model) { _ in }
+            target.actions = { square in
+                [[BoardMenuAction(title: "Highlight") { model.toggleAnnotationSquare(square) }]]
+            }
+            input.target = target
+            let menu = try XCTUnwrap(input.menu(at: Sq.parse("e4"), control: true))
+            let finish = try XCTUnwrap(reply)
+            let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" })
+            finish(Decision(move: move, san: "e4", source: .quiet, summary: "", notes: [], line: "", evaluation: nil))
+            XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+            input.target = BoardAnnotationTarget(model: model) { _ in }
+            let item = try XCTUnwrap(menu.item(at: 0))
+            let selector = try XCTUnwrap(item.action)
+            XCTAssertTrue(NSApplication.shared.sendAction(selector, to: item.target, from: item))
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testControlClickMenuLeavesOtherButtonsAlone() async {
+        withBoard {
+            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let input = BoardMouseInput()
+            var chosen: [String] = []
+            var target = BoardAnnotationTarget(model: model) { _ in }
+            target.actions = { square in
+                [[BoardMenuAction(title: "Highlight") { chosen.append(Sq.name(square)) }],
+                 [BoardMenuAction(title: "Undo", isEnabled: false) { chosen.append("undo") }]]
+            }
+            input.target = target
+            let e4 = Sq.parse("e4")!
+            XCTAssertNil(input.menu(at: e4, control: false))
+            XCTAssertNil(input.menu(at: nil, control: true))
+            let menu = input.menu(at: e4, control: true)
+            XCTAssertEqual(menu?.items.map(\.title), ["Highlight", "", "Undo"])
+            XCTAssertEqual(menu?.items.map(\.isEnabled), [true, false, false])
+            menu?.performActionForItem(at: 0)
+            XCTAssertEqual(chosen, ["e4"])
+
+            // A drag in progress keeps the pointer. A stale position offers nothing.
+            XCTAssertTrue(input.handle(.rightMouseDown, at: e4))
+            XCTAssertNil(input.menu(at: e4, control: true))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: e4))
+            XCTAssertEqual(model.annotationSquares, [e4])
+            model.flipped.toggle()
+            XCTAssertNil(input.menu(at: e4, control: true))
+            XCTAssertTrue(model.record.moves.isEmpty)
+            XCTAssertNil(model.selected)
         }
     }
 }

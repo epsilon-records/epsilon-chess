@@ -21,6 +21,14 @@ final class EngineCancellationToken: @unchecked Sendable {
     }
 
     #if os(macOS)
+    #if DEBUG
+    var runningProcess: Process? {
+        lock.lock()
+        defer { lock.unlock() }
+        return process
+    }
+    #endif
+
     func attach(_ process: Process, wakeReader: @escaping @Sendable () -> Void = {}) {
         lock.lock()
         self.process = process
@@ -107,9 +115,6 @@ struct AppChessEngine: Sendable {
                         notes: fresh.notes, line: fresh.line, evaluation: fresh.evaluation, variations: fresh.variations)
     }
 
-    func acceptsDraw(in position: Position, as color: PieceColor) -> Bool {
-        ProcedureEngine(limits: limits).acceptsDraw(in: position, as: color)
-    }
 }
 
 #if os(macOS)
@@ -122,10 +127,12 @@ private struct UCIProcessEngine {
 
     func decide(_ position: Position) -> Decision? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        do { try Stockfish.checkManaged(URL(fileURLWithPath: path)) } catch { return nil }
         let process = Process()
         let input = Pipe()
         let output = Pipe()
         let buffer = UCIOutputBuffer()
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: path)

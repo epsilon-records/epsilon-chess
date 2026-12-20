@@ -78,6 +78,91 @@ struct BoardAnnotationGesture {
 }
 
 #if os(macOS)
+/// Annotation commands that need no square, shared by every way to reach them.
+enum AnnotationCommand: CaseIterable {
+    case undo, clearArrows, clearHighlights, clearMarks
+
+    var title: String {
+        switch self {
+        case .undo: return "Undo Annotation"
+        case .clearArrows: return "Clear Arrows"
+        case .clearHighlights: return "Clear Highlights"
+        case .clearMarks: return "Clear Arrows and Highlights"
+        }
+    }
+
+    /// The key to press while the board is focused.
+    var key: String {
+        switch self {
+        case .undo: return "u"
+        case .clearArrows: return "A"
+        case .clearHighlights: return "H"
+        case .clearMarks: return "c"
+        }
+    }
+
+    var keyHint: String {
+        key == key.lowercased() ? key.uppercased() : "Shift-\(key)"
+    }
+
+    @MainActor
+    func isAvailable(on model: GameModel) -> Bool {
+        guard BoardAnnotationTarget.isEnabled(on: model) else { return false }
+        switch self {
+        case .undo: return model.canUndoAnnotation
+        case .clearArrows: return !model.annotationArrows.isEmpty
+        case .clearHighlights: return !model.annotationSquares.isEmpty
+        case .clearMarks: return !model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty
+        }
+    }
+
+    @MainActor
+    func perform(on model: GameModel) {
+        guard isAvailable(on: model) else { return }
+        switch self {
+        case .undo: model.undoAnnotation()
+        case .clearArrows: model.clearAnnotationArrows()
+        case .clearHighlights: model.clearAnnotationSquares()
+        case .clearMarks: model.clearPositionAnnotations()
+        }
+    }
+}
+
+/// One entry in the board's Control-click menu, the Annotate menu and the VoiceOver actions.
+struct BoardMenuAction: Identifiable {
+    let title: String
+    var isEnabled = true
+    let perform: @MainActor () -> Void
+    var id: String { title }
+
+    @MainActor
+    static func menu(_ groups: [[BoardMenuAction]]) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for (index, group) in groups.enumerated() {
+            if index > 0 { menu.addItem(.separator()) }
+            for action in group { menu.addItem(Item(action)) }
+        }
+        return menu
+    }
+
+    private final class Item: NSMenuItem {
+        private let perform: @MainActor () -> Void
+
+        init(_ action: BoardMenuAction) {
+            perform = action.perform
+            super.init(title: action.title, action: #selector(choose), keyEquivalent: "")
+            target = self
+            isEnabled = action.isEnabled
+        }
+
+        @available(*, unavailable)
+        required init(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+        @MainActor @objc private func choose() { perform() }
+    }
+}
+
 /// The scene and flat boards share one secondary-button path. A background view
 /// locates the flat board without intercepting primary clicks, drags or scrolling.
 struct FlatAnnotationInput: NSViewRepresentable {
@@ -121,7 +206,7 @@ final class BoardMouseInput: NSObject {
     func attach(to view: NSView, square: @escaping (CGPoint, NSView, Bool) -> Int?) {
         NotificationCenter.default.addObserver(self, selector: #selector(windowResigned(_:)),
                                                name: NSWindow.didResignKeyNotification, object: nil)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .rightMouseDragged, .rightMouseUp, .keyDown]) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .keyDown]) {
             [weak self, weak view] event in
             guard let self, let view, let window = view.window, event.window === window,
                   !view.isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
@@ -136,8 +221,19 @@ final class BoardMouseInput: NSObject {
             }
             let point = view.convert(event.locationInWindow, from: nil)
             let hit = view.visibleRect.contains(point) ? square(point, view, target.context.whiteAtBottom) : nil
+            if event.type == .leftMouseDown {
+                guard let menu = self.menu(at: hit, control: event.modifierFlags.contains(.control)) else { return event }
+                NSMenu.popUpContextMenu(menu, with: event, for: view)
+                return nil
+            }
             return self.handle(event.type, at: hit, shift: event.modifierFlags.contains(.shift)) ? nil : event
         }
+    }
+
+    /// Control-click opens the board menu. Ordinary clicks and the secondary button are unaffected.
+    func menu(at hit: Int?, control: Bool) -> NSMenu? {
+        guard control, gesture == nil, let hit, let target, target.isCurrent else { return nil }
+        return target.guardedActions(at: hit).map(BoardMenuAction.menu)
     }
 
     /// Consume only gestures that started on this board.
@@ -216,6 +312,22 @@ struct BoardAnnotationTarget {
     let model: GameModel
     let context: Context
     let preview: (BoardAnnotationArrow?) -> Void
+    #if os(macOS)
+    var actions: (Int) -> [[BoardMenuAction]]? = { _ in nil }
+
+    // AppKit can keep a menu open while the engine replies. Check the original
+    // target at invocation for Control-click, the menu bar and VoiceOver alike.
+    func guardedActions(at square: Int) -> [[BoardMenuAction]]? {
+        actions(square)?.map { group in
+            group.map { action in
+                BoardMenuAction(title: action.title, isEnabled: action.isEnabled) {
+                    guard self.isCurrent else { return }
+                    action.perform()
+                }
+            }
+        }
+    }
+    #endif
 
     init(model: GameModel, preview: @escaping (BoardAnnotationArrow?) -> Void) {
         self.model = model

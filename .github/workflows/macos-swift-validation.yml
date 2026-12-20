@@ -37,6 +37,21 @@ jobs:
         env:
           BOARD_RENDER_DIR: ${{ runner.temp }}/board-renders
           QUALITY_RENDER_DIR: ${{ runner.temp }}/quality-renders
+      - name: Play a verified Stockfish 19 pair, stop and simulate a crash
+        timeout-minutes: 8
+        env:
+          STOCKFISH_ARCHIVE: ${{ runner.temp }}/stockfish.tar.gz
+          MATCH_PGN_DIR: ${{ runner.temp }}/match-pgn
+        run: |
+          curl --fail --location --proto "=https" --retry 2 -o "$STOCKFISH_ARCHIVE" https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-macos-universal.tar.gz
+          swift test --skip-build --filter RealMatchTests
+      - name: Save paired match scoresheets
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-stockfish-pgn
+          path: ${{ runner.temp }}/match-pgn/*.pgn
+          if-no-files-found: error
+          retention-days: 7
       - name: Save native badge layout samples
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,7 +74,16 @@ jobs:
         run: bash scripts/check-review-accessibility.sh
       - name: Capture timed game and Game menu
         if: github.event_name == 'pull_request'
-        run: bash scripts/capture-game-window.sh
+        run: |
+          bash scripts/capture-game-window.sh
+          EPSILON_CAPTURE_OVERFLOW=1 bash scripts/capture-game-window.sh
+          for state in live review; do
+            export EPSILON_CAPTURE_FAN="$state"
+            bash scripts/capture-game-window.sh
+            EPSILON_CAPTURE_TALL=1 bash scripts/capture-game-window.sh
+            EPSILON_CAPTURE_VIEW=cinematic bash scripts/capture-game-window.sh
+            EPSILON_CAPTURE_VIEW=cinematic EPSILON_CAPTURE_TALL=1 bash scripts/capture-game-window.sh
+          done
       - name: Save window comparisons
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

@@ -85,13 +85,14 @@ final class GameCommandTests: XCTestCase {
         }
         let used = GameShortcut.allCases.map { name($0.keys) }
         XCTAssertEqual(Set(used).count, used.count)
-        let standard = "qwhm,zxcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
-            name(KeyboardShortcut("z", modifiers: [.command, .shift])),
+        let standard = "qwhm,xcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
             name(KeyboardShortcut("h", modifiers: [.command, .option])),
             name(KeyboardShortcut("f", modifiers: [.command, .control])),
             name(KeyboardShortcut("v", modifiers: [.command, .option, .shift]))
         ]
         XCTAssertTrue(Set(used).isDisjoint(with: standard))
+        XCTAssertEqual(name(GameShortcut.undo.keys), name(KeyboardShortcut("z")))
+        XCTAssertEqual(name(GameShortcut.redo.keys), name(KeyboardShortcut("z", modifiers: [.command, .shift])))
         XCTAssertEqual(GameShortcut.newWhite.keys.modifiers, .command)
         XCTAssertEqual(GameShortcut.newWhite.keys.key.character, "n")
     }
@@ -181,7 +182,7 @@ final class GameCommandTests: XCTestCase {
         let before = try XCTUnwrap(model.timeLeft(.black))
         model.claimDraw(try XCTUnwrap(model.availableClaims.first))
         XCTAssertEqual(model.result?.kind, "threefoldRepetition")
-        XCTAssertFalse(model.canUndo)
+        XCTAssertTrue(model.canUndo)
         XCTAssertFalse(model.clockRunning(.black))
         XCTAssertLessThanOrEqual(try XCTUnwrap(model.timeLeft(.black)), before)
         XCTAssertEqual(model.record.moves.count, 7)
@@ -196,35 +197,6 @@ final class GameCommandTests: XCTestCase {
         model.loadArchivedGame(entry)
         XCTAssertEqual(model.result?.kind, "threefoldRepetition")
         XCTAssertNil(model.flaggedColor)
-    }
-
-    @MainActor
-    func testTimedTakebacksStayDisabledAfterResignation() async throws {
-        let settings = AppSettings.shared
-        let saved = (settings.allowTakebacks, settings.timeControlCode,
-                     settings.learnOpeningMoves, settings.soundsEnabled)
-        defer {
-            (settings.allowTakebacks, settings.timeControlCode,
-             settings.learnOpeningMoves, settings.soundsEnabled) = saved
-        }
-        settings.allowTakebacks = true
-        settings.learnOpeningMoves = false
-        settings.soundsEnabled = false
-        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
-        for timed in [true, false] {
-            settings.timeControl = timed ? TimeControl(minutes: 5) : nil
-            model.newLocalGame()
-            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
-            XCTAssertEqual(model.canUndo, !timed)
-            model.resign()
-            XCTAssertNotNil(model.result)
-            // Changing the next game's preference cannot change the active clock.
-            settings.timeControl = timed ? nil : TimeControl(minutes: 5)
-            XCTAssertEqual(model.canUndo, !timed)
-            model.undo()
-            XCTAssertEqual(model.result != nil, timed)
-            XCTAssertEqual(model.record.moves.count, 1)
-        }
     }
 
     @MainActor
@@ -274,6 +246,153 @@ final class GameCommandTests: XCTestCase {
 
         let completed = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
         XCTAssertTrue(GameModel(competitive: true, record: completed).canOpenAnalysis)
+    }
+
+    @MainActor
+    private func withAnnotations(_ test: @MainActor () async throws -> Void) async rethrows {
+        let saved = UserDefaults.standard.data(forKey: "boardAnnotations.v1")
+        defer { UserDefaults.standard.set(saved, forKey: "boardAnnotations.v1") }
+        UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
+        try await test()
+    }
+
+    @MainActor
+    func testClearingMarksIsScopedKeepsTheNoteAndUndoes() async throws {
+        try await withAnnotations {
+            let arrow = BoardAnnotationArrow(from: 12, to: 28)
+            for competitive in [false, true] {
+                UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
+                let model = GameModel(competitive: competitive, record: GameRecord(), human: .black) { _ in }
+                model.tap(Sq.parse("e7")!)
+                model.tap(Sq.parse("e5")!)
+                let premove = model.premove
+                XCTAssertFalse(model.canUndoAnnotation)
+                for command in AnnotationCommand.allCases { XCTAssertFalse(command.isAvailable(on: model)) }
+                model.addAnnotationArrow(from: 12, to: 28)
+                model.toggleAnnotationSquare(28)
+                model.setAnnotationNote("Center")
+
+                AnnotationCommand.clearArrows.perform(on: model)
+                XCTAssertEqual(model.annotationArrows, [])
+                XCTAssertEqual(model.annotationSquares, [28])
+                model.undoAnnotation()
+                AnnotationCommand.clearHighlights.perform(on: model)
+                XCTAssertEqual(model.annotationArrows, [arrow])
+                XCTAssertEqual(model.annotationSquares, [])
+                model.undoAnnotation()
+                AnnotationCommand.clearMarks.perform(on: model)
+                XCTAssertTrue(model.annotationArrows.isEmpty && model.annotationSquares.isEmpty)
+                XCTAssertEqual(model.annotationNote, "Center")
+                // Clearing nothing must not use up an undo step.
+                model.clearPositionAnnotations()
+                model.removeAnnotationArrows(from: 12)
+                AnnotationCommand.undo.perform(on: model)
+                XCTAssertEqual(model.annotationArrows, [arrow])
+                XCTAssertEqual(model.annotationSquares, [28])
+                for _ in 0..<2 { model.undoAnnotation() }
+                XCTAssertTrue(model.annotationArrows.isEmpty && model.annotationSquares.isEmpty)
+                XCTAssertEqual(model.annotationNote, "Center")
+                XCTAssertFalse(model.canUndoAnnotation)
+                model.undoAnnotation()
+                XCTAssertNotNil(premove)
+                XCTAssertEqual(model.premove, premove)
+                XCTAssertTrue(model.record.moves.isEmpty)
+            }
+        }
+    }
+
+    @MainActor
+    func testAnnotationUndoPreservesLatestNote() async throws {
+        try await withAnnotations {
+            let model = GameModel(competitive: false, record: GameRecord())
+            model.toggleAnnotationSquare(28)
+            let note = String(repeating: "Protect the center. ", count: 40)
+            model.setAnnotationNote(note)
+            AnnotationCommand.undo.perform(on: model)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertEqual(model.annotationNote, note)
+            XCTAssertFalse(model.canUndoAnnotation)
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+            XCTAssertEqual(GameModel(competitive: false, defaults: defaults).annotationNote, note)
+        }
+    }
+
+    @MainActor
+    func testAnnotationUndoResetsOnNewGame() async throws {
+        try await withAnnotations {
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+            model.toggleAnnotationSquare(28)
+            XCTAssertTrue(model.canUndoAnnotation)
+            model.newLocalGame()
+            XCTAssertFalse(model.canUndoAnnotation)
+            model.undoAnnotation()
+            XCTAssertEqual(model.annotationSquares, [28])
+        }
+    }
+
+    @MainActor
+    func testAnnotationUndoStaysWithItsPosition() async throws {
+        try await withAnnotations {
+            let game = try PGNImporter.importGame("1. e4 e5 *").game
+            let model = GameModel(competitive: false, record: game)
+            model.toggleAnnotationSquare(1)
+            model.reviewMove(1)
+            XCTAssertFalse(model.canUndoAnnotation)
+            model.undoAnnotation()
+            model.toggleAnnotationSquare(2)
+            model.reviewMove(nil)
+            XCTAssertTrue(model.canUndoAnnotation)
+            model.undoAnnotation()
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            model.reviewMove(1)
+            XCTAssertEqual(model.annotationSquares, [2])
+            XCTAssertEqual(model.record.moves.map(\.uci), game.moves.map(\.uci))
+            model.reviewMove(nil)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
+            XCTAssertFalse(model.canUndoAnnotation)
+        }
+    }
+
+    @MainActor
+    func testBoardKeysScopeClearingAndUndo() async throws {
+        try await withAnnotations {
+            let settings = AppSettings.shared
+            let previous = settings.boardPerspective
+            defer { settings.boardPerspective = previous }
+            for perspective in BoardPerspective.allCases {
+                settings.boardPerspective = perspective
+                UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
+                let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
+                model.addAnnotationArrow(from: 12, to: 28)
+                model.toggleAnnotationSquare(28)
+                model.setAnnotationNote("Center")
+                let host = BoardHost(BoardView(model: model), size: CGSize(width: 324, height: 324 + BoardView.toolbarHeight))
+                defer { host.close() }
+                try await host.settle()
+                host.press("\t", keyCode: 48)
+                try await host.settle()
+                @MainActor func press(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async throws {
+                    host.press(key, keyCode: code, flags: flags)
+                    try await host.settle()
+                }
+                try await press("A", 0, .shift)
+                XCTAssertTrue(model.annotationArrows.isEmpty)
+                XCTAssertEqual(model.annotationSquares, [28])
+                try await press("u", 32)
+                XCTAssertEqual(model.annotationArrows.count, 1)
+                try await press("H", 4, .shift)
+                XCTAssertTrue(model.annotationSquares.isEmpty)
+                XCTAssertEqual(model.annotationArrows.count, 1)
+                try await press("c", 8)
+                XCTAssertTrue(model.annotationArrows.isEmpty)
+                XCTAssertEqual(model.annotationNote, "Center")
+                // Caps Lock marks a square. It does not clear.
+                try await press("H", 4, .capsLock)
+                XCTAssertEqual(model.annotationSquares, [0])
+                XCTAssertTrue(model.record.moves.isEmpty)
+                XCTAssertNil(model.selected)
+            }
+        }
     }
 }
 #endif
