@@ -10,14 +10,15 @@ for (const [, id] of home.matchAll(/href="#([^"]+)"/g)) {
   assert.ok(home.includes(`id="${id}"`), `Broken homepage fragment #${id}`);
 }
 // Every alternate host must redirect to the canonical domain, ahead of any path rule.
-const redirects = fs.readFileSync('netlify.toml', 'utf8').split(/^(?=\[)/m).filter((block) => block.startsWith('[[redirects]]'));
+// Reads active `key = value` lines only, so a commented-out value does not count.
+const redirects = fs.readFileSync('netlify.toml', 'utf8').split(/^(?=\s*\[)/m)
+  .filter((block) => /^\s*\[\[\s*redirects\s*\]\]/.test(block))
+  .map((block) => Object.fromEntries([...block.matchAll(/^[ \t]*(\w+)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/gm)]
+    .map(([, key, double, single, bare]) => [key, double ?? single ?? bare])));
 const alternateHosts = ['www.epsilonchess.org', 'epsilonchess.com', 'www.epsilonchess.com'];
-const hostRules = redirects.slice(0, alternateHosts.length);
 for (const host of alternateHosts) {
-  const rule = hostRules.find((block) => block.includes(`from = "https://${host}/*"`));
+  const rule = redirects.slice(0, alternateHosts.length).find(({ from }) => from === `https://${host}/*`);
   assert.ok(rule, `Missing redirect for ${host} before path rules`);
-  for (const line of ['to = "https://epsilonchess.org/:splat"', 'status = 301', 'force = true']) {
-    assert.ok(rule.includes(line), `Redirect for ${host} needs ${line}`);
-  }
+  assert.deepEqual(rule, { from: `https://${host}/*`, to: 'https://epsilonchess.org/:splat', status: '301', force: 'true' });
 }
-assert.ok(!redirects.some((block) => /from = "https?:\/\/epsilonchess\.org\//.test(block)), 'Canonical domain must not redirect');
+assert.ok(!redirects.some(({ from }) => /^(?:https?:)?\/\/epsilonchess\.org(?:\/|$)/.test(from)), 'Canonical domain must not redirect');
