@@ -9,14 +9,19 @@ final class AnnotationToolbarTests: XCTestCase {
     @MainActor
     func testAnnotationToolbarFitsAndLeavesTheGridInPlace() async throws {
         let settings = AppSettings.shared
-        let previous = settings.boardPerspective
-        let saved = UserDefaults.standard.data(forKey: "boardAnnotations.v1")
+        let defaults = UserDefaults.standard
+        let keys = ["boardPerspective", "liveQuality", "boardAnnotations.v1"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        let previous = (settings.boardPerspective, settings.liveQuality)
         defer {
-            settings.boardPerspective = previous
-            UserDefaults.standard.set(saved, forKey: "boardAnnotations.v1")
+            (settings.boardPerspective, settings.liveQuality) = previous
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
         }
         settings.boardPerspective = .flat
-        UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
+        // Completed competitive games allow post-game analysis. A badge arriving
+        // between snapshots would change the grid independently of the toolbar.
+        settings.liveQuality = false
+        defaults.removeObject(forKey: "boardAnnotations.v1")
         let model = GameModel(competitive: true, record: try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game)
         // The smallest game window leaves a 370-point board. 88-point squares match a wide one.
         for side: CGFloat in [370, 708] {
@@ -27,6 +32,7 @@ final class AnnotationToolbarTests: XCTestCase {
                     let host = BoardHost(BoardView(model: model), size: CGSize(width: side, height: side + BoardView.toolbarHeight))
                     defer { host.close() }
                     try await host.settle()
+                    XCTAssertNil(model.displayedQuality, "Unexpected move badge in \(name)-\(state)")
                     let image = try host.image()
                     if let path = ProcessInfo.processInfo.environment["BOARD_RENDER_DIR"] {
                         let dir = URL(fileURLWithPath: path, isDirectory: true)
