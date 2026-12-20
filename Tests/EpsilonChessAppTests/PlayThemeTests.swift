@@ -4,6 +4,28 @@ import XCTest
 @testable import EpsilonChessApp
 
 final class PlayThemeTests: XCTestCase {
+    #if DEBUG
+    func testCapturePerspectiveWithAndWithoutFans() {
+        for fixture in [[:], ["EPSILON_CAPTURE_FAN": "live"], ["EPSILON_CAPTURE_FAN": "review"]] {
+            var environment = fixture
+            XCTAssertEqual(capturePerspective(in: environment), .flat)
+            environment["EPSILON_CAPTURE_3D"] = "1"
+            XCTAssertEqual(capturePerspective(in: environment), .cinematic)
+            environment["EPSILON_CAPTURE_VIEW"] = "flat"
+            XCTAssertEqual(capturePerspective(in: environment), .flat)
+            environment["EPSILON_CAPTURE_3D"] = nil
+            for view in BoardPerspective.allCases {
+                environment["EPSILON_CAPTURE_VIEW"] = view.rawValue
+                XCTAssertEqual(capturePerspective(in: environment), view)
+            }
+            for invalid in ["", "unknown"] {
+                environment["EPSILON_CAPTURE_VIEW"] = invalid
+                XCTAssertEqual(capturePerspective(in: environment), .flat)
+            }
+        }
+    }
+    #endif
+
     @MainActor
     func testPairedClockStatesKeepToolbarSize() async throws {
         let settings = AppSettings.shared

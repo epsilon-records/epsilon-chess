@@ -3,6 +3,15 @@ import AppKit
 import SceneKit
 import ChessCore
 
+/// An explicit view takes precedence over the cinematic capture shortcut.
+/// Never inherit a board saved by an earlier test on the runner.
+func capturePerspective(in environment: [String: String]) -> BoardPerspective {
+    if let view = environment["EPSILON_CAPTURE_VIEW"] {
+        return BoardPerspective(rawValue: view) ?? .flat
+    }
+    return environment["EPSILON_CAPTURE_3D"] == "1" ? .cinematic : .flat
+}
+
 /// Used only by the disposable macOS validation runner. Exercise the same
 /// window, local game, clocks and Game submenu as an interactive session.
 @MainActor
@@ -23,8 +32,8 @@ func prepareWindowCapture(model: GameModel) {
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
     let review = environment["EPSILON_CAPTURE_REVIEW"] == "1"
     AppSettings.shared.appTheme = .neobrutalism
-    // Keep standard captures independent of the perspective saved by earlier tests.
-    AppSettings.shared.boardPerspective = .flat
+    let perspective = capturePerspective(in: environment)
+    AppSettings.shared.boardPerspective = perspective
     AppSettings.shared.appearanceMode = compact != review ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
@@ -38,7 +47,6 @@ func prepareWindowCapture(model: GameModel) {
         model.preferredTimeControl = nil
         model.newGame(as: .black)
     } else if let fan = environment["EPSILON_CAPTURE_FAN"] {
-        AppSettings.shared.boardPerspective = BoardPerspective(rawValue: environment["EPSILON_CAPTURE_VIEW"] ?? "") ?? .flat
         HistoryCapture.prepareCaptures(model, review: fan == "review")
     } else if HistoryCapture.enabled {
         HistoryCapture.prepare(model)
@@ -99,7 +107,7 @@ func prepareWindowCapture(model: GameModel) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             guard let menu = NSApp.mainMenu?.item(withTitle: "Game")?.submenu else { return }
             guard let screen = window.screen else { return }
-            if environment["EPSILON_CAPTURE_VIEW"] != nil {
+            if perspective != .flat {
                 checkSceneLayout(in: window, whiteAtBottom: model.whiteAtBottom)
             }
             let frame = window.frame
