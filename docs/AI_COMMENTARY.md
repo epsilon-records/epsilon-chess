@@ -1,6 +1,6 @@
 # Mac game commentary
 
-Choose **Game → Commentary → Start GM Commentary** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech is off by default. **Stop** clears the queue and silences the current game. Speech uses a built-in macOS voice.
+Choose **Game → Commentary → Start GM Commentary** for the current game or **Captions Only** for text. **Automatic Speech** remembers your preference across games. Speech is off by default. **Stop** clears the queue and silences the current game. Speech uses 14 bundled AI-generated IM Levy Rozman calls with a built-in macOS voice as a fallback.
 
 Commentary covers local casual play against a computer, including clocks, and computer matches. Two-player, competitive and review positions generate no calls. Online and rated play are outside this local feature. Never use commentary to assist with another game.
 
@@ -13,3 +13,9 @@ Only committed moves qualify. The local script describes what happened without g
 - **More** uses the same criteria as Balanced with closer spacing. Normal spacing is six, four or two half-moves respectively. Decisive moments can break the spacing rule.
 
 One line plays at a time. A quick reply leaves its caption and speech intact. One waiting slot favors the bigger moment, then the newer move. Waiting calls more than two half-moves behind expire. Review clears queued calls and captions. Playing speech finishes unless you stop it, undo the spoken move, change games or quit.
+
+## Offline commentary clips
+
+The Mac app checks the bundled resources for a short IM Levy Rozman call for each event. The caption retains the move details and identifies the AI-generated voice when a clip starts. Missing clips and clips that cannot start use the built-in voice. The game never contacts a speech service.
+
+Run `python3 scripts/levy_commentary.py` to preview all lines offline. To produce a clip with permission and an approved budget, set `FISH_API_KEY` in a private rendering environment with ffprobe installed. From a separate staging directory run `python3 /path/to/scripts/levy_commentary.py --render sacrifice-rook`. This makes one billable request to Fish Audio with a fixed script. Check account usage before retrying any failed request. Audition each result for pronunciation, pacing and clipping before copying the approved MP3 with its original filename into `Sources/ChessCore/Resources/` for packaging.

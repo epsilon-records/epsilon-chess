@@ -1,8 +1,11 @@
 #if os(macOS)
 import AVFoundation
+import ChessCore
 
 /// Each delegate belongs to just one line, including callbacks arriving after Stop.
-final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate {
+final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+    private var player: AVAudioPlayer?
+    var usesLevyClip: Bool { player != nil }
     let done: @MainActor () -> Void
     private var synth: AVSpeechSynthesizer?
 
@@ -30,6 +33,14 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func speak(_ script: CommentaryScript) {
+        if let url = CoreResources.url(for: "levy-\(script.clipID)", extension: "mp3"),
+           let clip = try? AVAudioPlayer(contentsOf: url) {
+            clip.delegate = self
+            player = clip
+            if clip.play() { return }
+            clip.delegate = nil
+            player = nil
+        }
         let synth = AVSpeechSynthesizer()
         self.synth = synth
         synth.delegate = self
@@ -37,7 +48,18 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        player?.delegate = nil
+        player?.stop()
+        player = nil
         synth?.stopSpeaking(at: .immediate)
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in done() }
+    }
+
+    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        Task { @MainActor in done() }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
