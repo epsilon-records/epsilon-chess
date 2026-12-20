@@ -181,6 +181,11 @@ func coachingLabels(_ root: AXUIElement) -> [CoachingLabel] {
 }
 
 func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) -> String {
+    _ = wait("engine-only opt-out") {
+        all(root) { value($0, kAXIdentifierAttribute) as? String == "gm.engineOnly" }.first
+    }
+    expect(all(root) { ["Provider", "Model", "Refresh local models"].contains(text($0)) }.isEmpty,
+           "Unexpected coaching selection control")
     let field = wait("coaching question field") {
         all(root) { item in
             [kAXTextAreaRole, kAXTextFieldRole].contains(role(item)) &&

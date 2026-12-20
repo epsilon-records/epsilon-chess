@@ -89,7 +89,7 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
-    let gm = GMChat()
+    let gm: GMChat
     var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
         !competitive && !isLocalTwoPlayer && !isReviewing
@@ -400,6 +400,9 @@ final class GameModel {
     /// Open an explicit record without restoring a different saved session.
     init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
+        #if os(macOS)
+        gm = GMChat(defaults: defaults)
+        #endif
         matchDefaults = defaults
         storage = GameStorage(defaults)
         self.record = record
@@ -407,6 +410,9 @@ final class GameModel {
     }
 
     init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
+        #if os(macOS)
+        gm = GMChat(defaults: defaults)
+        #endif
         matchDefaults = defaults
         storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive

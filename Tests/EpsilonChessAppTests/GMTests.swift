@@ -4,6 +4,7 @@ import XCTest
 @testable import EpsilonChessApp
 
 @MainActor private final class FakeGM: GMProvider {
+    var name = "demo:4b"
     var prompts = [String]()
     var fail = false
     var pause = false
@@ -27,6 +28,7 @@ import XCTest
 
 /// Emits even after cancellation, with synchronous navigation between chunks.
 @MainActor private struct ScriptedGM: GMProvider {
+    let name = "script:latest"
     let run: ((String) -> Void) -> Void
 
     func stream(_ prompt: String, emit: (String) -> Void) async throws {
@@ -64,7 +66,7 @@ final class GMTests: XCTestCase {
         let fake = FakeGM()
         fake.pause = true
         chat.draft = "Plan?"
-        chat.ask(model, using: fake)
+        chat.ask(model, discover: { fake })
         try await waitUntil { chat.turns.first?.blocks.count == 1 }
         XCTAssertTrue(chat.busy)
         let prompt = try XCTUnwrap(fake.prompts.first)
@@ -85,7 +87,7 @@ final class GMTests: XCTestCase {
         let turn = try XCTUnwrap(chat.turns.first)
         XCTAssertTrue(turn.stale(model))
         XCTAssertEqual(turn.blocks.count, 1, "Late output must not update a stale position")
-        chat.ask(model, retry: true, using: fake)
+        chat.ask(model, retry: true, discover: { fake })
         XCTAssertEqual(fake.prompts.count, 1)
         XCTAssertEqual(model.record.moves.count, 2)
         XCTAssertEqual(model.reviewPly, 1)
@@ -106,7 +108,7 @@ final class GMTests: XCTestCase {
                 emit("IDEA BLACK\n")
             }
             chat.draft = "Plan?"
-            chat.ask(model, using: provider)
+            chat.ask(model, discover: { provider })
             let pending = try XCTUnwrap(chat.running)
             await pending.value
             if timing == .afterCompletion { model.reviewMove(0) }
@@ -124,14 +126,14 @@ final class GMTests: XCTestCase {
         let chat = model.gm
         let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" })
         chat.draft = "Plan?"
-        chat.ask(model, using: ScriptedGM { emit in emit("IDEA WHITE") })
+        chat.ask(model, discover: { ScriptedGM { emit in emit("IDEA WHITE") } })
         await chat.running?.value
         chat.draft = "Why?"
-        chat.ask(model, using: ScriptedGM { emit in
+        chat.ask(model, discover: { ScriptedGM { emit in
             emit("IDEA PLAN\n")
             model.play(move)
             emit("IDEA BLACK\n")
-        })
+        } })
         await chat.running?.value
         XCTAssertEqual(model.record.moves.count, 1)
         XCTAssertEqual(chat.turns.count, 2)
@@ -155,7 +157,7 @@ final class GMTests: XCTestCase {
             emit("LINE e2e4\n")
         }
         chat.draft = "Plan?"
-        chat.ask(model, using: provider, gather: { _ in facts })
+        chat.ask(model, discover: { provider }, gather: { _ in facts })
         await chat.running?.value
         XCTAssertFalse(chat.busy)
         let turn = try XCTUnwrap(chat.turns.first)
@@ -174,7 +176,7 @@ final class GMTests: XCTestCase {
         let chat = model.gm
         for question in ["What is the plan here?", "What is Black threatening?"] {
             chat.draft = question
-            chat.ask(model, using: fake)
+            chat.ask(model, discover: { fake })
             let pending = try XCTUnwrap(chat.running)
             await pending.value
         }
@@ -198,7 +200,7 @@ final class GMTests: XCTestCase {
         let facts = GMFacts(snapshot: position, line: ["e2e4", "e7e5"], score: nil, explanation: "Local plan")
         let fake = FakeGM()
         model.gm.draft = "Plan?"
-        model.gm.ask(model, using: fake, gather: { _ in facts })
+        model.gm.ask(model, discover: { fake }, gather: { _ in facts })
         await model.gm.running?.value
         let turn = try XCTUnwrap(model.gm.turns.first)
         guard turn.blocks.count == 4, case .idea("Local plan") = turn.blocks[0],
@@ -215,18 +217,14 @@ final class GMTests: XCTestCase {
     }
 
     @MainActor func testRevocationDuringEvidenceNeverSends() async throws {
-        enum Change: CaseIterable { case stop, withdraw, removeModel, reset, navigate, match }
-        let data = Data(#"{"models":[{"name":"demo:4b","size":1000}]}"#.utf8)
-        let selection = try XCTUnwrap(GMOllama.installed(in: data).first)
+        enum Change: CaseIterable { case stop, withdraw, reset, navigate, match }
         for change in Change.allCases {
             let model = fixture(try PGNImporter.importGame("1. e4 e5 *").game)
             let chat = model.gm
             let fake = FakeGM()
-            chat.source = .ollama
-            chat.ollama = selection
             chat.draft = "Plan?"
             var resume: CheckedContinuation<Void, Never>?
-            chat.ask(model, using: fake, gather: { snapshot in
+            chat.ask(model, discover: { fake }, gather: { snapshot in
                 await withCheckedContinuation { resume = $0 }
                 return GMFacts(snapshot: snapshot, line: [], score: nil, explanation: "Old")
             })
@@ -234,15 +232,14 @@ final class GMTests: XCTestCase {
             try await waitUntil { resume != nil }
             switch change {
             case .stop: chat.stop()
-            case .withdraw: chat.source = .engine; chat.source = .ollama
-            case .removeModel: chat.ollama = nil; chat.ollama = selection
+            case .withdraw: chat.engineOnly = true; chat.engineOnly = false
             case .reset: chat.reset()
             case .navigate: model.reviewMove(0)
             case .match:
                 XCTAssertTrue(model.startEngineMatch(.defaults()))
                 XCTAssertFalse(model.permitsGM)
                 chat.draft = "Blocked"
-                chat.ask(model, using: fake)
+                chat.ask(model, discover: { fake })
                 XCTAssertTrue(chat.turns.isEmpty)
                 model.stopEngineMatch()
             }
@@ -260,7 +257,7 @@ final class GMTests: XCTestCase {
         let huge = "a" + String(repeating: "\u{301}", count: 50_000)
         XCTAssertEqual(huge.count, 1)
         model.gm.draft = huge
-        model.gm.ask(model, using: fake)
+        model.gm.ask(model, discover: { fake })
         XCTAssertTrue(model.gm.turns.isEmpty)
         XCTAssertTrue(fake.prompts.isEmpty)
         var turn = GMTurn(position: GMPosition(model), question: String(repeating: "🙂", count: 600), provider: "Test")
@@ -274,14 +271,14 @@ final class GMTests: XCTestCase {
         let fake = FakeGM()
         fake.pause = true
         chat.draft = "Why?"
-        chat.ask(model, using: fake)
+        chat.ask(model, discover: { fake })
         try await waitUntil { !fake.prompts.isEmpty }
         chat.stop()
         try await waitUntil { fake.cancelled }
         XCTAssertEqual(chat.turns.first?.blocks.count, 1)
         XCTAssertEqual(chat.turns.first?.status, "Stopped")
         fake.fail = true
-        chat.ask(model, retry: true, using: fake)
+        chat.ask(model, retry: true, discover: { fake })
         try await waitUntil { !chat.busy }
         XCTAssertEqual(fake.prompts.count, 2)
         XCTAssertNotNil(chat.turns.last?.status)
@@ -298,7 +295,7 @@ final class GMTests: XCTestCase {
         for ply in [nil, 0, 1] {
             restricted.reviewMove(ply)
             restricted.gm.draft = "Plan?"
-            restricted.gm.ask(restricted, using: fake)
+            restricted.gm.ask(restricted, discover: { fake })
             XCTAssertTrue(restricted.gm.turns.isEmpty)
         }
         XCTAssertTrue(fake.prompts.isEmpty)
@@ -318,14 +315,14 @@ final class GMTests: XCTestCase {
         let fake = FakeGM()
         for question in ["Plan?", "Why?"] {
             chat.draft = question
-            chat.ask(model, using: fake)
+            chat.ask(model, discover: { fake })
             try await waitUntil { !chat.busy }
         }
         XCTAssertFalse(try XCTUnwrap(fake.prompts.first).contains("Local question"))
         XCTAssertTrue(try XCTUnwrap(fake.prompts.last).contains("Previous question: Plan?"))
-        chat.source = .ollama
+        fake.name = "different:latest"
         chat.draft = "What now?"
-        chat.ask(model, using: fake)
+        chat.ask(model, discover: { fake })
         try await waitUntil { !chat.busy }
         XCTAssertFalse(try XCTUnwrap(fake.prompts.last).contains("Previous question"))
     }
@@ -352,12 +349,93 @@ final class GMTests: XCTestCase {
         XCTAssertEqual(body["stream"] as? Bool, true)
 
         let model = fixture()
-        model.gm.source = .ollama
         model.gm.draft = "Plan?"
-        model.gm.ask(model)
+        model.gm.ask(model, discover: { nil })
         try await waitUntil { !model.gm.busy }
         XCTAssertEqual(model.gm.turns.first?.provider, "Epsilon")
         XCTAssertNotNil(model.gm.turns.first?.facts)
+    }
+
+    @MainActor func testAutomaticSelectionChecksCapabilitiesInStableOrder() async throws {
+        for names in [["z", "a", "b", "c", "d", "a"], ["a", "b", "c", "d", "z"]] {
+            let entries = names.map { ["name": $0 + ":latest", "size": 42] as [String: Any] }
+            let data = try JSONSerialization.data(withJSONObject: ["models": entries])
+            var checked = [String]()
+            let selected = try await GMOllama.select(in: data) { request in
+                XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:11434/api/show")
+                XCTAssertEqual(request.httpMethod, "POST")
+                let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+                XCTAssertEqual(body.count, 1)
+                let tag = try XCTUnwrap(body["model"])
+                checked.append(tag)
+                switch tag {
+                case "a:latest:local": return Data(#"{"capabilities":["embedding"]}"#.utf8)
+                case "b:latest:local": return Data(#"{"capabilities":["completion"],"remote_model":"proxy"}"#.utf8)
+                case "c:latest:local": return Data("{}".utf8)
+                default: return Data(#"{"capabilities":["completion","vision"]}"#.utf8)
+                }
+            }
+            XCTAssertEqual(selected?.name, "d:latest")
+            XCTAssertEqual(checked, ["a:latest:local", "b:latest:local", "c:latest:local", "d:latest:local"])
+        }
+        let empty = try await GMOllama.select(in: Data(#"{"models":[]}"#.utf8)) { _ in
+            XCTFail("No candidate to inspect")
+            return Data()
+        }
+        XCTAssertNil(empty)
+    }
+
+    @MainActor func testOldChoicesIgnoredAndExplicitOptOutPersists() async throws {
+        let suite = "GMTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for source in ["Apple", "Ollama"] {
+            defaults.set(source, forKey: "gm.source")
+            defaults.set("old:latest", forKey: "gm.ollama")
+            let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
+            let fake = FakeGM()
+            model.gm.draft = "Plan?"
+            model.gm.ask(model, discover: { fake })
+            await model.gm.running?.value
+            XCTAssertEqual(model.gm.turns.last?.provider, "Ollama · demo:4b")
+        }
+        defaults.set("Engine only", forKey: "gm.source")
+        let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
+        XCTAssertTrue(model.gm.engineOnly)
+        model.gm.engineOnly = false
+        XCTAssertFalse(GMChat(defaults: defaults).engineOnly)
+        model.gm.engineOnly = true
+        defaults.set("Apple", forKey: "gm.source")
+        XCTAssertTrue(GMChat(defaults: defaults).engineOnly)
+        model.gm.draft = "Plan?"
+        model.gm.ask(model, discover: { XCTFail("Discovery after opt-out"); return nil })
+        await model.gm.running?.value
+        XCTAssertNotNil(model.gm.turns.last?.facts)
+    }
+
+    @MainActor func testLateDiscoveryCannotSendOrOverwriteRetry() async throws {
+        let model = fixture()
+        let chat = model.gm
+        let stale = FakeGM()
+        var resume: CheckedContinuation<Void, Never>?
+        chat.draft = "Plan?"
+        chat.ask(model, discover: {
+            await withCheckedContinuation { resume = $0 }
+            return stale
+        })
+        let pending = try XCTUnwrap(chat.running)
+        try await waitUntil { resume != nil }
+        chat.engineOnly = true
+        chat.engineOnly = false
+        let fresh = FakeGM()
+        chat.ask(model, retry: true, discover: { fresh })
+        await chat.running?.value
+        resume?.resume()
+        await pending.value
+        XCTAssertTrue(stale.prompts.isEmpty)
+        XCTAssertEqual(fresh.prompts.count, 1)
+        XCTAssertEqual(chat.turns.first?.status, "Stopped")
+        XCTAssertNil(chat.turns.last?.status)
     }
 
     @MainActor func testOllamaStreamRecords() async throws {

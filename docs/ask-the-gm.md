@@ -11,24 +11,33 @@ position. Moving away during an answer interrupts it immediately. Any partial
 answer stays marked as interrupted when you return. Select **Retry** at the
 original position to ask again. **Stop** ends generation. Select a move or
 square for a read-only board preview.
-Switching providers or choosing **Engine only** cancels the previous request,
-including while Epsilon is preparing evidence. Returning to a previous provider
-requires another Ask or Retry. Questions allow 600 characters and 2,400 UTF-8 bytes. Starting another game clears the conversation.
 
-**Apple** uses Apple Foundation Models when built with the framework and
-available on macOS 26 or later. On macOS 14 and other unsupported configurations
-the panel still gives Epsilon's short search, score from the mover's perspective
-when available, and Procedure explanation. This also works if a provider fails.
+Questions allow 600 characters and 2,400 UTF-8 bytes. Starting another game
+clears the conversation.
+
+## Local coaching
+
+By default, each **Ask** or **Retry** checks Ollama on this Mac after Epsilon
+prepares its evidence. To skip Ollama entirely, turn on **Use engine only**.
+Changing this setting stops any pending answer. The setting persists across
+launches. Turn it off and ask again to resume automatic discovery.
+
+Epsilon shows its short search, score from the mover's perspective when
+available, and Procedure explanation even if Ollama is unavailable.
 The model chooses which locally computed facts to show. The app renders
 Procedure and side-specific explanations, withholds free-form model text and
 only shows moves that replay legally and match the start of the engine line.
 Square previews are restricted to that line. A short search can miss tactics.
 
-For **Ollama**, run a current Ollama server on this Mac, install a chat model,
-then select Ollama and choose the model. Use **Refresh local models** after
-installing another model. The app contacts only `127.0.0.1:11434`, filters
-remote entries and requests the `:local` model variant. Older servers without
-local selection may return an error. Epsilon never downloads a model or asks
+To use Ollama, start a current Ollama server on this Mac with an installed
+chat model. Epsilon checks installed tags in case-sensitive alphabetical order
+and uses the first local model that reports text completion support. It skips
+remote entries, cloud tags and models with unknown capabilities. **Retry**
+checks again after a model is installed or removed.
+
+The app contacts only `127.0.0.1:11434` and requests the `:local` model variant
+for capability checks and chat. Older servers without local selection may
+return an error. Epsilon never downloads a model or asks
 for an API key. For additional protection, disable cloud features in Ollama
 with [local-only mode](https://docs.ollama.com/faq#how-can-i-disable-ollamas-cloud-features).
 

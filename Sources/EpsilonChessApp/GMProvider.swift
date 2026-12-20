@@ -1,45 +1,8 @@
 #if os(macOS)
 import Foundation
-#if canImport(FoundationModels)
-import FoundationModels
-#endif
-
 @MainActor protocol GMProvider {
+    var name: String { get }
     func stream(_ prompt: String, emit: (String) -> Void) async throws
-}
-
-struct GMDevice: GMProvider {
-    static var available: Bool {
-        #if canImport(FoundationModels)
-        if #available(macOS 26, *) {
-            if case .available = SystemLanguageModel.default.availability { return true }
-        }
-        #endif
-        return false
-    }
-
-    func stream(_ prompt: String, emit: (String) -> Void) async throws {
-        #if canImport(FoundationModels)
-        if #available(macOS 26, *), Self.available {
-            let session = LanguageModelSession(instructions: GMFacts.instructions)
-            var previous = ""
-            for try await snapshot in session.streamResponse(to: prompt) {
-                try Task.checkCancellation()
-                guard snapshot.content.hasPrefix(previous) else { throw URLError(.cannotParseResponse) }
-                emit(String(snapshot.content.dropFirst(previous.count)))
-                previous = snapshot.content
-            }
-            return
-        }
-        #endif
-        throw URLError(.unsupportedURL)
-    }
-}
-
-enum GMSource: String, CaseIterable {
-    case apple = "Apple"
-    case ollama = "Ollama"
-    case engine = "Engine only"
 }
 
 private final class GMTransport: NSObject, URLSessionTaskDelegate {
@@ -50,7 +13,7 @@ private final class GMTransport: NSObject, URLSessionTaskDelegate {
     }
 }
 
-/// Local Ollama can also proxy cloud models. Only offer installed weights and
+/// Local Ollama can also proxy cloud models. Only consider installed weights and
 /// require local resolution again at generation time, even if an alias changed.
 struct GMOllama: GMProvider, Hashable {
     let name: String
@@ -72,7 +35,7 @@ struct GMOllama: GMProvider, Hashable {
         let names = catalog.models.filter {
             $0.remote_host == nil && $0.remote_model == nil && $0.size > 0 &&
             !$0.name.lowercased().contains("cloud") &&
-            $0.name.range(of: #"^[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+$"#, options: .regularExpression) != nil &&
+            $0.name.range(of: #"^[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+\z"#, options: .regularExpression) != nil &&
             ($0.capabilities?.contains("completion") ?? true)
         }.map(\.name)
         return Set(names).sorted().map { GMOllama(name: $0) }
@@ -88,13 +51,46 @@ struct GMOllama: GMProvider, Hashable {
         return URLSession(configuration: config, delegate: GMTransport(), delegateQueue: nil)
     }
 
-    static func discover() async throws -> [GMOllama] {
+    private struct Details: Decodable {
+        let capabilities: [String]
+        let remote_host: String?
+        let remote_model: String?
+    }
+
+    // Tags often omit capabilities. Verify each candidate without sending the question.
+    static func select(in data: Data, show: (URLRequest) async throws -> Data) async throws -> GMOllama? {
+        for candidate in try installed(in: data) {
+            try Task.checkCancellation()
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/show")!, timeoutInterval: 4)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(["model": candidate.name + ":local"])
+            do {
+                let response = try await show(request)
+                try Task.checkCancellation()
+                let details = try JSONDecoder().decode(Details.self, from: response)
+                if details.remote_host == nil, details.remote_model == nil,
+                   details.capabilities.contains("completion") { return candidate }
+            } catch is DecodingError {
+                continue
+            } catch URLError.badServerResponse {
+                continue // A tag may have disappeared since listing.
+            }
+        }
+        return nil
+    }
+
+    static func discover() async throws -> GMOllama? {
         let session = session()
         defer { session.invalidateAndCancel() }
+        func load(_ request: URLRequest) async throws -> Data {
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            return data
+        }
         let request = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/tags")!, timeoutInterval: 4)
-        let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try installed(in: data)
+        let catalog = try await load(request)
+        return try await select(in: catalog, show: load)
     }
 
     func request(_ prompt: String) throws -> URLRequest {

@@ -12,15 +12,11 @@ struct GMPanel: View {
             DisclosureGroup(isExpanded: $chat.expanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Coaching help · Casual play and review").font(.caption).foregroundStyle(.secondary)
-                    Picker("Provider", selection: $chat.source) {
-                        ForEach(GMSource.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    if chat.source == .ollama {
-                        GMOllamaPicker(chat: chat)
-                    } else {
-                        Text(chat.source == .apple && GMDevice.available ? "Apple Intelligence · Free on device" : "Epsilon engine · Offline")
-                            .font(.caption)
-                    }
+                    Toggle("Use engine only", isOn: $chat.engineOnly)
+                        .accessibilityIdentifier("gm.engineOnly")
+                    Text(chat.engineOnly ? "Epsilon answers offline." :
+                            "Ask uses a local Ollama model automatically when available. Otherwise Epsilon answers offline.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
                     Menu("Suggested questions") {
                         ForEach(suggestions, id: \.self) { question in
                             Button(question) { chat.draft = question }
@@ -85,40 +81,6 @@ struct GMPanel: View {
         case .references(let refs):
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], alignment: .leading) {
                 ForEach(refs) { GMPreview(reference: $0) }
-            }
-        }
-    }
-}
-
-private struct GMOllamaPicker: View {
-    @Bindable var chat: GMChat
-    @State private var models = [GMOllama]()
-    @State private var refresh = 0
-    @State private var status = "Looking for local models…"
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            if !models.isEmpty {
-                Picker("Model", selection: $chat.ollama) {
-                    ForEach(models, id: \.self) { Text(verbatim: $0.name).tag(Optional($0)) }
-                }
-            }
-            Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
-            Button("Refresh local models") { refresh += 1 }
-        }
-        .disabled(chat.busy)
-        .task(id: refresh) {
-            do {
-                let found = try await GMOllama.discover()
-                try Task.checkCancellation()
-                models = found
-                if !found.contains(where: { $0 == chat.ollama }) { chat.ollama = found.first }
-                status = found.isEmpty ? "Install a local chat model in Ollama. Using Epsilon." : "Local Ollama · This Mac"
-            } catch {
-                guard !Task.isCancelled else { return }
-                models = []
-                chat.ollama = nil
-                status = "Start Ollama and refresh. Using Epsilon for now."
             }
         }
     }
