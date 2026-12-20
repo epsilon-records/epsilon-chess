@@ -1,10 +1,22 @@
 #if os(macOS)
 @testable import ChessCore
 import XCTest
+import AVFoundation
 @testable import EpsilonChessApp
 
 final class CommentaryTests: XCTestCase {
     private let move = Move(from: 12, to: 28)
+
+    func testBundledLevyCallsDecodeOffline() throws {
+        for id in ["sacrifice-rook", "sacrifice-queen", "sacrifice-bishop", "sacrifice-knight",
+                   "sacrifice-pawn", "blunder", "mate", "offer", "missed-mate", "save",
+                   "swing", "promotion", "en-passant", "tactic"] {
+            let url = try XCTUnwrap(CoreResources.url(for: "levy-\(id)", extension: "mp3"), id)
+            let clip = try AVAudioPlayer(contentsOf: url)
+            XCTAssertGreaterThan(clip.duration, 0.5, id)
+            XCTAssertLessThan(clip.duration, 5, id)
+        }
+    }
 
     func testRecordedScoreDoesNotPromiseAnUnfinishedComparison() throws {
         let note = StepNote(step: .verification, text: "Searched 4 plies.", decisive: false)
