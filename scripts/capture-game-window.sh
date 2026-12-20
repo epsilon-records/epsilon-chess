@@ -58,7 +58,7 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm
   for item in "File > New Game as White [@n]" "File > New Game as Black [\$@n]" \
     "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
     "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
-    "Game > Commentary > Synthetic Speech" "Game > Commentary > Captions Only" "Game > Commentary > Stop" \
+    "Game > Commentary > Start GM Commentary" "Game > Commentary > Captions Only" "Game > Commentary > Stop" \
     "Game > Previous Move [@f702]" "Game > Annotate" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
     grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
   done

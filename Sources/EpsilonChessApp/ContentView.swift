@@ -1083,7 +1083,7 @@ struct DecisionView: View {
                 }
             }
             if !decision.line.isEmpty {
-                Text((choice == nil ? "Hint line · " : "Recorded line · ") + decision.line).font(.system(size: 13, design: .monospaced))
+                Text((choice == nil ? "Hint line · " : "Expected line · ") + decision.line).font(.system(size: 13, design: .monospaced))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let score = reasoning.search(decision.evaluation, mover: mover),
