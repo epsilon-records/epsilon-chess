@@ -14,9 +14,11 @@ struct GMPanel: View {
                     Text("Coaching help · Casual play and review").font(.caption).foregroundStyle(.secondary)
                     Toggle("Use engine only", isOn: $chat.engineOnly)
                         .accessibilityIdentifier("gm.engineOnly")
-                    Text(chat.engineOnly ? "Epsilon answers offline." :
-                            "Ask uses a local Ollama model automatically when available. Otherwise Epsilon answers offline.")
-                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    if chat.engineOnly {
+                        Text("Epsilon answers offline.").font(.caption)
+                    } else {
+                        GMSetupControls(model: model)
+                    }
                     Menu("Suggested questions") {
                         ForEach(suggestions, id: \.self) { question in
                             Button(question) { chat.draft = question }

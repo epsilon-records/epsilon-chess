@@ -34,6 +34,7 @@ final class GMChat {
     #if DEBUG
     var captureEngineOnly = false
     #endif
+    let setup = GMSetup()
     var expanded = false
     var draft = ""
     private let defaults: UserDefaults
@@ -41,6 +42,7 @@ final class GMChat {
         didSet {
             guard oldValue != engineOnly else { return }
             stop()
+            setup.cancel()
             defaults.set(engineOnly, forKey: "gm.engineOnly")
         }
     }
@@ -57,6 +59,7 @@ final class GMChat {
     var busy: Bool { running != nil }
 
     func reset() {
+        setup.cancel()
         stop()
         turns.removeAll()
         draft = ""
@@ -126,7 +129,7 @@ final class GMChat {
             guard let provider else {
                 self.turns[index].status = localOnly
                     ? "Local engine only. I can’t verify a broader plan."
-                    : "Local engine only. No compatible local Ollama model available. Retry after starting Ollama."
+                    : "Local engine only. Local AI is unavailable. Use Enable AI Coaching or retry when memory is available."
                 return
             }
             let providerName = "Ollama · " + provider.name

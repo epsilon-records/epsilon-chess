@@ -328,25 +328,18 @@ final class GMTests: XCTestCase {
     }
 
     @MainActor func testOllamaLocalOnlyWithoutNetwork() async throws {
-        let catalog = """
-        {"models":[
-            {"name":"demo:4b","size":1000,"capabilities":["completion"]},
-            {"name":"demo:cloud","size":1000},
-            {"name":"demo:4b-cloud","size":1000},
-            {"name":"alias:latest","size":1000,"remote_model":"remote"},
-            {"name":"remote:latest","size":1000,"remote_host":"https://example.org"},
-            {"name":"embed:latest","size":1000,"capabilities":["embedding"]}
-        ]}
-        """
-        let installed = try GMOllama.installed(in: Data(catalog.utf8))
-        XCTAssertEqual(installed.map(\.name), ["demo:4b"])
-        let request = try XCTUnwrap(installed.first).request("Plan?")
+        let catalog = #"{"models":[{"name":"qwen3.5:4b","size":3300000000}]}"#
+        let modelInfo = #"{"details":{"family":"qwen35","parameter_size":"4.2B"},"capabilities":["completion"]}"#
+        let installed = try await GMOllama.select(.small, in: Data(catalog.utf8)) { _ in Data(modelInfo.utf8) }
+        let request = try XCTUnwrap(installed).request("Plan?")
         XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:11434/api/chat")
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
         let data = try XCTUnwrap(request.httpBody)
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(body["model"] as? String, "demo:4b:local")
+        XCTAssertEqual(body["model"] as? String, "qwen3.5:4b:local")
         XCTAssertEqual(body["stream"] as? Bool, true)
+        XCTAssertEqual(body["think"] as? Bool, false)
+        XCTAssertEqual((body["options"] as? [String: Int])?["num_ctx"], 4096)
 
         let model = fixture()
         model.gm.draft = "Plan?"
@@ -354,35 +347,6 @@ final class GMTests: XCTestCase {
         try await waitUntil { !model.gm.busy }
         XCTAssertEqual(model.gm.turns.first?.provider, "Epsilon")
         XCTAssertNotNil(model.gm.turns.first?.facts)
-    }
-
-    @MainActor func testAutomaticSelectionChecksCapabilitiesInStableOrder() async throws {
-        for names in [["z", "a", "b", "c", "d", "a"], ["a", "b", "c", "d", "z"]] {
-            let entries = names.map { ["name": $0 + ":latest", "size": 42] as [String: Any] }
-            let data = try JSONSerialization.data(withJSONObject: ["models": entries])
-            var checked = [String]()
-            let selected = try await GMOllama.select(in: data) { request in
-                XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:11434/api/show")
-                XCTAssertEqual(request.httpMethod, "POST")
-                let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
-                XCTAssertEqual(body.count, 1)
-                let tag = try XCTUnwrap(body["model"])
-                checked.append(tag)
-                switch tag {
-                case "a:latest:local": return Data(#"{"capabilities":["embedding"]}"#.utf8)
-                case "b:latest:local": return Data(#"{"capabilities":["completion"],"remote_model":"proxy"}"#.utf8)
-                case "c:latest:local": return Data("{}".utf8)
-                default: return Data(#"{"capabilities":["completion","vision"]}"#.utf8)
-                }
-            }
-            XCTAssertEqual(selected?.name, "d:latest")
-            XCTAssertEqual(checked, ["a:latest:local", "b:latest:local", "c:latest:local", "d:latest:local"])
-        }
-        let empty = try await GMOllama.select(in: Data(#"{"models":[]}"#.utf8)) { _ in
-            XCTFail("No candidate to inspect")
-            return Data()
-        }
-        XCTAssertNil(empty)
     }
 
     @MainActor func testOldChoicesIgnoredAndExplicitOptOutPersists() async throws {
