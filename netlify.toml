@@ -25,3 +25,13 @@
   to = "https://epsilonchess.org/:splat"
   status = 301
   force = true
+[[redirects]]
+  from = "https://epsilonchess.com/*"
+  to = "https://epsilonchess.org/:splat"
+  status = 301
+  force = true
+[[redirects]]
+  from = "https://www.epsilonchess.com/*"
+  to = "https://epsilonchess.org/:splat"
+  status = 301
+  force = true

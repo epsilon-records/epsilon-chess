@@ -9,3 +9,16 @@ for (const file of [`EpsilonChess-${release}-macOS.zip`, 'epsilon-engine-macos-u
 for (const [, id] of home.matchAll(/href="#([^"]+)"/g)) {
   assert.ok(home.includes(`id="${id}"`), `Broken homepage fragment #${id}`);
 }
+// Every alternate host must redirect to the canonical domain, ahead of any path rule.
+// Reads active `key = value` lines only, so a commented-out value does not count.
+const redirects = fs.readFileSync('netlify.toml', 'utf8').split(/^(?=\s*\[)/m)
+  .filter((block) => /^\s*\[\[\s*redirects\s*\]\]/.test(block))
+  .map((block) => Object.fromEntries([...block.matchAll(/^[ \t]*(\w+)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/gm)]
+    .map(([, key, double, single, bare]) => [key, double ?? single ?? bare])));
+const alternateHosts = ['www.epsilonchess.org', 'epsilonchess.com', 'www.epsilonchess.com'];
+for (const host of alternateHosts) {
+  const rule = redirects.slice(0, alternateHosts.length).find(({ from }) => from === `https://${host}/*`);
+  assert.ok(rule, `Missing redirect for ${host} before path rules`);
+  assert.deepEqual(rule, { from: `https://${host}/*`, to: 'https://epsilonchess.org/:splat', status: '301', force: 'true' });
+}
+assert.ok(!redirects.some(({ from }) => /^(?:https?:)?\/\/epsilonchess\.org(?:\/|$)/.test(from)), 'Canonical domain must not redirect');
