@@ -94,3 +94,86 @@ Held loss **2.6541** was worse than **0.6931** for the baseline. A repeat on
 the same toolchain produced identical game and model bytes. The reloaded
 network returned legal a2a4 at depth 2. Four correlated game trajectories
 provide little validation evidence. No speed, strength or Elo claim follows.
+
+## Experimental policy and value search
+
+The ordinary engine stays classical. The separate host now updates piece-square
+sums from changed bitboards during both neural searches, recomputes side,
+castling and en passant terms, and restores the parent accumulator by value.
+The sums use f64 before clipping in f32, so rounding can differ from the
+original full f32 evaluation. This is a small CPU network with eight hidden
+units. It lacks Stockfish's king-relative features and optimized quantized kernels.
+
+To train a new experimental checkpoint from the repository root, run
+
+```sh
+cd neural
+cargo run --locked --release --bin selfplay -- candidate.bin 42 20 32
+cargo run --locked --release --bin epsilon-neural
+```
+
+Then enter
+
+```text
+uci
+setoption name PolicyFile value candidate.bin
+setoption name EpsilonEvaluator value PolicyValue
+isready
+position startpos
+go nodes 128
+```
+
+Use a regular local checkpoint file. Invalid weights or checksum failures
+clear the loaded candidate and leave classical fallback active. The Mac v1
+selector still selects the embedded v1 pilot. PolicyValue is UCI-only.
+Use nodes for completed simulations. Depth is ignored in this mode. The
+default is 128 simulations, or up to 8192 for timed or infinite requests.
+All searches stop at 8192 simulations, check time and stop between visits,
+and use the most visited move. Tree depth is limited to 64 plies.
+Search treats non-root twofold cycles and 100 reversible halfmoves as draws.
+
+Trainer arguments are a new output path, seed, game count (1–1000),
+simulations per move (1–8192), and optionally an existing input checkpoint.
+Use the printed next seed to continue. The manual neural workflow also accepts
+policy_games (0 disables it, maximum 100). Checkpoints stay experimental.
+
+The network starts with zero policy and value outputs. A legal-move softmax
+includes distinct underpromotions. PUCT balances mean outcome and prior with
+exploration constant 1.5. Values change sign at each ply. Training mixes 25%
+seeded Dirichlet noise (alpha 1) into root priors and samples by visits.
+After a game, SGD updates both heads and shared features from visit fractions
+and White's final result. Only automatic game results count, with a draw
+worth half. Unfinished games at 512 plies are discarded.
+
+### Evidence needed before promotion
+
+The v1 pilot held out four games and scored 2.654 log loss against 0.693
+for a constant half prediction. That is a different checkpoint and training
+method. The policy path has correctness tests only. Measure new candidates
+on independent game splits with overlap removed, then use paired openings,
+reversed colors, fixed resources, and report score and Elo uncertainty
+against the classical engine and versioned Stockfish anchors. No candidate
+is automatically installed. Deep residual networks, batched accelerator
+inference and distributed replay remain open work.
+
+## Scheduled continuation
+
+The separate [self-play schedule](../.github/workflows/policy-selfplay.yml)
+runs daily at 08:23 UTC on main. It has read-only repository access and
+does not run on PRs or merges. The first run starts at seed 286368. Each
+batch attempts 20 games with 32 simulations per move. The next batch takes
+the last successful scheduled run's model and next seed. A failed batch
+cannot advance the chain. Manual pilots never enter it.
+
+Each successful run retains a policy-candidate archive for up to 90 days.
+Its state.json records the parent run, previous and current model hashes,
+source commit, seeds, simulation budget and game counts. The restore step
+checks the run, archive digest and model bytes. The trainer checks the
+checkpoint format. A UCI smoke test reloads the new weights before upload.
+If the initial run fails or the latest successful archive expires or is
+missing, inspect the history and recover a verified checkpoint before
+resuming. Automatic reinitialization is disabled.
+
+Training uses the engine's own games only. No player games leave the app.
+A candidate is a research artifact, with no automatic promotion into the
+Mac app, the default engine or a release. More training can reduce strength.

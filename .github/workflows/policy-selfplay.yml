@@ -1,0 +1,41 @@
+name: Neural self-play continuation
+on:
+  schedule:
+    - cron: '23 8 * * *'
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: neural-selfplay-main
+  cancel-in-progress: false
+
+jobs:
+  train:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '1'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check trainer and checkpoint handling
+        run: |
+          python3 -m unittest discover -s training -p 'test_continuation.py'
+          cargo test --locked --manifest-path neural/Cargo.toml
+          cargo build --locked --release --manifest-path neural/Cargo.toml --bin selfplay --bin epsilon-neural
+      - name: Restore last successful scheduled candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 training/continuation.py restore
+      - name: Train and verify candidate
+        run: python3 training/continuation.py train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: policy-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 90
