@@ -90,6 +90,17 @@ private enum EpsilonPalette {
 struct ContentView: View {
     @Bindable var model: GameModel
     @Bindable private var settings = AppSettings.shared
+    @Environment(\.colorScheme) private var scheme
+    private var ink: PlayInk { PlayInk(scheme: scheme) }
+
+    @ViewBuilder private var panelBackground: some View {
+        if settings.usesInk {
+            Color.clear.inkCard(ink.panel, line: ink.line, depth: 0)
+        } else {
+            Rectangle().fill(.bar)
+        }
+    }
+
     #if os(macOS)
     // SwiftPM's unbundled debug executable has no Finder icon.
     @MainActor private static let gameIcon: NSImage = {
@@ -165,6 +176,7 @@ struct ContentView: View {
                         .frame(width: columns.panels == .split ? columns.reasoning : 208)
                     }
                     .frame(height: GameColumns.headerHeight)
+                    .background(settings.usesInk ? ink.panel : .clear)
                     Divider().frame(height: 1)
                     HStack(alignment: .bottom, spacing: columns.gap) {
                         if columns.panels == .split {
@@ -181,6 +193,7 @@ struct ContentView: View {
                     .frame(width: available.width, height: available.height, alignment: .bottom)
                 }
             }
+            .background(settings.usesInk ? ink.canvas : .clear)
             .onChange(of: model.result == nil, initial: true) { _, active in
                 GameAudio.shared.musicActive = active
             }
@@ -240,6 +253,9 @@ struct ContentView: View {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
             }
+            // AppKit turns a standalone Spacer into a flexible toolbar item.
+            // Keep the principal clocks centered while actions follow the trailing edge.
+            ToolbarItem(placement: .primaryAction) { Spacer() }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     NewGameChoices(game: activeGame)
@@ -400,11 +416,11 @@ struct ContentView: View {
         Text(model.status)
             .frame(maxWidth: .infinity, alignment: .leading)
             #if os(macOS)
-            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: .bold))
+            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: settings.usesInk ? .black : .bold))
             #else
             .font(.headline.weight(.semibold))
             #endif
-            .foregroundStyle(model.isReviewing ? Color.orange : Color.primary)
+            .foregroundStyle(model.isReviewing && !settings.usesInk ? Color.orange : Color.primary)
             .lineLimit(2)
             .minimumScaleFactor(0.75)
             .accessibilityLabel("Game status")
@@ -415,7 +431,7 @@ struct ContentView: View {
     @ViewBuilder private var gameActions: some View {
         if model.isReviewing {
             Button("Resume Live Game") { model.reviewMove(nil) }
-                .buttonStyle(.bordered)
+                .playControls(prominent: true)
                 .controlSize(.small)
         }
         if model.isEngineMatchRunning {
@@ -425,7 +441,7 @@ struct ContentView: View {
 
     #if os(macOS)
     private var historyPanel: some View {
-        MoveList(model: model, playSidebar: true).background(.bar)
+        MoveList(model: model, playSidebar: true).background { panelBackground }
     }
 
     private func stackedPanels(height: CGFloat) -> some View {
@@ -442,7 +458,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 GMPanel(model: model).padding(.horizontal, 8)
                 Text("Engine Reasoning")
-                    .font(.system(size: 17, weight: .semibold))
+                    .playHeading(PlayInk.mint)
                     .accessibilityAddTraits(.isHeader)
                     .padding(8)
                 Picker("Reasoning perspective", selection: $model.reasoningSide) {
@@ -465,7 +481,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.visible)
-        .background(.bar)
+        .background { panelBackground }
     }
 
     private func capturedStrip(_ captures: CaptureSummary) -> some View {
@@ -1204,14 +1220,22 @@ struct MoveList: View {
     private func moveButton(_ ply: Int, side: PieceColor, number: Int) -> some View {
         let quality = model.qualities[ply]
         let san = sanMoves[ply - 1]
+        let highlighted = AppSettings.shared.usesInk && currentPly == ply
         return Button { onSelect(ply) } label: {
             VStack(spacing: 1) {
-                Text(san).font(.system(size: 13, weight: .medium))
+                Text(san).font(.system(size: 13, weight: highlighted ? .bold : .medium))
+                    .foregroundStyle(highlighted ? PlayInk.black : Color.primary)
                     .lineLimit(1).minimumScaleFactor(0.72)
                 if let quality { QualityBadge(label: quality.label, diameter: 17) }
             }
             .frame(maxWidth: .infinity, minHeight: 34)
-            .background(.primary.opacity(currentPly == ply ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 5))
+            .background {
+                if highlighted {
+                    Color.clear.inkCard(PlayInk.lemon, depth: 0)
+                } else {
+                    RoundedRectangle(cornerRadius: 5).fill(.primary.opacity(currentPly == ply ? 0.11 : 0))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1223,7 +1247,7 @@ struct MoveList: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Move History").font(.system(size: 17, weight: .semibold))
+                Text("Move History").playHeading(PlayInk.lemon)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("\(sanMoves.count) \(sanMoves.count == 1 ? "move" : "moves")")
@@ -1239,15 +1263,20 @@ struct MoveList: View {
             .help("Click Move History or a move, then use ← and → to step through the game.")
             #endif
             MoveLegendView(isExpanded: $legendExpanded)
-            HStack(spacing: 8) {
+            HStack(spacing: AppSettings.shared.usesInk ? 5 : 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
                 Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
                 Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count)
                 Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count)
-                Spacer()
-                if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
+                Spacer(minLength: 0)
+                if model.isReviewing {
+                    Text("Review").font(.caption.weight(.semibold))
+                        .foregroundStyle(AppSettings.shared.usesInk ? Color.primary : Color.orange)
+                        .fixedSize()
+                }
             }
             .controlSize(.regular)
+            .playControls()
         }
     }
 

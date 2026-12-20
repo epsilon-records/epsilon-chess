@@ -15,8 +15,15 @@ struct TournamentFace: View {
         return seconds < 10 ? state + ", low time" : state
     }
 
+    private var urgent: Bool { seconds < 10 || expired }
+
+    var inkFill: Color {
+        if urgent { return PlayInk.coral }
+        return running ? PlayInk.mint : PlayInk.paper
+    }
+
     var body: some View {
-        let urgent = seconds < 10 || expired
+        let ink = AppSettings.shared.usesInk
         HStack(spacing: 5) {
             Circle().fill(color == .white ? Color.white : Color.black)
                 .overlay(Circle().strokeBorder(.gray, lineWidth: 1))
@@ -27,19 +34,27 @@ struct TournamentFace: View {
                 Image(systemName: expired ? "flag.fill" : "exclamationmark.triangle.fill")
             }
             Text(ClockView.format(seconds))
-                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                .font(.system(size: 22, weight: ink ? .black : .semibold, design: .rounded).monospacedDigit())
                 .fixedSize().layoutPriority(1)
         }
         .padding(.horizontal, 9)
         .frame(width: 174, height: 34)
-        .foregroundStyle(running || expired ? Color.white : Color.primary)
+        .foregroundStyle(ink ? PlayInk.black : (running || expired ? Color.white : Color.primary))
         .background {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(expired || (urgent && running) ? Color(red: 0.69, green: 0.16, blue: 0.13)
-                      : running ? Color(red: 0.07, green: 0.39, blue: 0.31) : Color.primary.opacity(0.06))
+            if ink {
+                Color.clear.inkCard(inkFill)
+            } else {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(expired || (urgent && running) ? Color(red: 0.69, green: 0.16, blue: 0.13)
+                          : running ? Color(red: 0.07, green: 0.39, blue: 0.31) : Color.primary.opacity(0.06))
+            }
         }
         .overlay(alignment: .bottom) {
-            if running { Capsule().fill(.white).frame(width: 30, height: 2).padding(.bottom, 2) }
+            if running {
+                Capsule().fill(ink ? PlayInk.black : Color.white)
+                    .frame(width: 30, height: 2).padding(.bottom, ink ? 4 : 2)
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(color.name) clock, \(title)")

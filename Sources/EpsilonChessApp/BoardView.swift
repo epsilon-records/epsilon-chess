@@ -370,7 +370,10 @@ struct BoardView: View {
             } message: { Text("Notes are saved with this position on this device.") }
             .overlay {
                 RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(model.isReviewing ? Color.orange : Color.primary.opacity(0.16), lineWidth: model.isReviewing ? 4 : 1)
+                    .strokeBorder(settings.usesInk
+                                  ? (model.isReviewing ? PlayInk.coral : PlayInk.black)
+                                  : (model.isReviewing ? Color.orange : Color.primary.opacity(0.16)),
+                                  lineWidth: model.isReviewing ? 4 : (settings.usesInk ? 3 : 1))
                     .allowsHitTesting(false)
             }
             .overlay {
@@ -392,7 +395,13 @@ struct BoardView: View {
                 }
             }
             #endif
-            .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
+            .background {
+                if settings.usesInk {
+                    RoundedRectangle(cornerRadius: 3).fill(Color.primary).offset(x: 3, y: 3)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .shadow(color: Color.black.opacity(settings.usesInk ? 0 : 0.10), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
@@ -764,7 +773,10 @@ struct BoardView: View {
                 RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
             }
             if isHint { Rectangle().fill(Color.blue.opacity(0.30)) }
-            if isSelected { Rectangle().fill(Color.orange.opacity(0.45)) }
+            if isSelected {
+                Rectangle().fill(settings.usesInk ? PlayInk.lemon.opacity(0.75) : Color.orange.opacity(0.45))
+                if settings.usesInk { Rectangle().strokeBorder(PlayInk.black, lineWidth: 2).padding(3) }
+            }
             if isCheckedKing {
                 RadialGradient(colors: [Color.orange.opacity(0.88), Color.orange.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: cell * 0.62)
             }
@@ -792,14 +804,16 @@ struct BoardView: View {
             if settings.showCoordinates && column == 0 {
                 Text(String(Sq.rank(s) + 1))
                     .font(.system(size: cell * 0.16, weight: .semibold))
-                    .foregroundStyle(isLight ? dark : light)
+                    .foregroundStyle(settings.usesInk ? PlayInk.black : (isLight ? dark : light))
+                    .background(settings.usesInk ? PlayInk.paper : .clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(cell * 0.05)
             }
             if settings.showCoordinates && row == 7 {
                 Text(Sq.fileLetter(s))
                     .font(.system(size: cell * 0.16, weight: .semibold))
-                    .foregroundStyle(isLight ? dark : light)
+                    .foregroundStyle(settings.usesInk ? PlayInk.black : (isLight ? dark : light))
+                    .background(settings.usesInk ? PlayInk.paper : .clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(cell * 0.05)
             }

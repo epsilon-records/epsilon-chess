@@ -3,6 +3,15 @@ import AppKit
 import SceneKit
 import ChessCore
 
+/// An explicit view takes precedence over the cinematic capture shortcut.
+/// Never inherit a board saved by an earlier test on the runner.
+func capturePerspective(in environment: [String: String]) -> BoardPerspective {
+    if let view = environment["EPSILON_CAPTURE_VIEW"] {
+        return BoardPerspective(rawValue: view) ?? .flat
+    }
+    return environment["EPSILON_CAPTURE_3D"] == "1" ? .cinematic : .flat
+}
+
 /// Used only by the disposable macOS validation runner. Exercise the same
 /// window, local game, clocks and Game submenu as an interactive session.
 @MainActor
@@ -12,8 +21,6 @@ func prepareWindowCapture(model: GameModel) {
           let marker = environment["EPSILON_CAPTURE_MARKER"] else { return }
     // A temporary display mode is owned by the process that sets it.
     // Keep it active through both captures, then let macOS restore it on exit.
-    let threeD = environment["EPSILON_CAPTURE_3D"] == "1"
-    AppSettings.shared.boardPerspective = threeD ? .cinematic : .flat
     let display = CGMainDisplayID()
     let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
     let candidates = modes.filter {
@@ -23,7 +30,11 @@ func prepareWindowCapture(model: GameModel) {
         if CGDisplaySetDisplayMode(display, mode, nil) == .success { break }
     }
     let compact = environment["EPSILON_CAPTURE_SIZE"] == "960"
-    AppSettings.shared.appearanceMode = compact ? .dark : .light
+    let review = environment["EPSILON_CAPTURE_REVIEW"] == "1"
+    AppSettings.shared.appTheme = .neobrutalism
+    let perspective = capturePerspective(in: environment)
+    AppSettings.shared.boardPerspective = perspective
+    AppSettings.shared.appearanceMode = compact != review ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
         if compact { model.reasoningSide = .black }
@@ -36,7 +47,6 @@ func prepareWindowCapture(model: GameModel) {
         model.preferredTimeControl = nil
         model.newGame(as: .black)
     } else if let fan = environment["EPSILON_CAPTURE_FAN"] {
-        AppSettings.shared.boardPerspective = BoardPerspective(rawValue: environment["EPSILON_CAPTURE_VIEW"] ?? "") ?? .flat
         HistoryCapture.prepareCaptures(model, review: fan == "review")
     } else if HistoryCapture.enabled {
         HistoryCapture.prepare(model)
@@ -47,12 +57,17 @@ func prepareWindowCapture(model: GameModel) {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
             model.play(move)
         }
+        // Switching positions reloads annotations, so select the capture ply first.
+        if review {
+            model.reviewMove(4)
+            precondition(model.reviewPly == 4, "Expected the fourth ply in the review capture")
+        }
         // Show the annotation toolbar at both window sizes.
         model.clearPositionAnnotations()
         model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
         model.toggleAnnotationSquare(Sq.parse("f7")!)
     }
-    if threeD {
+    if perspective == .cinematic && environment["EPSILON_CAPTURE_3D"] == "1" {
         model.clearPositionAnnotations()
         model.flipped = compact
         model.toggleAnnotationSquare(Sq.parse("d4")!)
@@ -98,7 +113,7 @@ func prepareWindowCapture(model: GameModel) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             guard let menu = NSApp.mainMenu?.item(withTitle: "Game")?.submenu else { return }
             guard let screen = window.screen else { return }
-            if environment["EPSILON_CAPTURE_VIEW"] != nil {
+            if perspective != .flat {
                 checkSceneLayout(in: window, whiteAtBottom: model.whiteAtBottom)
             }
             let frame = window.frame
