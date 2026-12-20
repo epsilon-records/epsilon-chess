@@ -10,3 +10,10 @@
 #cli .card{min-width:0}
 #cli code{font-family:var(--mono)}
 #cli pre{max-width:100%;padding:14px;background:var(--text);color:var(--surface);font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#coaching .split{display:grid;grid-template-columns:2fr 1fr;gap:clamp(28px,5vw,64px);align-items:start}
+#coaching ul{display:grid;gap:14px;padding-left:1.25em;margin:0;color:var(--muted)}
+#coaching li strong{color:var(--text)}
+#coaching kbd{font-family:var(--mono)}
+#coaching .card{min-height:0}
+@media(max-width:800px){#coaching .split{grid-template-columns:1fr}}

@@ -57,12 +57,11 @@ final class DrawTablebaseTests: XCTestCase {
         }
     }
 
-    func testOnlyExactRootDrawOnSuccess() {
-        for category in ["win", "loss", "cursed-win", "blessed-loss", "unknown", "maybe-win", "draw"] {
-            let json = Data(#"{"category":"\#(category)","moves":[{"category":"draw"}]}"#.utf8)
-            XCTAssertEqual(DrawTablebase.confirmed(json, status: 200), category == "draw")
-            XCTAssertFalse(DrawTablebase.confirmed(json, status: 429))
+    func testUnsupportedEndingsRemainUnknown() throws {
+        for fen in ["6k1/8/1R6/8/3K4/8/n7/8 b - - 0 1", "8/8/8/8/8/8/Q7/K1k5 w - - 0 1"] {
+            let position = try XCTUnwrap(Position(fen: fen))
+            XCTAssertTrue(DrawTablebase.eligible(position))
+            XCTAssertNil(DrawTablebase.local(position))
         }
-        XCTAssertFalse(DrawTablebase.confirmed(Data(), status: 200))
     }
 }

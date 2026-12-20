@@ -1,8 +1,3 @@
-import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
-
 /// Draw-only projection of Syzygy WDL. Unknown is never agreement.
 public enum DrawTablebase {
     public static func eligible(_ position: Position) -> Bool {
@@ -38,36 +33,5 @@ public enum DrawTablebase {
             key = key * 64 + (transpose ? Sq.file(s) * 8 + Sq.rank(s) : s)
         }
         return !nonDraws.contains(key * 2 + (position.sideToMove == color ? 1 : 0))
-    }
-
-    static func confirmed(_ data: Data, status: Int) -> Bool {
-        struct Root: Decodable { let category: String }
-        return status == 200 && (try? JSONDecoder().decode(Root.self, from: data))?.category == "draw"
-    }
-
-    /// Caller must explicitly opt in. Send only this position, never the move history.
-    public static func online(_ position: Position) async -> Bool {
-        guard eligible(position), !Task.isCancelled,
-              var components = URLComponents(string: "https://tablebase.lichess.ovh/standard") else { return false }
-        components.queryItems = [URLQueryItem(name: "fen", value: position.fen)]
-        guard let url = components.url else { return false }
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 5
-        let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        guard let (data, response) = try? await session.data(from: url),
-              let http = response as? HTTPURLResponse else { return false }
-        return confirmed(data, status: http.statusCode)
-    }
-
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask,
-                        willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest,
-                        completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
     }
 }

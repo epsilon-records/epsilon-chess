@@ -104,7 +104,7 @@ final class GameModel {
             gm.positionChanged(in: self)
             #endif
             // Includes undo, replay to the same FEN, replacement and adjudication.
-            invalidateDrawProbes()
+            clearDrawOffers()
         }
     }
     private var eventID = UUID()
@@ -163,13 +163,8 @@ final class GameModel {
     /// The move count at the player's last draw offer: one offer per move.
     private var drawOfferedAt: Int?
     private var activeDrawOffer: UUID?
-    private var prospectiveOffer: UUID?
     private(set) var epsilonOffer: UUID?
     private var offeredThisGame = false
-    @ObservationIgnored private var onlineProbeID: UUID?
-    @ObservationIgnored private var onlineProbe: Task<Void, Never>?
-    typealias ProbeReply = @MainActor (Bool) -> Void
-    @ObservationIgnored var onlineProbeOverride: ((Position, @escaping ProbeReply) -> Void)?
     var isConsideringDraw: Bool { activeDrawOffer != nil }
     private(set) var storageError: String?
     /// False once the latest state of this game could not be stored, such as
@@ -272,7 +267,7 @@ final class GameModel {
             reactions = ReactionHistory()
             #endif
             boardMotion = nil
-            invalidateDrawProbes()
+            clearDrawOffers()
             offeredThisGame = false
         }
     }
@@ -1316,57 +1311,18 @@ final class GameModel {
         persistGame()
     }
 
-    private func invalidateDrawProbes() {
-        if let id = onlineProbeID {
-            onlineProbeID = nil
-            settings.removeDrawProbe(id)
-        }
-        onlineProbe?.cancel()
-        onlineProbe = nil
-        prospectiveOffer = nil
+    private func clearDrawOffers() {
         epsilonOffer = nil
         activeDrawOffer = nil
-    }
-
-    private func probeDraw(_ finish: @escaping ProbeReply) {
-        let start = position
-        if let local = DrawTablebase.local(start) { finish(local); return }
-        guard settings.onlineDrawProbes, DrawTablebase.eligible(start) else { finish(false); return }
-        let id = UUID()
-        onlineProbeID = id
-        settings.registerDrawProbe(id) { [weak self] in
-            guard let self, self.onlineProbeID == id else { return }
-            self.invalidateDrawProbes()
-        }
-        let complete: ProbeReply = { [weak self, settings] draw in
-            settings.removeDrawProbe(id)
-            guard let self, self.onlineProbeID == id else { return }
-            self.onlineProbeID = nil
-            self.onlineProbe = nil
-            finish(draw && settings.onlineDrawProbes)
-        }
-        if let onlineProbeOverride { onlineProbeOverride(start, complete); return }
-        onlineProbe = Task { [weak self] in
-            guard !Task.isCancelled, self?.settings.onlineDrawProbes == true else { complete(false); return }
-            let draw = await DrawTablebase.online(start)
-            guard !Task.isCancelled else { return }
-            complete(draw)
-        }
     }
 
     private func afterEpsilonMove() {
         let ply = record.moves.count
         executePremoveIfPossible()
         guard record.moves.count == ply, casualEpsilonTurn, !offeredThisGame else { return }
-        let id = UUID()
-        prospectiveOffer = id
-        probeDraw { [weak self] draw in
-            guard let self, self.prospectiveOffer == id else { return }
-            self.prospectiveOffer = nil
-            guard draw, self.casualEpsilonTurn, self.promotionChoices == nil else { return }
-            self.offeredThisGame = true
-            self.epsilonOffer = id
-        }
+        guard promotionChoices == nil, DrawTablebase.local(position) == true else { return }
+        offeredThisGame = true
+        epsilonOffer = UUID()
     }
 
     func answerDraw(_ id: UUID, accept: Bool) {
@@ -1377,13 +1333,13 @@ final class GameModel {
 
     func offerDraw() {
         guard let finish = beginDrawOffer() else { return }
-        probeDraw(finish)
+        finish(DrawTablebase.local(position) == true)
     }
 
     /// A delayed reply belongs only to this offer, even after undo or a repeated position.
     func beginDrawOffer(clock: @escaping () -> Date = { Date() }) -> (@MainActor (Bool) -> Void)? {
         guard canOfferDraw else { return nil }
-        invalidateDrawProbes()
+        clearDrawOffers()
         let id = UUID()
         activeDrawOffer = id
         drawOfferedAt = record.moves.count
