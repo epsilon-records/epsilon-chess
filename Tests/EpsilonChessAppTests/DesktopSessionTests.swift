@@ -10,8 +10,8 @@ final class DesktopSessionTests: XCTestCase {
         for size in [CGSize(width: 880, height: 520), CGSize(width: 960, height: 560),
                      CGSize(width: 1240, height: 700), CGSize(width: 1800, height: 875)] {
             let layout = GameColumns(size: size)
-            XCTAssertEqual(GameColumns.gap, 4)
-            XCTAssertEqual(layout.history + layout.board + layout.reasoning + 2 * GameColumns.gap, size.width)
+            XCTAssertEqual(layout.gap, size.width <= 960 ? 5 : 10)
+            XCTAssertEqual(layout.history + layout.board + layout.reasoning + 2 * layout.gap, size.width)
             XCTAssertGreaterThanOrEqual(layout.history, 240)
             XCTAssertGreaterThanOrEqual(layout.reasoning, 260)
             XCTAssertEqual(layout.board, min(size.width - 510, size.height - BoardView.toolbarHeight))
@@ -35,7 +35,7 @@ final class DesktopSessionTests: XCTestCase {
     @MainActor
     func testRestoresLocalGameDespiteLegacyInterfacePreference() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1"]
+        let keys = ["desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1", "archivedGames.v2"]
         let original = keys.map { defaults.object(forKey: $0) }
         let settings = AppSettings.shared
         let saved = (settings.confirmMove, settings.timeControlCode, settings.soundsEnabled, settings.learnOpeningMoves)
@@ -65,7 +65,7 @@ final class DesktopSessionTests: XCTestCase {
         XCTAssertEqual(resumed.position.fen, upgraded.position.fen)
         XCTAssertEqual(resumed.record.sanMoves, ["e4", "e5"])
         XCTAssertTrue(resumed.isLocalTwoPlayer)
-        XCTAssertEqual(defaults.object(forKey: "archivedGames.v1") as? Data, nil)
+        XCTAssertEqual(defaults.object(forKey: "archivedGames.v2") as? Data, nil)
     }
 }
 #endif

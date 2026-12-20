@@ -44,6 +44,7 @@ activates the existing window to protect the game in progress.
 - **Premoves:** while the engine is thinking, tap one of your pieces and its intended destination. The queued move plays automatically if it is legal after the engine replies; queued premoves can be cancelled.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
 - **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
+- **Draw offers** In casual games Epsilon offers or accepts on an [exact tablebase draw](docs/draw-offers.md). Bishop versus knight works offline. Other endings require opting into Lichess lookups in Settings → Game.
 - **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Untimed solo practice includes [offline commentary](docs/AI_COMMENTARY.md). Adjust automatic speech, laughter, applause and optional music in Settings → Game.
 
 ## Features
@@ -55,7 +56,7 @@ activates the existing window to protect the game in progress.
 - Offer a draw (the computer accepts when it stands worse, or when level after move 30),
   resign, take back (untimed games), flip the board, and ask for a hint.
 - Share a read-only replay link or a single-position link from File → Share. Recipients can step through the PGN without an account; links contain only chess data in the URL fragment, not account or profile information.
-- On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Open PGN (⌘O) or Save PGN (⌘S) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps the latest 200 completed games and a separate 200 engine games.
+- On Mac, use Edit → Copy PGN or Paste PGN to transfer a single game’s main line. Use File → Open PGN (⌘O) or Save PGN (⌘S) for `.pgn` files. For a position, use Edit → Copy FEN, then File → Load FEN Position and paste into the field with ⌘V. File → Game Library keeps every completed game and engine game until you delete it. See [library storage and recovery](docs/game-library.md).
 - PGN import retains main-line comments, annotation glyphs and the recorded score. A finished score closes the game without assuming a resignation or draw agreement. Epsilon writes an `EpsilonAdjudication` tag for known resignations, agreed draws and clock results. Alternative lines are skipped.
 - The computer opens from a book of sound theory (can be turned off in Settings), and the move list names the opening being played, with its ECO code.
 - On Mac, use **Game → Claim Draw** or the toolbar on your turn in a local game.
