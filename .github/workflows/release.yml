@@ -1,20 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    paths:
-      - '.github/workflows/release.yml'
-      - '.github/workflows/screenshots.yml'
-      - 'docs/releases/**'
-      - 'scripts/bundle-app.sh'
-      - 'scripts/build-mac-uci.sh'
-      - 'scripts/verify-mac-zip.py'
-      - 'scripts/build-uci-release.sh'
-      - 'engine/**'
-      - 'scripts/release.py'
-      - 'scripts/test_release.py'
   workflow_dispatch:
     inputs:
       version:
@@ -32,146 +18,54 @@ env:
 
 permissions:
   contents: read
+  actions: read
 
+# Never coalesce publication requests. Recheck all guards after waiting.
 concurrency:
-  # Hold the screenshot lock from activation through the final publication check.
-  group: ${{ github.event_name == 'workflow_dispatch' && 'release-main-screenshots' || format('release-{0}-{1}', github.event_name, github.sha) }}
+  group: epsilon-manual-publication
   queue: max
   cancel-in-progress: false
 
 jobs:
   version:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.repository == 'epsilon-records/epsilon-chess'
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      pins: ${{ steps.build.outputs.pins }}
     steps:
       - uses: actions/checkout@v4
-      - name: Test release policy offline
-        run: python3 -B scripts/test_release.py
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 -B scripts/test_release.py
       - id: version
         run: python3 scripts/release.py version >> "$GITHUB_OUTPUT"
-      - name: Validate manual activation before building
-        if: github.event_name == 'workflow_dispatch'
+      - id: build
+        name: Validate activation and pin immutable main artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release.py check
-
-  macos:
-    name: Build and test macOS
-    runs-on: macos-15
-    timeout-minutes: 60
-    needs: version
-    env:
-      RELEASE_TAG: v${{ needs.version.outputs.version }}
-    steps:
-      - name: Check out source commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          swift --version
-
-      - name: Build Rust engine
-        run: scripts/build-engine.sh
-
-      - name: Build standalone universal macOS UCI engine
-        run: bash scripts/build-uci-release.sh macos
-
-      - name: Upload standalone macOS engine
-        uses: actions/upload-artifact@v4
-        with:
-          name: epsilon-engine-macos-universal
-          path: dist/epsilon-engine-macos-universal
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Run tests
-        run: |
-          (cd engine && cargo test --release)
-          swift test -c release -Xswiftc -enable-testing
-
-      - name: Bundle macOS app
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD: ${{ github.run_number }}
-        run: |
-          VERSION="${VERSION#v}" scripts/bundle-app.sh
-          mkdir -p release-assets
-          cp build/EpsilonChess.zip "release-assets/EpsilonChess-${RELEASE_TAG}-macOS.zip"
-
-      - name: Upload macOS release package
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-release
-          path: release-assets/EpsilonChess-*-macOS.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  linux-engine:
-    name: Build standalone Linux UCI engine
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: version
-    steps:
-      - name: Check out source commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
-
-      - name: Build and smoke-test Linux UCI engine
-        run: bash scripts/build-uci-release.sh linux
-
-      - name: Upload standalone Linux engine
-        uses: actions/upload-artifact@v4
-        with:
-          name: epsilon-engine-linux-x86_64
-          path: dist/epsilon-engine-linux-x86_64
-          if-no-files-found: error
-          retention-days: 14
-
+        run: python3 scripts/release.py check >> "$GITHUB_OUTPUT"
 
   publish-assets:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.repository == 'epsilon-records/epsilon-chess'
     concurrency:
       group: publish-${{ needs.version.outputs.version }}
+      queue: max
       cancel-in-progress: false
     name: Publish verified release assets
-    runs-on: ubuntu-latest
-    needs: [version, macos, linux-engine]
+    runs-on: ubuntu-24.04
+    needs: version
     permissions:
       contents: write
+      actions: read
     steps:
-      - name: Check out publisher
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Download macOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-release
-          path: release-assets
-
-
-      - name: Download macOS UCI engine
-        uses: actions/download-artifact@v4
-        with:
-          name: epsilon-engine-macos-universal
-          path: release-assets
-
-      - name: Download Linux UCI engine
-        uses: actions/download-artifact@v4
-        with:
-          name: epsilon-engine-linux-x86_64
-          path: release-assets
-
-      - name: Reserve version, verify uploads and publish
+      - name: Verify pinned archives, reserve version, verify uploads and publish
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_PINS: ${{ needs.version.outputs.pins }}
         run: python3 scripts/release.py publish

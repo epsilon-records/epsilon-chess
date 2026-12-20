@@ -18,6 +18,10 @@ env:
   # Pull requests get a fast paired smoke regression; manual runs retain the full sample.
   REGRESSION_ROUNDS: ${{ github.event_name == 'pull_request' && '10' || '50' }}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
   compare:
     runs-on: ubuntu-24.04

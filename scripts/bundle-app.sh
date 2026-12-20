@@ -68,7 +68,11 @@ PLIST
 plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
 HELPER="$APP/Contents/MacOS/epsilon-engine"
-bash scripts/build-mac-uci.sh "$HELPER"
+if [[ "${1:-}" == --use-built-helper ]]; then
+    cp dist/epsilon-engine-macos-universal "$HELPER"
+else
+    bash scripts/build-mac-uci.sh "$HELPER"
+fi
 codesign --force --sign - "$HELPER"
 codesign --force --sign - "$APP"
 ditto -c -k --keepParent "$APP" build/EpsilonChess.zip

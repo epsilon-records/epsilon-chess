@@ -243,15 +243,14 @@ See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, arti
 
 ### Publishing a release
 
-Ordinary CI only builds and tests. For an authorized release, merge a reviewed stable `X.Y.Z` engine version and corresponding lockfile first. Let queued and running screenshot captures finish, then refresh main and verify CI on the intended commit. In Actions → Release → Run workflow, choose **main**, enter the exact version from `engine/Cargo.toml` without a `v`, and confirm the full 40-character main SHA. Submitting authorizes publication and promotion to latest.
+Every push to main runs [Build and test](.github/workflows/build.yml) on hosted runners. A successful first attempt supplies the app and both engines for that exact commit. The [Release workflow](.github/workflows/release.yml) only publishes those verified artifacts. It never builds, restores a cache or publishes on push.
 
-Manual releases and screenshot captures run one at a time. A capture that gets the lock first can still move main before activation. Older workflows do not share the lock. Hold other changes to main until publication finishes.
+1. Merge the reviewed stable version in `engine/Cargo.toml`, both lockfiles and `docs/releases/vX.Y.Z.md`. Finish all intended merges and hold main steady. Wait for checks on the final main SHA, including both release archives in its successful push run.
+2. Check remote tags, drafts and published releases. A previous reservation consumes the version, including a legacy `vX.Y.Z+build.<sha>` name. Historical 1.x versions remain reserved.
+3. With authorization, choose **Actions → Release → Run workflow**, ref **main**. Enter `version` as `X.Y.Z` without a v and `sha` as the full current 40-character main commit. Confirming authorizes publication as latest. Never rerun a publisher.
+4. Verify the published tag, release notes, app ZIP, both standalone engines and `SHA256SUMS.txt` before updating the website.
 
-Only a first-attempt dispatch can publish. The publisher checks tags and releases including drafts and legacy `vX.Y.Z+build.<sha>` names. Include release notes in `docs/releases/vX.Y.Z.md` to display them above the source commit. Historical 1.x versions remain reserved. After both builds pass, it atomically reserves `vX.Y.Z`, uploads the app, both engines and SHA256SUMS.txt to a new draft, verifies server digests and rechecks the tag and main before publishing. GitHub cannot lock main across that last check and publication.
-
-**Recovery** — Inspect the run, remote tags, drafts and published releases. Resolve lookup errors first. Only if no reservation or release exists may an operator issue a fresh dispatch after verifying main again. A tag alone, failed upload, draft or ambiguous write consumes the version. Preserve all prior state and use a new reviewed version. Never rerun an old publisher or delete, retarget or overwrite a release.
-
-**Rollout** — Freeze other main updates until this policy lands. Check for queued and running legacy Release runs and have an authorized maintainer stop them before merging. Review the actual merge tree for this workflow, then verify the push skips publication. Older revisions retain their original permissions and logic. Avoid legacy dispatches and reruns even after merge. Repository administrators must control those separately. Run offline policy tests with `python3 -B scripts/test_release.py` (Python 3.11+ and PyYAML).
+See [CI, rollout and recovery](docs/ci-release.md) for path selection, screenshot artifacts, repository settings and failed runs.
 
 ### Contributing
 

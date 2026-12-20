@@ -2,56 +2,10 @@ name: Capture app screenshots
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
-  contents: write
-  pull-requests: write
-
-concurrency:
-  group: app-screenshots
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   capture:
-    # Keep coalescing pushes above, but never replace a waiting manual release.
-    concurrency:
-      group: release-main-screenshots
-      queue: max
-      cancel-in-progress: false
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          xcodebuild -version
-          swift --version
-
-      - name: Capture macOS app screen
-        run: bash scripts/capture-screenshots.sh
-
-      - name: Verify and sync the macOS screenshot
-        run: |
-          test -s docs/screenshots/macos-main.png
-          file docs/screenshots/macos-main.png
-          cp docs/screenshots/macos-main.png public/images/macos-main.png
-
-      - name: Commit screenshots to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/screenshots/macos-main.png public/images/macos-main.png
-          if git diff --cached --quiet; then
-            echo "Screenshots are already current."
-            exit 0
-          fi
-          git commit -m "docs: update macOS app screenshot"
-          git push origin HEAD:main
+    uses: ./.github/workflows/macos-swift-validation.yml
