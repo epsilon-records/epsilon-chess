@@ -86,7 +86,7 @@ struct SceneKitBoardView: View {
 }
 
 private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
-    for hit in view.hitTest(point, options: nil) {
+    for hit in view.hitTest(point, options: [.categoryBitMask: 1]) {
         var node: SCNNode? = hit.node
         while let current = node {
             if let name = current.name, name.hasPrefix("piece_") {
@@ -103,7 +103,7 @@ private func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
 }
 
 func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
-    guard let hit = view.hitTest(point, options: nil).first(where: {
+    guard let hit = view.hitTest(point, options: [.categoryBitMask: 1]).first(where: {
         (-4.0...4.0).contains($0.worldCoordinates.x) &&
         (-4.0...4.0).contains($0.worldCoordinates.z)
     }) else { return nil }
@@ -206,7 +206,7 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
             let row = index / 8
             let column = index % 8
             guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
-            let node = SceneKitBoardRepresentable.makePiece(piece)
+            let node = coordinator.pieceSet.node(for: piece)
             node.name = "piece_\(row)_\(column)"
             node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
@@ -220,7 +220,7 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
                     node.runAction(travel)
                 } else {
                     // Travel as a pawn and reveal the promoted piece at the destination.
-                    let pawn = SceneKitBoardRepresentable.makePiece(leg.piece)
+                    let pawn = coordinator.pieceSet.node(for: leg.piece)
                     pawn.name = node.name
                     pawn.position = start
                     root.addChildNode(pawn)
@@ -234,6 +234,7 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
+        let pieceSet = StauntonSet()
         var input: BoardMouseInput?
         var lastMotionID: UUID?
         var reduceMotion = false
@@ -651,6 +652,18 @@ private extension SceneKitBoardRepresentable {
         keyNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 4, 0)
         scene.rootNode.addChildNode(keyNode)
 
+        #if os(macOS)
+        // Backlight the dark silhouettes without brightening the board surface.
+        let rim = SCNLight()
+        rim.type = .directional
+        rim.intensity = 740
+        rim.color = NSColor(srgbRed: 0.79, green: 0.87, blue: 1, alpha: 1)
+        let rimNode = SCNNode()
+        rimNode.light = rim
+        rimNode.eulerAngles = SCNVector3(-0.2, 2.85, 0)
+        scene.rootNode.addChildNode(rimNode)
+        #endif
+
         let ambient = SCNLight()
         ambient.type = .ambient
         ambient.intensity = 350
@@ -675,6 +688,7 @@ private extension SceneKitBoardRepresentable {
         }
     }
 
+    #if !os(macOS)
     static func makePiece(_ piece: Piece) -> SCNNode {
         let root = SCNNode()
         let white = piece.color == .white
@@ -721,6 +735,7 @@ private extension SceneKitBoardRepresentable {
         }
         return root
     }
+    #endif
 }
 
 private func platformColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) -> ScenePlatformColor {
