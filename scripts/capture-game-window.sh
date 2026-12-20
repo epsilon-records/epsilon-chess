@@ -53,7 +53,7 @@ for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
     "File > Open PGN… [@o]" "File > Save PGN… [@s]" \
     "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
     "Game > Commentary > Voice Settings…" "Game > Commentary > Stop" \
-    "Game > Previous Move [@f702]" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
+    "Game > Previous Move [@f702]" "Game > Annotate" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
     grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
   done
   screencapture -x -o -l "$window" "$out/$sample-game.png"

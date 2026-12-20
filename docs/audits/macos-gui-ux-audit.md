@@ -39,7 +39,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | I6 | ⌘N was also registered by the toolbar menu, whose context is never cleared while a sheet or promotion is open. | `GameCommands.swift:42-44`, `ContentView.swift:208` | Let File alone own the shortcut. | Fixed |
 | I7 | ⌘Z did not take back a move, and there was no Redo. | `Takeback.swift`, `GameModel.swift` | ⌘Z undoes and ⇧⌘Z redoes a move, on by default in casual games. | Fixed in EPSILON-604 |
 | I8 | Confirm Move, Cancel Move and Cancel Premove are buttons only (Escape works with the board focused). | `ContentView.swift:526-541`, `BoardView.swift:314` | Add Game items enabled only when a move is pending. | Open |
-| I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Open |
+| I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Fixed |
 | I10 | Commentary voice and its Stop button are in the window only. | `CommentaryBar.swift:12-25` | Add a Game > Commentary submenu. | Open |
 | I11 | Menu commands stay live behind the position-note alert and the voice popover. | `BoardView.swift:239`, `CommentaryBar.swift:21`, `ContentView.swift:467` | Include both in the "dialog open" state. | Fixed |
 
