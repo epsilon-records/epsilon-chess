@@ -23,6 +23,17 @@ for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
   if [[ "$sample" == reasoning-black ]]; then width=960; reasoning=1; fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
+  if [[ -n "${EPSILON_CAPTURE_FAN:-}" ]]; then
+    sample="captures-$EPSILON_CAPTURE_FAN-$width"
+    if [[ "${EPSILON_CAPTURE_TALL:-}" == 1 ]]; then
+      if [[ "$width" != 960 ]]; then continue; fi
+      height=820
+      sample="$sample-tall"
+    fi
+    if [[ -n "${EPSILON_CAPTURE_VIEW:-}" ]]; then sample="$sample-$EPSILON_CAPTURE_VIEW"; fi
+  elif [[ "${EPSILON_CAPTURE_OVERFLOW:-}" == 1 ]]; then
+    if [[ "$width" == 1240 ]]; then sample=overflow-wide; else sample=overflow; fi
+  fi
   marker="$out/$sample-frame.txt"
   EPSILON_CAPTURE_GM="$gm" EPSILON_CAPTURE_REASONING="$reasoning" EPSILON_CAPTURE_MARKER="$marker" EPSILON_CAPTURE_SIZE="$width" .build/debug/EpsilonChess &
   pid=$!
@@ -64,4 +75,5 @@ for sample in 1240 960 reasoning reasoning-black gm-light gm-dark; do
   kill "$pid"
   wait "$pid" || true
   trap - EXIT
+  if [[ "$sample" == overflow || ( "$sample" == captures-* && "$width" == 960 ) ]]; then break; fi
 done
