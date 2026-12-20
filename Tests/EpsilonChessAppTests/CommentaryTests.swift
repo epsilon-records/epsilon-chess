@@ -32,6 +32,8 @@ final class CommentaryTests: XCTestCase {
         let wrong = Decision(move: move, san: "d4", source: .fork, summary: "", notes: [], line: "", evaluation: nil)
         XCTAssertNil(CommentaryScript(before: .start, move: move, speaker: .epsilon(wrong), quality: blunder))
         XCTAssertNil(CommentaryScript(before: .start, move: Move(from: 12, to: 44), speaker: .human, quality: blunder))
+        XCTAssertEqual(CommentaryScript(before: .start, move: move, speaker: .human,
+                                         quality: blunder)?.clipID, "blunder")
         for moment in ["swing", "missedMate"] {
             let quality = MoveQuality(label: "Mistake", loss: 150, moment: moment)
             let script = try XCTUnwrap(CommentaryScript(before: .start, move: move, speaker: .human, quality: quality))
@@ -53,6 +55,7 @@ final class CommentaryTests: XCTestCase {
             if expected.isEmpty {
                 XCTAssertNil(script)
             } else {
+                XCTAssertEqual(script?.clipID, expected == "offer" ? "offer" : "sacrifice-rook")
                 let lines = try XCTUnwrap(script?.choices)
                 XCTAssertTrue(lines.allSatisfy { $0.contains("rook") })
                 XCTAssertEqual(lines.allSatisfy { $0.contains("offer") }, expected == "offer")
