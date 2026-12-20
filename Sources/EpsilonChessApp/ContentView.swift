@@ -1259,13 +1259,17 @@ struct MoveList: View {
             .help("Click Move History or a move, then use ← and → to step through the game.")
             #endif
             MoveLegendView(isExpanded: $legendExpanded)
-            HStack(spacing: 8) {
+            HStack(spacing: AppSettings.shared.usesInk ? 5 : 8) {
                 Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
                 Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
                 Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count)
                 Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count)
-                Spacer()
-                if model.isReviewing { Text("Review").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
+                Spacer(minLength: 0)
+                if model.isReviewing {
+                    Text("Review").font(.caption.weight(.semibold))
+                        .foregroundStyle(AppSettings.shared.usesInk ? Color.primary : Color.orange)
+                        .fixedSize()
+                }
             }
             .controlSize(.regular)
             .playControls()

@@ -64,7 +64,7 @@ private struct PlayButtonStyle: ButtonStyle {
         configuration.label
             .fontWeight(.bold)
             .foregroundStyle(PlayInk.black)
-            .padding(.horizontal, prominent ? 10 : 8)
+            .padding(.horizontal, prominent ? 10 : 6)
             .padding(.vertical, 6)
             .inkCard(prominent ? PlayInk.mint : PlayInk.paper, depth: 2 - shift)
             .offset(x: shift, y: shift)
