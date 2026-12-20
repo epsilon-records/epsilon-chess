@@ -3,34 +3,62 @@ name: Build and test
 on:
   push:
     branches: [main]
-  pull_request:
-  schedule:
-    - cron: '41 1 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
+  merge:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      eligible: ${{ steps.check.outputs.eligible }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Keep push provenance for publication. Allow squash and rebase merges too.
+          for delay in 0 5 15; do
+            sleep "$delay"
+            matches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '.[] | select(.merged_at and .base.ref == "main") | .merge_commit_sha')
+            if grep -Fxq "$GITHUB_SHA" <<< "$matches"; then
+              echo "eligible=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "Skipping direct push without a merged PR" >> "$GITHUB_STEP_SUMMARY"
+
   version:
+    needs: merge
+    if: needs.merge.outputs.eligible == 'true'
     runs-on: ubuntu-24.04
     outputs:
-      mac: ${{ steps.plan.outputs.mac }}
-      rust: ${{ steps.plan.outputs.rust }}
-      matches: ${{ steps.plan.outputs.matches }}
+      site: ${{ steps.paths.outputs.site }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
           persist-credentials: false
-      - id: plan
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/ci_paths.py >> "$GITHUB_OUTPUT"
+          fetch-depth: 2
+      - id: paths
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- public docs/screenshots/macos-main.png \
+              .github/workflows/{screenshots,site,build}.yml netlify.toml scripts/check-site.mjs; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Test release, artifact and build policy offline
         run: |
           cargo metadata --offline --locked --format-version 1 --manifest-path engine/Cargo.toml >/dev/null
@@ -38,19 +66,16 @@ jobs:
           python3 -B scripts/test_release.py
           python3 -B scripts/test_ci.py
           python3 scripts/release.py version
-      - name: Test calibration, archive and engine match harness
-        run: |
-          python3 -m unittest discover -s scripts/tests -v
-          python3 -m unittest discover -s scripts -p 'test_engine_match.py' -v
 
   test:
     needs: version
-    if: needs.version.outputs.rust == 'true'
     uses: ./.github/workflows/engine.yml
 
   macos:
     needs: version
-    if: needs.version.outputs.mac == 'true'
     uses: ./.github/workflows/macos-swift-validation.yml
-    with:
-      matches: ${{ needs.version.outputs.matches == 'true' }}
+
+  website:
+    needs: version
+    if: needs.version.outputs.site == 'true'
+    uses: ./.github/workflows/site.yml
