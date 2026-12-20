@@ -2,7 +2,7 @@
 //! not attempt to prove reachability from the standard starting position.
 use crate::{attacks, types::*, Board};
 
-pub(crate) fn validate(fen: &str) -> Result<(), String> {
+pub fn validate(fen: &str) -> Result<(), String> {
     let mut b = Board::from_fen(fen).map_err(|e| e.0)?;
     // The general FEN reader defaults unparseable counters. Require an
     // exact round trip so out-of-range values cannot silently reset.

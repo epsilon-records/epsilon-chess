@@ -5,6 +5,8 @@
 //! Developer commands, as in Stockfish: bench, speedtest, perft, go perft, d, eval,
 //! evaljson, flip, compiler, audit, export_net.
 
+mod cli;
+
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -339,16 +341,22 @@ fn speedtest(args: &[&str], hash: usize) {
 }
 
 fn display(b: &Board) {
+    display_from(b, false);
+}
+
+fn display_from(b: &Board, black: bool) {
     let mut out = String::from("\n +---+---+---+---+---+---+---+---+\n");
-    for rank in (0..8).rev() {
-        for file in 0..8 {
+    for row in 0..8 {
+        let rank = if black { row } else { 7 - row };
+        for column in 0..8 {
+            let file = if black { 7 - column } else { column };
             let p = b.mailbox[rank * 8 + file];
             let c = if p as usize >= 12 { ' ' } else { "PNBRQKpnbrqk".as_bytes()[p as usize] as char };
             out.push_str(&format!(" | {c}"));
         }
         out.push_str(&format!(" | {}\n +---+---+---+---+---+---+---+---+\n", rank + 1));
     }
-    out.push_str("   a   b   c   d   e   f   g   h\n");
+    out.push_str(if black { "   h   g   f   e   d   c   b   a\n" } else { "   a   b   c   d   e   f   g   h\n" });
     send(&out);
     send(&format!("Fen: {}", b.to_fen()));
     send(&format!("Key: {:016X}", b.hash));
@@ -450,6 +458,16 @@ fn audit_json() -> String {
 // MARK: Main loop
 
 fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() || args == ["uci"] {
+        uci();
+    } else if let Err(message) = cli::run(&args) {
+        eprintln!("epsilon-engine: {message}\nRun epsilon-engine --help for usage.");
+        std::process::exit(2);
+    }
+}
+
+fn uci() {
     let (tx, rx) = mpsc::channel::<String>();
     thread::spawn(move || {
         for line in io::stdin().lock().lines() {
@@ -478,6 +496,8 @@ fn main() {
         let tokens: Vec<&str> = line.split_whitespace().collect();
         let Some(&command) = tokens.first() else { continue };
         match command {
+            "help" => send(cli::UCI_HELP),
+            "version" => send(env!("CARGO_PKG_VERSION")),
             "uci" => {
                 send(&format!("id name Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
                 send("id author Epsilon Records");
