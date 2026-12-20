@@ -693,7 +693,9 @@ final class EngineMatchTests: XCTestCase {
         try await withMatch(priorGame: true) { original, defaults in
             original.stopEngineMatch()
             var replies: [GameModel.ReplyHandler] = []
-            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { replies.append($0) }
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { _, reply in
+                replies.append(reply)
+            }
             XCTAssertTrue(model.startEngineMatch(.defaults()))
             defer { model.stopEngineMatch() }
             model.requestMatchStop {
