@@ -16,6 +16,11 @@ concurrency:
 
 jobs:
   capture:
+    # Keep coalescing pushes above, but never replace a waiting manual release.
+    concurrency:
+      group: release-main-screenshots
+      queue: max
+      cancel-in-progress: false
     runs-on: macos-15
     timeout-minutes: 60
     steps:

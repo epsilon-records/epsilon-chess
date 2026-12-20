@@ -243,7 +243,9 @@ See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, arti
 
 ### Publishing a release
 
-Ordinary CI only builds and tests. For an authorized release, merge a reviewed stable `X.Y.Z` engine version and corresponding lockfile first. Check that CI passed on the intended main commit. In Actions → Release → Run workflow, choose **main**, enter the exact version from `engine/Cargo.toml` without a `v`, and confirm the full 40-character main SHA. Submitting authorizes publication and promotion to latest. A moving main (including screenshot updates) can invalidate the run.
+Ordinary CI only builds and tests. For an authorized release, merge a reviewed stable `X.Y.Z` engine version and corresponding lockfile first. Let queued and running screenshot captures finish, then refresh main and verify CI on the intended commit. In Actions → Release → Run workflow, choose **main**, enter the exact version from `engine/Cargo.toml` without a `v`, and confirm the full 40-character main SHA. Submitting authorizes publication and promotion to latest.
+
+Manual releases and screenshot captures run one at a time. A capture that gets the lock first can still move main before activation. Older workflows do not share the lock. Hold other changes to main until publication finishes.
 
 Only a first-attempt dispatch can publish. The publisher checks tags and releases including drafts and legacy `vX.Y.Z+build.<sha>` names. Include release notes in `docs/releases/vX.Y.Z.md` to display them above the source commit. Historical 1.x versions remain reserved. After both builds pass, it atomically reserves `vX.Y.Z`, uploads the app, both engines and SHA256SUMS.txt to a new draft, verifies server digests and rechecks the tag and main before publishing. GitHub cannot lock main across that last check and publication.
 

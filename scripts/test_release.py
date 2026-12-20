@@ -175,6 +175,28 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.activate(ENV, "0.2.0")
 
+    def test_main_moves_during_build_before_reservation(self):
+        release.activate(ENV, "0.2.0")
+        self.main = "b" * 40
+        with self.assertRaisesRegex(SystemExit, "main moved"):
+            release.publish(ENV, self.directory)
+        self.assertNotIn("git/refs", self.calls)
+        self.assertNotIn("releases", self.calls)
+
+    def test_manual_release_serializes_with_screenshot_writer(self):
+        workflows = Path(".github/workflows")
+        workflow = yaml.load((workflows / "release.yml").read_text(), Loader=yaml.BaseLoader)
+        screenshots = yaml.load((workflows / "screenshots.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn(".github/workflows/screenshots.yml", workflow["on"]["pull_request"]["paths"])
+        capture = screenshots["jobs"]["capture"]["concurrency"]
+        manual = workflow["concurrency"]
+        self.assertEqual(manual["group"], "${{ github.event_name == 'workflow_dispatch' && '"
+                         + capture["group"] + "' || format('release-{0}-{1}', github.event_name, github.sha) }}")
+        self.assertNotEqual(capture["group"], screenshots["concurrency"]["group"])
+        for lock in (manual, capture):
+            self.assertEqual(lock["queue"], "max")
+            self.assertEqual(lock["cancel-in-progress"], "false")
+
     def test_workflow(self):
         workflow = yaml.load(Path(".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
         events = workflow["on"]

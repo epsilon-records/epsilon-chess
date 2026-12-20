@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
+      - '.github/workflows/screenshots.yml'
       - 'docs/releases/**'
       - 'scripts/bundle-app.sh'
       - 'scripts/build-mac-uci.sh'
@@ -33,7 +34,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name }}-${{ github.sha }}
+  # Hold the screenshot lock from activation through the final publication check.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release-main-screenshots' || format('release-{0}-{1}', github.event_name, github.sha) }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
