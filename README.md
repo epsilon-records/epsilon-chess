@@ -227,6 +227,8 @@ scripts/bundle-app.sh                           # build "build/Epsilon Chess.app
 cd engine && cargo test --release               # perft, hashing, search, procedure, game rules
 ```
 
+The packaging script builds both Intel and Apple silicon slices, then verifies the host and engine in the extracted ZIP. See the [Mac distribution checklist](scripts/mac-distribution/README.md).
+
 Rebuild with `scripts/build-engine.sh` after engine changes. In Xcode, open `Package.swift`, choose the **EpsilonChess** scheme and **My Mac**, then ⌘R.
 
 ### Repository layout

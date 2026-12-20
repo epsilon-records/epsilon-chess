@@ -9,6 +9,8 @@ import sys
 import tempfile
 import zipfile
 
+from mac_universal import verify as verify_universal
+
 
 @contextmanager
 def player(binary, version):
@@ -72,8 +74,7 @@ def verify(archive, version):
         binary = app / "Contents/MacOS/epsilon-engine"
         if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError("Missing executable engine in ZIP")
-        for arch in ("arm64", "x86_64"):
-            subprocess.run(["lipo", binary, "-verify_arch", arch], check=True)
+        verify_universal(app)
         subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
         subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 

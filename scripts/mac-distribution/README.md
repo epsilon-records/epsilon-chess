@@ -1,8 +1,9 @@
 # Epsilon Chess Mac distribution review
 
-scripts/bundle-app.sh is the SwiftPM ZIP path. It builds a host for the build
-machine and a universal epsilon-engine under Contents/MacOS. A universal helper
-alone does not make the app universal. Keep the Cargo release version, override
+After building the universal engine XCFramework, run scripts/bundle-app.sh.
+The SwiftPM ZIP path builds the host separately for arm64 and x86_64 and
+merges the executables. The engine is linked statically and the standalone
+epsilon-engine helper is also universal. Keep the Cargo release version, override
 BUILD per upload, exclude development labels and verify the generated AppIcon.
 The current signature is ad hoc. Retain the relocation and UCI checks in
 verify-mac-zip.py. The alternate project.yml builds ChessCore as a framework.
@@ -16,13 +17,22 @@ files through scoped URLs. Review CA92.1 against actual defaults usage and
 reassess file timestamps, diagnostics and online services. The template assumes
 offline play without purchase flows or network access.
 
+## Universal build requirements
+
+Use macOS with Xcode, Python 3 and both aarch64-apple-darwin and
+x86_64-apple-darwin Rust targets available. The packaging check inspects
+the extracted app, requires both slices in every Mach-O, and rejects minimum
+versions above macOS 14.0, extra code, symlinks and non-system dependencies.
+These builds use disposable ad hoc signatures only. Do not ship the ZIP.
+Run native Intel acceptance tests separately from translated tests on Apple silicon.
+
 ## Read-only rehearsal
 
 From the directory containing mac_preflight.py, run
 `python3 -B test_mac_preflight.py`, then
-`python3 mac_preflight.py "/path/to/Product.app" --channel direct --version 1.2.3 --build 4 --arch arm64`.
+`python3 mac_preflight.py "/path/to/Product.app" --channel direct --version 1.2.3 --build 4`.
 Supply the actual expected release and increasing build number from the release ledger.
-Repeat --arch for x86_64 only if claiming universal support. Use --channel store
+Both slices are mandatory, even with a legacy --arch argument. Use --channel store
 for the separate sandbox candidate. This is a conservative structural check of
 trusted staging output. It does not certify the artwork, release provenance,
 privacy declarations, signatures or eligibility. Review any new nested code before

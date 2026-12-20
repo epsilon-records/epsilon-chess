@@ -78,6 +78,52 @@ class Preflight(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.accepted(response, "job")
 
+    def test_empty_submission_cannot_skip_pairing(self):
+        for channel in ("direct", "store"):
+            args = ["check", str(self.app), "--channel", channel, "--version", "1.2.3",
+                    "--build", "4", "--submission-id", ""]
+            with patch("sys.argv", args), patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                check.main()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_universal_gate(self):
+        import mac_universal as universal
+        self.info["LSMinimumSystemVersion"] = "14.0"
+        (self.root / "Info.plist").write_bytes(plistlib.dumps(self.info))
+        for name in universal.REQUIRED:
+            (self.root / name).write_bytes(bytes.fromhex("cffaedfe"))
+
+        def output(command, **kwargs):
+            if command[0] == "otool":
+                return "host:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)"
+            return "platform MACOS\n minos 14.0\n"
+
+        with patch("subprocess.check_output", side_effect=output):
+            universal.verify(self.app)
+            self.assertEqual([call.args[0][-1] for call in self.run_tool.call_args_list],
+                             ["arm64", "x86_64"] * len(universal.REQUIRED))
+            self.run_tool.side_effect = [None, subprocess.CalledProcessError(1, "lipo")]
+            with self.assertRaises(subprocess.CalledProcessError):
+                universal.verify(self.app)
+            self.run_tool.side_effect = None
+            (self.resources / "extra.dylib").write_bytes(bytes.fromhex("cafebabe"))
+            with self.assertRaisesRegex(ValueError, "Expected"):
+                universal.verify(self.app)
+            (self.resources / "extra.dylib").unlink()
+        for bad in ["platform MACOS\n minos 14.1", "platform IOS\n minos 13.0", ""]:
+            with patch("subprocess.check_output", return_value=bad), self.assertRaises(ValueError):
+                universal.verify(self.app)
+
+    def test_reused_intel_helper_legacy_deployment_target(self):
+        import mac_universal as universal
+        reports = [
+            "platform MACOS\n minos 11.0", "engine:\n /usr/lib/libSystem.B.dylib",
+            "", "cmd LC_VERSION_MIN_MACOSX\n cmdsize 16\n version 10.12\n sdk 15.5",
+            "engine:\n /usr/lib/libSystem.B.dylib",
+        ]
+        with patch("subprocess.check_output", side_effect=reports):
+            universal.verify_binary(self.root / check.HELPER)
+
 
 if __name__ == "__main__":
     unittest.main()

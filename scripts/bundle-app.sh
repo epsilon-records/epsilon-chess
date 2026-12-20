@@ -4,11 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Build first: --show-bin-path only prints the directory, so without this a clean
-# checkout has no binary and a dirty one would package a stale build.
-swift build -c release --product EpsilonChess
-BIN_DIR="$(swift build -c release --show-bin-path)"
-BIN="$BIN_DIR/EpsilonChess"
+# Build each slice independently so SwiftPM uses its normal resource layout.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+slice() {
+    local arch="$1" scratch=".build/mac-release-$1"
+    swift build -c release --arch "$arch" --scratch-path "$scratch" --product EpsilonChess >&2 || return 1
+    swift build -c release --arch "$arch" --scratch-path "$scratch" --show-bin-path
+}
+BIN_DIR="$(slice arm64)"
+INTEL_DIR="$(slice x86_64)"
 APP="build/Epsilon Chess.app"
 # Screenshot builds label the app "development". The helper always reports
 # Cargo's version, and any numeric release label must still match it.
@@ -24,7 +28,7 @@ BUILD="${BUILD:-1}"
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/EpsilonChess"
+lipo -create "$BIN_DIR/EpsilonChess" "$INTEL_DIR/EpsilonChess" -output "$APP/Contents/MacOS/EpsilonChess"
 RESOURCE_BUNDLE="$BIN_DIR/EpsilonChess_ChessCore.bundle"
 test -d "$RESOURCE_BUNDLE"
 cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"

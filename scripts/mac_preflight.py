@@ -77,15 +77,18 @@ def main():
     parser.add_argument("--channel", choices=["direct", "store"], required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--build", required=True)
-    parser.add_argument("--arch", action="append", choices=["arm64", "x86_64"], required=True)
+    parser.add_argument("--arch", action="append", choices=["arm64", "x86_64"],
+                        help="Compatibility option. Both architectures are always required.")
     parser.add_argument("--notary-json", type=Path)
     parser.add_argument("--submission-id")
     args = parser.parse_args()
-    if args.notary_json or args.submission_id:
+    if args.notary_json is not None or args.submission_id is not None:
         if args.channel != "direct" or not args.notary_json or not args.submission_id:
             parser.error("Provide both notary options for direct distribution only")
         accepted(json.loads(args.notary_json.read_text()), args.submission_id)
-    code = inspect_bundle(args.app, args.version, args.build, args.arch, args.channel)
+    from mac_universal import ARCHS, verify
+    verify(args.app)
+    code = inspect_bundle(args.app, args.version, args.build, ARCHS, args.channel)
     print("Dry run only. Signing order:", *code[:-1], "then app" if HELPER else "app")
     print("Review signatures, resources and channel requirements separately.")
 
