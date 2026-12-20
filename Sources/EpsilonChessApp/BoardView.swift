@@ -17,6 +17,15 @@ struct BoardOverlayState {
     let annotationTarget: BoardAnnotationTarget?
     let motion: BoardMotion?
     let reduceMotion: Bool
+    var premove: Move? = nil
+}
+
+extension Move {
+    func premoveDescription(at square: Int) -> String {
+        if square == from { return ", Premove queued to " + Sq.name(to) }
+        if square == to { return ", Premove destination from " + Sq.name(from) }
+        return ""
+    }
 }
 
 /// One activation path for pointer, keyboard and accessibility actions.
@@ -344,7 +353,7 @@ struct BoardView: View {
                             checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing,
                             hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [],
                             arrows: displayArrows, annotationSquares: model.annotationSquares,
-                            annotationTarget: annotationTarget, motion: model.boardMotion, reduceMotion: reduceMotion
+                            annotationTarget: annotationTarget, motion: model.boardMotion, reduceMotion: reduceMotion, premove: model.premove
                         ),
                         onSquareTap: activateSquare,
                         onBeginDrag: { square in
@@ -711,6 +720,29 @@ struct BoardView: View {
                 head.move(to: end); head.addLine(to: left); head.addLine(to: right); head.closeSubpath()
                 context.fill(head, with: .color(Color.orange.opacity(0.92)))
             }
+            if let queued = model.premove {
+                let from = center(of: queued.from, cell: cell)
+                let to = center(of: queued.to, cell: cell)
+                let angle = atan2(to.y - from.y, to.x - from.x)
+                func point(_ origin: CGPoint, _ distance: CGFloat, _ turn: CGFloat = 0) -> CGPoint {
+                    CGPoint(x: origin.x + cell * distance * cos(angle + turn),
+                            y: origin.y + cell * distance * sin(angle + turn))
+                }
+                let box = CGRect(x: 0, y: 0, width: cell * 0.84, height: cell * 0.84)
+                var path = Path()
+                path.addEllipse(in: box.offsetBy(dx: from.x - box.midX, dy: from.y - box.midY))
+                path.addRect(box.offsetBy(dx: to.x - box.midX, dy: to.y - box.midY))
+                path.move(to: point(from, 0.42))
+                let tip = point(to, -0.19)
+                path.addLine(to: tip)
+                path.move(to: point(tip, -0.21, 0.68))
+                path.addLine(to: tip)
+                path.addLine(to: point(tip, -0.21, -0.68))
+                for (color, width) in [(Color.black, CGFloat(0.11)), (Color.cyan, CGFloat(0.065))] {
+                    context.stroke(path, with: .color(color),
+                                   style: StrokeStyle(lineWidth: cell * width, lineCap: .round, lineJoin: .round))
+                }
+            }
             if let start = tool.arrowStart {
                 let p = center(of: start, cell: cell)
                 let rect = CGRect(x: p.x - cell * 0.3, y: p.y - cell * 0.3, width: cell * 0.6, height: cell * 0.6)
@@ -826,7 +858,7 @@ struct BoardView: View {
         if model.lastMove?.to == square, let quality = model.displayedQuality {
             label += ", " + quality.explanation
         }
-        return label + BoardAnnotationLabel.suffix(for: square, squares: model.annotationSquares, arrows: displayArrows)
+        return label + (model.premove?.premoveDescription(at: square) ?? "") + BoardAnnotationLabel.suffix(for: square, squares: model.annotationSquares, arrows: displayArrows)
     }
 
     private func squareValue(_ square: Int, marks: Marks) -> String {

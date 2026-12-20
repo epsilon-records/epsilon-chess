@@ -8,6 +8,37 @@ import XCTest
 /// Offscreen pixels of the real 3D board, because scene nodes can exist without drawing.
 final class SceneRenderTests: XCTestCase {
     @MainActor
+    func testPremoveOverlaysFollowOrientationAndClearWithoutRemovingArrows() async throws {
+        let coordinator = SceneKitBoardRepresentable.Coordinator()
+        let root = coordinator.scene.rootNode
+        let from = try XCTUnwrap(Sq.parse("e7"))
+        let to = try XCTUnwrap(Sq.parse("e5"))
+        let move = Move(from: from, to: to)
+        XCTAssertEqual(move.premoveDescription(at: from), ", Premove queued to e5")
+        XCTAssertEqual(move.premoveDescription(at: to), ", Premove destination from e7")
+        XCTAssertEqual(move.premoveDescription(at: 0), "")
+        var state = BoardOverlayState(
+            badgeSquare: nil, badge: nil, selectedSquare: nil, keyboardSquare: nil, legalTargets: [],
+            showLegalMoves: false, lastMoveSquares: [], checkedKing: nil, checkmateKing: nil, hintSquares: [],
+            arrows: [(0, 8)], annotationSquares: [], annotationTarget: nil, motion: nil, reduceMotion: true)
+        for white in [true, false] {
+            state.premove = move
+            SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
+                                                      overlays: state, whiteAtBottom: white)
+            let start = try XCTUnwrap(root.childNode(withName: "overlay_premove_from_\(from)", recursively: false))
+            XCTAssertEqual(start.position.z, white ? -2.5 : 2.5)
+            XCTAssertNotNil(root.childNode(withName: "overlay_premove_to_\(to)", recursively: false))
+            XCTAssertNotNil(root.childNode(withName: "overlay_premove_shaft", recursively: false))
+            state.premove = nil
+            SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
+                                                      overlays: state, whiteAtBottom: white)
+            XCTAssertFalse(root.childNodes.contains { $0.name?.hasPrefix("overlay_premove") == true })
+            XCTAssertNil(root.childNode(withName: "overlay_arrow_head_1", recursively: false))
+            XCTAssertNotNil(root.childNode(withName: "overlay_arrow_head_0", recursively: false))
+        }
+    }
+
+    @MainActor
     func testArrowHeadAndShaftRender() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "Offscreen SceneKit needs Metal")
         let coordinator = SceneKitBoardRepresentable.Coordinator()
