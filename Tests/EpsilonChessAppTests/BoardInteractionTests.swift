@@ -309,12 +309,18 @@ final class BoardInteractionTests: XCTestCase {
             XCTAssertFalse(input.handle(.leftMouseDown, at: from))
             XCTAssertFalse(input.handle(.rightMouseDown, at: nil))
             XCTAssertFalse(input.handle(.rightMouseUp, at: from))
+            XCTAssertTrue(input.handle(.rightMouseDown, at: to))
+            XCTAssertTrue(input.handle(.rightMouseUp, at: to))
+            XCTAssertNil(model.premove)
+            XCTAssertTrue(model.annotationSquares.isEmpty)
             for marked in [true, false] {
                 XCTAssertTrue(input.handle(.rightMouseDown, at: to))
                 XCTAssertTrue(input.handle(.rightMouseUp, at: to))
                 XCTAssertEqual(model.annotationSquares.contains(to), marked)
             }
 
+            model.tap(from)
+            model.tap(to)
             let arrow = BoardAnnotationArrow(from: from, to: to)
             XCTAssertTrue(input.handle(.rightMouseDown, at: from))
             XCTAssertTrue(input.handle(.rightMouseDragged, at: to))

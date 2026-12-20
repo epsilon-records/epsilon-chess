@@ -22,14 +22,14 @@ final class SceneRenderTests: XCTestCase {
             showLegalMoves: false, lastMoveSquares: [], checkedKing: nil, checkmateKing: nil, hintSquares: [],
             arrows: [(0, 8)], annotationSquares: [], annotationTarget: nil, motion: nil, reduceMotion: true)
         for white in [true, false] {
-            state.premove = move
+            state.premoves = [move]
             SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
                                                       overlays: state, whiteAtBottom: white)
             let start = try XCTUnwrap(root.childNode(withName: "overlay_premove_from_\(from)", recursively: false))
             XCTAssertEqual(start.position.z, white ? -2.5 : 2.5)
             XCTAssertNotNil(root.childNode(withName: "overlay_premove_to_\(to)", recursively: false))
             XCTAssertNotNil(root.childNode(withName: "overlay_premove_shaft", recursively: false))
-            state.premove = nil
+            state.premoves = []
             SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
                                                       overlays: state, whiteAtBottom: white)
             XCTAssertFalse(root.childNodes.contains { $0.name?.hasPrefix("overlay_premove") == true })

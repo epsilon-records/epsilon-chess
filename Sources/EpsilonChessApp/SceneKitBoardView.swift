@@ -51,6 +51,15 @@ struct SceneKitBoardView: View {
     let onBeginDrag: (Int) -> Bool
     let onDrop: (Int, Int?) -> Void
 
+    private func squareDescription(_ square: Int) -> String {
+        var label = Sq.name(square) + ", " + (pieces[square]?.label ?? "empty")
+        if square == overlays.badgeSquare, let badge = overlays.badge {
+            label += ", " + badge.explanation
+        }
+        for move in overlays.premoves { label += move.premoveDescription(at: square) }
+        return label + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows)
+    }
+
     var body: some View {
         SceneKitBoardRepresentable(
             projection: projection,
@@ -72,12 +81,9 @@ struct SceneKitBoardView: View {
                     GridRow {
                         ForEach(0..<8, id: \.self) { column in
                             let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
-                            let badge = square == overlays.badgeSquare ? overlays.badge : nil
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
                                 .accessibilityFocused(spokenSquare, equals: square)
-                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? "")
-                                    + (overlays.premove?.premoveDescription(at: square) ?? "")
-                                    + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows))
+                                .accessibilityLabel(squareDescription(square))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }
                     }
@@ -443,7 +449,7 @@ extension SceneKitBoardRepresentable {
         signatureParts.append(overlays.hintSquares.sorted().map { String($0) }.joined(separator: ","))
         let arrowSignature = overlays.arrows.map { String($0.from) + "-" + String($0.to) }.joined(separator: ",")
         signatureParts.append(arrowSignature)
-        signatureParts.append(overlays.premove?.uci ?? "")
+        signatureParts.append(overlays.premoves.map { $0.uci }.joined(separator: ","))
         signatureParts.append(overlays.annotationSquares.sorted().map { String($0) }.joined(separator: ","))
         signatureParts.append(coordinator.lastPieceSignature ?? "")
         signatureParts.append(whiteAtBottom ? "white" : "black")
@@ -452,9 +458,9 @@ extension SceneKitBoardRepresentable {
         coordinator.lastOverlaySignature = signature
         root.childNodes.filter { $0.name?.hasPrefix("overlay_") == true }.forEach { $0.removeFromParentNode() }
         var arrows = overlays.arrows
-        if let move = overlays.premove { arrows.append((from: move.from, to: move.to)) }
+        for move in overlays.premoves { arrows.append((from: move.from, to: move.to)) }
         for (index, arrow) in arrows.enumerated() {
-            let queued = index == overlays.arrows.count
+            let queued = index >= overlays.arrows.count
             guard let from = BoardCoordinates.displayPosition(for: arrow.from, whiteAtBottom: whiteAtBottom),
                   let to = BoardCoordinates.displayPosition(for: arrow.to, whiteAtBottom: whiteAtBottom) else { continue }
             let start = SCNVector3(Float(from.column) - 3.5, 0.17, Float(from.row) - 3.5)
@@ -469,7 +475,7 @@ extension SceneKitBoardRepresentable {
                 let baseZ = end.z - uz * 0.28
                 let px = -uz * 0.13
                 let pz = ux * 0.13
-                let color = queued ? platformColor(red: 0.0, green: 0.86, blue: 1, alpha: 1)
+                let color = queued ? platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 1)
                     : platformColor(red: 1.0, green: 0.48, blue: 0.05, alpha: 0.92)
                 if queued {
                     let shaft = SCNBox(width: 0.08, height: 0.012, length: CGFloat(length - 0.28), chamferRadius: 0)
@@ -547,8 +553,8 @@ extension SceneKitBoardRepresentable {
                 (overlays.annotationSquares.contains(square), platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation"),
                 (overlays.hintSquares.contains(square), platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint"),
                 (overlays.selectedSquare == square, platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected"),
-                (overlays.premove?.from == square, platformColor(red: 0, green: 0.86, blue: 1, alpha: 0.52), "premove_from"),
-                (overlays.premove?.to == square, platformColor(red: 0, green: 0.86, blue: 1, alpha: 0.85), "premove_to"),
+                (overlays.premoves.contains(where: { $0.from == square }), platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.52), "premove_from"),
+                (overlays.premoves.contains(where: { $0.to == square }), platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.85), "premove_to"),
                 (overlays.checkedKing == square, platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check"),
                 (overlays.checkmateKing == square, platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
             ]

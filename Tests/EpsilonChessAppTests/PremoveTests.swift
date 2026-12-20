@@ -40,6 +40,46 @@ final class PremoveTests: XCTestCase {
     }
 
     @MainActor
+    func testFivePremovesRevalidateOneAtATimeAndChargeTheClock() async throws {
+        try withGame(Position.startFEN) { model, replies in
+            AppSettings.shared.timeControl = TimeControl(minutes: 5, increment: 0)
+            model.newGame(as: .black)
+            for pair in [("e7","e5"), ("e5","e4"), ("g8","f6"), ("b8","c6"), ("a7","a6"), ("b7","b6")] {
+                model.tap(Sq.parse(pair.0)!)
+                model.tap(Sq.parse(pair.1)!)
+            }
+            XCTAssertEqual(model.premoves.map(\.uci), ["e7e5", "e5e4", "g8f6", "b8c6", "a7a6"])
+            XCTAssertTrue(model.record.moves.isEmpty)
+            let first = try XCTUnwrap(replies().last)
+            first(try decision("a2a3", in: model))
+            XCTAssertEqual(model.premoves.count, 4)
+            XCTAssertEqual(try XCTUnwrap(model.timeLeft(.black)), 299.9, accuracy: 0.001)
+            let second = try XCTUnwrap(replies().last)
+            second(try decision("e2e4", in: model))
+            XCTAssertTrue(model.premoves.isEmpty)
+            XCTAssertTrue(model.isHumanTurn)
+            XCTAssertEqual(model.record.moves.map(\.uci), ["a2a3", "e7e5", "e2e4"])
+        }
+    }
+
+    @MainActor
+    func testPremoveChainAndTapCancellation() async throws {
+        try withGame(Position.startFEN) { model, replies in
+            for square in ["e7", "e5", "e5", "e4"] { model.tap(Sq.parse(square)!) }
+            XCTAssertEqual(model.premoves.count, 2)
+            model.tap(Sq.parse("e7")!)
+            XCTAssertTrue(model.premoves.isEmpty)
+            for square in ["e7", "e5", "e5", "e4"] { model.tap(Sq.parse(square)!) }
+            for reply in ["a2a3", "a3a4"] {
+                let finish = try XCTUnwrap(replies().last)
+                finish(try decision(reply, in: model))
+            }
+            XCTAssertEqual(model.record.moves.map(\.uci), ["a2a3", "e7e5", "a3a4", "e5e4"])
+            XCTAssertTrue(model.premoves.isEmpty)
+        }
+    }
+
+    @MainActor
     func testBlackDragIgnoresOldSearchEvenAfterResetToIdenticalBoard() async throws {
         try withGame(Position.startFEN) { model, replies in
             let old = try XCTUnwrap(replies().first)
