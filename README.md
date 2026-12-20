@@ -11,9 +11,9 @@ decided the move, the line it expects, and where the search overruled the proced
 
 ## Download
 
-Get the latest `EpsilonChess-<version>-macOS.zip` from
-[Releases](https://github.com/epsilon-records/epsilon-chess/releases) and unzip it. The app
-is not notarized yet: the first time, right-click **Epsilon Chess** and choose **Open**.
+[Releases](https://github.com/epsilon-records/epsilon-chess/releases) provides the standalone
+macOS and Linux engines. Earlier releases may include a Mac app ZIP. New ad hoc
+app builds are for CI inspection only pending signing and notarization.
 
 ## Screenshots
 
@@ -260,12 +260,12 @@ See [docs/TOURNAMENTS.md](docs/TOURNAMENTS.md) for runner setup, workflows, arti
 
 ### Publishing a release
 
-Every PR merge into main runs [Build and test](.github/workflows/build.yml) on hosted runners. A successful first attempt supplies the app and both engines for that exact commit. The [Release workflow](.github/workflows/release.yml) only publishes those verified artifacts. It never builds, restores a cache or publishes on push.
+Every PR merge into main runs [Build and test](.github/workflows/build.yml) on hosted runners. A successful first attempt supplies both standalone engines for that exact commit. The [Release workflow](.github/workflows/release.yml) only publishes those verified artifacts. It never builds, restores a cache or publishes on push.
 
 1. Merge the reviewed stable version in `engine/Cargo.toml`, both lockfiles and `docs/releases/vX.Y.Z.md`. Finish all intended merges and hold main steady. Wait for checks on the final main SHA, including both release archives in its successful push run.
 2. Check remote tags, drafts and published releases. A previous reservation consumes the version, including a legacy `vX.Y.Z+build.<sha>` name. Historical 1.x versions remain reserved.
 3. With authorization, choose **Actions → Release → Run workflow**, ref **main**. Enter `version` as `X.Y.Z` without a v and `sha` as the full current 40-character main commit. Confirming authorizes publication as latest. Never rerun a publisher.
-4. Verify the published tag, release notes, app ZIP, both standalone engines and `SHA256SUMS.txt` before updating the website.
+4. Verify the published tag, release notes, both standalone engines and `SHA256SUMS.txt`. Keep website app links on the last published Mac app until a distribution build is approved.
 
 See [CI, rollout and recovery](docs/ci-release.md) for schedules, screenshot artifacts, repository settings and failed runs.
 

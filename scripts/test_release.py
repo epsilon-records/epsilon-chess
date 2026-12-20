@@ -53,7 +53,7 @@ class Policy(unittest.TestCase):
         self.enterContext(patch.object(release, "api", self.api))
         self.enterContext(patch.object(release, "version", return_value="0.2.0"))
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("EpsilonChess-v0.2.0-macOS.zip", "epsilon-engine-macos-universal",
+        for name in ("epsilon-engine-macos-universal",
                      "epsilon-engine-linux-x86_64"):
             (self.directory / name).write_bytes(b"fixture")
 
@@ -87,9 +87,17 @@ class Policy(unittest.TestCase):
         self.assertEqual(path, "releases/42")
         if args:
             self.assertIn("draft=false", args)
-            self.assertEqual(len(self.draft["assets"]), 4)
+            self.assertEqual({a["name"] for a in self.draft["assets"]},
+                             {"epsilon-engine-macos-universal", "epsilon-engine-linux-x86_64",
+                              "SHA256SUMS.txt"})
             self.draft["draft"] = False
         return self.draft
+
+    def test_review_zip_blocks_publication_before_tag_reservation(self):
+        (self.directory / "EpsilonChess-v0.2.0-macOS.zip").write_bytes(b"review only")
+        with self.assertRaisesRegex(SystemExit, "Unexpected assets"):
+            release.publish(ENV, self.directory)
+        self.assertEqual(self.calls, [])
 
     def test_activation(self):
         release.publish(ENV, self.directory)

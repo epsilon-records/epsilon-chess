@@ -78,6 +78,17 @@ class Preflight(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.accepted(response, "job")
 
+    def test_blank_submission_rejected_before_reading_result(self):
+        for value in ("   ", "\t\n", "\u2003"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                check.accepted({"status": "Accepted", "id": value}, value)
+            args = ["check", str(self.app), "--channel", "direct", "--version", "1.2.3",
+                    "--build", "4", "--submission-id", value,
+                    "--notary-json", str(self.root / "missing.json")]
+            with patch("sys.argv", args), patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                check.main()
+            self.assertEqual(error.exception.code, 2)
+
     def test_empty_submission_cannot_skip_pairing(self):
         for channel in ("direct", "store"):
             args = ["check", str(self.app), "--channel", channel, "--version", "1.2.3",
@@ -110,6 +121,13 @@ class Preflight(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Expected"):
                 universal.verify(self.app)
             (self.resources / "extra.dylib").unlink()
+            for parent in (self.resources, self.app):
+                script = parent / "extra.sh"
+                script.write_text("#!/bin/sh\n")
+                script.chmod(0o755)
+                with self.assertRaisesRegex(ValueError, "Unexpected executable"):
+                    universal.verify(self.app)
+                script.unlink()
         for bad in ["platform MACOS\n minos 14.1", "platform IOS\n minos 13.0", ""]:
             with patch("subprocess.check_output", return_value=bad), self.assertRaises(ValueError):
                 universal.verify(self.app)

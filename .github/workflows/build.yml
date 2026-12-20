@@ -65,6 +65,7 @@ jobs:
           cargo metadata --offline --locked --format-version 1 --manifest-path neural/Cargo.toml >/dev/null
           python3 -B scripts/test_release.py
           python3 -B scripts/test_ci.py
+          python3 -B scripts/test_mac_preflight.py
           python3 scripts/release.py version
 
   test:

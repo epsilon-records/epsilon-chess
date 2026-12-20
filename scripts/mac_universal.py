@@ -2,6 +2,7 @@
 from pathlib import Path
 import plistlib
 import re
+import stat
 import subprocess
 import sys
 
@@ -43,11 +44,20 @@ def verify(app):
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     if info.get("LSMinimumSystemVersion") != "14.0":
         raise ValueError("Expected macOS 14.0 minimum")
+    expected = {contents / name for name in REQUIRED}
     found = set()
-    for path in contents.rglob("*"):
-        if path.is_symlink():
-            raise ValueError(f"Unexpected symlink {path}")
-        if path.is_file():
+    # Walk the whole extracted bundle. Propagate unreadable directory errors.
+    pending = [app]
+    while pending:
+        for path in pending.pop().iterdir():
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode):
+                pending.append(path)
+                continue
+            if not stat.S_ISREG(mode):
+                raise ValueError(f"Unexpected symlink or special file {path}")
+            if mode & 0o111 and path not in expected:
+                raise ValueError(f"Unexpected executable {path}")
             with path.open("rb") as stream:
                 if stream.read(4).hex() in MAGIC:
                     verify_binary(path)

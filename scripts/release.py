@@ -77,8 +77,8 @@ def publish(env, directory):
     value = version()
     tag = "v" + value
     body = release_body(tag, env["GITHUB_SHA"])
-    names = [f"EpsilonChess-{tag}-macOS.zip", "epsilon-engine-macos-universal",
-             "epsilon-engine-linux-x86_64"]
+    # Independent publication allowlist, checked before reserving a tag.
+    names = ["epsilon-engine-macos-universal", "epsilon-engine-linux-x86_64"]
     require(sorted(p.name for p in directory.iterdir()) == sorted(names), "Unexpected assets")
     assets = {}
     for name in names:

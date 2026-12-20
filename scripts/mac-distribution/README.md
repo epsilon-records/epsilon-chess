@@ -23,7 +23,9 @@ Use macOS with Xcode, Python 3 and both aarch64-apple-darwin and
 x86_64-apple-darwin Rust targets available. The packaging check inspects
 the extracted app, requires both slices in every Mach-O, and rejects minimum
 versions above macOS 14.0, extra code, symlinks and non-system dependencies.
-These builds use disposable ad hoc signatures only. Do not ship the ZIP.
+These builds use disposable ad hoc signatures only. The release workflow stages
+only the standalone engines and publishes them with their checksums. The app
+ZIP stays out of GitHub Releases.
 Run native Intel acceptance tests separately from translated tests on Apple silicon.
 
 ## Read-only rehearsal

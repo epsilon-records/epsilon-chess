@@ -19,7 +19,8 @@ def require(ok, message):
 
 def accepted(result, submission):
     require(isinstance(result, dict) and result.get("status") == "Accepted"
-            and submission and result.get("id") == submission, "Unconfirmed notarization")
+            and isinstance(submission, str) and submission.strip()
+            and result.get("id") == submission, "Unconfirmed notarization")
 
 
 def inspect_bundle(app, version, build, architectures, channel):
@@ -83,7 +84,7 @@ def main():
     parser.add_argument("--submission-id")
     args = parser.parse_args()
     if args.notary_json is not None or args.submission_id is not None:
-        if args.channel != "direct" or not args.notary_json or not args.submission_id:
+        if args.channel != "direct" or not args.notary_json or not (args.submission_id or "").strip():
             parser.error("Provide both notary options for direct distribution only")
         accepted(json.loads(args.notary_json.read_text()), args.submission_id)
     from mac_universal import ARCHS, verify
