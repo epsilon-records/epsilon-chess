@@ -461,19 +461,10 @@ struct ContentView: View {
                     .playHeading(PlayInk.mint)
                     .accessibilityAddTraits(.isHeader)
                     .padding(8)
-                Picker("Reasoning perspective", selection: $model.reasoningSide) {
-                    Text("White").tag(PieceColor.white)
-                    Text("Black").tag(PieceColor.black)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityLabel("Reasoning perspective")
-                .accessibilityValue(model.reasoningSide.name)
-                .help("Show strengths, threats and scores for the selected side")
-                .padding(.horizontal, 8)
-                if model.permitsCommentary {
-                    CommentaryBar(model: model, configuring: $dialogs.voiceSettings).padding(.horizontal, 8)
+                if model.permitsCommentary, !model.commentary.caption.isEmpty {
+                    Text(model.commentary.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
                     Divider()
                 }
                 EngineDetails(model: model, standalone: true)
@@ -572,7 +563,6 @@ struct ContentView: View {
         case .practice:
             guard model.canPractice else { return }
             showingPractice = true
-        case .voiceSettings: dialogs.voiceSettings = true
         case .editBoard:
             editorSession = model.editorSession
         case .match: showingEngineMatch = true

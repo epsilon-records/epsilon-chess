@@ -6,33 +6,23 @@ import Foundation
 // Run these controls on every Mac check, or run this file directly on Linux.
 typealias CoachingLabel = (identifier: String, text: String)
 
-func completedSubmission(_ labels: [CoachingLabel], expected: String, excluding prior: Set<String>) -> String? {
-    let prefix = "gm.question."
-    let questions = Set(labels.compactMap { label -> String? in
-        guard label.identifier.hasPrefix(prefix), label.text == expected,
+func completedSubmission(_ labels: [CoachingLabel], excluding prior: Set<String>) -> String? {
+    let reviews = Set(labels.compactMap { label -> String? in
+        let prefix = "gm.review."
+        guard label.identifier.hasPrefix(prefix), !label.text.isEmpty,
+              UUID(uuidString: String(label.identifier.dropFirst(prefix.count))) != nil,
               !prior.contains(label.identifier) else { return nil }
-        return String(label.identifier.dropFirst(prefix.count))
+        return label.identifier
     })
-    guard questions.count == 1, let id = questions.first, UUID(uuidString: id) != nil else { return nil }
-    let statuses = labels.filter { $0.identifier == "gm.status." + id }
-    guard !statuses.isEmpty, statuses.allSatisfy({ $0.text.hasPrefix("Local engine only.") }) else { return nil }
-    return prefix + id
+    return reviews.count == 1 ? reviews.first : nil
 }
 
 func checkSubmissionControls() {
-    let old = UUID().uuidString, new = UUID().uuidString
-    let completed = "Local engine only. I can’t verify a broader plan."
-    let plan: [CoachingLabel] = [("gm.question." + old, "plan"), ("gm.status." + old, completed)]
-    let pending = plan + [("gm.question." + new, "why")] + plan
-    let failed = pending + [("gm.status." + new, "Answer interrupted.")]
-    let success = [("gm.status." + new, completed)] + pending
-    let prior = Set(plan.map { $0.identifier })
-    precondition(completedSubmission(pending, expected: "why", excluding: prior) == nil)
-    precondition(completedSubmission(failed, expected: "why", excluding: prior) == nil)
-    precondition(completedSubmission(success, expected: "plan", excluding: prior) == nil)
-    precondition(completedSubmission(success, expected: "why", excluding: prior) == "gm.question." + new)
-    let repeated = plan + [("gm.status." + new, completed), ("gm.question." + new, "plan")]
-    precondition(completedSubmission(repeated, expected: "plan", excluding: prior) == "gm.question." + new)
+    let old = "gm.review." + UUID().uuidString, new = "gm.review." + UUID().uuidString
+    let previous: CoachingLabel = (old, "Old analysis")
+    precondition(completedSubmission([previous, (new, "")], excluding: [old]) == nil)
+    precondition(completedSubmission([previous, (new, "New analysis")], excluding: [old]) == new)
+    precondition(completedSubmission([previous, (new, "New analysis")], excluding: []) == nil)
     print("Coaching turn identity controls passed")
 }
 checkSubmissionControls()
@@ -271,7 +261,7 @@ for perspective in ["Classic 2D", "3D"] {
 expect(Set(orientations).count == 2, "Both orientations were not covered")
 print("Review and annotation accessibility passed")
 
-// The debug fixture forces local evidence for both submissions.
+// Confirm that each keyboard action produces fresh engine evidence.
 func windows() -> [AXUIElement] {
     value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 }
@@ -282,61 +272,23 @@ func coachingLabels(_ root: AXUIElement) -> [CoachingLabel] {
     }
 }
 
-func checkSetupConsent(_ root: AXUIElement) {
-    func setupButton(_ identifier: String) -> AXUIElement {
-        wait(identifier) {
-            all(root) { role($0) == kAXButtonRole && value($0, kAXIdentifierAttribute) as? String == identifier }.first
-        }
+func reviewWithKeyboard(_ root: AXUIElement) -> String {
+    expect(all(root) { ["Reasoning perspective", "Voice settings", "Speak", "Stay silent",
+                        "Enable AI Coaching", "Use engine only"].contains(text($0)) }.isEmpty,
+           "Unexpected setup or perspective control")
+    _ = wait("Review Position action") {
+        all(root) { role($0) == kAXButtonRole && text($0) == "Review Position" }.first
     }
-    let enable = setupButton("gm.enable")
-    expect(text(enable).contains("Enable AI Coaching"), "Missing coaching action label")
-    expect(AXUIElementPerformAction(enable, kAXPressAction as CFString) == .success, "Cannot review AI setup")
-    _ = setupButton("gm.approve")
-    _ = wait("9B model and disk requirements") {
-        let labels = all(root) { role($0) == kAXStaticTextRole }.map(text).joined(separator: " ")
-        return labels.contains("Qwen 3.5 · 9B") && labels.contains("About 8 GB")
-            && labels.contains("12 GB required") ? true : nil
-    }
-    expect(AXUIElementPerformAction(setupButton("gm.decline"), kAXPressAction as CFString) == .success,
-           "Cannot decline setup")
-    _ = setupButton("gm.enable")
-    expect(all(root) { value($0, kAXIdentifierAttribute) as? String == "gm.approve" }.isEmpty,
-           "Consent controls remained after declining setup")
-    print("AI coaching setup consent and decline passed")
-}
-
-func askWithKeyboard(_ root: AXUIElement, keys: [CGKeyCode], expected: String) -> String {
-    _ = wait("engine-only opt-out") {
-        all(root) { value($0, kAXIdentifierAttribute) as? String == "gm.engineOnly" }.first
-    }
-    expect(all(root) { ["Provider", "Model", "Refresh local models"].contains(text($0)) }.isEmpty,
-           "Unexpected coaching selection control")
-    checkSetupConsent(root)
-    let field = wait("coaching question field") {
-        all(root) { item in
-            [kAXTextAreaRole, kAXTextFieldRole].contains(role(item)) &&
-                (text(item) == "Ask about this position" ||
-                 value(item, kAXPlaceholderValueAttribute) as? String == "Ask about this position")
-        }.first
-    }
-    expect(AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
-           "Cannot focus the coaching field")
-    usleep(300_000)
-    for code in keys { key(code) }
-    _ = wait("typed question") {
-        value(field, kAXValueAttribute) as? String == expected ? true : nil
-    }
-    // Exclude existing questions even if the same text is submitted twice.
     let prior = Set(coachingLabels(root).map { $0.identifier })
     key(36, flags: .maskCommand)
-    return wait("Command-Return to complete a new answer for \(expected)") {
-        completedSubmission(coachingLabels(root), expected: expected, excluding: prior)
+    return wait("Command-Return to complete a new review") {
+        completedSubmission(coachingLabels(root), excluding: prior)
     }
 }
 
 let liveBefore = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
 let window = wait("game window") { windows().first { !all($0, { text($0).hasPrefix("Chess board, ") }).isEmpty } }
-let planID = askWithKeyboard(window, keys: [35, 37, 0, 45], expected: "plan")
+let liveID = reviewWithKeyboard(window)
 let preview = wait("evidence move button") {
     all(window) { text($0).hasPrefix("Show ") && text($0).hasSuffix(" on board") }.first
 }
@@ -360,8 +312,8 @@ let sheet = wait("analysis sheet") {
     windows().flatMap { all($0) { role($0) == kAXSheetRole } }.first
 }
 let reviewBefore = text(wait("review board") { board(readOnly) })
-let whyID = askWithKeyboard(sheet, keys: [13, 4, 16], expected: "why")
-expect(whyID != planID, "Review reused the live coaching turn")
+let reviewID = reviewWithKeyboard(sheet)
+expect(reviewID != liveID, "Review reused the live coaching turn")
 expect(board(readOnly).map(text) == reviewBefore, "Coaching changed the analysis board")
 print("Coaching keyboard submission in play and review, evidence preview and highlights passed")
 #endif

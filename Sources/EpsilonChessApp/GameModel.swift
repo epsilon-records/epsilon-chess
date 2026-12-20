@@ -89,7 +89,7 @@ struct MoveAnalysis: Identifiable, Sendable {
 final class GameModel {
     #if os(macOS)
     let commentary = Commentary()
-    let gm: GMChat
+    let gm = GMChat()
     var permitsGM: Bool { !competitive && !isEngineMatchRunning }
     var permitsCommentary: Bool {
         !competitive && !isLocalTwoPlayer && !isReviewing
@@ -129,7 +129,17 @@ final class GameModel {
     /// The side whose clock expired in this session; nil for other game endings.
     private(set) var flaggedColor: PieceColor?
     var flipped = false
-    var reasoningSide: PieceColor = .white
+    var reasoningSide: PieceColor {
+        if let match = activeEngineMatchSettings {
+            if (match.firstEngine.choice == .epsilon) != (match.secondEngine.choice == .epsilon) {
+                let first = EngineMatchSchedule.firstEngineColor(gameIndex: engineMatchProgress,
+                                                                 startsWhite: match.firstEngineStartsWhite)
+                return match.firstEngine.choice == .epsilon ? first : first.opposite
+            }
+            return lastChoice?.mover ?? position.sideToMove
+        }
+        return isLocalTwoPlayer ? position.sideToMove : humanColor.opposite
+    }
     var selected: Int?
     private(set) var pendingMove: Move?
     private(set) var premove: Move?
@@ -400,9 +410,6 @@ final class GameModel {
     /// Open an explicit record without restoring a different saved session.
     init(competitive: Bool, record: GameRecord, defaults: UserDefaults = .standard) {
         self.competitive = competitive
-        #if os(macOS)
-        gm = GMChat(defaults: defaults)
-        #endif
         matchDefaults = defaults
         storage = GameStorage(defaults)
         self.record = record
@@ -410,9 +417,6 @@ final class GameModel {
     }
 
     init(competitive: Bool, defaults: UserDefaults = .standard, recoveryURL: URL? = nil) {
-        #if os(macOS)
-        gm = GMChat(defaults: defaults)
-        #endif
         matchDefaults = defaults
         storage = GameStorage(defaults, recoveryURL: recoveryURL)
         self.competitive = competitive

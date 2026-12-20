@@ -47,7 +47,7 @@ activates the existing window to protect the game in progress.
 - **Confirm move:** enable in Settings → Game to stage each move for confirmation before it is committed.
 - **Board editor** — Choose Game → Board Editor to edit a copy of the displayed position. Select a tool, then click a square or use the arrow keys and Return. Delete removes a piece. Analyze keeps the active game and its clock running. Play asks before replacing it. The editor checks position consistency without proving the full move history.
 - **Draw offers** In casual games Epsilon offers or accepts on an [exact tablebase draw](docs/draw-offers.md). Bishop versus knight works offline. Other endings require opting into Lichess lookups in Settings → Game.
-- **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Untimed solo practice includes [offline commentary](docs/AI_COMMENTARY.md). Adjust automatic speech, laughter, applause and optional music in Settings → Game.
+- **Move feedback** The game window shows captures by side, a [move quality legend](docs/move-quality.md) and recorded engine reasoning. Choose [synthetic speech or captions](docs/AI_COMMENTARY.md) in Game → Commentary. [Ask the GM](docs/ask-the-gm.md) explains positions offline.
 
 ## Features
 
@@ -72,12 +72,11 @@ activates the existing window to protect the game in progress.
 **Explanations**
 - After every computer move, the Engine Reasoning pane walks through the seven steps and names the
   one that decided it, with the expected line and evaluation (for example "mate in 2").
-- On Mac, select **White** or **Black** in Engine Reasoning to read the board from that side.
-  The selection starts on White and stays put through moves, history and board flips.
-  Positive numbers favor the selected side. Position and material are static centipawn
+- On Mac, Engine Reasoning always uses the computer’s side, even when you flip
+  the board or step through history. Positive numbers favor that side. Position and material are static centipawn
   estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
 - Recorded lines start at the computer’s decision. A hint shows a line for the current
-  turn. Changing perspective reuses those results without starting another search.
+  turn.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.
@@ -97,7 +96,7 @@ activates the existing window to protect the game in progress.
 | Analysis | Hint (⇧⌘H), Analyze Game (⇧⌘A), Opening Explorer, Repertoire |
 | Help | Epsilon Chess Help |
 
-New Game and Promote to Main Line ask before replacing a game in progress. Finish or cancel pending moves and stop any engine match before replacing a game. Game shortcuts pause while editing a position note or configuring voice settings.
+New Game and Promote to Main Line ask before replacing a game in progress. Finish or cancel pending moves and stop any engine match before replacing a game. Game shortcuts pause while editing a position note.
 
 ## How the computer chooses a move
 

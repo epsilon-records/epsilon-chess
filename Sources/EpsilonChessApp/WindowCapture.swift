@@ -37,7 +37,6 @@ func prepareWindowCapture(model: GameModel) {
     AppSettings.shared.appearanceMode = compact != review ? .dark : .light
     let reasoning = environment["EPSILON_CAPTURE_REASONING"] == "1"
     if reasoning {
-        if compact { model.reasoningSide = .black }
         let settings = AppSettings.shared
         settings.engineChoice = .epsilon
         settings.thinkingTime = 0.5
@@ -45,7 +44,8 @@ func prepareWindowCapture(model: GameModel) {
         settings.useOpeningBook = false
         settings.showExplanations = true
         model.preferredTimeControl = nil
-        model.newGame(as: .black)
+        model.newGame(as: compact ? .black : .white)
+        if !compact { model.play(Move(from: 12, to: 28)) }
     } else if let fan = environment["EPSILON_CAPTURE_FAN"] {
         HistoryCapture.prepareCaptures(model, review: fan == "review")
     } else if HistoryCapture.enabled {
@@ -79,21 +79,18 @@ func prepareWindowCapture(model: GameModel) {
             while model.isThinking && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(100))
             }
-            guard let choice = model.lastChoice, choice.decision.source != .book,
+            guard let choice = model.lastChoice, choice.mover == model.reasoningSide, choice.decision.source != .book,
                   choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
             if compact { try await verifyTakebackShortcuts(model) }
         }
         if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
-            model.gm.captureEngineOnly = true
-            model.gm.setup.configureFixture(tier: .medium)
             model.gm.expanded = true
         }
         if environment["EPSILON_CAPTURE_GM"] == "1" {
             model.gm.expanded = true
-            model.gm.draft = "What is the plan here?"
-            model.gm.ask(model, engineOnly: true)
+            model.gm.review(model)
             while model.gm.busy { try await Task.sleep(for: .milliseconds(50)) }
         }
         try await Task.sleep(for: .seconds(1))
