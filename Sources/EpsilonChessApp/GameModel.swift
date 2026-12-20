@@ -983,7 +983,10 @@ final class GameModel {
             return "Engine match · Game \(engineMatchProgress + 1) of \(settings.games) · \(position.sideToMove.name) thinking"
         }
         if reviewPly == record.moves.count, let result { return "Review · \(result.description)" }
-        if let reviewPly { return reviewPly == 0 ? "Review · starting position" : "Reviewing ply \(reviewPly) of \(record.moves.count)" }
+        if let reviewPly {
+            let history = HistoryRows(count: record.moves.count, blackStarts: record.start.sideToMove == .black)
+            return history.reviewTitle(ply: reviewPly, firstMove: record.start.fullmoveNumber)
+        }
         if let timeoutMessage { return timeoutMessage }
         if let result { return result.description }
         if isConsideringDraw { return "Considering your draw offer…" }
