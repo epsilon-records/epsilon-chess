@@ -75,7 +75,8 @@ struct SceneKitBoardView: View {
                             let badge = square == overlays.badgeSquare ? overlays.badge : nil
                             Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
                                 .accessibilityFocused(spokenSquare, equals: square)
-                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? ""))
+                                .accessibilityLabel(Sq.name(square) + (pieces[square].map { ", \($0.label)" } ?? ", empty") + (badge.map { ", \($0.explanation)" } ?? "")
+                                    + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows))
                                 .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }
                     }
@@ -534,6 +535,24 @@ extension SceneKitBoardRepresentable {
                 node.name = "overlay_\(highlight.2)_\(square)"
                 node.position = SCNVector3(x, 0.066 + Float(layer) * 0.0015, z)
                 root.addChildNode(node)
+            }
+            if overlays.annotationSquares.contains(square) {
+                // Flat, unlit bands keep their contrast under the board lights.
+                let ink = platformColor(red: 0.19, green: 0.04, blue: 0.32, alpha: 1)
+                let bands: [(CGFloat, CGFloat, ScenePlatformColor)] = [
+                    (0.35, 0.42, ink), (0.305, 0.35, .white)
+                ]
+                for (inner, outer, color) in bands {
+                    let ring = SCNTube(innerRadius: inner, outerRadius: outer, height: 0.004)
+                    let material = SCNMaterial()
+                    material.lightingModel = .constant
+                    material.diffuse.contents = color
+                    ring.materials = [material]
+                    let node = SCNNode(geometry: ring)
+                    node.name = "overlay_annotation_ring_\(square)"
+                    node.position = SCNVector3(x, 0.085, z)
+                    root.addChildNode(node)
+                }
             }
             if overlays.keyboardSquare == square {
                 let material = SCNMaterial()
