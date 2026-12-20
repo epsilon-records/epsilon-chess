@@ -253,6 +253,9 @@ struct ContentView: View {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
             }
+            // AppKit turns a standalone Spacer into a flexible toolbar item.
+            // Keep the principal clocks centered while actions follow the trailing edge.
+            ToolbarItem(placement: .primaryAction) { Spacer() }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     NewGameChoices(game: activeGame)
