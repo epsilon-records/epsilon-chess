@@ -122,13 +122,21 @@ final class GMSetup {
         case idle, consent, working(GMProgress), failed(String), ready
     }
 
-    let tier: GMTier?
+    private(set) var tier = GMTier.device
+    private var liveService: GMSetupService? = GMSetupService()
     private(set) var phase: Phase = .idle
     private var task: Task<Void, Never>?
     private var generation = UUID()
     var active: Bool { task != nil }
+    var permitsLiveDiscovery: Bool { tier != nil && liveService != nil }
 
-    init(tier: GMTier? = .device) { self.tier = tier }
+    // Fixtures may simulate hardware only with an explicitly supplied service.
+    // The accessibility fixture exercises consent without any service at all.
+    func configureFixture(tier: GMTier?) {
+        cancel()
+        liveService = nil
+        self.tier = tier
+    }
 
     func review() {
         guard !active, tier != nil else { return }
@@ -142,9 +150,9 @@ final class GMSetup {
         phase = .idle
     }
 
-    func approve(_ model: GameModel, service: GMSetupService = GMSetupService()) {
+    func approve(_ model: GameModel, service: GMSetupService? = nil) {
         guard model.permitsGM, model.gm.setup === self, !model.gm.engineOnly,
-              phase == .consent, let tier else { return }
+              phase == .consent, let tier, let service = service ?? liveService else { return }
         let id = UUID()
         generation = id
         phase = .working(GMProgress(label: "Checking this Mac…"))

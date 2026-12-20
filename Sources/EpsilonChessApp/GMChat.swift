@@ -127,8 +127,10 @@ final class GMChat {
                 provider = nil
             } else if let discover {
                 provider = try? await discover()
-            } else {
+            } else if self.setup.permitsLiveDiscovery {
                 provider = try? await GMOllama.discover(startIfNeeded: self.defaults.bool(forKey: "gm.startOllama"))
+            } else {
+                provider = nil
             }
             guard current() else { return }
             guard let provider else {

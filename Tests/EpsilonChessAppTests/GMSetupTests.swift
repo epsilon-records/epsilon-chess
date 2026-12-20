@@ -166,13 +166,40 @@ final class GMSetupTests: XCTestCase {
         do { try await service.run(.large) { _ in }; XCTFail() } catch GMSetupError.pull {}
     }
 
+    @MainActor func testUnsupportedHardwareKeepsEngineEvidenceWithoutSetup() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
+        let setup = model.gm.setup
+        XCTAssertEqual(setup.tier, GMTier.device)
+        // Exercise the real unavailable device on small runners. Simulate it elsewhere.
+        if GMTier.device != nil {
+            setup.configureFixture(tier: GMTier.select(bytes: 7 << 30, supported: true))
+        }
+        XCTAssertFalse(setup.permitsLiveDiscovery)
+        XCTAssertNil(setup.tier)
+        setup.review()
+        setup.approve(model, service: fixture())
+        XCTAssertEqual(setup.phase, .idle)
+        XCTAssertFalse(setup.active)
+        model.gm.draft = "What is the plan?"
+        model.gm.ask(model)
+        await model.gm.running?.value
+        XCTAssertEqual(model.gm.turns.last?.provider, "Epsilon")
+        XCTAssertNotNil(model.gm.turns.last?.facts)
+        XCTAssertFalse(defaults.bool(forKey: "gm.startOllama"))
+    }
+
     @MainActor func testConsentRetryOptOutAndLateResult() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
         let setup = model.gm.setup
-        guard setup.tier != nil else { throw XCTSkip("No supported hardware tier") }
+        setup.configureFixture(tier: .medium)
+        XCTAssertEqual(setup.tier, .medium)
+        XCTAssertFalse(setup.permitsLiveDiscovery)
         var service = fixture()
         var attempts = 0
         service.inspect = { _ in attempts += 1; throw URLError(.notConnectedToInternet) }
@@ -180,7 +207,11 @@ final class GMSetupTests: XCTestCase {
         XCTAssertFalse(setup.active)
         setup.review()
         XCTAssertEqual(setup.phase, .consent)
+        setup.approve(model) // The AX fixture has no live service, even on a supported Mac.
+        XCTAssertFalse(setup.active)
+        XCTAssertEqual(setup.phase, .consent)
         setup.cancel()
+        XCTAssertEqual(setup.phase, .idle)
         XCTAssertEqual(attempts, 0)
         setup.review()
         setup.approve(model, service: service)
@@ -206,7 +237,9 @@ final class GMSetupTests: XCTestCase {
         XCTAssertFalse(setup.active)
         let restricted = GameModel(competitive: true, record: GameRecord(), defaults: defaults)
         restricted.gm.engineOnly = false
+        restricted.gm.setup.configureFixture(tier: .medium)
         restricted.gm.setup.review()
+        XCTAssertEqual(restricted.gm.setup.phase, .consent)
         restricted.gm.setup.approve(restricted, service: fixture())
         XCTAssertFalse(restricted.gm.setup.active)
     }
@@ -217,12 +250,15 @@ final class GMSetupTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
         let setup = model.gm.setup
-        guard setup.tier != nil else { throw XCTSkip("No supported hardware tier") }
+        setup.configureFixture(tier: .medium)
+        XCTAssertEqual(setup.tier, .medium)
+        XCTAssertFalse(setup.permitsLiveDiscovery)
         var service = fixture()
         service.inspect = { _ in .missing }
         let cancelled = expectation(description: "Pull observed cancellation")
         let update = GMProgress(label: "Layer", fraction: 0.25)
-        service.pull = { _, report in
+        service.pull = { tier, report in
+            XCTAssertEqual(tier, .medium)
             await report(update)
             do { try await Task.sleep(for: .seconds(5)) }
             catch {
