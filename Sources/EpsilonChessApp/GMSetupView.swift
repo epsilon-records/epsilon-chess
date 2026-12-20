@@ -15,7 +15,7 @@ struct GMSetupControls: View {
                         .accessibilityIdentifier("gm.enable")
                         .help("Review download size and disk requirements before installing")
                     Text("Uses \(tier.title) locally when available. Epsilon can always answer offline.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout)
                 case .consent, .failed, .working:
                     GMSetupCard(tier: tier, phase: setup.phase, approve: { setup.approve(model) },
                                 retry: { setup.review() }, cancel: { setup.cancel() })
@@ -46,7 +46,7 @@ struct GMSetupCard: View {
             Text(tier.title).font(.title3.bold())
             switch phase {
             case .consent:
-                Text("Epsilon will reuse or install and start Ollama, then download the model if needed.")
+                Text("Epsilon can start Ollama when you ask. Setup downloads only missing software and model files.")
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
                     GridRow { Text("Ollama"); Text("239 MB") }
                     GridRow { Text("Model"); Text("About \(tier.downloadGB) GB") }
@@ -54,7 +54,7 @@ struct GMSetupCard: View {
                 }
                 .monospacedDigit()
                 Text("Only setup needs internet access. Questions and positions stay on this Mac. No account or subscription.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout)
                 ViewThatFits(in: .horizontal) {
                     HStack { actions }
                     VStack(alignment: .leading) { actions }
@@ -73,7 +73,7 @@ struct GMSetupCard: View {
                     .accessibilityIdentifier("gm.cancelSetup")
             case .failed(let reason):
                 Text(reason)
-                Text("You can still ask Epsilon offline.").foregroundStyle(.secondary)
+                Text("You can still ask Epsilon offline.")
                 HStack {
                     Button("Retry setup…", action: retry)
                     Button("Close", action: cancel)
