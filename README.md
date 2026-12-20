@@ -75,8 +75,8 @@ activates the existing window to protect the game in progress.
 - On Mac, Engine Reasoning always uses the computer’s side, even when you flip
   the board or step through history. Positive numbers favor that side. Position and material are static centipawn
   estimates. Search scores are in pawns or moves to mate. An attacked piece may be defended.
-- Recorded lines start at the computer’s decision. A hint shows a line for the current
-  turn.
+- **Expected line** shows the moves the computer anticipated when it chose its move.
+  The actual game may differ. **Hint line** starts from the current position.
 
 **Settings**
 - Piece styles, all drawn in code: Classic, Diagram, Epsilon, Letters, Tokens.

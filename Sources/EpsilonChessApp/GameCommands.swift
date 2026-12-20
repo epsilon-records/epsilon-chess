@@ -268,7 +268,7 @@ struct GameCommands: Commands {
                     set: { model?.commentary.chooseAutomatic($0) }
                 ))
                 .disabled(model?.permitsCommentary != true)
-                Button("Start Spoken Commentary") { model?.commentary.start() }
+                Button("Start GM Commentary") { model?.commentary.start() }
                     .disabled(model?.permitsCommentary != true)
                 Button("Captions Only") { model?.commentary.start(speak: false) }
                     .disabled(model?.permitsCommentary != true)
