@@ -2,14 +2,17 @@ name: Elo gauntlet
 
 on:
   schedule:
-    - cron: '17 2 * * 1'
+    - cron: '17 2 * * *'
+  push:
+    branches: [main]
+    paths: &performance [engine/**, .github/workflows/elo.yml, scripts/elo_fit.py, scripts/check_elo_anchors.py, scripts/test_elo.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
   pull_request:
-    paths: [.github/workflows/elo.yml, scripts/elo_fit.py, scripts/check_elo_anchors.py, scripts/test_elo.py, scripts/run_tournament.sh, scripts/install-fastchess.sh, scripts/openings.epd]
+    paths: *performance
   workflow_dispatch:
     inputs:
       levels:
         description: "Stockfish UCI_Elo levels, space-separated"
-        default: "2000 2300 2500 2700 2850 3000"
+        default: "2550 2700 2800 2900 3000"
         required: true
         type: string
       games:
@@ -25,6 +28,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   gauntlet:
@@ -51,7 +58,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Play gauntlet
         env:
-          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2000 2300 2500 2700 2850 3000') }}
+          LEVELS: ${{ inputs.levels || (github.event_name == 'pull_request' && '2500 3000' || '2550 2700 2800 2900 3000') }}
           GAMES: ${{ inputs.games || (github.event_name == 'pull_request' && '4' || '100') }}
           TC: ${{ inputs.tc || '10+0.1' }}
         run: |

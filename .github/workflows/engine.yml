@@ -1,11 +1,7 @@
 name: Rust engine
 
 on:
-  push:
-    branches: [main]
-    paths: [engine/**, scripts/audit_classical.py, scripts/test_classical_audit.py, .github/workflows/engine.yml]
-  pull_request:
-    paths: [engine/**, scripts/audit_classical.py, scripts/test_classical_audit.py, scripts/validate_uci.sh, .github/workflows/engine.yml]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -20,14 +16,18 @@ jobs:
         working-directory: engine
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Check classical engine sources
         run: python3 ../scripts/test_classical_audit.py
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal && cargo --version
+      - uses: ./.github/actions/pr-cache
+        if: github.event_name == 'pull_request'
       - name: Test (perft, hashing, search)
         run: cargo test --locked --release
       - name: Build Linux UCI engine
-        run: cargo build --locked --release
+        run: bash ../scripts/build-uci-release.sh linux
       - name: Verify classical binary and save evidence
         run: python3 ../scripts/audit_classical.py --binary target/release/epsilon-engine --require-clean --evidence-out ../dist/classical-audit.json
       - name: UCI smoke test and speed
@@ -42,14 +42,36 @@ jobs:
       - name: Package engine and build metadata
         run: |
           mkdir -p ../dist
-          cp target/release/epsilon-engine ../dist/epsilon-engine-linux-x86_64
-          chmod +x ../dist/epsilon-engine-linux-x86_64
           sha256sum ../dist/epsilon-engine-linux-x86_64 > ../dist/SHA256SUMS
           printf '{"engine":"epsilon-chess","commit":"%s","target":"x86_64-unknown-linux-gnu","runner":"%s"}\n' "$GITHUB_SHA" "$RUNNER_NAME" > ../dist/build.json
       - name: Upload Linux UCI engine
+        if: github.event_name != 'push'
         uses: actions/upload-artifact@v4
         with:
           name: epsilon-engine-linux-x86_64
           path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload main audit evidence
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-evidence
+          path: |
+            dist/classical-audit.json
+            dist/build.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stage validated Linux outputs for the exact main push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'epsilon-records/epsilon-chess' && github.run_attempt == '1'
+        id: stage
+        working-directory: .
+        run: python3 scripts/release.py stage linux
+      - uses: actions/upload-artifact@v4
+        if: steps.stage.outcome == 'success'
+        with:
+          name: release-linux-${{ github.sha }}
+          path: release-assets/
           if-no-files-found: error
           retention-days: 30

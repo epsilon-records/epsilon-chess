@@ -40,6 +40,11 @@ struct SettingsView: View {
 
     private var appearance: some View {
         Form {
+            #if os(macOS)
+            Picker("Theme", selection: $settings.appTheme) {
+                ForEach(AppTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            #endif
             Picker("Appearance", selection: $settings.appearanceMode) {
                 ForEach(AppearanceMode.allCases) { mode in Text(mode.name).tag(mode) }
             }
