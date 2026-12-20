@@ -19,6 +19,7 @@ enum DesktopLauncher {
 #endif
 struct EpsilonChessApp: App {
     #if os(macOS)
+    @NSApplicationDelegateAdaptor(DesktopLifecycle.self) private var lifecycle
     @State private var model = GameModel(competitive: false, recoveryURL:
         URL.applicationSupportDirectory.appending(path: "Epsilon Chess/library-recovery.json"))
     #else
@@ -41,6 +42,10 @@ struct EpsilonChessApp: App {
         .defaultSize(width: 1240, height: 820)
         .commands { GameCommands() }
 
+        MenuBarExtra("Epsilon Chess", systemImage: "checkerboard.rectangle") {
+            MatchStatusMenu(model: model)
+        }
+
         Settings {
             SettingsView(settings: settings)
                 .preferredColorScheme(settings.appearanceMode.colorScheme)
@@ -56,6 +61,7 @@ struct EpsilonChessApp: App {
             #if os(macOS)
             .frame(minWidth: 880, minHeight: 620)
             .onAppear {
+                lifecycle.model = model
                 NSApplication.shared.activate(ignoringOtherApps: true)
                 #if DEBUG
                 prepareWindowCapture(model: model)
@@ -64,3 +70,25 @@ struct EpsilonChessApp: App {
             #endif
     }
 }
+
+#if os(macOS)
+@MainActor
+private struct MatchStatusMenu: View {
+    let model: GameModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        if let status = model.matchMenuStatus { Text(status) }
+        if model.tournament.isRunning { Text("Engine Tournament running") }
+        Button("Show Epsilon Chess") {
+            openWindow(id: "game")
+            NSApp.activate()
+        }
+        if model.isBetweenMatchGames {
+            Button("Start Next Game") { model.advanceEngineMatch() }
+        }
+        Divider()
+        Button("Quit Epsilon Chess") { NSApp.terminate(nil) }
+    }
+}
+#endif

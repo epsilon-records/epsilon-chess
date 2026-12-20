@@ -229,6 +229,7 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertTrue(model.isBetweenMatchGames)
             XCTAssertTrue(model.isEngineMatchRunning)
             XCTAssertEqual(model.engineMatchProgress, 1)
+            XCTAssertEqual(model.matchMenuStatus, "Game 1 of 2 finished · Paused")
             XCTAssertTrue(model.position.isCheckmate)
             XCTAssertFalse(model.status.contains("thinking"))
             XCTAssertFalse(model.clockRunning(.white))
@@ -249,6 +250,7 @@ final class EngineMatchTests: XCTestCase {
             let nextID = model.gameID
             model.advanceEngineMatch()
             XCTAssertEqual(model.gameID, nextID)
+            XCTAssertEqual(model.matchMenuStatus, "Playing game 2 of 2")
             XCTAssertFalse(model.isBetweenMatchGames)
             XCTAssertFalse(model.isReviewing)
             XCTAssertEqual(model.engineMatchWhiteName, black)

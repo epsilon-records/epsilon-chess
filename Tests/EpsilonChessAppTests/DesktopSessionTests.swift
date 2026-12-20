@@ -1,10 +1,50 @@
 #if os(macOS)
-import ChessCore
+import AppKit
+@testable import ChessCore
 import XCTest
 import Darwin
 @testable import EpsilonChessApp
 
 final class DesktopSessionTests: XCTestCase {
+    @MainActor
+    func testClosingLastWindowKeepsPlayAndQuittingRejectsLateReplies() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var pending: [GameModel.ReplyHandler] = []
+        let model = GameModel(competitive: false, record: GameRecord(), human: .white,
+                              defaults: defaults) { _, reply in pending.append(reply) }
+        let lifecycle = DesktopLifecycle()
+        lifecycle.model = model
+        XCTAssertNil(model.matchMenuStatus)
+        XCTAssertTrue(model.startEngineMatch(.defaults()))
+        defer { model.stopEngineMatch() }
+        XCTAssertFalse(lifecycle.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
+        XCTAssertEqual(model.matchMenuStatus, "Playing game 1 of 2")
+
+        func reply(_ uci: String) throws {
+            let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
+            let finish = try XCTUnwrap(pending.popLast())
+            finish(Decision(move: move, san: model.position.san(move), source: .quiet,
+                            summary: "", notes: [], line: "", evaluation: nil))
+        }
+        try reply("e2e4")
+        XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+        XCTAssertEqual(pending.count, 1)
+        lifecycle.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        try reply("e7e5")
+        XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
+        XCTAssertTrue(pending.isEmpty)
+    }
+
+    func testMatchActivityCanPauseResumeAndStop() {
+        let activity = MatchActivity()
+        for running in [false, true, true, false, false, true, false] {
+            activity.setActive(running)
+            XCTAssertEqual(activity.active, running)
+        }
+    }
+
     @MainActor
     func testGameColumnsFillWindowAndKeepSquareBoard() async {
         for width: CGFloat in [880, 960, 1240, 1800] {

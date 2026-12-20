@@ -47,3 +47,39 @@ enum DesktopSession {
     }
 }
 #endif
+
+#if os(macOS)
+/// The board is a presentation of the session, not its lifetime owner.
+@MainActor
+final class DesktopLifecycle: NSObject, NSApplicationDelegate {
+    weak var model: GameModel?
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.prepareForApplicationQuit()
+    }
+}
+
+/// Keep time-sensitive play out of App Nap. A deliberate system sleep still wins.
+final class MatchActivity {
+    private var token: NSObjectProtocol?
+    var active: Bool { token != nil }
+
+    func setActive(_ running: Bool) {
+        guard running != active else { return }
+        if running {
+            token = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "Playing an Epsilon Chess engine match")
+        } else if let token {
+            ProcessInfo.processInfo.endActivity(token)
+            self.token = nil
+        }
+    }
+
+    deinit { if let token { ProcessInfo.processInfo.endActivity(token) } }
+}
+#endif
