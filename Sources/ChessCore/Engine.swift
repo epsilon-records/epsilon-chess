@@ -95,6 +95,7 @@ private func move(uci: String) -> Move? {
 /// White-relative centipawns before tempo and draw scaling, plus static board evidence.
 public struct PositionReading: Decodable, Sendable {
     public let position, material: Int
+    public let whiteMinorPlan, blackMinorPlan: String?
     public let whiteStrength, blackStrength, whiteTarget, blackTarget: String?
 }
 
