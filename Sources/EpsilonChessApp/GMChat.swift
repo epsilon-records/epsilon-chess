@@ -34,22 +34,35 @@ final class GMChat {
     #if DEBUG
     var captureEngineOnly = false
     #endif
+    let setup = GMSetup()
     var expanded = false
-    var source = GMSource.apple {
-        didSet { if oldValue != source { stop() } }
-    }
     var draft = ""
-    var ollama: GMOllama? {
-        didSet { if source == .ollama && oldValue != ollama { stop() } }
+    private let defaults: UserDefaults
+    var engineOnly: Bool {
+        didSet {
+            guard oldValue != engineOnly else { return }
+            stop()
+            setup.cancel()
+            if engineOnly { defaults.removeObject(forKey: "gm.startOllama") }
+            defaults.set(engineOnly, forKey: "gm.engineOnly")
+        }
     }
-    var providerName: String {
-        source == .apple ? "Apple Intelligence" : "Ollama · " + (ollama?.name ?? "Local")
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        // Previous choices were session-only. Never restore a provider or model.
+        engineOnly = defaults.object(forKey: "gm.engineOnly") as? Bool
+            ?? (defaults.string(forKey: "gm.source") == "Engine only")
     }
+
+    func rememberSetup() { defaults.set(true, forKey: "gm.startOllama") }
+
     private(set) var turns = [GMTurn]()
     private(set) var running: Task<Void, Never>?
     var busy: Bool { running != nil }
 
     func reset() {
+        setup.cancel()
         stop()
         turns.removeAll()
         draft = ""
@@ -77,7 +90,7 @@ final class GMChat {
     }
 
     func ask(_ model: GameModel, retry: Bool = false, engineOnly: Bool = false,
-             using testProvider: GMProvider? = nil,
+             discover: (@MainActor () async throws -> GMProvider?)? = nil,
              gather: @escaping @MainActor (GMPosition) async -> GMFacts = { await $0.evidence() }) {
         guard model.permitsGM, model.gm === self, !busy else { return }
         if retry && turns.last?.stale(model) != false { return }
@@ -85,18 +98,14 @@ final class GMChat {
         guard Self.validQuestion(input) else { return }
         let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         #if DEBUG
-        let localOnly = engineOnly || captureEngineOnly || source == .engine
+        let localOnly = engineOnly || captureEngineOnly || self.engineOnly
         #else
-        let localOnly = engineOnly || source == .engine
+        let localOnly = engineOnly || self.engineOnly
         #endif
-        let selection = source
-        let selectedModel = ollama
         let position = GMPosition(model)
         if !retry { draft = "" }
         let previous = turns.last
-        let followUp = !retry && previous?.status == nil && previous?.position.board.fen == position.board.fen &&
-            previous?.provider == providerName ? previous?.context : nil
-        let turn = GMTurn(position: position, question: question, provider: localOnly ? "Epsilon" : providerName)
+        let turn = GMTurn(position: position, question: question, provider: "Epsilon")
         let index = turns.count
         turns.append(turn)
         running = Task { [weak model, weak self] in
@@ -108,27 +117,32 @@ final class GMChat {
             }
             @MainActor func current() -> Bool {
                 guard !Task.isCancelled, self.turns.last?.id == turn.id, model.permitsGM,
-                      self.source == selection, selection != .ollama || self.ollama == selectedModel,
                       !turn.stale(model) else { return false }
                 return true
             }
             guard current(), facts.snapshot.board.fen == position.board.fen else { return }
             self.turns[index].facts = facts
             let provider: GMProvider?
-            if localOnly {
+            if localOnly || self.setup.active {
                 provider = nil
-            } else if let testProvider {
-                provider = testProvider
-            } else if selection == .apple {
-                provider = GMDevice.available ? GMDevice() : nil
+            } else if let discover {
+                provider = try? await discover()
+            } else if self.setup.permitsLiveDiscovery {
+                provider = try? await GMOllama.discover(startIfNeeded: self.defaults.bool(forKey: "gm.startOllama"))
             } else {
-                provider = selectedModel
+                provider = nil
             }
+            guard current() else { return }
             guard let provider else {
-                self.turns[index].provider = "Epsilon"
-                self.turns[index].status = "Local engine only. I can’t verify a broader plan."
+                self.turns[index].status = localOnly
+                    ? "Local engine only. I can’t verify a broader plan."
+                    : "Local engine only. Local AI is unavailable. Use Enable AI Coaching or retry when memory is available."
                 return
             }
+            let providerName = "Ollama · " + provider.name
+            self.turns[index].provider = providerName
+            let followUp = !retry && previous?.status == nil && previous?.stale(model) == false &&
+                previous?.provider == providerName ? previous?.context : nil
             var buffer = ""
             @MainActor func publish(_ line: String) {
                 guard current(), !line.isEmpty, self.turns[index].blocks.count < 4 else { return }
@@ -150,7 +164,12 @@ final class GMChat {
                 if self.turns[index].blocks.isEmpty { throw URLError(.cannotParseResponse) }
             } catch {
                 guard current() else { return }
-                self.turns[index].status = "Answer interrupted. See local evidence or retry."
+                if self.turns[index].blocks.isEmpty {
+                    self.turns[index].provider = "Epsilon"
+                    self.turns[index].status = "Local engine only. Ollama could not answer. Choose Retry to ask again."
+                } else {
+                    self.turns[index].status = "Answer interrupted. See local evidence or retry."
+                }
             }
         }
     }

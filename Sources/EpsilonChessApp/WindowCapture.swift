@@ -86,8 +86,9 @@ func prepareWindowCapture(model: GameModel) {
             if compact { try await verifyTakebackShortcuts(model) }
         }
         if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
-            model.gm.expanded = true
             model.gm.captureEngineOnly = true
+            model.gm.setup.configureFixture(tier: .medium)
+            model.gm.expanded = true
         }
         if environment["EPSILON_CAPTURE_GM"] == "1" {
             model.gm.expanded = true
