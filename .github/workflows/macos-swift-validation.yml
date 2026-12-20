@@ -59,7 +59,11 @@ jobs:
         run: bash scripts/check-review-accessibility.sh
       - name: Capture timed game and Game menu
         if: github.event_name == 'pull_request'
-        run: bash scripts/capture-game-window.sh
+        run: |
+          bash scripts/capture-game-window.sh
+          EPSILON_CAPTURE_OVERFLOW=1 bash scripts/capture-game-window.sh
+          EPSILON_CAPTURE_FAN=live bash scripts/capture-game-window.sh
+          EPSILON_CAPTURE_FAN=review bash scripts/capture-game-window.sh
       - name: Save window comparisons
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

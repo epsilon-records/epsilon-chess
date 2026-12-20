@@ -48,7 +48,7 @@ extension View {
         if AppSettings.shared.usesInk {
             buttonStyle(PlayButtonStyle(prominent: prominent))
         } else if prominent {
-            buttonStyle(.borderedProminent)
+            buttonStyle(.bordered)
         } else {
             self
         }
