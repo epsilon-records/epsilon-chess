@@ -85,7 +85,7 @@ jobs:
             export EPSILON_CAPTURE_FAN="$state"
             bash scripts/capture-game-window.sh
             EPSILON_CAPTURE_TALL=1 bash scripts/capture-game-window.sh
-            EPSILON_CAPTURE_VIEW=isometric bash scripts/capture-game-window.sh
+            EPSILON_CAPTURE_VIEW=cinematic bash scripts/capture-game-window.sh
             EPSILON_CAPTURE_VIEW=cinematic EPSILON_CAPTURE_TALL=1 bash scripts/capture-game-window.sh
           done
       - name: Save window comparisons

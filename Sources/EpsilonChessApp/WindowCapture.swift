@@ -12,6 +12,8 @@ func prepareWindowCapture(model: GameModel) {
           let marker = environment["EPSILON_CAPTURE_MARKER"] else { return }
     // A temporary display mode is owned by the process that sets it.
     // Keep it active through both captures, then let macOS restore it on exit.
+    let threeD = environment["EPSILON_CAPTURE_3D"] == "1"
+    AppSettings.shared.boardPerspective = threeD ? .cinematic : .flat
     let display = CGMainDisplayID()
     let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
     let candidates = modes.filter {
@@ -49,6 +51,12 @@ func prepareWindowCapture(model: GameModel) {
         model.clearPositionAnnotations()
         model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
         model.toggleAnnotationSquare(Sq.parse("f7")!)
+    }
+    if threeD {
+        model.clearPositionAnnotations()
+        model.flipped = compact
+        model.toggleAnnotationSquare(Sq.parse("d4")!)
+        model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
     }
     Task { @MainActor in
         if reasoning {

@@ -112,7 +112,11 @@ struct BoardView: View {
 
     private var annotationTarget: BoardAnnotationTarget? {
         guard showsAnnotationControls, BoardAnnotationTarget.isEnabled(on: model), dragFrom == nil else { return nil }
-        return BoardAnnotationTarget(model: model) { preview = $0 }
+        var target = BoardAnnotationTarget(model: model) { preview = $0 }
+        #if os(macOS)
+        target.actions = menuActions
+        #endif
+        return target
     }
 
     var body: some View {
@@ -130,13 +134,15 @@ struct BoardView: View {
                     if tool.arrowStart != nil {
                         Text(markupHint).font(.caption).foregroundStyle(.secondary)
                     }
+                } else if let start = tool.arrowStart {
+                    Text("Arrow from \(Sq.name(start))").font(.caption).foregroundStyle(.secondary)
                 } else if annotationTarget != nil && !model.position.isCheckmate && !model.isReviewing {
                     Spacer(minLength: 0)
                     Text(markupHint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .minimumScaleFactor(0.75)
-                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept.")
+                        .help("Control-click for board actions. Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept.")
                 }
                 #else
                 if showsAnnotationControls { annotationControls }
@@ -434,15 +440,13 @@ struct BoardView: View {
             if let square { keyboardSquare = square }
         }
         .accessibilityActions {
-            if annotationTarget != nil {
-                Button("Mark arrow endpoint") { markArrow(at: spokenSquare ?? keyboardSquare) }
-                Button("Toggle square highlight") { markSquare(at: spokenSquare ?? keyboardSquare) }
-                Button("Edit position note", action: editNote)
-                ForEach(AnnotationCommand.allCases.filter { $0.isAvailable(on: model) }, id: \.self) { command in
-                    Button(command.title) { annotate(command) }
+            if let actions = annotationTarget?.guardedActions(at: spokenSquare ?? keyboardSquare) {
+                ForEach(actions.joined().filter(\.isEnabled)) { action in
+                    Button(action.title) { action.perform() }
                 }
             }
         }
+        .focusedSceneValue(\.boardActions, annotationTarget?.guardedActions(at: keyboardSquare))
         #endif
         .onKeyPress(.escape) {
             if tool != .move { tool = .move; return .handled }
@@ -532,6 +536,32 @@ struct BoardView: View {
     private func annotate(_ command: AnnotationCommand) {
         tool = .move
         command.perform(on: model)
+    }
+
+    private func menuActions(at square: Int) -> [[BoardMenuAction]] {
+        let name = Sq.name(square)
+        let arrow: String
+        switch tool.arrowStart {
+        case nil: arrow = "Start Arrow at \(name)"
+        case square?: arrow = "Remove Arrows from \(name)"
+        case let start?:
+            let drawn = model.annotationArrows.contains(BoardAnnotationArrow(from: start, to: square))
+            arrow = "\(drawn ? "Remove" : "Draw") Arrow from \(Sq.name(start)) to \(name)"
+        }
+        return [
+            [BoardMenuAction(title: model.annotationSquares.contains(square) ? "Remove Highlight from \(name)" : "Highlight \(name)") {
+                boardFocused = true
+                markSquare(at: square)
+            },
+             BoardMenuAction(title: arrow) {
+                boardFocused = true
+                markArrow(at: square)
+             },
+             BoardMenuAction(title: "Edit Position Note…", perform: editNote)],
+            AnnotationCommand.allCases.map { command in
+                BoardMenuAction(title: command.title, isEnabled: command.isAvailable(on: model)) { annotate(command) }
+            }
+        ]
     }
 
     private func annotateFromToolbar(_ command: AnnotationCommand) {
