@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CoreServices
 import CryptoKit
 import Foundation
 
@@ -83,8 +84,15 @@ enum GMInstaller {
         let stage = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: stage, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stage) }
-        let app = stage.appendingPathComponent("Ollama.app")
+        var app = stage.appendingPathComponent("Ollama.app")
         try runTool("/usr/bin/ditto", ["-x", "-k", "--qtn", file.path, stage.path])
+        // URLSession downloads may lack quarantine when the host is not sandboxed.
+        if try app.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties == nil {
+            var values = URLResourceValues()
+            values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
+                                           kLSQuarantineDataURLKey as String: source]
+            try app.setResourceValues(values)
+        }
         try verify(app)
         try Task.checkCancellation()
         let destination = directory.appendingPathComponent("Ollama.app")
@@ -132,10 +140,12 @@ enum GMInstaller {
 @MainActor private final class GMServer {
     static let shared = GMServer()
     private var process: Process?
+    private var observer: NSObjectProtocol?
 
     func adopt(_ process: Process) {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
         self.process = process
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { [weak process] _ in
             if let process, process.isRunning { process.terminate() }
         }

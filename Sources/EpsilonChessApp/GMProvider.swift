@@ -92,9 +92,15 @@ struct GMOllama: GMProvider, Hashable {
         return selected == nil ? .missing : .ready
     }
 
-    static func discover() async throws -> GMOllama? {
-        guard let tier = GMTier.device, GMTier.normalPressure,
-              try await availability(tier) == .ready, GMTier.normalPressure else { return nil }
+    static func discover(startIfNeeded: Bool) async throws -> GMOllama? {
+        guard let tier = GMTier.device, GMTier.normalPressure else { return nil }
+        if startIfNeeded {
+            try await GMSetupService().run(tier, allowDownloads: false) { _ in }
+        } else {
+            guard try await availability(tier) == .ready else { return nil }
+        }
+        try Task.checkCancellation()
+        guard GMTier.normalPressure else { return nil }
         return GMOllama(name: tier.name)
     }
 
@@ -129,14 +135,14 @@ struct GMOllama: GMProvider, Hashable {
         let session = session(pulling: true)
         defer { session.invalidateAndCancel() }
         try Task.checkCancellation()
-        await report(GMProgress(label: "Requesting \(tier.title)…"))
+        report(GMProgress(label: "Requesting \(tier.title)…"))
         try Task.checkCancellation()
         let (bytes, response) = try await session.bytes(for: pullRequest(tier))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw GMSetupError.pull }
         for try await line in bytes.lines where !line.isEmpty {
             try Task.checkCancellation()
             guard let update = try PullRecord.parse(line) else { return }
-            await report(update)
+            report(update)
         }
         throw GMSetupError.pull
     }

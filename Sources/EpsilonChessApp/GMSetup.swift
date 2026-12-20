@@ -71,22 +71,25 @@ struct GMSetupService {
     var start: (URL) async throws -> Void = { try await GMInstaller.start($0) }
     var pull: (GMTier, @escaping GMReport) async throws -> Void = { try await GMOllama.pull($0, report: $1) }
 
-    func run(_ tier: GMTier, report: @escaping GMReport) async throws {
-        func check(disk: Bool = false) throws {
+    func run(_ tier: GMTier, allowDownloads: Bool = true, report: @escaping GMReport) async throws {
+        func check(required: Int64 = 0) throws {
             try Task.checkCancellation()
             guard memoryOK() else { throw GMSetupError.memory }
-            if disk, ((try? freeBytes()) ?? 0) < tier.diskBytes { throw GMSetupError.disk }
+            if required > 0, ((try? freeBytes()) ?? 0) < required { throw GMSetupError.disk }
         }
         try check()
         var state = try await inspect(tier)
+        var installedNow = false
         try check()
         if state == .stopped {
             let app: URL
             if let existing = installed() {
                 app = existing
             } else {
-                try check(disk: true)
+                guard allowDownloads else { throw GMSetupError.server }
+                try check(required: tier.diskBytes)
                 app = try await install(report)
+                installedNow = true
             }
             try check()
             await report(GMProgress(label: "Verifying and starting Ollama…"))
@@ -102,7 +105,9 @@ struct GMSetupService {
         try check()
         guard state != .stopped else { throw GMSetupError.server }
         if state == .missing {
-            try check(disk: true)
+            guard allowDownloads else { throw GMSetupError.server }
+            // The initial allowance includes 2 GB for the archive and expanded application.
+            try check(required: tier.diskBytes - (installedNow ? 2_000_000_000 : 0))
             try await pull(tier, report)
             try check()
             guard try await inspect(tier) == .ready else { throw GMSetupError.pull }
@@ -151,6 +156,7 @@ final class GMSetup {
                 }
                 try Task.checkCancellation()
                 guard let self, self.generation == id, model?.permitsGM == true else { return }
+                model?.gm.rememberSetup()
                 self.phase = .ready
                 self.task = nil
             } catch {

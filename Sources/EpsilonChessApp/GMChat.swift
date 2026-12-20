@@ -43,6 +43,7 @@ final class GMChat {
             guard oldValue != engineOnly else { return }
             stop()
             setup.cancel()
+            if engineOnly { defaults.removeObject(forKey: "gm.startOllama") }
             defaults.set(engineOnly, forKey: "gm.engineOnly")
         }
     }
@@ -53,6 +54,8 @@ final class GMChat {
         engineOnly = defaults.object(forKey: "gm.engineOnly") as? Bool
             ?? (defaults.string(forKey: "gm.source") == "Engine only")
     }
+
+    func rememberSetup() { defaults.set(true, forKey: "gm.startOllama") }
 
     private(set) var turns = [GMTurn]()
     private(set) var running: Task<Void, Never>?
@@ -87,7 +90,7 @@ final class GMChat {
     }
 
     func ask(_ model: GameModel, retry: Bool = false, engineOnly: Bool = false,
-             discover: @escaping @MainActor () async throws -> GMProvider? = { try await GMOllama.discover() },
+             discover: (@MainActor () async throws -> GMProvider?)? = nil,
              gather: @escaping @MainActor (GMPosition) async -> GMFacts = { await $0.evidence() }) {
         guard model.permitsGM, model.gm === self, !busy else { return }
         if retry && turns.last?.stale(model) != false { return }
@@ -120,10 +123,12 @@ final class GMChat {
             guard current(), facts.snapshot.board.fen == position.board.fen else { return }
             self.turns[index].facts = facts
             let provider: GMProvider?
-            if localOnly {
+            if localOnly || self.setup.active {
                 provider = nil
-            } else {
+            } else if let discover {
                 provider = try? await discover()
+            } else {
+                provider = try? await GMOllama.discover(startIfNeeded: self.defaults.bool(forKey: "gm.startOllama"))
             }
             guard current() else { return }
             guard let provider else {

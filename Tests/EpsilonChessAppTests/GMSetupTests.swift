@@ -122,6 +122,15 @@ final class GMSetupTests: XCTestCase {
         XCTAssertTrue(started)
     }
 
+    func testAskNeverDownloadsAfterSetup() async throws {
+        var service = fixture()
+        for state in [GMSetupService.Availability.stopped, .missing] {
+            service.inspect = { _ in state }
+            do { try await service.run(.small, allowDownloads: false) { _ in }; XCTFail() }
+            catch GMSetupError.server {}
+        }
+    }
+
     func testInstallStartPullAndRevalidate() async throws {
         var service = fixture()
         var steps = [String]()
