@@ -1,27 +1,8 @@
 name: Website
 on:
-  pull_request:
-    paths:
-      - "public/**"
-      - "docs/screenshots/macos-main.png"
-      - ".github/workflows/screenshots.yml"
-      - "netlify.toml"
-      - "scripts/check-site.mjs"
-      - ".github/workflows/site.yml"
-  push:
-    branches: [main]
-    paths:
-      - "public/**"
-      - "docs/screenshots/macos-main.png"
-      - ".github/workflows/screenshots.yml"
-      - "netlify.toml"
-      - "scripts/check-site.mjs"
-      - ".github/workflows/site.yml"
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   validate:

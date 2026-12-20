@@ -1,0 +1,27 @@
+name: Nightly regression tests
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  harness:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test calibration, archive and engine match harness
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          python3 -m unittest discover -s scripts -p 'test_engine_match.py' -v
+
+  rust:
+    uses: ./.github/workflows/engine.yml
+  macos:
+    uses: ./.github/workflows/macos-swift-validation.yml
