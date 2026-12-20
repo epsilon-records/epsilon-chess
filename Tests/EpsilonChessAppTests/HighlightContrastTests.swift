@@ -62,7 +62,7 @@ final class HighlightContrastTests: XCTestCase {
         renderer.autoenablesDefaultLighting = true
         for side in [370, 708] {
             let size = CGSize(width: side, height: side)
-            for perspective in [BoardPerspective.isometric, .cinematic] {
+            for perspective in BoardPerspective.allCases where perspective != .flat {
                 SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
                 @MainActor func render(_ squares: Set<Int>) throws -> NSBitmapImageRep {
                     let overlays = BoardOverlayState(

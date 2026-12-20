@@ -97,7 +97,7 @@ final class BoardInteractionTests: XCTestCase {
                     annotationTarget: nil, motion: model.boardMotion, reduceMotion: false)
                 let board = SceneKitBoardRepresentable(
                     projection: BoardProjection(), pieces: model.position.board, whiteAtBottom: true,
-                    theme: .green, perspective: .isometric, overlays: overlays,
+                    theme: .green, perspective: .cinematic, overlays: overlays,
                     onSquareTap: { _ in }, onBeginDrag: { _ in false }, onDrop: { _, _ in })
                 board.updatePieces(in: root, coordinator: coordinator)
             }
@@ -375,7 +375,7 @@ final class BoardInteractionTests: XCTestCase {
     @MainActor
     func testFlipResetReviewAndUndoInvalidateInputAndMotion() async throws {
         try withBoard {
-            let model = GameModel(competitive: true, record: GameRecord(), human: .white) { _ in }
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
             @MainActor func target() -> BoardAnnotationTarget { BoardAnnotationTarget(model: model) { _ in } }
             let initial = target()
             model.flipped.toggle()

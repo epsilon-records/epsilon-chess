@@ -37,6 +37,21 @@ jobs:
         env:
           BOARD_RENDER_DIR: ${{ runner.temp }}/board-renders
           QUALITY_RENDER_DIR: ${{ runner.temp }}/quality-renders
+      - name: Play a verified Stockfish 19 pair, stop and simulate a crash
+        timeout-minutes: 8
+        env:
+          STOCKFISH_ARCHIVE: ${{ runner.temp }}/stockfish.tar.gz
+          MATCH_PGN_DIR: ${{ runner.temp }}/match-pgn
+        run: |
+          curl --fail --location --proto "=https" --retry 2 -o "$STOCKFISH_ARCHIVE" https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-macos-universal.tar.gz
+          swift test --skip-build --filter RealMatchTests
+      - name: Save paired match scoresheets
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-stockfish-pgn
+          path: ${{ runner.temp }}/match-pgn/*.pgn
+          if-no-files-found: error
+          retention-days: 7
       - name: Save native badge layout samples
         if: always()
         uses: actions/upload-artifact@v4

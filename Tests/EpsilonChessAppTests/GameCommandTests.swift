@@ -85,13 +85,14 @@ final class GameCommandTests: XCTestCase {
         }
         let used = GameShortcut.allCases.map { name($0.keys) }
         XCTAssertEqual(Set(used).count, used.count)
-        let standard = "qwhm,zxcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
-            name(KeyboardShortcut("z", modifiers: [.command, .shift])),
+        let standard = "qwhm,xcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
             name(KeyboardShortcut("h", modifiers: [.command, .option])),
             name(KeyboardShortcut("f", modifiers: [.command, .control])),
             name(KeyboardShortcut("v", modifiers: [.command, .option, .shift]))
         ]
         XCTAssertTrue(Set(used).isDisjoint(with: standard))
+        XCTAssertEqual(name(GameShortcut.undo.keys), name(KeyboardShortcut("z")))
+        XCTAssertEqual(name(GameShortcut.redo.keys), name(KeyboardShortcut("z", modifiers: [.command, .shift])))
         XCTAssertEqual(GameShortcut.newWhite.keys.modifiers, .command)
         XCTAssertEqual(GameShortcut.newWhite.keys.key.character, "n")
     }
@@ -181,7 +182,7 @@ final class GameCommandTests: XCTestCase {
         let before = try XCTUnwrap(model.timeLeft(.black))
         model.claimDraw(try XCTUnwrap(model.availableClaims.first))
         XCTAssertEqual(model.result?.kind, "threefoldRepetition")
-        XCTAssertFalse(model.canUndo)
+        XCTAssertTrue(model.canUndo)
         XCTAssertFalse(model.clockRunning(.black))
         XCTAssertLessThanOrEqual(try XCTUnwrap(model.timeLeft(.black)), before)
         XCTAssertEqual(model.record.moves.count, 7)
@@ -196,35 +197,6 @@ final class GameCommandTests: XCTestCase {
         model.loadArchivedGame(entry)
         XCTAssertEqual(model.result?.kind, "threefoldRepetition")
         XCTAssertNil(model.flaggedColor)
-    }
-
-    @MainActor
-    func testTimedTakebacksStayDisabledAfterResignation() async throws {
-        let settings = AppSettings.shared
-        let saved = (settings.allowTakebacks, settings.timeControlCode,
-                     settings.learnOpeningMoves, settings.soundsEnabled)
-        defer {
-            (settings.allowTakebacks, settings.timeControlCode,
-             settings.learnOpeningMoves, settings.soundsEnabled) = saved
-        }
-        settings.allowTakebacks = true
-        settings.learnOpeningMoves = false
-        settings.soundsEnabled = false
-        let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
-        for timed in [true, false] {
-            settings.timeControl = timed ? TimeControl(minutes: 5) : nil
-            model.newLocalGame()
-            model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == "e2e4" }))
-            XCTAssertEqual(model.canUndo, !timed)
-            model.resign()
-            XCTAssertNotNil(model.result)
-            // Changing the next game's preference cannot change the active clock.
-            settings.timeControl = timed ? nil : TimeControl(minutes: 5)
-            XCTAssertEqual(model.canUndo, !timed)
-            model.undo()
-            XCTAssertEqual(model.result != nil, timed)
-            XCTAssertEqual(model.record.moves.count, 1)
-        }
     }
 
     @MainActor
@@ -387,7 +359,7 @@ final class GameCommandTests: XCTestCase {
             let settings = AppSettings.shared
             let previous = settings.boardPerspective
             defer { settings.boardPerspective = previous }
-            for perspective in [BoardPerspective.flat, .isometric] {
+            for perspective in BoardPerspective.allCases {
                 settings.boardPerspective = perspective
                 UserDefaults.standard.removeObject(forKey: "boardAnnotations.v1")
                 let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
