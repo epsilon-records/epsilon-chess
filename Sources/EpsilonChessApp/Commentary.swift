@@ -156,9 +156,6 @@ final class Commentary {
         let voice = CommentaryVoice { [weak self] in self?.finish(line.id) }
         self.voice = voice
         speak(voice, line.script)
-        if voice.usesLevyClip {
-            caption += "\nIM Levy Rozman · AI-generated voice"
-        }
     }
 }
 #endif

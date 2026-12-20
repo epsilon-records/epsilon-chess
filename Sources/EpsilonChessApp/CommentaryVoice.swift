@@ -5,7 +5,6 @@ import ChessCore
 /// Each delegate belongs to just one line, including callbacks arriving after Stop.
 final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
-    var usesLevyClip: Bool { player != nil }
     let done: @MainActor () -> Void
     private var synth: AVSpeechSynthesizer?
 

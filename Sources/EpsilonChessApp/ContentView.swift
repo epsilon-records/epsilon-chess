@@ -640,7 +640,7 @@ struct ContentView: View {
             }
         } else if let move = model.premove {
             VStack(spacing: 3) {
-                Text("Premove \(Sq.name(move.from)) → \(Sq.name(move.to))")
+                Text("Premove \(model.premoves.count)/5  \(Sq.name(move.from)) → \(Sq.name(move.to))")
                 Button("Cancel Premove") { model.cancelPremove() }
             }
         }
@@ -742,7 +742,7 @@ struct ContentView: View {
                 }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
             } else if let move = model.premove {
                 HStack(spacing: 6) {
-                    Text("PREMOVE  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.amber)
+                    Text("PREMOVE \(model.premoves.count)/5  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.amber)
                     Button("×") { model.cancelPremove() }.font(.system(size: 13, weight: .semibold))
                 }
             }

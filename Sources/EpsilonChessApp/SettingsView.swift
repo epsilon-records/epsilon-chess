@@ -157,6 +157,8 @@ struct SettingsView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Toggle("Enable premoves", isOn: $settings.enablePremoves)
+            Text("Queue up to five moves during the computer’s turn. Each automatic move costs 0.1 seconds. Right-click to clear the queue. An illegal move cancels the rest.")
+                .font(.footnote).foregroundStyle(.secondary)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
             Picker("Analysis sensitivity", selection: $settings.analysisSensitivity) {

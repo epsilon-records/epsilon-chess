@@ -16,6 +16,6 @@ One line plays at a time. A quick reply leaves its caption and speech intact. On
 
 ## Offline commentary clips
 
-The Mac app checks the bundled resources for a short IM Levy Rozman call for each event. The caption retains the move details and identifies the AI-generated voice when a clip starts. Missing clips and clips that cannot start use the built-in voice. The game never contacts a speech service.
+The Mac app checks the bundled resources for a short IM Levy Rozman call for each event. The caption shows just the move commentary, regardless of which voice plays. Missing clips and clips that cannot start use the built-in voice. The game never contacts a speech service.
 
 Run `python3 scripts/levy_commentary.py` to preview all lines offline. To produce a clip with permission and an approved budget, set `FISH_API_KEY` in a private rendering environment with ffprobe installed. From a separate staging directory run `python3 /path/to/scripts/levy_commentary.py --render sacrifice-rook`. This makes one billable request to Fish Audio with a fixed script. Check account usage before retrying any failed request. Audition each result for pronunciation, pacing and clipping before copying the approved MP3 with its original filename into `Sources/ChessCore/Resources/` for packaging.

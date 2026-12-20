@@ -65,6 +65,8 @@ struct BoardAnnotationGesture {
             // Different down/up hits alone do not establish a drag.
             guard leftOrigin else { return }
             model.addAnnotationArrow(from: from, to: square)
+        } else if !leftOrigin, model.premove != nil {
+            model.cancelPremove()
         } else if !leftOrigin {
             model.toggleAnnotationSquare(square)
         }
