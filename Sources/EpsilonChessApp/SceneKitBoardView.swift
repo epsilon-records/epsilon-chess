@@ -85,8 +85,15 @@ struct SceneKitBoardView: View {
     }
 }
 
+// Only solid geometry participates in board hits. SceneKit assigns bit 0 by default.
+enum BoardSceneCategory {
+    static let solid = 1
+    static let shadow = 1 << 1
+    static let polished = 1 << 2
+}
+
 func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
-    for hit in view.hitTest(point, options: [.categoryBitMask: 1]) {
+    for hit in view.hitTest(point, options: [.categoryBitMask: BoardSceneCategory.solid]) {
         var node: SCNNode? = hit.node
         while let current = node {
             if let name = current.name, name.hasPrefix("piece_") {
@@ -103,7 +110,7 @@ func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
 }
 
 func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
-    guard let hit = view.hitTest(point, options: [.categoryBitMask: 1]).first(where: {
+    guard let hit = view.hitTest(point, options: [.categoryBitMask: BoardSceneCategory.solid]).first(where: {
         (-4.0...4.0).contains($0.worldCoordinates.x) &&
         (-4.0...4.0).contains($0.worldCoordinates.z)
     }) else { return nil }
@@ -657,6 +664,7 @@ private extension SceneKitBoardRepresentable {
         // Backlight the dark silhouettes without brightening the board surface.
         let rim = SCNLight()
         rim.type = .directional
+        rim.categoryBitMask = BoardSceneCategory.polished
         rim.intensity = 740
         rim.color = NSColor(srgbRed: 0.79, green: 0.87, blue: 1, alpha: 1)
         let rimNode = SCNNode()

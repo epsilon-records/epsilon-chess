@@ -45,13 +45,13 @@ final class StauntonSet {
         // Radius and height in squares. The paired steps leave a fine recessed
         // line between the broad foot and the curved shoulder of the base.
         var profile: [(CGFloat, CGFloat)] = [
-            (0,0), (0.295,0), (0.323,0.015), (0.335,0.042), (0.335,0.069),
-            (0.325,0.086), (0.299,0.096), (0.298,0.11), (0.316,0.119),
-            (0.312,0.137), (0.287,0.16), (0.235,0.184), (0.214,0.205),
-            (0.219,0.22), (0.218,0.235), (0.193,0.246)
+            (0, 0), (0.295, 0), (0.323, 0.015), (0.335, 0.042), (0.335, 0.069),
+            (0.325, 0.086), (0.299, 0.096), (0.298, 0.11), (0.316, 0.119),
+            (0.312, 0.137), (0.287, 0.16), (0.235, 0.184), (0.214, 0.205),
+            (0.219, 0.22), (0.218, 0.235), (0.193, 0.246)
         ]
         func stem(to h: CGFloat) {
-            profile += [(0.157,0.27), (0.131,0.31), (0.108,0.31 + (h - 0.31) * 0.5),
+            profile += [(0.157, 0.27), (0.131, 0.31), (0.108, 0.31 + (h - 0.31) * 0.5),
                         (0.102,h - 0.05), (0.116,h - 0.022), (0.17,h - 0.012),
                         (0.201,h), (0.205,h + 0.018), (0.188,h + 0.035),
                         (0.146,h + 0.044), (0.152,h + 0.065), (0.133,h + 0.08)]
@@ -62,16 +62,16 @@ final class StauntonSet {
             bead(0.18, 0.63)
             body.scale = SCNVector3(0.8, 0.79, 0.8)
         case .rook:
-            profile += [(0.183,0.31), (0.171,0.494), (0.19,0.519), (0.226,0.531),
-                        (0.228,0.552), (0.213,0.565), (0.25,0.606), (0.25,0.673),
-                        (0.165,0.673), (0.165,0.605), (0,0.605)]
+            profile += [(0.183, 0.31), (0.171, 0.494), (0.19, 0.519), (0.226, 0.531),
+                        (0.228, 0.552), (0.213, 0.565), (0.25, 0.606), (0.25, 0.673),
+                        (0.165, 0.673), (0.165, 0.605), (0, 0.605)]
             for i in 0..<6 {
                 let a = CGFloat(i) * .pi / 3
                 add(SCNBox(width: 0.141, height: 0.123, length: 0.086, chamferRadius: 0.012),
                     x: 0.199 * sin(a), y: 0.72, z: 0.199 * cos(a), yaw: a)
             }
         case .knight:
-            profile += [(0.185,0.268), (0.237,0.285), (0.238,0.315), (0.20,0.333)]
+            profile += [(0.185, 0.268), (0.237, 0.285), (0.238, 0.315), (0.20, 0.333)]
             // Swept neck, lower jaw, muzzle, brow, ears and a scalloped mane.
             let horse = NSBezierPath()
             horse.flatness = 0.002
@@ -80,14 +80,14 @@ final class StauntonSet {
                 horse.curve(to: NSPoint(x: x, y: y), controlPoint1: NSPoint(x: u, y: v),
                             controlPoint2: NSPoint(x: s, y: t))
             }
-            curve(0.17,0.315, -0.12,0.302, 0.085,0.305)
-            curve(0.054,0.621, 0.202,0.458, -0.027,0.512)
-            curve(0.265,0.569, 0.134,0.659, 0.204,0.538)
-            curve(0.303,0.679, 0.315,0.575, 0.339,0.656)
-            curve(0.106,0.864, 0.247,0.735, 0.161,0.807)
-            for (x,y) in [(0.087,0.964), (0.022,0.898), (-0.042,0.965), (-0.061,0.875),
-                          (-0.15,0.836), (-0.225,0.75), (-0.175,0.752), (-0.26,0.64),
-                          (-0.206,0.655), (-0.28,0.53), (-0.226,0.547), (-0.273,0.40)] {
+            curve(0.17, 0.315, -0.12, 0.302, 0.085, 0.305)
+            curve(0.054, 0.621, 0.202, 0.458, -0.027, 0.512)
+            curve(0.265, 0.569, 0.134, 0.659, 0.204, 0.538)
+            curve(0.303, 0.679, 0.315, 0.575, 0.339, 0.656)
+            curve(0.106, 0.864, 0.247, 0.735, 0.161, 0.807)
+            for (x, y) in [(0.087, 0.964), (0.022, 0.898), (-0.042, 0.965), (-0.061, 0.875),
+                          (-0.15, 0.836), (-0.225, 0.75), (-0.175, 0.752), (-0.26, 0.64),
+                          (-0.206, 0.655), (-0.28, 0.53), (-0.226, 0.547), (-0.273, 0.40)] {
                 horse.line(to: NSPoint(x: x, y: y))
             }
             horse.close()
@@ -125,8 +125,8 @@ final class StauntonSet {
             bead(0.046, 1.0)
         case .queen:
             stem(to: 0.652)
-            profile += [(0.142,0.766), (0.189,0.845), (0.222,0.877), (0.218,0.899),
-                        (0.15,0.89), (0.098,0.948)]
+            profile += [(0.142, 0.766), (0.189, 0.845), (0.222, 0.877), (0.218, 0.899),
+                        (0.15, 0.89), (0.098, 0.948)]
             for i in 0..<8 {
                 let a = CGFloat(i) * .pi / 4
                 add(SCNCone(topRadius: 0.026, bottomRadius: 0.064, height: 0.143),
@@ -135,15 +135,17 @@ final class StauntonSet {
             bead(0.086, 1.002)
         case .king:
             stem(to: 0.693)
-            profile += [(0.123,0.806), (0.183,0.902), (0.2,0.919), (0.199,0.951),
-                        (0.162,0.975), (0.083,0.997)]
+            profile += [(0.123, 0.806), (0.183, 0.902), (0.2, 0.919), (0.199, 0.951),
+                        (0.162, 0.975), (0.083, 0.997)]
             add(SCNBox(width: 0.073, height: 0.289, length: 0.082, chamferRadius: 0.01), y: 1.12)
             add(SCNBox(width: 0.244, height: 0.073, length: 0.082, chamferRadius: 0.01), y: 1.159)
         }
         if let last = profile.last, last.0 > 0 { profile.append((0, last.1)) }
         add(Self.turn(profile))
         let root = SCNNode()
-        root.addChildNode(body.flattenedClone())
+        let carving = body.flattenedClone()
+        carving.categoryBitMask = BoardSceneCategory.solid | BoardSceneCategory.polished
+        root.addChildNode(carving)
         let contact = shadow.clone()
         contact.scale = body.scale
         root.addChildNode(contact)
@@ -195,7 +197,7 @@ final class StauntonSet {
         let node = SCNNode(geometry: disc)
         node.eulerAngles.x = -.pi / 2
         node.position.y = 0.002
-        node.categoryBitMask = 2
+        node.categoryBitMask = BoardSceneCategory.shadow
         return node
     }
 }
