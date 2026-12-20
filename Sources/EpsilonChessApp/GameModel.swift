@@ -992,12 +992,7 @@ final class GameModel {
     }
     var canUndo: Bool { undoTarget != nil }
 
-    enum TimeoutBonus: Int, CaseIterable {
-        case oneMinute = 1
-        case tenMinutes = 10
-    }
-
-    var canUndoWithTime: Bool {
+    var canUndoAndResetClock: Bool {
         canUndo && !isLocalTwoPlayer && !boardHoldsMatchGame && timeControl != nil &&
             flaggedColor == humanColor && timeoutMessage != nil
     }
@@ -1827,15 +1822,15 @@ final class GameModel {
 
     /// Takes back one move, or the player's move and the reply to it. Redo restores both.
     func undo() {
-        takeBack(bonus: nil)
+        takeBack(resetHumanClock: false)
     }
 
-    func undoWithTime(_ bonus: TimeoutBonus) {
-        guard canUndoWithTime else { return }
-        takeBack(bonus: bonus)
+    func undoAndResetClock() {
+        guard canUndoAndResetClock else { return }
+        takeBack(resetHumanClock: true)
     }
 
-    private func takeBack(bonus: TimeoutBonus?) {
+    private func takeBack(resetHumanClock: Bool) {
         guard let target = undoTarget, var game = record.fork(atPly: target) else { return }
         game.restorePGNAnnotations(record.pgnAnnotations)
         stopClocks()
@@ -1849,9 +1844,9 @@ final class GameModel {
             recordedChoice = nil
             if let offer = drawOfferedAt, offer > target { drawOfferedAt = nil }
         }
-        // Apply the bonus to the restored turn before restarting or saving either clock.
-        if let bonus {
-            clocks[humanColor, default: 0] += Double(bonus.rawValue * 60)
+        // Reset only the human clock, using the active game's base time before play resumes.
+        if resetHumanClock, let timeControl {
+            clocks[humanColor] = timeControl.seconds
         }
         takebacks.clocks = takebacks.clocks.filter { $0.key < target }
         flaggedColor = nil

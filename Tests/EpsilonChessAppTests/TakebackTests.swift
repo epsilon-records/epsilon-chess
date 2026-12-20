@@ -201,38 +201,41 @@ final class TakebackTests: XCTestCase {
     }
 
     @MainActor
-    func testTimeoutBonusRestoresHumanTurnAndRedoRestoresFlag() async throws {
+    func testTimeoutResetRestoresHumanTurnAndRedoRestoresFlag() async throws {
         try await withSettings(TimeControl(minutes: 5, increment: 10)) {
             let replies = Replies()
             let model = self.game(human: .white, replies)
-            for (move, reply) in [("e2e4", "e7e5"), ("g1f3", "b8c6")] {
+            for (move, reply) in [("e2e4", "e7e5"), ("g1f3", "b8c6"), ("f1b5", "a7a6")] {
                 try self.play(move, on: model)
                 try self.reply(reply, on: model, replies)
             }
-            XCTAssertFalse(model.canUndoWithTime)
-            model.undoWithTime(.tenMinutes)
-            XCTAssertEqual(model.record.moves.count, 4)
+            XCTAssertFalse(model.canUndoAndResetClock)
+            model.undoAndResetClock()
+            XCTAssertEqual(model.record.moves.count, 6)
             XCTAssertTrue(model.adjudicateExpiry(at: .distantFuture))
             AppSettings.shared.allowTakebacks = false
-            XCTAssertFalse(model.canUndoWithTime)
-            model.undoWithTime(.tenMinutes)
+            XCTAssertFalse(model.canUndoAndResetClock)
+            model.undoAndResetClock()
             XCTAssertEqual(model.flaggedColor, .white)
             AppSettings.shared.allowTakebacks = true
             model.reviewMove(1)
-            XCTAssertFalse(model.canUndoWithTime)
+            XCTAssertFalse(model.canUndoAndResetClock)
             model.reviewMove(nil)
-            for bonus in GameModel.TimeoutBonus.allCases {
-                XCTAssertTrue(model.canUndoWithTime)
-                model.undoWithTime(bonus)
-                XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5"])
+            // Changing the next game’s settings must not change this game or stack resets.
+            model.preferredTimeControl = TimeControl(minutes: 15)
+            for _ in 0..<2 {
+                XCTAssertTrue(model.canUndoAndResetClock)
+                model.undoAndResetClock()
+                XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3", "b8c6"])
                 XCTAssertNil(model.flaggedColor)
                 XCTAssertNil(model.result)
                 XCTAssertTrue(model.isHumanTurn)
                 XCTAssertTrue(model.clockRunning(.white))
-                model.undoWithTime(bonus)
-                try self.assertClocks(model, [310 + Double(bonus.rawValue * 60), 310])
+                XCTAssertFalse(model.canUndoAndResetClock)
+                model.undoAndResetClock()
+                try self.assertClocks(model, [300, 310])
                 model.redo()
-                XCTAssertEqual(model.record.moves.count, 4)
+                XCTAssertEqual(model.record.moves.count, 6)
                 XCTAssertEqual(model.flaggedColor, .white)
                 XCTAssertEqual(model.timeLeft(.white), 0)
                 XCTAssertEqual(model.result?.kind, "timeForfeit")
@@ -243,29 +246,29 @@ final class TakebackTests: XCTestCase {
     }
 
     @MainActor
-    func testTimeoutBonusForBlackAndIneligibleFlags() async throws {
-        try await withSettings(TimeControl(minutes: 5)) {
+    func testTimeoutResetForBlackAndIneligibleFlags() async throws {
+        try await withSettings(TimeControl(minutes: 10)) {
             let replies = Replies()
             let model = self.game(human: .black, replies)
             try self.reply("e2e4", on: model, replies)
             try self.play("e7e5", on: model)
             XCTAssertTrue(model.adjudicateExpiry(at: .distantFuture))
             XCTAssertEqual(model.flaggedColor, .white)
-            XCTAssertFalse(model.canUndoWithTime)
+            XCTAssertFalse(model.canUndoAndResetClock)
             model.undo()
             try self.play("e7e5", on: model)
             try self.reply("g1f3", on: model, replies)
             XCTAssertTrue(model.adjudicateExpiry(at: .distantFuture))
-            model.undoWithTime(.oneMinute)
+            model.undoAndResetClock()
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
-            try self.assertClocks(model, [300, 360])
+            try self.assertClocks(model, [600, 600])
             try self.play("c7c5", on: model)
             XCTAssertFalse(model.canRedo)
             model.newLocalGame()
             try self.play("e2e4", on: model)
             try self.play("e7e5", on: model)
             XCTAssertTrue(model.adjudicateExpiry(at: .distantFuture))
-            XCTAssertFalse(model.canUndoWithTime)
+            XCTAssertFalse(model.canUndoAndResetClock)
         }
     }
 
