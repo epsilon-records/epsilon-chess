@@ -1,74 +1,56 @@
 name: Build and test
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '41 1 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 50
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      mac: ${{ steps.plan.outputs.mac }}
+      rust: ${{ steps.plan.outputs.rust }}
+      matches: ${{ steps.plan.outputs.matches }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Toolchain
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
-          swift --version
-
-      - name: Test accuracy calibration math
-        run: python3 -m unittest discover -s scripts/tests -v
-
-      - name: Test engine match harness
-        run: python3 -m unittest discover -s scripts -p 'test_engine_match.py' -v
-
-      - name: Build the Rust engine library
-        run: scripts/build-engine.sh
-
-      - name: Test (Swift bridge to the engine)
-        run: swift test -c release -Xswiftc -enable-testing
-        env:
-          BOARD_RENDER_DIR: ${{ runner.temp }}/board-renders
-      - name: Save native back-rank layout samples
-        if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: release-board-renders
-          path: ${{ runner.temp }}/board-renders/*.png
-          retention-days: 7
-          if-no-files-found: warn
-
-      - name: Build app
-        run: swift build -c release --product EpsilonChess
-
-      - name: Test screenshot packaging and reject a mismatched UCI identity
-        run: |
-          VERSION=development BUILD=1 scripts/bundle-app.sh
-          plist="build/Epsilon Chess.app/Contents/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = development
-          if python3 scripts/verify-mac-zip.py build/EpsilonChess.zip 0.0.0-wrong > "$RUNNER_TEMP/wrong-version.log" 2>&1; then
-            echo "ZIP verification accepted a wrong helper version" >&2
-            exit 1
-          fi
-          grep -F 'Unexpected UCI identity' "$RUNNER_TEMP/wrong-version.log"
-
-      - name: Bundle Epsilon Chess.app
-        run: scripts/bundle-app.sh
-
-      - name: Verify native SwiftUI startup, upgrade and recovery in the standard ZIP
-        timeout-minutes: 5
+          fetch-depth: 2
+          persist-credentials: false
+      - id: plan
         env:
-          CHECK_RUNNER: ${{ runner.environment }}
-        run: python3 scripts/check-swiftui-mac.py
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_paths.py >> "$GITHUB_OUTPUT"
+      - name: Test release, artifact and build policy offline
+        run: |
+          cargo metadata --offline --locked --format-version 1 --manifest-path engine/Cargo.toml >/dev/null
+          cargo metadata --offline --locked --format-version 1 --manifest-path neural/Cargo.toml >/dev/null
+          python3 -B scripts/test_release.py
+          python3 -B scripts/test_ci.py
+          python3 scripts/release.py version
+      - name: Test calibration, archive and engine match harness
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          python3 -m unittest discover -s scripts -p 'test_engine_match.py' -v
 
-      - name: Upload app
-        uses: actions/upload-artifact@v4
-        with:
-          name: EpsilonChess-app
-          path: build/EpsilonChess.zip
-          if-no-files-found: error
+  test:
+    needs: version
+    if: needs.version.outputs.rust == 'true'
+    uses: ./.github/workflows/engine.yml
+
+  macos:
+    needs: version
+    if: needs.version.outputs.mac == 'true'
+    uses: ./.github/workflows/macos-swift-validation.yml
+    with:
+      matches: ${{ needs.version.outputs.matches == 'true' }}

@@ -7,7 +7,7 @@ mac_targets=(aarch64-apple-darwin x86_64-apple-darwin)
 rustup target add "${mac_targets[@]}" >/dev/null
 
 for target in "${mac_targets[@]}"; do
-  MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --manifest-path engine/Cargo.toml --release --lib --target "$target"
+  MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --locked --manifest-path engine/Cargo.toml --release --lib --target "$target"
 done
 
 out=build/engine

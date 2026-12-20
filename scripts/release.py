@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tomllib
 
+import release_artifacts
+
 REPO = "epsilon-records/epsilon-chess"
 
 
@@ -115,12 +117,25 @@ def publish(env, directory):
     api(release, "--method", "PATCH", "-F", "draft=false", "-f", "make_latest=true")
 
 
+def publish_build(env, directory):
+    value = version()
+    sha = activate(env, value)
+    pins = json.loads(env["BUILD_PINS"])
+    release_artifacts.restore(api, REPO, sha, value, pins, directory)
+    # The publisher checks activation, current main and inventory again
+    # immediately before reservation, and verifies the draft before promotion.
+    publish(env, directory)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["version"]:
         print("version=" + version())
     elif sys.argv[1:] == ["check"]:
-        activate(os.environ, version())
+        sha = activate(os.environ, version())
+        print("pins=" + json.dumps(release_artifacts.select(api, REPO, sha)))
+    elif len(sys.argv) == 3 and sys.argv[1] == "stage":
+        release_artifacts.stage(os.environ, REPO, version(), sys.argv[2], Path("release-assets"))
     elif sys.argv[1:] == ["publish"]:
-        publish(os.environ, Path("release-assets"))
+        publish_build(os.environ, Path("release-assets"))
     else:
-        raise SystemExit("Expected version, check or publish")
+        raise SystemExit("Expected version, stage, check or publish")

@@ -175,28 +175,59 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.activate(ENV, "0.2.0")
 
+    def test_main_moves_during_build_before_reservation(self):
+        release.activate(ENV, "0.2.0")
+        self.main = "b" * 40
+        with self.assertRaisesRegex(SystemExit, "main moved"):
+            release.publish(ENV, self.directory)
+        self.assertNotIn("git/refs", self.calls)
+        self.assertNotIn("releases", self.calls)
+
+    def test_unverified_build_never_reaches_reservation(self):
+        env = dict(ENV, BUILD_PINS="{}")
+        with patch.object(release.release_artifacts, "restore", side_effect=SystemExit("invalid")):
+            with self.assertRaisesRegex(SystemExit, "invalid"):
+                release.publish_build(env, self.directory)
+        self.assertNotIn("git/refs", self.calls)
+        self.assertNotIn("releases", self.calls)
+
+    def test_verified_build_publishes_only_after_restoring_pinned_inputs(self):
+        env = dict(ENV, BUILD_PINS='{"run_id": 100}')
+        with patch.object(release.release_artifacts, "restore") as restore:
+            release.publish_build(env, self.directory)
+            restore.assert_called_once_with(release.api, release.REPO, SHA, "0.2.0",
+                                            {"run_id": 100}, self.directory)
+        self.assertFalse(self.draft["draft"])
+        self.assertEqual(self.calls.count("git/refs"), 1)
+
     def test_workflow(self):
-        workflow = yaml.load(Path(".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
-        events = workflow["on"]
-        self.assertEqual(set(events), {"push", "pull_request", "workflow_dispatch"})
-        self.assertEqual(events["push"], {"branches": ["main"]})
-        paths = events["pull_request"]["paths"]
-        self.assertIn("scripts/bundle-app.sh", paths)
-        self.assertIn("docs/releases/**", paths)
-        inputs = events["workflow_dispatch"]["inputs"]
-        for key in ("version", "sha"):
+        path = Path(".github/workflows/release.yml")
+        workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"version", "sha"})
+        for key in inputs:
             self.assertEqual(inputs[key]["required"], "true")
             self.assertEqual(inputs[key]["type"], "string")
-        self.assertEqual(workflow["permissions"], {"contents": "read"})
-        for name, job in workflow["jobs"].items():
-            if name != "publish-assets":
-                self.assertNotIn("permissions", job)
+        self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(set(workflow["jobs"]), {"version", "publish-assets"})
+        for job in workflow["jobs"].values():
+            self.assertEqual(job["if"], "github.event_name == 'workflow_dispatch' && "
+                             "github.ref == 'refs/heads/main' && github.run_attempt == '1' && "
+                             "github.repository == 'epsilon-records/epsilon-chess'")
+            checkout = job["steps"][0]
+            self.assertEqual(checkout["with"], {"ref": "${{ github.sha }}", "persist-credentials": "false"})
+            self.assertEqual([s["uses"] for s in job["steps"] if "uses" in s], ["actions/checkout@v4"])
+        self.assertNotIn("permissions", workflow["jobs"]["version"])
         publish = workflow["jobs"]["publish-assets"]
-        self.assertEqual(publish["if"], "github.event_name == 'workflow_dispatch' && "
-                         "github.ref == 'refs/heads/main' && github.run_attempt == '1' && "
-                         "github.repository == 'epsilon-records/epsilon-chess'")
-        self.assertEqual(set(publish["needs"]), {"macos", "linux-engine", "version"})
+        self.assertEqual(publish["permissions"], {"contents": "write", "actions": "read"})
+        self.assertEqual(publish["needs"], "version")
+        self.assertEqual(publish["steps"][-1]["env"]["BUILD_PINS"], "${{ needs.version.outputs.pins }}")
         self.assertIn("needs.version.outputs.version", publish["concurrency"]["group"])
+        for lock in (workflow["concurrency"], publish["concurrency"]):
+            self.assertEqual(lock["queue"], "max")
+            self.assertEqual(lock["cancel-in-progress"], "false")
+        self.assertNotRegex(path.read_text(), r"cargo |swift |bundle-app|actions/cache|download-artifact")
 
 
 if __name__ == "__main__":
