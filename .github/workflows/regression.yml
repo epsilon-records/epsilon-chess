@@ -1,8 +1,8 @@
 name: Engine strength regression
 
 on:
-  pull_request:
-    paths: [engine/**, scripts/compare_pgn.py, scripts/install-fastchess.sh, scripts/openings.epd, .github/workflows/regression.yml]
+  schedule:
+    - cron: '37 5 * * *'
   workflow_dispatch:
     inputs:
       base_ref:
@@ -15,12 +15,11 @@ permissions:
   contents: read
 
 env:
-  # Pull requests get a fast paired smoke regression; manual runs retain the full sample.
-  REGRESSION_ROUNDS: ${{ github.event_name == 'pull_request' && '10' || '50' }}
+  REGRESSION_ROUNDS: "50"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   compare:
@@ -29,16 +28,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal
       - name: Resolve baseline
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base_ref || 'main' }}
+          BASE_REF: ${{ inputs.base_ref }}
         run: |
-          git fetch origin "$BASE_REF"
-          BASE_SHA="$(git rev-parse FETCH_HEAD)"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            # Ignore later app-only merges. Compare against the previous engine tree.
+            change=$(git log -1 --first-parent --format=%H HEAD -- engine/src engine/data engine/build.rs)
+            BASE_SHA=$(git rev-parse --verify "$change^1")
+          else
+            git fetch origin "$BASE_REF"
+            BASE_SHA=$(git rev-parse FETCH_HEAD)
+          fi
           echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
           git worktree add /tmp/epsilon-baseline "$BASE_SHA"
       - name: Build candidate and baseline

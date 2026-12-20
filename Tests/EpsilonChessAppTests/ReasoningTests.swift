@@ -44,6 +44,17 @@ final class ReasoningTests: XCTestCase {
         XCTAssertEqual(game.current.reading?.blackTarget, "pawn on e5")
     }
 
+    func testMinorPieceGuidanceFollowsEngineSide() throws {
+        for turn in ["w", "b"] {
+            let position = try XCTUnwrap(Position(fen: "6k1/p7/8/4N1N1/8/8/8/4K3 \(turn) - - 0 1"))
+            let reading = try XCTUnwrap(position.reading)
+            let plan = try XCTUnwrap(reading.whiteMinorPlan)
+            XCTAssertTrue(plan.contains("knights on e5 and g5"))
+            XCTAssertTrue(Reasoning(side: .white).outlook(reading).contains(plan))
+            XCTAssertFalse(Reasoning(side: .black).outlook(reading).contains(plan))
+        }
+    }
+
     func testStaticScoresIgnoreTurn() throws {
         for turn in ["w", "b"] {
             let position = try XCTUnwrap(Position(fen: "4k3/6pp/2P5/8/8/8/8/4K3 \(turn) - - 0 1"))

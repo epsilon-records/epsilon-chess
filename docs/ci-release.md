@@ -2,30 +2,25 @@
 
 ## What runs
 
-[Build and test](../.github/workflows/build.yml) uses GitHub-hosted Ubuntu and macOS runners. Each automatic workflow cancels older work for the same PR or main branch. Manual publication has its own queue. The scheduler and manual runs have separate groups from pushes and PRs.
+[Build and test](../.github/workflows/build.yml) listens for pushes to main so that release artifacts retain their exact push provenance. A read-only job checks that the head SHA matches a pull request merged into main. Direct pushes only run that check. Opening or updating a PR starts no Actions workflows. Manual builds remain available for targeted validation.
 
-| Change or event | Validation |
+| Event or daily time (UTC) | Work |
 | --- | --- |
-| Every PR | Locked engine and neural metadata, release policy, path and artifact tests, Python harnesses |
-| Site or ordinary docs only | No Mac job. Website changes run the static checks and compare the two checked-in screenshots. |
-| Rust internals, data or tests only | Linux release tests, audit, UCI, perft and smoke checks. Engine changes also run paired regression and the short Elo sample. |
-| Swift, app resources or tests | Hosted Mac validation. Only known presentation-only edits skip the full Stockfish pair. |
-| Bridge, headers, locks, package manifests, build scripts, release notes or unknown inputs | Both platforms |
-| Every main push, nightly build or manual Build and test | Both platforms and full Stockfish pair. Only a first-attempt main push can supply publication artifacts. |
+| Merge into main | Check release policy and locks, build and smoke-test both engines, audit the classical binary, bundle and verify the Mac ZIP, and stage both archives. Check the website when its inputs change. |
+| 00:13 | Mistake Replay and neural pilot tests |
+| 01:41 | Rust and Swift tests, perft and speed, harness tests, Stockfish pair, recovery, accessibility and screenshot checks |
+| 02:17 | Full Elo gauntlet |
+| 05:37 | Paired strength comparison against the parent of the latest first-parent change to engine sources or data |
 
-The classifier compares both sides of renames in the PR merge diff. An empty diff, missing base or failed comparison runs both platforms. Mixed PRs combine coverage. Even a site-only **main push** needs new validated outputs because an earlier commit cannot supply the latest SHA.
+Scheduled jobs and manual runs have separate concurrency groups. Only the successful first attempt of the exact main push can supply publication artifacts. Scheduled results are independent of release eligibility. Manual publication retains its own queue.
 
-One Mac job builds the universal engine library and standalone UCI helper. Debug tests include rendering and a real Stockfish match with stop and crash checks. The job runs accessibility, menu, camera and window captures, then release tests, one production bundle, helper identity checks and startup, migration and recovery from the relocated ZIP. The bundled helper is copied from the tested universal executable before signing. **Capture app screenshots** and **macOS Swift validation** use the same path for manual runs.
-
-Download `macos-main` and `macos-game-window` from the build. Captures only upload artifacts. To refresh the website, review the image and submit the same PNG at `docs/screenshots/macos-main.png` and `public/images/macos-main.png` in a separate PR. No workflow pushes those files.
-
-PR caches are scoped to the PR number, OS, architecture, toolchains, runner image, build flags, workflow and script trees, manifests and locks. Rust products include the engine tree. Swift products also include Swift sources, resources, tests and package configuration. The build commands still run on cache hits. Trusted pushes, scheduled builds and publication never use these caches.
+Download `macos-main` and `macos-game-window` from **Nightly regression tests** or **Capture app screenshots**. Review the image and submit the same PNG at `docs/screenshots/macos-main.png` and `public/images/macos-main.png` in a separate PR. No workflow pushes those files.
 
 ## Rollout
 
 - Review changes to CI, build scripts and the publisher before merging to main. Protect main against unreviewed changes and restrict workflow and release permissions to authorized maintainers. The trust boundary is reviewed main and GitHub Actions.
 - Check for old screenshot writers and old release dispatches. Let them finish or have an authorized maintainer stop them before choosing a release SHA. Old runs retain their original code and permissions.
-- Check branch rules for old workflow names before switching. Reusable jobs can appear as `macos / macos-build-and-test` and `test / test`. Use the actual check names from this PR. Keep required validation equivalent. Ensure hosted runners, local reusable workflows, checkout, setup-python, cache and upload-artifact are allowed. The release needs Actions read access, and only its publication job needs contents write access including tag creation.
+- Check branch rules for old workflow names before switching. Reusable jobs can appear as `macos / macos-build-and-test` and `test / test`. Do not require post-merge jobs as pre-merge checks. Ensure hosted runners, local reusable workflows, checkout, setup-python and upload-artifact are allowed. The release needs Actions read access, and only its publication job needs contents write access including tag creation.
 - Verify that the final main push runs both platforms, that the uploads exist and that no release runs automatically. Every merge changes the SHA. A PR preview, scheduled job, manual build or previous push cannot substitute.
 
 ## Publishing and recovery

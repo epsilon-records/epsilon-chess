@@ -25,3 +25,4 @@ pub use types::Move;
 
 mod quality;
 mod setup;
+pub use setup::validate as validate_fen;

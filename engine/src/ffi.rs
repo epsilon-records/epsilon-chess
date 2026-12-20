@@ -54,7 +54,7 @@ fn move_json(b: &mut Board, m: Move) -> String {
     )
 }
 
-fn state_json(g: &Game) -> String {
+pub fn state_json(g: &Game) -> String {
     let mut b = g.current().clone();
     let board: Vec<String> = (0..64)
         .map(|s| match b.piece_at(s) {
@@ -95,9 +95,10 @@ fn state_json(g: &Game) -> String {
     let reading = result.is_none().then(|| crate::eval::explanation::read(&b));
     let facts = reading.as_ref().map(|r| {
         let optional = |value: &Option<String>| value.as_deref().map(json_string).unwrap_or_else(|| "null".into());
-        format!(r#"{{"position":{},"material":{},"whiteStrength":{},"blackStrength":{},"whiteTarget":{},"blackTarget":{}}}"#,
+        format!(r#"{{"position":{},"material":{},"whiteStrength":{},"blackStrength":{},"whiteTarget":{},"blackTarget":{},"whiteMinorPlan":{},"blackMinorPlan":{}}}"#,
             r.position, r.material, optional(&r.strengths[0]), optional(&r.strengths[1]),
-            optional(&r.targets[0]), optional(&r.targets[1]))
+            optional(&r.targets[0]), optional(&r.targets[1]),
+            optional(&r.minor_plans[0]), optional(&r.minor_plans[1]))
     });
     let in_check = b.in_check();
     let opening = match g.opening() {
@@ -124,7 +125,7 @@ fn state_json(g: &Game) -> String {
     )
 }
 
-fn decision_json(d: &Decision) -> String {
+pub fn decision_json(d: &Decision) -> String {
     let notes: Vec<String> = d
         .notes
         .iter()
@@ -350,6 +351,14 @@ mod position_tests {
         assert!(game.play_uci("e7e5"));
         assert!(game.record_score("1/2-1/2"));
         assert_eq!(game.result().unwrap().winner(), None);
+    }
+
+    #[test]
+    fn state_reports_minor_plans_separately() {
+        let game = Game::new("6k1/p7/8/4N1N1/8/8/8/4K3 w - - 0 1").unwrap();
+        let state = state_json(&game);
+        assert!(state.contains(r#""whiteMinorPlan":"White should try to keep the knights on e5 and g5"#));
+        assert!(state.contains(r#""blackMinorPlan":null"#));
     }
 
     #[test]

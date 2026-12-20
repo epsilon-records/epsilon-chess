@@ -5,14 +5,18 @@ import subprocess
 import sys
 
 
-def validate(binary, requested):
+def bounds(binary):
     result = subprocess.run([binary], input="uci\nquit\n", text=True,
                             capture_output=True, timeout=20, check=True)
     match = re.search(r"^option name UCI_Elo type spin default \d+ min (\d+) max (\d+)\s*$",
                       result.stdout, re.MULTILINE)
     if not match or "option name UCI_LimitStrength type check" not in result.stdout:
         raise SystemExit("Opponent does not advertise UCI strength limits")
-    low, high = map(int, match.groups())
+    return tuple(map(int, match.groups()))
+
+
+def validate(binary, requested):
+    low, high = bounds(binary)
     if any(not re.fullmatch(r"[1-9][0-9]*", x) for x in requested.split()):
         raise SystemExit("Expected space-separated positive integer levels")
     levels = [int(x) for x in requested.split()]

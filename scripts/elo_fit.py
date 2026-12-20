@@ -22,6 +22,15 @@ def games(path):
                 tags = {}
 
 
+def next_levels(center, radius, low, high):
+    """Five distinct settings, shifting the whole window at a UCI boundary."""
+    if high - low < 4:
+        raise ValueError("Stockfish needs at least five distinct settings")
+    step = min((high - low) // 4, max(100, 25 * math.ceil(radius / 50)))
+    center = max(low + 2 * step, min(high - 2 * step, 25 * round(center / 25)))
+    return [center + i * step for i in range(-2, 3)]
+
+
 def main(paths):
     if not paths:
         raise SystemExit("Supply PGNs from one tournament directory")
@@ -67,7 +76,10 @@ def main(paths):
     total = sum(score for score, _ in table.values())
     if total in (0, sum(n for _, n in table.values())):
         print("No finite fit. Sweep. Add", "stronger" if total else "weaker", "opponents.")
-        return
+        # Extend past the swept extreme even for a very wide manual pool.
+        middle = (min(table) + max(table)) / 2
+        center = max(middle + 100, max(table) - 100) if total else min(middle - 100, min(table) + 100)
+        return next_levels(center, 200, limits["min"], limits["max"])
     if len(table) < 2 or all(w == l == 0 for w, _, l, _ in results.values()):
         print("No fit. Need multiple settings and decisive results.")
         return
@@ -90,9 +102,11 @@ def main(paths):
 
     if low <= min(table) or high >= max(table):
         print("No estimate. Settings do not bracket the full model interval. Expand the pool.")
-        return
-    print(f"Nominal fit {best:.0f} (approximate 95% profile interval {low:.0f}–{high:.0f}).")
-    print("Assumes independent games and exact settings. Excludes pairing and anchor uncertainty.")
+    else:
+        print(f"Nominal fit {best:.0f} (approximate 95% profile interval {low:.0f}–{high:.0f}).")
+        print("Assumes independent games and exact settings. Excludes pairing and anchor uncertainty.")
+    # Allow for rounding and leave space beyond both ends of a wide interval.
+    return next_levels(best, max(best - low, high - best) + 25, limits["min"], limits["max"])
 
 
 if __name__ == "__main__":
