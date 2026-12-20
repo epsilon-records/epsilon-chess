@@ -44,9 +44,9 @@ VoiceOver. Live badges use the fixed classifier above. Game Analysis uses its
 own sensitivity settings. Neither badge counts nor best-move rate provide an
 accuracy percentage when depth-4 calibration is unavailable.
 
-In **Settings → Game → Soundtrack and reactions**, enable any combination
-of music, laughter and applause. Laughter and applause start enabled on a fresh install.
-Music starts off. Previously saved choices, including disabled reactions, are preserved.
+In **Settings → Sound**, enable any combination
+of music, laughter and applause. Move sounds, GM commentary, music, laughter and applause start enabled on a fresh install.
+Use the move volume slider and **Preview move sound** to check the level. Previously saved choices, including disabled reactions, are preserved.
 The shared volume and mute controls leave move effects and speech independent. Music loops during play
 and stops on review, game end or window dismissal. Reactions require **Appearance
 → Live move evaluations**. Each committed casual move can react once, even if a reply or the game result arrives before classification. Competitive games, review, restoration, history refresh,

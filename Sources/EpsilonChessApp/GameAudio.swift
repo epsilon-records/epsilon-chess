@@ -41,7 +41,7 @@ struct ReactionHistory {
 }
 
 struct GameAudioPreferences: Codable, Equatable {
-    var music = false
+    var music = true
     var laugh = true
     var applause = true
     var muted = false

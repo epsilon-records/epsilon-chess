@@ -143,12 +143,30 @@ final class CommentaryTests: XCTestCase {
     }
 
     @MainActor
+    func testDefaultCommentaryDeliversMateWithoutManualStart() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var calls: [String] = []
+        let commentary = Commentary(defaults: defaults) { _, script in calls.append(script.clipID) }
+        let game = try PGNImporter.importGame("1. f3 e5 2. g4 Qh4# 0-1").game
+        for ply in 1...4 {
+            commentary.startIfAutomatic()
+            commentary.advance(to: ply)
+            commentary.call(before: try XCTUnwrap(game.position(atPly: ply - 1)), move: game.moves[ply - 1],
+                            speaker: .human, quality: nil, ply: ply)
+        }
+        XCTAssertEqual(calls, ["mate"])
+    }
+
+    @MainActor
     func testFrequencyAndVariety() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let commentary = Commentary(defaults: defaults)
-        commentary.chooseAutomatic(false)
+        defaults.set(false, forKey: "automaticCommentary")
+        commentary.automaticChanged(permitted: true)
         commentary.resetGame()
         commentary.startIfAutomatic()
         XCTAssertFalse(commentary.enabled)

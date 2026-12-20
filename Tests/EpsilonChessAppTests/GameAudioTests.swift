@@ -36,6 +36,41 @@ func playbackSpy(_ record: @escaping @MainActor (GameTrack) -> Void) -> GameAudi
 }
 
 final class GameAudioTests: XCTestCase {
+    @MainActor
+    func testMoveSamplesDecode() throws {
+        for cue in ChessSoundEffects.Cue.allCases {
+            let data = ChessSoundEffects.sample(for: cue)
+            let player = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue)
+            XCTAssertGreaterThan(player.duration, 0.1)
+            XCTAssertTrue(data.dropFirst(44).contains { $0 != 0 })
+        }
+    }
+
+    @MainActor
+    func testSoundPreferencesAndRestore() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertTrue(settings.soundsEnabled)
+        XCTAssertEqual(settings.moveVolume, 0.8)
+        XCTAssertTrue(Commentary(defaults: defaults).automatic)
+        settings.soundsEnabled = false
+        settings.moveVolume = 0.25
+        defaults.set(false, forKey: "automaticCommentary")
+        let audio = GameAudio(defaults: defaults)
+        audio.preferences.muted = true
+        let saved = AppSettings(defaults: defaults)
+        XCTAssertFalse(saved.soundsEnabled)
+        XCTAssertEqual(saved.moveVolume, 0.25)
+        XCTAssertFalse(Commentary(defaults: defaults).automatic)
+        saved.restoreDefaults()
+        XCTAssertTrue(saved.soundsEnabled)
+        XCTAssertEqual(saved.moveVolume, 0.8)
+        XCTAssertTrue(Commentary(defaults: defaults).automatic)
+        XCTAssertEqual(GameAudio(defaults: defaults).preferences, GameAudioPreferences())
+    }
+
     func testLegendAndCalibration() {
         XCTAssertEqual(MoveLegend.entries.map { MoveQuality.symbol(for: $0.label) },
                        ["▤", "!!", "!", "★", "✓✓", "✓", "?!", "?", "??"])
@@ -194,6 +229,7 @@ final class GameAudioTests: XCTestCase {
         model.commentary.stop()
         var cues: [GameTrack] = []
         let audio = playbackSpy { cues.append($0) }
+        audio.preferences.music = false
         audio.musicActive = true
         model.reactionAudio = audio
         model.play(move)
@@ -270,7 +306,9 @@ final class GameAudioTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let audio = GameAudio(defaults: defaults)
-        XCTAssertEqual(audio.preferences.level(for: .music), 0)
+        XCTAssertGreaterThan(audio.preferences.level(for: .music), 0)
+        audio.preferences.music = false
+        XCTAssertFalse(GameAudio(defaults: defaults).preferences.music)
         XCTAssertGreaterThan(audio.preferences.level(for: .laugh), 0)
         XCTAssertGreaterThan(audio.preferences.level(for: .applause), 0)
         audio.preferences.applause = false

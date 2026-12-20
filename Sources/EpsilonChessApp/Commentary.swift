@@ -54,15 +54,16 @@ final class Commentary {
         return localVoice ? "Offline voice" : "Captions only"
     }
 
-    var needsChoice: Bool { defaults.object(forKey: "automaticCommentary") == nil }
+    var automatic: Bool { defaults.object(forKey: "automaticCommentary") as? Bool ?? true }
 
-    func chooseAutomatic(_ on: Bool) {
-        defaults.set(on, forKey: "automaticCommentary")
-        if on { start() } else { stop() }
+    func automaticChanged(permitted: Bool) {
+        guard automatic else { stop(); return }
+        stopped = false
+        if permitted { start() }
     }
 
     func startIfAutomatic() {
-        guard !enabled, !stopped, defaults.bool(forKey: "automaticCommentary") else { return }
+        guard !enabled, !stopped, automatic else { return }
         start()
     }
 

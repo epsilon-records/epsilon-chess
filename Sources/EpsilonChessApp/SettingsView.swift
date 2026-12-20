@@ -3,6 +3,11 @@ import SwiftUI
 
 /// Epsilon Chess → Settings… (⌘,)
 struct SettingsView: View {
+    #if os(macOS)
+    @State private var previewVoice: CommentaryVoice?
+    @AppStorage("commentaryFrequency") private var frequency = CommentaryFrequency.balanced.rawValue
+    @AppStorage("automaticCommentary") private var automaticCommentary = true
+    #endif
     @Bindable var settings: AppSettings
     @Bindable private var learnedBook = LearnedOpeningBookStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -18,6 +23,42 @@ struct SettingsView: View {
                 .tabItem { Label("Game", systemImage: "flag.checkered") }
             computer
                 .tabItem { Label("Computer", systemImage: "cpu") }
+            #if os(macOS)
+            Form {
+                Section("Board") {
+                    Toggle("Move sounds", isOn: $settings.soundsEnabled)
+                    Slider(value: $settings.moveVolume, in: 0...1) { Text("Move volume") }
+                        .disabled(!settings.soundsEnabled)
+                    Button("Preview move sound") {
+                        ChessSoundEffects.shared.play(.move, volume: settings.moveVolume)
+                    }
+                    .disabled(!settings.soundsEnabled || settings.moveVolume == 0)
+                }
+                Section("GM Commentary") {
+                    Toggle("Start GM Commentary automatically", isOn: $automaticCommentary)
+                    Picker("Commentary frequency", selection: $frequency) {
+                        ForEach(CommentaryFrequency.allCases, id: \.rawValue) { option in
+                            Text(option.rawValue).tag(option.rawValue)
+                        }
+                    }
+                    Button("Preview GM Commentary") {
+                        previewVoice?.stop()
+                        let voice = CommentaryVoice {}
+                        previewVoice = voice
+                        voice.preview()
+                    }
+                    .onDisappear {
+                        previewVoice?.stop()
+                        previewVoice = nil
+                    }
+                    Text("Hear key moments in casual games against the computer and in engine matches. Use Game → Commentary for captions or to stop for this game.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                GameAudioControls()
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Sound", systemImage: "speaker.wave.2") }
+            #endif
         }
         #if os(macOS)
         .frame(width: 600, height: 560)
@@ -101,14 +142,13 @@ struct SettingsView: View {
                     customIncrement = String(current.increment)
                 }
             }
+            #if !os(macOS)
             Section("Sound") {
                 Toggle("Sound effects", isOn: $settings.soundsEnabled)
                 Text("Subtle audio cues for moves, captures, check and checkmate. Sounds play on this device only.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            #if os(macOS)
-            GameAudioControls()
             #endif
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
