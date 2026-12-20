@@ -141,7 +141,7 @@ final class AppSettings {
     var autoQueen: Bool { didSet { defaults.set(autoQueen, forKey: "autoQueen") } }
     var confirmResign: Bool { didSet { defaults.set(confirmResign, forKey: "confirmResign") } }
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
-    /// Allow undo in untimed casual games. Disabled by default.
+    /// Allow undo and redo of moves in casual games, timed or untimed. On by default.
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
     // Every game window must revoke its pending request before this setter returns.
     @ObservationIgnored private var drawCancellations: [UUID: () -> Void] = [:]
@@ -184,6 +184,7 @@ final class AppSettings {
 
     static let thinkingTimes: [Double] = [0.5, 1.5, 3, 5, 10]
 
+    /// The app uses `shared`. Tests can reload preferences from an isolated suite.
     init(defaults d: UserDefaults = .standard) {
         defaults = d
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
@@ -197,7 +198,7 @@ final class AppSettings {
         autoQueen = d.object(forKey: "autoQueen") as? Bool ?? false
         confirmResign = d.object(forKey: "confirmResign") as? Bool ?? true
         confirmMove = d.object(forKey: "confirmMove") as? Bool ?? false
-        allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? false
+        allowTakebacks = d.object(forKey: "allowTakebacks") as? Bool ?? true
         enablePremoves = d.object(forKey: "enablePremoves") as? Bool ?? true
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
@@ -245,7 +246,7 @@ final class AppSettings {
         autoQueen = false
         confirmResign = true
         confirmMove = false
-        allowTakebacks = false
+        allowTakebacks = true
         enablePremoves = true
         showExplanations = true
         analysisSensitivity = .standard

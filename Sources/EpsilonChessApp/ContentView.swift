@@ -255,6 +255,7 @@ struct ContentView: View {
         #if os(macOS)
         .focusedSceneValue(\.boardModel, gameContext?.model)
         .focusedSceneValue(\.game, activeGame)
+        .background(MoveMenuValidation(game: activeGame).frame(width: 0, height: 0))
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Image(nsImage: Self.gameIcon)
@@ -281,7 +282,7 @@ struct ContentView: View {
                     DrawClaimMenu(model: model)
                 }
                 Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
-                    .disabled(!model.canUndo).help("Take Back Move")
+                    .disabled(!model.canUndo).help("Take Back Move (⌘Z)")
                 Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
                     .help("Flip Board")
                 Button("Analyze Game…", systemImage: "waveform.path.ecg") { present(.analyze) }
@@ -297,7 +298,7 @@ struct ContentView: View {
         .confirmationDialog("Resign this game?", isPresented: $confirmingResign) {
             Button("Resign", role: .destructive) { model.resign() }
         } message: {
-            Text("In a timed game a resignation cannot be taken back.")
+            Text(settings.allowTakebacks ? "You can take back a resignation with Undo." : "This ends the game.")
         }
         #if !os(macOS)
         .sheet(isPresented: $showingSettings) {

@@ -11,9 +11,11 @@ final class EngineTournamentController {
     private let defaults: UserDefaults
     private let bundle: URL
     private let root: URL
+    private let managed: ManagedStockfish
 
     init(defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL,
-         root: URL = URL(fileURLWithPath: "/")) {
+         root: URL = URL(fileURLWithPath: "/"), managed: ManagedStockfish = Stockfish.managed) {
+        self.managed = managed
         self.defaults = defaults
         self.bundle = bundle
         self.root = root
@@ -62,20 +64,23 @@ final class EngineTournamentController {
     private var outputPipe: Pipe?
 
     func selectExecutable(_ target: TournamentTool) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose Executable"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        self[target] = url.path
+        if let path = EngineFile.choose(current: self[target], tournamentTool: target) { self[target] = path }
     }
 
     // QProcess receives each cmd= value as a literal executable path.
     // Process already preserves spaces within an argument.
     func launchConfiguration(pgn file: URL) -> (executable: URL, arguments: [String])? {
+        error = nil
         guard let epsilon = launchPath(.epsilon), let opponent = launchPath(.opponent),
               let cli = launchPath(.cuteChess) else { return nil }
+        do {
+            for path in [epsilon, opponent, cli] {
+                try managed.checkManaged(URL(fileURLWithPath: path))
+            }
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
         return (URL(fileURLWithPath: cli), [
             "-engine", "name=Epsilon", "cmd=\(epsilon)", "proto=uci",
             "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci",
@@ -101,7 +106,7 @@ final class EngineTournamentController {
         }
         let file = folder.appendingPathComponent("match-\(UUID().uuidString).pgn")
         guard let launch = launchConfiguration(pgn: file) else {
-            error = "A match tool is missing or outside its installation. Use Auto or choose an executable."
+            error = error ?? "A match tool is missing or outside its installation. Use Auto or choose an executable."
             return
         }
         do {
@@ -176,12 +181,18 @@ struct EngineTournamentView: View {
                     .help(path)
                     .font(.callout)
                     .lineLimit(2)
+                if !path.isEmpty {
+                    Text(path)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(path)
+                }
                 HStack {
-                    TextField("Executable path", text: Binding(
-                        get: { match[tool] }, set: { match[tool] = $0 }
-                    ))
-                    .help(path)
-                    Button("Browse…") { match.selectExecutable(tool) }
+                    Button("Choose…") { match.selectExecutable(tool) }
+                        .accessibilityLabel("Choose \(label)")
                     Button("Auto") { match.automatic(tool) }
                         .help("Clear this override and search again")
                 }

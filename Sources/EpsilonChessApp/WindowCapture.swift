@@ -58,6 +58,7 @@ func prepareWindowCapture(model: GameModel) {
                   choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
+            if compact { try await verifyTakebackShortcuts(model) }
         }
         if environment["EPSILON_CAPTURE_GM"] == "keyboard" {
             model.gm.expanded = true

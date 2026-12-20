@@ -37,7 +37,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | I4 | Move navigation had shortcuts but no menu items, so it was hard to discover. Resume Live Game was a button only. | `ContentView.swift:1093-1103`, `ContentView.swift:378` | Add them to Game. | Fixed |
 | I5 | Help had only the system default item, and the bundle has no help book. | `GameCommands.swift:82`, `scripts/bundle-app.sh:53-71` | Link Help to the README controls; write a help book later. | Fixed (link) |
 | I6 | ⌘N was also registered by the toolbar menu, whose context is never cleared while a sheet or promotion is open. | `GameCommands.swift:42-44`, `ContentView.swift:208` | Let File alone own the shortcut. | Fixed |
-| I7 | ⌘Z does not take back a move, and there is no Redo. Take Back is ⌥⌘Z by a deliberate v0.2.0 choice and is off by default. | `GameCommands.swift:109`, `GameModel.swift:786`, `AppSettings.swift:171` | Decide on ⌘Z/⇧⌘Z; Redo needs new game-model code. | Open, owner decision |
+| I7 | ⌘Z did not take back a move, and there was no Redo. | `Takeback.swift`, `GameModel.swift` | ⌘Z undoes and ⇧⌘Z redoes a move, on by default in casual games. | Fixed in EPSILON-604 |
 | I8 | Confirm Move, Cancel Move and Cancel Premove are buttons only (Escape works with the board focused). | `ContentView.swift:526-541`, `BoardView.swift:314` | Add Game items enabled only when a move is pending. | Open |
 | I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Open |
 | I10 | Commentary voice and its Stop button are in the window only. | `CommentaryBar.swift:12-25` | Add a Game > Commentary submenu. | Open |
@@ -89,7 +89,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 
 ## Shortcut conflicts
 
-None of the app shortcuts use a system-reserved or standard Edit key. A unit test now checks this and checks for duplicates. Known overlaps are ⌥⌘C and ⌥⌘F, which mean Copy Style and Find and Replace in text apps. This app offers neither. All four history shortcuts pass the original key event to AppKit when a text editor has focus. Only the Game menu registers those shortcuts.
+⌘Z and ⇧⌘Z act on moves unless text is being edited. No other app shortcut uses a system-reserved or standard Edit key. A unit test now checks this and checks for duplicates. Known overlaps are ⌥⌘C and ⌥⌘F, which mean Copy Style and Find and Replace in text apps. This app offers neither. All four history shortcuts pass the original key event to AppKit when a text editor has focus. Only the Game menu registers those shortcuts.
 
 ## Recommended menu bar
 
@@ -100,11 +100,11 @@ Epsilon Chess   About · Settings… ⌘, · Services · Hide ⌘H · Quit ⌘Q
 File            New Game as White ⌘N · New Game as Black ⇧⌘N · New Two-Player Game
                 Open PGN… ⌘O · Open Recent† · Load FEN Position… · Game Library…
                 Save PGN… ⌘S · Save FEN… · Share ▸ · Print…† ⌘P · Close ⌘W
-Edit            Undo/Redo (text) · Cut/Copy/Paste · Copy PGN ⌥⌘C · Paste PGN · Copy FEN ⇧⌘C
+Edit            Undo Move ⌘Z · Redo Move ⇧⌘Z (text while editing) · Cut/Copy/Paste · Copy PGN ⌥⌘C · Paste PGN · Copy FEN ⇧⌘C
 View            Flip Board ⌥⌘F · Board Perspective ▸ · Reset Camera† · Show Coordinates†
                 Show Legal Moves† · Enter Full Screen
 Game            Computer vs Computer… · Board Editor… · Time Control ▸
-                Take Back Move ⌥⌘Z · Claim Draw ▸ · Offer Draw · Resign… ⌥⌘R · Stop Match
+                Claim Draw ▸ · Offer Draw · Resign… ⌥⌘R · Stop Match
                 Starting Position ⌥⌘← · Previous Move ⌘← · Next Move ⌘→ · Latest Position ⌥⌘→
                 Resume Live Game · Confirm/Cancel Move† · Annotate ▸† · Commentary ▸†
                 Compare Engines… · Chess Practice… · Engine Tournament… · Engine Gallery…
@@ -115,7 +115,7 @@ Help            Epsilon Chess Help
 
 ## Owner decisions
 
-1. **I7:** should ⌘Z take back a move, and should Redo exist? Recommended: yes to both, once Redo is built.
+1. **I7:** decided. ⌘Z takes back a move and ⇧⌘Z redoes it (EPSILON-604).
 2. **I20:** should spoken commentary be off until the player turns it on? Recommended: yes.
 3. **I21:** should closing the window quit the app?
 4. **I5:** is the GitHub README the right Help destination until a help book exists?
