@@ -188,12 +188,12 @@ func checkAnnotations(flat: Bool) {
 let readOnly = "Read-only chess board"
 let files = Array("abcdefgh")
 var orientations: [Bool] = []
-for perspective in ["Classic 2D", "Isometric 3D"] {
+for perspective in ["Classic 2D", "3D"] {
     menu("View", "Board Perspective", perspective)
     for _ in 0..<2 {
         menu("View", "Flip Board")
         usleep(500_000)
-        let live = wait("live board") { board("Chess board, ") }
+        let live = wait("live board") { board("Chess board, \(perspective) perspective") }
         let before = all(live, isSquare).map(text)
         checkAnnotations(flat: perspective == "Classic 2D")
         menu("Analysis", "Analyze Game…")
@@ -233,7 +233,7 @@ for perspective in ["Classic 2D", "Isometric 3D"] {
         _ = wait("] to seek forward") { ply() == start ? true : nil }
         key(53) // Escape closes the sheet, as it does elsewhere on the Mac.
         _ = wait("review to close") { board(readOnly) == nil ? true : nil }
-        let after = all(wait("live board") { board("Chess board, ") }, isSquare).map(text)
+        let after = all(wait("live board") { board("Chess board, \(perspective) perspective") }, isSquare).map(text)
         expect(after == before, "Review changed the live board")
     }
 }

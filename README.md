@@ -33,6 +33,7 @@ activates the existing window to protect the game in progress.
 
 ## Game controls
 
+- **Board perspective** Choose Classic 2D (default) or 3D from View → Board Perspective. Drag to orbit and scroll or pinch to zoom in 3D. Both previous 3D selections reopen with the Cinematic camera.
 - **Move History** Click a move to jump to it. On Mac, click the heading or a move to focus history, then press ← or → to step one ply. Command-arrow also steps through moves. Command-Option-arrow jumps to the start or end.
 - **Analysis board** In Game Analysis on Mac the board is read-only. Click it or press Tab to focus it, use the arrow keys to inspect squares and press **[** or **]** to step through moves. VoiceOver can read all 64 squares and use the Previous ply and Next ply actions. Escape closes the analysis.
 - **Full screen:** native macOS full screen plus the Control-Command-F shortcut.
