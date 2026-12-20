@@ -67,6 +67,12 @@ func prepareWindowCapture(model: GameModel) {
         model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
         model.toggleAnnotationSquare(Sq.parse("f7")!)
     }
+    if perspective == .cinematic && environment["EPSILON_CAPTURE_3D"] == "1" {
+        model.clearPositionAnnotations()
+        model.flipped = compact
+        model.toggleAnnotationSquare(Sq.parse("d4")!)
+        model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
+    }
     Task { @MainActor in
         if reasoning {
             let deadline = ContinuousClock.now + .seconds(15)

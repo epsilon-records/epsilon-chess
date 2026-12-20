@@ -39,7 +39,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | I6 | ⌘N was also registered by the toolbar menu, whose context is never cleared while a sheet or promotion is open. | `GameCommands.swift:42-44`, `ContentView.swift:208` | Let File alone own the shortcut. | Fixed |
 | I7 | ⌘Z did not take back a move, and there was no Redo. | `Takeback.swift`, `GameModel.swift` | ⌘Z undoes and ⇧⌘Z redoes a move, on by default in casual games. | Fixed in EPSILON-604 |
 | I8 | Confirm Move, Cancel Move and Cancel Premove are buttons only (Escape works with the board focused). | `ContentView.swift:526-541`, `BoardView.swift:314` | Add Game items enabled only when a move is pending. | Open |
-| I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Open |
+| I9 | Position note, highlight, arrow and clear are single-key board commands with no menu items. | `BoardView.swift:291-301` | Publish board actions to an Annotate submenu. | Fixed |
 | I10 | Commentary voice and its Stop button are in the window only. | `CommentaryBar.swift:12-25` | Add a Game > Commentary submenu. | Open |
 | I11 | Menu commands stay live behind the position-note alert and the voice popover. | `BoardView.swift:239`, `CommentaryBar.swift:21`, `ContentView.swift:467` | Include both in the "dialog open" state. | Fixed |
 
@@ -77,7 +77,7 @@ Status: **Fixed** means done in this pull request. **Open** means not changed.
 | P11 | The library (up to 400 PGNs) lives in UserDefaults and is decoded on the main thread at launch. | `GameModel.swift:323`, `:354`, `:496` | Move it to a file loaded in the background. | Open |
 | P12 | The 3D board removes and rebuilds every piece on each move, which may cost frames. *(check on a Mac)* | `SceneKitBoardView.swift:200-232` | Move existing nodes and reuse geometry. | Open |
 | P13 | Tournament output grows without limit in one text view. | `EngineTournamentView.swift:138`, `:226` | Keep the last few thousand lines. | Open |
-| P14 | Cinematic and isometric views have no Reset Camera command. | `SceneKitBoardView.swift:136` | Add one under View. | Open |
+| P14 | The 3D view has no Reset Camera command. | `SceneKitBoardView.swift:136` | Add one under View. | Open |
 
 ## What already works well
 

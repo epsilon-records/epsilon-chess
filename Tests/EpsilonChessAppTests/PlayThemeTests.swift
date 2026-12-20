@@ -58,6 +58,7 @@ final class PlayThemeTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("dark", forKey: "appearanceMode")
         defaults.set("wood", forKey: "boardTheme")
+        defaults.set("isometric", forKey: "boardPerspective")
         defaults.set("diagram", forKey: "pieceStyle")
         let settings = AppSettings(defaults: defaults)
         XCTAssertTrue(settings.usesInk)
@@ -68,12 +69,15 @@ final class PlayThemeTests: XCTestCase {
         XCTAssertTrue(restored.usesInk)
         XCTAssertEqual(restored.appearanceMode, .dark)
         XCTAssertEqual(restored.boardTheme, .wood)
+        XCTAssertEqual(restored.boardPerspective, .cinematic)
+        XCTAssertEqual(defaults.string(forKey: "boardPerspective"), "cinematic")
         XCTAssertEqual(restored.pieceStyle, .diagram)
         restored.appTheme = .classic
         restored.restoreDefaults()
         XCTAssertTrue(restored.usesInk)
         XCTAssertEqual(AppSettings(defaults: defaults).appTheme, .neobrutalism)
         XCTAssertEqual(restored.appearanceMode, .system)
+        XCTAssertEqual(restored.boardPerspective, .flat)
     }
 }
 #endif

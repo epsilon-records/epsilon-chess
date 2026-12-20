@@ -3,16 +3,24 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// How pieces are drawn. All styles are drawn in code; none copies an existing piece set.
 enum BoardPerspective: String, CaseIterable, Identifiable {
-    case flat, isometric, cinematic
+    // Keep the existing storage value so older builds also open the same camera.
+    case flat, cinematic
+
     var id: String { rawValue }
-    var name: String { switch self { case .flat: "Classic 2D"; case .isometric: "Isometric 3D"; case .cinematic: "Cinematic 3D" } }
-    var tilt: Double { switch self { case .flat: 0; case .isometric: 24; case .cinematic: 38 } }
-    var yaw: Double { switch self { case .flat: 0; case .isometric: -7; case .cinematic: -12 } }
-    var depth: CGFloat { switch self { case .flat: 0; case .isometric: 12; case .cinematic: 22 } }
+    var name: String { self == .flat ? "Classic 2D" : "3D" }
+
+    static func load(from defaults: UserDefaults) -> Self {
+        let value = defaults.string(forKey: "boardPerspective")
+        if value == "isometric" {
+            defaults.set(cinematic.rawValue, forKey: "boardPerspective")
+            return .cinematic
+        }
+        return value.flatMap(Self.init(rawValue:)) ?? .flat
+    }
 }
 
+/// How pieces are drawn. All styles are drawn in code; none copies an existing piece set.
 enum PieceStyle: String, CaseIterable, Identifiable {
     case classic, diagram, epsilon, letters, tokens
 
@@ -196,7 +204,7 @@ final class AppSettings {
         appTheme = AppTheme(rawValue: d.string(forKey: "appTheme") ?? "") ?? .neobrutalism
         pieceStyle = PieceStyle(rawValue: d.string(forKey: "pieceStyle") ?? "") ?? .classic
         boardTheme = BoardTheme(rawValue: d.string(forKey: "boardTheme") ?? "") ?? .green
-        boardPerspective = BoardPerspective(rawValue: d.string(forKey: "boardPerspective") ?? "") ?? .flat
+        boardPerspective = .load(from: d)
         appearanceMode = AppearanceMode(rawValue: d.string(forKey: "appearanceMode") ?? "") ?? .system
         showCoordinates = d.object(forKey: "showCoordinates") as? Bool ?? true
         liveQuality = d.object(forKey: "liveQuality") as? Bool ?? true
