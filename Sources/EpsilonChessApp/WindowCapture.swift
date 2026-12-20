@@ -45,6 +45,10 @@ func prepareWindowCapture(model: GameModel) {
             guard let move = model.position.legalMoves().first(where: { $0.uci == uci }) else { return }
             model.play(move)
         }
+        // Show the annotation toolbar at both window sizes.
+        model.clearPositionAnnotations()
+        model.addAnnotationArrow(from: Sq.parse("d2")!, to: Sq.parse("d4")!)
+        model.toggleAnnotationSquare(Sq.parse("f7")!)
     }
     Task { @MainActor in
         if reasoning {
