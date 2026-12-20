@@ -143,6 +143,27 @@ final class AppSettings {
     var confirmMove: Bool { didSet { defaults.set(confirmMove, forKey: "confirmMove") } }
     /// Allow undo in untimed casual games. Disabled by default.
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
+    // Every game window must revoke its pending request before this setter returns.
+    @ObservationIgnored private var drawCancellations: [UUID: () -> Void] = [:]
+    var onlineDrawProbes: Bool {
+        didSet {
+            if !onlineDrawProbes {
+                let pending = drawCancellations
+                drawCancellations.removeAll()
+                for cancel in pending.values { cancel() }
+            }
+            defaults.set(onlineDrawProbes, forKey: "onlineDrawProbes")
+        }
+    }
+
+    func registerDrawProbe(_ id: UUID, cancel: @escaping () -> Void) {
+        drawCancellations[id] = cancel
+    }
+
+    func removeDrawProbe(_ id: UUID) {
+        drawCancellations[id] = nil
+    }
+
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
     var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
@@ -181,6 +202,7 @@ final class AppSettings {
         showExplanations = d.object(forKey: "showExplanations") as? Bool ?? true
         analysisSensitivity = AnalysisSensitivity(rawValue: d.string(forKey: "analysisSensitivity") ?? "") ?? .standard
         useOpeningBook = d.object(forKey: "useOpeningBook") as? Bool ?? true
+        onlineDrawProbes = d.bool(forKey: "onlineDrawProbes")
         learnOpeningMoves = d.object(forKey: "learnOpeningMoves") as? Bool ?? false
         thinkingTime = d.object(forKey: "thinkingTime") as? Double ?? 1.5
         playingStyle = EnginePlayingStyle(rawValue: d.object(forKey: "playingStyle") as? Int ?? 0) ?? .balanced
@@ -209,7 +231,7 @@ final class AppSettings {
         GameAudio.shared.preferences = GameAudioPreferences()
         #endif
         for key in ["liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
+                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "onlineDrawProbes", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -228,6 +250,7 @@ final class AppSettings {
         showExplanations = true
         analysisSensitivity = .standard
         useOpeningBook = true
+        onlineDrawProbes = false
         learnOpeningMoves = false
         thinkingTime = 1.5
         playingStyle = .balanced

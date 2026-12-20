@@ -54,7 +54,7 @@ final class ReviewNavigationTests: XCTestCase {
         let previous = settings.boardPerspective
         defer { settings.boardPerspective = previous }
         settings.boardPerspective = .flat
-        let game = try PGNImporter.importGame("1. e4 e5 2. Nf3 *").game
+        let game = try PGNImporter.importGame("1. e4 e5 *").game
         for flipped in [false, true] {
             let model = GameModel(competitive: false, record: game)
             model.flipped = flipped
@@ -75,12 +75,18 @@ final class ReviewNavigationTests: XCTestCase {
             try await host.settle()
             XCTAssertEqual(BoardHost.changedSquares(file, try host.image(), whiteAtBottom: white), ["b1", "b2"])
 
-            for (key, code) in [("\r", UInt16(36)), (" ", 49), ("h", 4), ("[", 33)] { host.press(key, keyCode: code) }
+            XCTAssertTrue(model.isHumanTurn)
+            for (key, code) in [("\r", UInt16(36)), (" ", 49), ("h", 4)] {
+                host.press(key, keyCode: code)
+                try await host.settle()
+                XCTAssertNil(model.selected)
+            }
+            host.press("[", keyCode: 23, flags: .option)
             try await host.settle()
-            XCTAssertEqual(model.reviewPly, 2)
+            XCTAssertEqual(model.reviewPly, 1)
             XCTAssertNil(model.selected)
             XCTAssertTrue(model.annotationSquares.isEmpty)
-            host.press("]", keyCode: 30)
+            host.press("]", keyCode: 22, flags: .option)
             try await host.settle()
             XCTAssertNil(model.reviewPly)
             XCTAssertEqual(model.record.moves.map(\.uci), game.moves.map(\.uci))

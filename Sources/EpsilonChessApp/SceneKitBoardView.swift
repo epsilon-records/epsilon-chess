@@ -457,7 +457,7 @@ extension SceneKitBoardRepresentable {
                 let color = platformColor(red: 1.0, green: 0.48, blue: 0.05, alpha: 0.92)
 
                 let lineSource = SCNGeometrySource(vertices: [start, end])
-                let lineElement = SCNGeometryElement(indices: [0, 1], primitiveType: .line)
+                let lineElement = SCNGeometryElement(indices: [Int32(0), 1], primitiveType: .line)
                 let lineGeometry = SCNGeometry(sources: [lineSource], elements: [lineElement])
                 let lineMaterial = SCNMaterial()
                 lineMaterial.diffuse.contents = color
@@ -469,7 +469,7 @@ extension SceneKitBoardRepresentable {
 
                 let vertices = [end, SCNVector3(baseX + px, 0.17, baseZ + pz), SCNVector3(baseX - px, 0.17, baseZ - pz)]
                 let headSource = SCNGeometrySource(vertices: vertices)
-                let headElement = SCNGeometryElement(indices: [0, 1, 2], primitiveType: .triangles)
+                let headElement = SCNGeometryElement(indices: [Int32(0), 1, 2], primitiveType: .triangles)
                 let headGeometry = SCNGeometry(sources: [headSource], elements: [headElement])
                 let headMaterial = SCNMaterial()
                 headMaterial.diffuse.contents = color
@@ -660,7 +660,7 @@ private extension SceneKitBoardRepresentable {
         return scene
     }
 
-    static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
+    fileprivate static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
         switch theme {
         case .green:
             return (platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1), platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1))
