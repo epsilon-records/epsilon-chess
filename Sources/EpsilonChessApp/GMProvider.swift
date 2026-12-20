@@ -71,7 +71,7 @@ struct GMOllama: GMProvider, Hashable {
         let info = try JSONDecoder().decode(Details.self, from: response)
         let size = info.details.parameter_size
         guard info.remote_host == nil, info.remote_model == nil, info.capabilities.contains("completion"),
-              info.details.family == "qwen35", size.hasSuffix("B"),
+              ["qwen35", "qwen3_5"].contains(info.details.family), size.hasSuffix("B"),
               Double(size.dropLast())?.rounded() == Double(tier.rawValue) else { throw GMSetupError.conflict }
         return GMOllama(name: tier.name)
     }

@@ -28,7 +28,9 @@ final class GMSetupTests: XCTestCase {
                 XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:11434/api/show")
                 let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
                 XCTAssertEqual(body, ["model": "qwen3.5:9b:local"])
-                return Data(info.utf8)
+                // Ollama reports the GGUF and MLX families differently.
+                let family = order == names ? "qwen35" : "qwen3_5"
+                return Data(info.replacingOccurrences(of: "qwen35", with: family).utf8)
             }
             XCTAssertEqual(selected?.name, "qwen3.5:9b")
         }
@@ -207,6 +209,43 @@ final class GMSetupTests: XCTestCase {
         restricted.gm.setup.review()
         restricted.gm.setup.approve(restricted, service: fixture())
         XCTAssertFalse(restricted.gm.setup.active)
+    }
+
+    @MainActor func testCancelDuringPullAndIgnoreLateProgress() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = GameModel(competitive: false, record: GameRecord(), defaults: defaults)
+        let setup = model.gm.setup
+        guard setup.tier != nil else { throw XCTSkip("No supported hardware tier") }
+        var service = fixture()
+        service.inspect = { _ in .missing }
+        let cancelled = expectation(description: "Pull observed cancellation")
+        let update = GMProgress(label: "Layer", fraction: 0.25)
+        service.pull = { _, report in
+            await report(update)
+            do { try await Task.sleep(for: .seconds(5)) }
+            catch {
+                await report(GMProgress(label: "Late"))
+                cancelled.fulfill()
+                throw error
+            }
+        }
+        setup.review()
+        setup.approve(model, service: service)
+        for _ in 0..<100 where setup.phase != .working(update) { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(setup.phase, .working(update))
+        setup.cancel()
+        await fulfillment(of: [cancelled], timeout: 1)
+        XCTAssertEqual(setup.phase, .idle)
+        XCTAssertFalse(defaults.bool(forKey: "gm.startOllama"))
+        setup.review()
+        setup.approve(model, service: fixture())
+        for _ in 0..<100 where setup.active { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(setup.phase, .ready)
+        XCTAssertTrue(defaults.bool(forKey: "gm.startOllama"))
+        model.gm.engineOnly = true
+        XCTAssertFalse(defaults.bool(forKey: "gm.startOllama"))
     }
 
     @MainActor func testSetupPreviews() throws {

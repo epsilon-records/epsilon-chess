@@ -151,7 +151,7 @@ final class GMSetup {
         task = Task { [weak self, weak model] in
             do {
                 try await service.run(tier) { [weak self] update in
-                    guard let self, self.generation == id else { return }
+                    guard let self, self.generation == id, self.active else { return }
                     self.phase = .working(update)
                 }
                 try Task.checkCancellation()

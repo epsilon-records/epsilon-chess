@@ -37,8 +37,16 @@ The model download estimates below are rounded up. Setup also allows for Ollama
 silicon and Intel (CPU only). Below 8 GiB, with elevated or unknown memory
 pressure, or if setup or inference fails, Epsilon explains its own search.
 The chat request limits context to 4,096 tokens, caps generation at 384 tokens
-and requests unloading after use. The memory tier is an estimate, not a
-guarantee that the model will fit alongside other apps.
+and requests unloading after use. The model may still run out of memory
+when other apps are open.
+
+### Setup previews
+
+These native previews show the 9B setup with simulated download progress and an offline failure.
+
+![Consent and disk requirements](images/gm-setup/consent.png)
+![Model layer download and cancellation](images/gm-setup/progress.png)
+![Offline retry](images/gm-setup/offline.png)
 
 ### Setup and privacy
 
