@@ -59,16 +59,38 @@ final class PlayHeaderTests: XCTestCase {
                        "Move 3, Black, Nxe5")
     }
 
-    func testTwoTurnsPerRowIncludingBlackStartsAndIncompleteTurns() {
+    func testLeftColumnUsesEveryCompleteRowBeforeOverflow() {
+        // Three 34-point turns with two 3-point gaps fit exactly.
+        let size = CGSize(width: 224, height: 108)
+        for count in 1...6 {
+            let history = HistoryRows(count: count, blackStarts: false)
+            XCTAssertEqual(history.columns(in: size), [0..<history.turns, history.turns..<history.turns])
+        }
+        let history = HistoryRows(count: 7, blackStarts: false)
+        XCTAssertEqual(history.columns(in: size), [0..<3, 3..<4])
+        XCTAssertEqual(history.columns(in: CGSize(width: 224, height: 107)), [0..<2, 2..<4])
+        XCTAssertEqual(history.columns(in: CGSize(width: 256, height: 145)), [0..<4, 4..<4])
+        XCTAssertEqual(history.columns(in: CGSize(width: 180, height: 108)), [0..<4])
+        XCTAssertEqual(history.columns(in: size), [0..<3, 3..<4])
+    }
+
+    func testLongHistoryGrowsBothColumnsInOneScrollDocument() {
+        let history = HistoryRows(count: 4001, blackStarts: false)
+        XCTAssertEqual(history.columns(in: CGSize(width: 256, height: 400)), [0..<1001, 1001..<2001])
+        XCTAssertEqual(history.turn(for: 4001), 2000)
+        XCTAssertNil(history.ply(turn: 2000, side: .black))
+    }
+
+    func testColumnOrderIncludingBlackStartsAndIncompleteTurns() {
         for black in [false, true] {
             for count in 0...100 {
                 let layout = HistoryRows(count: count, blackStarts: black)
                 var visited = [Int]()
-                for row in 0..<layout.rows {
-                    for turn in [2 * row, 2 * row + 1] {
+                for column in layout.columns(in: CGSize(width: 224, height: 200)) {
+                    for turn in column {
                         for side in [PieceColor.white, .black] {
                             guard let ply = layout.ply(turn: turn, side: side) else { continue }
-                            XCTAssertEqual(layout.row(for: ply), row)
+                            XCTAssertEqual(layout.turn(for: ply), turn)
                             XCTAssertEqual(side == .black, ply.isMultiple(of: 2) != black)
                             visited.append(ply)
                         }
@@ -77,7 +99,6 @@ final class PlayHeaderTests: XCTestCase {
                 XCTAssertEqual(visited, (0..<count).map { $0 + 1 })
             }
         }
-        XCTAssertEqual(HistoryRows(count: 80, blackStarts: false).rows, 20)
     }
 
     @MainActor

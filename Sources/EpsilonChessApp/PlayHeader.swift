@@ -104,7 +104,7 @@ struct HistoryColumnRule: View {
     }
 }
 
-/// Two full moves per row. A Black-to-move FEN leaves the first White cell empty.
+/// One numbered turn pairs White and Black. A Black-to-move FEN leaves the first White cell empty.
 struct HistoryRows {
     let count: Int
     let blackStarts: Bool
@@ -130,8 +130,20 @@ struct HistoryRows {
     }
 
     private var offset: Int { blackStarts ? 1 : 0 }
-    var rows: Int { count == 0 ? 0 : (count + offset + 3) / 4 }
-    func row(for ply: Int) -> Int { max(0, ply - 1 + offset) / 4 }
+    var turns: Int { count == 0 ? 0 : (count + offset + 1) / 2 }
+    func turn(for ply: Int) -> Int { max(0, ply - 1 + offset) / 2 }
+
+    static let height: CGFloat = 34
+    static let spacing: CGFloat = 3
+
+    // Only balance columns once both are full and scrolling is unavoidable.
+    func columns(in size: CGSize) -> [Range<Int>] {
+        guard size.width >= 200 else { return [0..<turns] }
+        let capacity = max(1, Int((size.height + Self.spacing) / (Self.height + Self.spacing)))
+        let split = min(turns, max(capacity, (turns + 1) / 2))
+        return [0..<split, split..<turns]
+    }
+
     func ply(turn: Int, side: PieceColor) -> Int? {
         let index = 2 * turn + (side == .white ? 1 : 2) - offset
         return index > 0 && index <= count ? index : nil

@@ -12,8 +12,8 @@ final class HistoryViewportTests: XCTestCase {
             for heading in [CGFloat(184), 238, 800] {
                 let content = HistoryViewport {
                     Color.clear.frame(height: heading)
-                } moves: {
-                    Color.clear.frame(height: 900)
+                } moves: { viewport in
+                    Color.clear.frame(height: viewport.height + 900)
                 }
                 let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
                 let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
@@ -26,8 +26,46 @@ final class HistoryViewportTests: XCTestCase {
                 let pinned = heading < size.height
                 XCTAssertEqual(scroll.frame.height, pinned ? size.height - heading : size.height, accuracy: 1)
                 let document = try XCTUnwrap(scroll.documentView)
-                XCTAssertEqual(document.frame.height, pinned ? 900 : 900 + heading, accuracy: 1)
+                XCTAssertEqual(document.frame.height, scroll.frame.height + 900 + (pinned ? 0 : heading), accuracy: 1)
             }
+        }
+    }
+
+    @MainActor
+    func testLegendCollapseRevealsSelectionWithoutViewportOrPlyChange() async throws {
+        _ = NSApplication.shared
+        let size = CGSize(width: 256, height: 200)
+        let history = HistoryRows(count: 80, blackStarts: false)
+        let legend = LegendState()
+        var requests = 0
+        let view = LegendFixture(legend: legend, size: size, columns: history.columns(in: size)) {
+            requests += 1
+        }
+        let host = BoardHost(view, size: size)
+        defer { host.close() }
+        try await host.settle()
+        XCTAssertEqual(requests, 1)
+        legend.expanded = true
+        try await host.settle()
+        XCTAssertEqual(requests, 1, "Opening the legend should leave manual scrolling alone")
+        legend.expanded = false
+        try await host.settle()
+        XCTAssertEqual(requests, 2, "Collapsing the legend must reveal the same selected turn")
+    }
+
+    private final class LegendState: ObservableObject {
+        @Published var expanded = false
+    }
+
+    private struct LegendFixture: View {
+        @ObservedObject var legend: LegendState
+        let size: CGSize
+        let columns: [Range<Int>]
+        let reveal: () -> Void
+
+        var body: some View {
+            Color.clear.modifier(HistoryScrollSelection(ply: 79, size: size, columns: columns,
+                                                         legendExpanded: legend.expanded, reveal: reveal))
         }
     }
 
