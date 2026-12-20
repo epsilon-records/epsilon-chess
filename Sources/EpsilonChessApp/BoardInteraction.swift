@@ -78,6 +78,52 @@ struct BoardAnnotationGesture {
 }
 
 #if os(macOS)
+/// Annotation commands that need no square, shared by every way to reach them.
+enum AnnotationCommand: CaseIterable {
+    case undo, clearArrows, clearHighlights, clearMarks
+
+    var title: String {
+        switch self {
+        case .undo: return "Undo Annotation"
+        case .clearArrows: return "Clear Arrows"
+        case .clearHighlights: return "Clear Highlights"
+        case .clearMarks: return "Clear Arrows and Highlights"
+        }
+    }
+
+    /// The key to press while the board is focused.
+    var key: String {
+        switch self {
+        case .undo: return "u"
+        case .clearArrows: return "A"
+        case .clearHighlights: return "H"
+        case .clearMarks: return "c"
+        }
+    }
+
+    @MainActor
+    func isAvailable(on model: GameModel) -> Bool {
+        guard BoardAnnotationTarget.isEnabled(on: model) else { return false }
+        switch self {
+        case .undo: return model.canUndoAnnotation
+        case .clearArrows: return !model.annotationArrows.isEmpty
+        case .clearHighlights: return !model.annotationSquares.isEmpty
+        case .clearMarks: return !model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty
+        }
+    }
+
+    @MainActor
+    func perform(on model: GameModel) {
+        guard isAvailable(on: model) else { return }
+        switch self {
+        case .undo: model.undoAnnotation()
+        case .clearArrows: model.clearAnnotationArrows()
+        case .clearHighlights: model.clearAnnotationSquares()
+        case .clearMarks: model.clearPositionAnnotations()
+        }
+    }
+}
+
 /// The scene and flat boards share one secondary-button path. A background view
 /// locates the flat board without intercepting primary clicks, drags or scrolling.
 struct FlatAnnotationInput: NSViewRepresentable {

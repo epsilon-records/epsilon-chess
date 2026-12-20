@@ -110,7 +110,7 @@ struct BoardView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .minimumScaleFactor(0.75)
-                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, C: clear annotations.")
+                        .help("Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept.")
                 }
                 #else
                 if showsAnnotationControls { annotationControls }
@@ -242,13 +242,17 @@ struct BoardView: View {
                 if let square { keyboardSquare = square }
             }
             .onKeyPress { press in
+                // Some layouts produce brackets with Option (e.g. German Option-5/6).
+                if press.modifiers.isDisjoint(with: [.command, .control]),
+                   press.characters == "[" || press.characters == "]" {
+                    seek(press.characters == "[" ? -1 : 1)
+                    return .handled
+                }
                 // Arrow events also carry numeric-pad and function flags.
                 guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
                     keyboardSquare = next
                     spokenSquare = next
-                } else if press.key == "[" || press.key == "]" {
-                    seek(press.key == "[" ? -1 : 1)
                 } else if press.key != .return && press.key != .space {
                     return .ignored
                 }
@@ -391,13 +395,19 @@ struct BoardView: View {
         .onKeyPress(.return) { activateSquare(keyboardSquare); return .handled }
         .onKeyPress(.space) { activateSquare(keyboardSquare); return .handled }
         #if os(macOS)
-        .onKeyPress(keys: ["a", "h", "n", "c"], phases: .down) { press in
-            guard press.modifiers.isEmpty, annotationTarget != nil else { return .ignored }
-            switch press.characters {
+        .onKeyPress(phases: .down) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), annotationTarget != nil else { return .ignored }
+            // Caps Lock must not turn a mark into a clear, so read Shift itself.
+            let letter = press.characters.lowercased()
+            let key = press.modifiers.contains(.shift) ? letter.uppercased() : letter
+            if let command = AnnotationCommand.allCases.first(where: { $0.key == key }) {
+                annotate(command)
+                return .handled
+            }
+            switch key {
             case "a": markArrow(at: keyboardSquare)
             case "h": markSquare(at: keyboardSquare)
             case "n": editNote()
-            case "c": clearMarks()
             default: return .ignored
             }
             return .handled
@@ -410,7 +420,9 @@ struct BoardView: View {
                 Button("Mark arrow endpoint") { markArrow(at: spokenSquare ?? keyboardSquare) }
                 Button("Toggle square highlight") { markSquare(at: spokenSquare ?? keyboardSquare) }
                 Button("Edit position note", action: editNote)
-                Button("Clear position annotations", action: clearMarks)
+                ForEach(AnnotationCommand.allCases.filter { $0.isAvailable(on: model) }, id: \.self) { command in
+                    Button(command.title) { annotate(command) }
+                }
             }
         }
         #endif
@@ -493,9 +505,9 @@ struct BoardView: View {
         showingNoteEditor = true
     }
 
-    private func clearMarks() {
+    private func annotate(_ command: AnnotationCommand) {
         tool = .move
-        model.clearPositionAnnotations()
+        command.perform(on: model)
     }
     #else
     private var annotationControls: some View {
@@ -509,12 +521,12 @@ struct BoardView: View {
                 noteDraft = model.annotationNote
                 showingNoteEditor = true
             }.help("Edit position note")
-            Button("Clear Position Annotations", systemImage: "eraser") {
+            Button("Clear Arrows and Highlights", systemImage: "eraser") {
                 model.clearPositionAnnotations()
                 if tool.drawsArrows { tool = .arrow(from: nil) }
             }
-            .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && model.annotationNote.isEmpty && tool.arrowStart == nil)
-            .help("Clear position annotations")
+            .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && tool.arrowStart == nil)
+            .help("Clear arrows and highlights")
             Toggle("Draw Move Arrows", systemImage: "arrow.up.right", isOn: Binding(
                 get: { tool.drawsArrows },
                 set: { tool = $0 ? .arrow(from: nil) : .move }

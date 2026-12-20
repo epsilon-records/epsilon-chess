@@ -130,6 +130,11 @@ struct SettingsView: View {
             Text("Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
+            Section("Draw offers") {
+                Toggle("Allow online tablebase lookups", isOn: $settings.onlineDrawProbes)
+                Text("Bishop versus knight is checked offline. If enabled, casual games against Epsilon may send other positions with up to seven pieces (FEN) to tablebase.lichess.ovh after Epsilon moves or when you offer a draw.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Learned opening book") {
                 Toggle("Learn and use moves from my local games", isOn: $settings.learnOpeningMoves)
                 Text("\(learnedBook.learnedPositionCount) positions · \(learnedBook.learnedMoveCount) recorded moves. Stored only on this device.")
