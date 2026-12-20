@@ -1,0 +1,47 @@
+window.addEventListener("hashchange", () => { if (location.hash) location.reload(); });
+(async () => {
+  const id = name => document.getElementById(name);
+  const fragment = location.hash.slice(1);
+  if (fragment) history.replaceState(null, '', location.pathname);
+  let token = fragment;
+  try { token ||= sessionStorage.getItem('book-key'); } catch {}
+  if (!token || !/^[\w-]{43}$/.test(token)) return;
+  const message = id('message');
+  try {
+    const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+    async function edition(ext, type) {
+      const response = await fetch(ext + '.bin');
+      if (!response.ok) throw new Error('Edition unavailable');
+      const data = new Uint8Array(await response.arrayBuffer());
+      const file = await crypto.subtle.decrypt({
+        name: 'AES-GCM', iv: data.subarray(0, 12), additionalData: new TextEncoder().encode(ext)
+      }, key, data.subarray(12));
+      const link = id(ext);
+      link.href = URL.createObjectURL(new Blob([file], {type}));
+      link.download = 'The Move You Nearly Played.' + ext;
+      link.hidden = false;
+      return link.href;
+    }
+    await Promise.all([edition('html', 'text/html'), edition('epub', 'application/epub+zip')]);
+    try { sessionStorage.setItem('book-key', token); } catch {}
+    message.textContent = 'Your free book is ready.';
+    id('editions').hidden = false;
+    const listen = id('listen');
+    listen.onclick = async () => {
+      listen.disabled = true;
+      listen.textContent = 'Loading…';
+      try {
+        const audio = document.querySelector('audio');
+        audio.src = await edition('mp3', 'audio/mpeg');
+        audio.hidden = false;
+        listen.hidden = true;
+      } catch {
+        listen.disabled = false;
+        listen.textContent = 'Retry audio download';
+      }
+    };
+  } catch {
+    message.prepend('Unable to unlock this copy. ');
+  }
+})();
