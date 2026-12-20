@@ -10,3 +10,5 @@ Epsilon Chess is a chess GUI by Epsilon Records, powered by Epsilon Engine.
 - Mac app, standalone UCI engines and checksums: https://github.com/epsilon-records/epsilon-chess/releases/latest
 - Epsilon Chess 0.2.6 for Apple silicon requires macOS 14 or later. It adds local Ask the GM for casual play and Game Analysis, key-move commentary for casual computer games and engine matches, library backup and restore, keyboard navigation in Game Analysis and a fixed White or Black perspective in Engine Reasoning.
 - In knight versus bishop endings with passed pawns on one file, Epsilon weighs king support and the tempo gained when the knight attacks the bishop with doubled pawns.
+- Ask the GM selects local Qwen 3.5 through Ollama by physical memory (4B from 8 GiB, 9B from 16 GiB, 27B from 32 GiB). Downloads require explicit approval. Engine explanations remain available without a model.
+- Casual games support undo and redo with both clocks, board annotations and exact tablebase draw offers. Computer vs Computer can install Stockfish 19 or use another local UCI engine.
