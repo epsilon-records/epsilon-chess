@@ -29,6 +29,21 @@ final class CommentaryTests: XCTestCase {
         XCTAssertFalse(explanation.contains("records the actual comparison"))
     }
 
+    func testTempoClassificationDoesNotLabelOrdinaryMoves() throws {
+        func script(_ source: DecisionSource, _ san: String) -> CommentaryScript? {
+            let decision = Decision(move: move, san: san, source: source, summary: "",
+                                    notes: [], line: "", evaluation: nil)
+            return CommentaryScript(before: .start, move: move, speaker: .epsilon(decision),
+                                    quality: nil)
+        }
+
+        XCTAssertNil(script(.quiet, "e4"))
+        XCTAssertNil(script(.check, "Nc3+"))
+        XCTAssertNil(script(.attack, "Nf3"))
+        XCTAssertEqual(script(.tempo, "Ng5")?.clipID, "tactic")
+        XCTAssertTrue(script(.tempo, "Ng5")?.choices.first?.contains("tempo") == true)
+    }
+
     private let blunder = MoveQuality(label: "Blunder", loss: 280)
 
     func testSelectiveAndLegal() throws {

@@ -45,6 +45,8 @@ pub enum Source {
     Pin,
     Skewer,
     Attack,
+    Check,
+    Tempo,
     Defense,
     Quiet,
     DamageControl,
@@ -61,6 +63,8 @@ impl Source {
             Source::Pin => "Pin",
             Source::Skewer => "Skewer",
             Source::Attack => "Attack",
+            Source::Check => "Check",
+            Source::Tempo => "Tempo",
             Source::Defense => "Defense",
             Source::Quiet => "Quiet move",
             Source::DamageControl => "Damage control",
@@ -77,6 +81,8 @@ impl Source {
             Source::Pin => "pin",
             Source::Skewer => "skewer",
             Source::Attack => "attack",
+            Source::Check => "check",
+            Source::Tempo => "tempo",
             Source::Defense => "defense",
             Source::Quiet => "quiet",
             Source::DamageControl => "damageControl",
@@ -88,7 +94,7 @@ impl Source {
 
     pub fn step(self) -> Option<Step> {
         match self {
-            Source::Checkmate | Source::Attack | Source::Combination => Some(Step::Attack),
+            Source::Checkmate | Source::Attack | Source::Check | Source::Tempo | Source::Combination => Some(Step::Attack),
             Source::Fork => Some(Step::Fork),
             Source::Pin | Source::Skewer => Some(Step::Pin),
             Source::Defense => Some(Step::Defense),
@@ -438,7 +444,16 @@ impl ProcedureEngine {
             if c.line_value() > 0 {
                 return Source::Pin;
             }
-            if c.gives_check || c.capture_gain > 0 || c.threat_gain > 0 {
+            if c.gives_check {
+                return Source::Check;
+            }
+            // A developed piece attack is tempo only when it threatens a recoverable
+            // enemy piece and the opponent cannot ignore the threat profitably.
+            // Ordinary captures and low-value piece attacks remain ordinary attacks.
+            if c.capture_gain == 0 && c.threat_gain >= 200 {
+                return Source::Tempo;
+            }
+            if c.capture_gain > 0 || c.threat_gain > 0 {
                 return Source::Attack;
             }
         }
@@ -827,6 +842,8 @@ fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
                 format!("{san} creates a threat.")
             }
         }
+        Source::Check => format!("{san} gives check and forces the opponent to respond."),
+        Source::Tempo => format!("{san} gains tempo by attacking a vulnerable piece."),
         Source::Defense => format!("{san} meets the opponent's threat."),
         Source::Quiet => format!("No tactic found; {san} improves the position safely."),
         Source::DamageControl => format!("Every move loses something; {san} loses the least."),

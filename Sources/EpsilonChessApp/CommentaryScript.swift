@@ -52,6 +52,13 @@ struct CommentaryScript {
             priority = 4
             lines = ["What a save! \(action)!", "\(side) escapes a mating net! Incredible!",
                      "\(action)! The only way out of mate!"]
+        } else if case .epsilon(let decision) = speaker, decision.source == .tempo,
+                  quality?.label != "Mistake" {
+            clipID = "tactic"
+            priority = 2
+            lines = ["\(action)! \(side) gains tempo with the attack.",
+                     "A forcing attack: \(action)!",
+                     "\(action)… that’s tempo through the threat."]
         } else if quality?.label == "Blunder" || (quality?.loss ?? 0) >= 200 {
             clipID = "blunder"
             priority = 3
