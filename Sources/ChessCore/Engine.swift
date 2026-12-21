@@ -378,7 +378,7 @@ public enum ProcedureStep: Int, CaseIterable, Sendable, Identifiable {
 
 /// Which part of the procedure produced the chosen move.
 public enum DecisionSource: String, Sendable, Equatable {
-    case neural, checkmate, fork, pin, skewer, attack, check, tempo, defense, quiet, damageControl, stalemate, combination, book
+    case neural, checkmate, fork, pin, skewer, attack, defense, quiet, damageControl, stalemate, combination, book
 
     public var label: String {
         switch self {
@@ -387,8 +387,6 @@ public enum DecisionSource: String, Sendable, Equatable {
         case .pin: return "Pin"
         case .skewer: return "Skewer"
         case .attack: return "Attack"
-        case .check: return "Check"
-        case .tempo: return "Tempo"
         case .defense: return "Defense"
         case .neural: return "Neural search"
         case .quiet: return "Quiet move"

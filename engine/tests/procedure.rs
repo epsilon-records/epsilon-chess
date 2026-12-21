@@ -37,21 +37,6 @@ fn takes_undefended_material() {
 }
 
 #[test]
-fn distinguishes_quiet_check_and_tempo_moves() {
-    assert_eq!(decide(START_FEN).source, Source::Quiet);
-
-    let check = decide("7k/8/5K2/8/8/8/8/6R1 w - - 0 1");
-    assert_eq!(check.source, Source::Checkmate);
-
-    let tempo = decide("7k/3q4/8/8/8/3R4/8/7K w - - 0 1");
-    assert_ne!(tempo.source, Source::Quiet);
-    assert!(!tempo.san.ends_with('+'));
-
-    let ordinary = decide("7k/8/8/8/8/8/3p4/3N3K w - - 0 1");
-    assert_ne!(ordinary.source, Source::Tempo);
-}
-
-#[test]
 fn procedure_uses_least_valuable_unit() {
     // The procedure takes with the pawn. The search may prefer another winning move (Qh5+
     // also wins the knight); then the explanation still names the procedure's choice.
