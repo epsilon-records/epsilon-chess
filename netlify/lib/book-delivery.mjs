@@ -8,7 +8,7 @@ const BUDGET_MS = 8000;
 // Longer than one invocation can run, shorter than Kit's first retry at 30 seconds.
 const CLAIM_MS = 20_000;
 
-const DELIVERY_URL = /^https:\/\/epsilonchess\.org\/book\/#[\w-]{43}$/;
+export const DELIVERY_URL = /^https:\/\/epsilonchess\.org\/book\/#[\w-]{43}$/;
 const EMAIL = /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/;
 
 const reply = (status, text) => new Response(text, { status, headers: { 'cache-control': 'no-store' } });
@@ -60,6 +60,7 @@ async function claim(key, store, now) {
   if (created.modified) return { etag: created.etag, firstAt: at };
   const current = await store.getWithMetadata(key, { type: 'json' });
   if (current?.data.status === 'sent') return 'sent';
+  if (current?.data.status === 'rejected') return 'rejected';
   if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS)) return 'busy';
   value.firstAt = current.data.firstAt ?? current.data.at;
   // Leave time for the complete invocation before Resend forgets the key.
@@ -69,7 +70,7 @@ async function claim(key, store, now) {
 }
 
 // Returns true when Kit should deliver the event again.
-async function deliver({ id, email }, { store, env, deadline, log, now, fetch, sleep }) {
+export async function deliver({ id, email }, { store, env, deadline, log, now, fetch, sleep }) {
   const fields = { subscriberId: id };
   if (typeof email !== 'string' || email.length > 254 || !EMAIL.test(email)) {
     log('error', 'book_email_failed_permanently', { ...fields, error: 'invalid_address' });
@@ -77,6 +78,7 @@ async function deliver({ id, email }, { store, env, deadline, log, now, fetch, s
   }
   const key = `delivery/${id}`;
   const claimed = await claim(key, store, now);
+  if (claimed === 'rejected') return false;
   if (claimed === 'sent') {
     log('info', 'book_email_already_sent', fields);
     return false;
@@ -102,7 +104,7 @@ async function deliver({ id, email }, { store, env, deadline, log, now, fetch, s
   }
   log('error', outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
     { ...fields, ...detail, reason: outcome });
-  await store.setJSON(key, { status: 'failed', firstAt: claimed.firstAt, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
+  await store.setJSON(key, { status: outcome === 'rejected' ? 'rejected' : 'failed', firstAt: claimed.firstAt, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
   return outcome !== 'rejected';
 }
 

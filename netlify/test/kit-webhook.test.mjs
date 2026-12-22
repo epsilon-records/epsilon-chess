@@ -248,3 +248,83 @@ test('retrying a stale claim never extends the idempotency window', async () => 
   assert.equal(sends.length, attempts);
   assert.equal(logged('book_email_needs_review')[0].subscriberId, 1);
 });
+
+import { poll } from '../lib/book-poll.mjs';
+
+const polling = { ...ENV, BOOK_DELIVERY_MODE: 'poll', KIT_API_KEY: 'test-key', BOOK_POLL_START: new Date(NOW).toISOString() };
+const reader = (id, at = NOW) => ({ id, added_at: new Date(at).toISOString(), state: 'active', email_address: EMAIL });
+const page = (subscribers, cursor = null) => Response.json({ subscribers, pagination: { has_next_page: !!cursor, end_cursor: cursor } });
+function runPoll(kit, env = polling, send = resend(ok)) {
+  return poll({ env, open: () => store, now: () => clock, sleep: async ms => { clock += ms; },
+    log: (level, event, fields) => logs.push({ level, name: event, ...fields }),
+    fetch: (url, options) => url instanceof URL ? kit(url, options) : send(url, options) });
+}
+
+test('disabled by default, check mode only reads Kit and redacts errors', async () => {
+  let calls = 0;
+  const kit = (url, options) => {
+    calls++;
+    assert.equal(url.pathname, '/v4/forms/10360724/subscribers');
+    assert.equal(url.searchParams.get('status'), 'active');
+    assert.equal(options.headers['X-Kit-Api-Key'], polling.KIT_API_KEY);
+    return page([reader(1)]);
+  };
+  await runPoll(kit, ENV);
+  const check = { BOOK_DELIVERY_MODE: 'check', KIT_API_KEY: polling.KIT_API_KEY };
+  await runPoll(kit, check);
+  await runPoll(() => new Response(EMAIL, { status: 401 }), check);
+  assert.equal(calls, 1);
+  assert.equal(logged('book_poll_access_ok').length, 1);
+  assert.equal(logged('book_poll_http_error')[0].status, 401);
+  assert.equal(await store.get('poll/v1'), null);
+  assert.equal(sends.length, 0);
+  assert.doesNotMatch(JSON.stringify(logs), /@|test-key/);
+});
+
+test('resumes pagination after outage and catches late confirmations without backfill', async () => {
+  const cursors = [];
+  let active = false;
+  const kit = url => {
+    const cursor = url.searchParams.get('after');
+    cursors.push(cursor);
+    if (!cursor) return page([reader(1, NOW - 1), { ...reader(2), state: active ? 'active' : 'inactive' }], 'next+');
+    return cursors.length === 2 ? new Response(null, { status: 503 }) : page([reader(3)]);
+  };
+  await runPoll(kit);
+  assert.equal(sends.length, 0);
+  await runPoll(kit);
+  active = true;
+  clock += 7 * 86400000;
+  await runPoll(kit);
+  assert.deepEqual(cursors, [null, 'next+', 'next+', null, 'next+']);
+  assert.deepEqual(sends.map(s => s.headers['idempotency-key']), ['chess-made-simple/3', 'chess-made-simple/2']);
+});
+
+test('overlapping polls share webhook claims and retry outages on the next scan', async () => {
+  const kit = () => page([reader(1)]);
+  await runPoll(kit, polling, resend(fail(500, 'application_error')));
+  assert.equal(sends.length, 3);
+  clock += 300000;
+  await Promise.all([runPoll(kit), runPoll(kit)]);
+  await post([activated(), joined()]);
+  assert.equal(sends.length, 4);
+  await runPoll(kit, { ...polling, BOOK_POLL_START: new Date(NOW - 1).toISOString() });
+  assert.equal(logged('book_poll_start_changed').length, 1);
+});
+
+test('future activation and malformed cutoffs never read or send, invalid cursors restart safely', async () => {
+  let calls = 0;
+  const kit = url => {
+    calls++;
+    if (url.searchParams.has('after')) return new Response(null, { status: 422 });
+    return page([reader(1)], 'expired');
+  };
+  for (const start of ['invalid', new Date(NOW + 1000).toISOString()]) {
+    await runPoll(kit, { ...polling, BOOK_POLL_START: start });
+  }
+  assert.equal(calls, 0);
+  await runPoll(kit);
+  await runPoll(kit);
+  assert.equal(calls, 4);
+  assert.equal(sends.length, 1);
+});
