@@ -216,6 +216,9 @@ impl Candidate {
     fn line_value(&self) -> i32 {
         self.pin_value + self.skewer_gain + self.pile_on_gain
     }
+    fn gains_tempo_through_attack(&self) -> bool {
+        !self.gives_check && self.capture_gain <= 0 && self.threat_gain > 0 && self.quiet > 0
+    }
     fn attack_value(&self) -> i32 {
         self.threat_gain / 4 + if self.gives_check { 10 } else { 0 }
     }
@@ -418,7 +421,8 @@ impl ProcedureEngine {
         }
         let motif = c.fork_gain.max(c.line_value()).max(c.attack_value());
         let unit = ((1000 - exchange_value(c.kind)) / 50).max(0);
-        c.net() + motif + c.quiet / 2 + unit - 15 * c.loose_pieces
+        let tempo = if c.gains_tempo_through_attack() { 10 } else { 0 };
+        c.net() + motif + c.quiet / 2 + tempo + unit - 15 * c.loose_pieces
     }
 
     fn source(c: &Candidate, current_threat: i32) -> Source {
@@ -757,6 +761,18 @@ impl ProcedureEngine {
                     format_evaluation(procedure_score),
                     format_evaluation(search_score)
                 ));
+            }
+        }
+
+        if chosen != Source::Book && !best.mates && !best.stalemates {
+            if let Some(v) = notes.iter_mut().find(|n| n.step == Step::Verification) {
+                if best.gives_check {
+                    v.text.push_str(" This is a check. This gains a tempo through check.");
+                } else if best.gains_tempo_through_attack() {
+                    v.text.push_str(" This gains a tempo through attack.");
+                } else if chosen == Source::Quiet {
+                    v.text.push_str(" This is a quiet move.");
+                }
             }
         }
 
