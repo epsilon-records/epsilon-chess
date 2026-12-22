@@ -11,7 +11,7 @@ window.addEventListener("hashchange", () => { if (location.hash) location.reload
     const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0));
     const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
     async function edition(ext, type) {
-      const response = await fetch(ext + '.bin', {cache: 'no-cache'});
+      const response = await fetch(ext + '.bin?v=3', {cache: 'no-cache'});
       if (!response.ok) throw new Error('Edition unavailable');
       const data = new Uint8Array(await response.arrayBuffer());
       const file = await crypto.subtle.decrypt({
@@ -19,13 +19,14 @@ window.addEventListener("hashchange", () => { if (location.hash) location.reload
       }, key, data.subarray(12));
       const link = id(ext);
       link.href = URL.createObjectURL(new Blob([file], {type}));
-      link.download = 'The Move You Nearly Played.' + ext;
+      link.download = 'Chess Made Simple.' + ext;
       link.hidden = false;
       return link.href;
     }
-    await Promise.all([edition('html', 'text/html'), edition('epub', 'application/epub+zip')]);
+    const [html] = await Promise.all([edition('html', 'text/html'), edition('epub', 'application/epub+zip'), edition('pdf', 'application/pdf')]);
+    id('read').href = html;
     try { sessionStorage.setItem('book-key', token); } catch {}
-    message.textContent = 'Your free book is ready.';
+    message.hidden = true;
     id('editions').hidden = false;
     const chapters = id('chapters');
     chapters.onclick = async () => {
