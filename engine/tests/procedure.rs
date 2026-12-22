@@ -147,6 +147,9 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1");
     assert_eq!(d.san, "Qg8+");
     assert_eq!(d.source, Source::Checkmate);
+    let text = notes(&d);
+    assert!(text.contains("This is a check."));
+    assert!(!text.contains("tempo"), "{text}");
     assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
     // The procedure would not sacrifice the queen; step 7 says so.

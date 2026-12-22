@@ -767,8 +767,11 @@ impl ProcedureEngine {
         if chosen != Source::Book && !best.mates && !best.stalemates {
             if let Some(v) = notes.iter_mut().find(|n| n.step == Step::Verification) {
                 if best.gives_check {
-                    v.text.push_str(" This is a check. This gains a tempo through check.");
-                } else if best.gains_tempo_through_attack() {
+                    v.text.push_str(" This is a check.");
+                }
+                if chosen != Source::Checkmate && best.gives_check {
+                    v.text.push_str(" This gains a tempo through check.");
+                } else if chosen != Source::Checkmate && best.gains_tempo_through_attack() {
                     v.text.push_str(" This gains a tempo through attack.");
                 } else if chosen == Source::Quiet {
                     v.text.push_str(" This is a quiet move.");
