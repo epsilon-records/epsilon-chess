@@ -328,3 +328,35 @@ test('future activation and malformed cutoffs never read or send, invalid cursor
   assert.equal(calls, 4);
   assert.equal(sends.length, 1);
 });
+
+test('both entry points refuse previews and unpublished production even when enabled', async () => {
+  const { default: scheduled } = await import('../functions/book-poll.mjs');
+  const { default: webhook } = await import('../functions/kit-webhook.mjs');
+  const original = process.env.BOOK_DELIVERY_MODE;
+  const originalKey = process.env.KIT_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = () => { calls++; throw new Error('unexpected network request'); };
+    process.env.KIT_API_KEY = 'test-key';
+    for (const deploy of [
+      { context: 'deploy-preview', published: true },
+      { context: 'production', published: false },
+      { context: 'production' },
+    ]) {
+      process.env.BOOK_DELIVERY_MODE = 'check';
+      await scheduled(null, { deploy });
+      process.env.BOOK_DELIVERY_MODE = 'poll';
+      await scheduled(null, { deploy });
+      process.env.BOOK_DELIVERY_MODE = 'webhook';
+      assert.equal((await webhook(null, { deploy })).status, 503);
+    }
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.KIT_API_KEY;
+    else process.env.KIT_API_KEY = originalKey;
+    if (original === undefined) delete process.env.BOOK_DELIVERY_MODE;
+    else process.env.BOOK_DELIVERY_MODE = original;
+  }
+});

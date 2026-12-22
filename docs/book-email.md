@@ -4,7 +4,7 @@
 
 ## Scheduled delivery (preferred)
 
-Both delivery paths are off unless explicitly enabled. Netlify runs `book-poll` every five minutes on the published production deploy. There is no public polling URL. Previews never send. No Kit webhook or upgrade is required by the code. A key alone does not establish that the account can read this form.
+Both delivery paths are off unless explicitly enabled. Netlify runs `book-poll` every five minutes on the published production deploy. There is no public polling URL. Previews and unpublished production deploys cannot run either delivery path. No Kit webhook or upgrade is required by the code. A key alone does not establish that the account can read this form.
 
 1. After approval, publish with `BOOK_DELIVERY_MODE` unset. Keep all variables in Netlify Production, Functions scope only. Mark keys and the private URL secret. Redeploy after each configuration change.
 2. For a read-only probe set only `KIT_API_KEY` and `BOOK_DELIVERY_MODE=check`. After publishing, use **Run now** on the production scheduled function or wait five minutes. This mode requests one active form subscriber, logs only success or failure, and never opens Blobs or calls Resend. Require `book_poll_access_ok`. A 401 or 403 requires checking credentials, permissions and plan eligibility with Kit. Check the form ID for 404. For 429 or 5xx wait for the next run. Do not copy responses into logs or expand key access.
