@@ -90,3 +90,38 @@ See Apple's [notarization requirements](https://developer.apple.com/documentatio
 [sandboxed helpers](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app),
 [privacy manifests](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
 and [review guidelines](https://developer.apple.com/app-store/review/guidelines/) sections 2.4.5, 3.1 and 5.1.
+
+## Direct installer staging (EPSILON-649)
+
+The separate manual PKG path takes a trusted, clean SwiftPM universal app from
+the bundle and relocation checks above. It never uses the engine release job.
+Only after separate authorization on a signing Mac, set the two full Developer
+ID certificate names and a notarytool keychain profile. Use a new private output
+directory outside the checkout. This command signs and submits to Apple.
+
+```sh
+python3 -B scripts/stage_mac_installer.py 'build/Epsilon Chess.app' "$OUTPUT" \
+  --version "$VERSION" --build "$BUILD" --team "$TEAM_ID" \
+  --application "$APPLICATION_IDENTITY" --installer "$INSTALLER_IDENTITY" \
+  --profile "$NOTARY_PROFILE" --sign-and-submit
+```
+
+Only the PKG is stapled in this flow. Discard failed candidates. Review the
+submission and installed signatures, hardened runtime and entitlements. Test
+quarantined offline installation, upgrade, launch and helper on native Intel and
+Apple silicon Macs. Independently compare `shasum -a 256` of the final PKG with
+the .pkg.json record. Staging always leaves approved false.
+
+The website supports **public** releases only. Never authorize a restricted
+build. After separate release review, the operator would put the exact PKG
+in the site's private Netlify Blobs store `mac-installers` keyed by lowercase
+SHA-256 and supply the reviewed JSON record with approved true as the protected
+production build variable `MAC_PUBLIC_APPROVAL`. This variable is the trust
+anchor. Do not source it from the store, repository or preview contexts.
+Build from a clean checkout. The local mac-installer build plugin uses the
+Netlify-provided Blobs context without a personal access token. A fresh production build
+is needed for activation or removal, including after clearing the variable.
+The site emits a public static `/downloads/<sha256>/<filename>` file and hero link together only
+after digest verification. Previous deploys may retain public files. Verify a
+200 GET without redirects on epsilonchess.org, attachment and nosniff headers,
+and the downloaded digest before announcing availability.

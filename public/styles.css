@@ -41,3 +41,4 @@
   .book-shelf{padding:32px 6vw}
   .edition-actions{flex-direction:column}
 }
+.checksum code { overflow-wrap: anywhere; }
