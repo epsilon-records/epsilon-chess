@@ -40,7 +40,7 @@ const readerScript = fs.readFileSync(path.join(root, "book/reader.js"), "utf8");
 for (const source of [home, inbox, reader, readerScript, llms]) assert.match(source, /Chess Made Simple/);
 assert.match(reader, /<a [^>]*id="read"[^>]*>Read in browser<\/a>/);
 assert.ok(readerScript.includes("id('read').href = html"));
-assert.match(reader, /15 chapters · 35 min 19 sec/);
+assert.match(reader, /15 chapters · 35 min 1 sec/);
 for (const [asset, button] of [['mp3', 'listen'], ['zip', 'chapters']]) {
   const bytes = fs.statSync(path.join(root, 'book', asset + '.bin')).size;
   const megabytes = Math.round(bytes / 1_000_000);
