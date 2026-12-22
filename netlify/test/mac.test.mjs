@@ -59,3 +59,27 @@ test('verified public bytes and first-party hero link', async t => {
   assert.match(headers, /Content-Type = "application\/octet-stream"/)
   assert.match(headers, /X-Content-Type-Options = "nosniff"/)
 })
+
+test('Netlify plugin reads the private object using build credentials', async t => {
+  const root = await fixture(t)
+  const { onPostBuild } = await import('../mac-installer/index.js')
+  const original = process.env
+  t.after(() => { process.env = original })
+  process.env = {
+    ...original, CONTEXT: 'production', MAC_PUBLIC_APPROVAL: JSON.stringify(release),
+    NETLIFY_BLOBS_CONTEXT: Buffer.from(JSON.stringify({
+      apiURL: 'https://api.example.test', siteID: 'fixture', token: 'fixture'
+    })).toString('base64')
+  }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(String(url))
+    return requests.length === 1
+      ? Response.json({ url: 'https://private.example.test/fixture' })
+      : new Response(bytes)
+  })
+  await onPostBuild({ constants: { PUBLISH_DIR: root } })
+  assert.equal(requests.length, 2)
+  assert.ok(requests[0].includes('mac-installers') && requests[0].includes(release.sha256))
+  assert.deepEqual(await readFile(join(root, 'downloads', release.filename)), bytes)
+})

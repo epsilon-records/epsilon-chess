@@ -118,7 +118,8 @@ in the site's private Netlify Blobs store `mac-installers` keyed by lowercase
 SHA-256 and supply the reviewed JSON record with approved true as the protected
 production build variable `MAC_PUBLIC_APPROVAL`. This variable is the trust
 anchor. Do not source it from the store, repository or preview contexts.
-Build from a clean checkout with Netlify Blobs access. A fresh production build
+Build from a clean checkout. The local mac-installer build plugin uses the
+Netlify-provided Blobs context without a personal access token. A fresh production build
 is needed for activation or removal, including after clearing the variable.
 The site emits a public static /downloads/ file and hero link together only
 after digest verification. Previous deploys may retain public files. Verify a

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 // Only a production-scoped approval can authorize public, static distribution.
 // Never trust approval flags in the blob store or accept a caller-supplied URL.
@@ -38,11 +37,4 @@ export async function buildMac(root, env, load) {
   await mkdir(join(root, 'downloads'))
   await writeFile(join(root, 'downloads', filename), bytes, { flag: 'wx' })
   await writeFile(page, html)
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await buildMac('../public', process.env, async key => {
-    const { getStore } = await import('@netlify/blobs')
-    return getStore('mac-installers').get(key, { type: 'arrayBuffer' })
-  })
 }
