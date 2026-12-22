@@ -50,9 +50,9 @@ test('verified public bytes and first-party hero link', async t => {
   await buildMac(root, { CONTEXT: 'production', MAC_PUBLIC_APPROVAL: JSON.stringify(release) },
     async key => key === release.sha256 ? bytes : null)
   const html = await readFile(join(root, 'index.html'), 'utf8')
-  assert.ok(html.includes(`href="/downloads/${release.filename}" download="${release.filename}">Download for macOS</a>`))
+  assert.ok(html.includes(`href="/downloads/${release.sha256}/${release.filename}" download="${release.filename}">Download for macOS</a>`))
   assert.ok(html.includes(release.sha256))
-  assert.deepEqual(await readFile(join(root, 'downloads', release.filename)), bytes)
+  assert.deepEqual(await readFile(join(root, 'downloads', release.sha256, release.filename)), bytes)
   const config = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8')
   const headers = config.split('for = "/downloads/*"')[1]
   assert.match(headers, /Content-Disposition = "attachment"/)
@@ -81,5 +81,5 @@ test('Netlify plugin reads the private object using build credentials', async t 
   await onPostBuild({ constants: { PUBLISH_DIR: root } })
   assert.equal(requests.length, 2)
   assert.ok(requests[0].includes('mac-installers') && requests[0].includes(release.sha256))
-  assert.deepEqual(await readFile(join(root, 'downloads', release.filename)), bytes)
+  assert.deepEqual(await readFile(join(root, 'downloads', release.sha256, release.filename)), bytes)
 })

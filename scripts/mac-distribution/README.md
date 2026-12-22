@@ -121,7 +121,7 @@ anchor. Do not source it from the store, repository or preview contexts.
 Build from a clean checkout. The local mac-installer build plugin uses the
 Netlify-provided Blobs context without a personal access token. A fresh production build
 is needed for activation or removal, including after clearing the variable.
-The site emits a public static /downloads/ file and hero link together only
+The site emits a public static `/downloads/<sha256>/<filename>` file and hero link together only
 after digest verification. Previous deploys may retain public files. Verify a
 200 GET without redirects on epsilonchess.org, attachment and nosniff headers,
 and the downloaded digest before announcing availability.

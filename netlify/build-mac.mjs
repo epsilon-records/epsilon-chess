@@ -29,12 +29,12 @@ export async function buildMac(root, env, load) {
   const { filename, version, sha256 } = release
   const page = join(root, 'index.html')
   const template = await readFile(page, 'utf8')
-  const link = `href="/downloads/${filename}" download="${filename}"`
+  const link = `href="/downloads/${sha256}/${filename}" download="${filename}"`
   const html = template
     .replace('<!-- mac-download -->', `<a class="btn btn-primary btn-lg" ${link}>Download for macOS</a>`)
     .replace('<!-- mac-version -->', `<p class="hero-note">v${version} · Apple silicon and Intel · macOS 14+</p>`)
     .replace('<!-- mac-details -->', `<a class="link" ${link}>Download for macOS (.pkg)</a><p class="checksum">SHA-256 <code>${sha256}</code></p>`)
-  await mkdir(join(root, 'downloads'))
-  await writeFile(join(root, 'downloads', filename), bytes, { flag: 'wx' })
+  await mkdir(join(root, 'downloads', sha256), { recursive: true })
+  await writeFile(join(root, 'downloads', sha256, filename), bytes, { flag: 'wx' })
   await writeFile(page, html)
 }
