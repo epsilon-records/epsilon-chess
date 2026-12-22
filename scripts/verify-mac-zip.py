@@ -9,6 +9,8 @@ import sys
 import tempfile
 import zipfile
 
+from mac_universal import verify as verify_universal
+
 
 @contextmanager
 def player(binary, version):
@@ -59,6 +61,10 @@ def verify(archive, version):
         if (manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
                 or manifest["CFBundleExecutable"] != "EpsilonChess"):
             raise RuntimeError("The shipping app identity changed")
+        privacy = app / "Contents/Resources/PrivacyInfo.xcprivacy"
+        source = Path(__file__).resolve().parents[1] / "Resources/PrivacyInfo.xcprivacy"
+        if privacy.read_bytes() != source.read_bytes():
+            raise RuntimeError("The packaged privacy manifest differs from the release source")
         host = app / "Contents/MacOS/EpsilonChess"
         if host.is_symlink() or not host.is_file() or not os.access(host, os.X_OK):
             raise RuntimeError("Missing executable app in ZIP")
@@ -68,7 +74,7 @@ def verify(archive, version):
         binary = app / "Contents/MacOS/epsilon-engine"
         if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError("Missing executable engine in ZIP")
-        subprocess.run(["lipo", binary, "-verify_arch", "arm64", "x86_64"], check=True)
+        verify_universal(app)
         subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
         subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 

@@ -26,6 +26,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chesscore.macos
         GENERATE_INFOPLIST_FILE: YES
         MACOSX_DEPLOYMENT_TARGET: "14.0"
+      configs:
+        Release:
+          ARCHS: arm64 x86_64
+          ONLY_ACTIVE_ARCH: NO
   EpsilonChess-macOS:
     type: application
     platform: macOS
@@ -43,6 +47,10 @@ targets:
         INFOPLIST_KEY_LSMinimumSystemVersion: "14.0"
         GENERATE_INFOPLIST_FILE: YES
         MACOSX_DEPLOYMENT_TARGET: "14.0"
+      configs:
+        Release:
+          ARCHS: arm64 x86_64
+          ONLY_ACTIVE_ARCH: NO
   ChessCore-iOS:
     type: framework
     platform: iOS

@@ -1,0 +1,10 @@
+// Review only. Apply to a dedicated Release app configuration.
+PRODUCT_BUNDLE_IDENTIFIER = com.epsilonrecords.chess
+CODE_SIGN_IDENTITY = Apple Distribution
+ENABLE_HARDENED_RUNTIME = YES
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO
+ENABLE_APP_SANDBOX = YES
+CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/scripts/mac-distribution/Store.entitlements
+ARCHS = arm64 x86_64
+ONLY_ACTIVE_ARCH = NO
+MACOSX_DEPLOYMENT_TARGET = 14.0

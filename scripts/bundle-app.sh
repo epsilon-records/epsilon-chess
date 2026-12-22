@@ -4,11 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Build first: --show-bin-path only prints the directory, so without this a clean
-# checkout has no binary and a dirty one would package a stale build.
-swift build -c release --product EpsilonChess
-BIN_DIR="$(swift build -c release --show-bin-path)"
-BIN="$BIN_DIR/EpsilonChess"
+# Build each slice independently so SwiftPM uses its normal resource layout.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+slice() {
+    local arch="$1" scratch=".build/mac-release-$1"
+    swift build -c release --arch "$arch" --scratch-path "$scratch" --product EpsilonChess >&2 || return 1
+    swift build -c release --arch "$arch" --scratch-path "$scratch" --show-bin-path
+}
+BIN_DIR="$(slice arm64)"
+INTEL_DIR="$(slice x86_64)"
 APP="build/Epsilon Chess.app"
 # Screenshot builds label the app "development". The helper always reports
 # Cargo's version, and any numeric release label must still match it.
@@ -24,7 +28,7 @@ BUILD="${BUILD:-1}"
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/EpsilonChess"
+lipo -create "$BIN_DIR/EpsilonChess" "$INTEL_DIR/EpsilonChess" -output "$APP/Contents/MacOS/EpsilonChess"
 RESOURCE_BUNDLE="$BIN_DIR/EpsilonChess_ChessCore.bundle"
 test -d "$RESOURCE_BUNDLE"
 cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
@@ -32,8 +36,22 @@ cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 # A source revision mismatch invalidates the empirical model. Keep the app
 # buildable while recalibration is pending, but never relabel old coefficients.
 ENGINE_REVISION="$(git rev-parse HEAD:engine)"
-CALIBRATION="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+CORE_RESOURCES="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle"
+# SwiftPM can emit either a flat bundle or a macOS Contents/Resources layout.
+if [[ -d "$CORE_RESOURCES/Contents/Resources" ]]; then
+    CORE_RESOURCES="$CORE_RESOURCES/Contents/Resources"
+fi
+CALIBRATION="$CORE_RESOURCES/accuracy-calibration.json"
+if [[ ! -f "$CALIBRATION" ]]; then
+    echo "Missing calibration in $CORE_RESOURCES" >&2
+    find "$RESOURCE_BUNDLE" -type f >&2
+    exit 1
+fi
 python3 scripts/bundle_calibration.py "$CALIBRATION" "$ENGINE_REVISION"
+
+# Include the same privacy declarations as the Xcode target before signing.
+plutil -lint Resources/PrivacyInfo.xcprivacy
+cp Resources/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
 
 # App icon: every size macOS asks for, from the 1024 px master in Resources.
 ICONSET="build/AppIcon.iconset"
@@ -88,7 +106,7 @@ import zipfile
 path = pathlib.Path(sys.argv[1])
 revision = sys.argv[2]
 with zipfile.ZipFile("build/EpsilonChess.zip") as archive:
-    name = "Epsilon Chess.app/Contents/Resources/EpsilonChess_ChessCore.bundle/accuracy-calibration.json"
+    name = path.relative_to("build").as_posix()
     for track in ("quiet-files.wav", "laugh.wav", "applause.wav"):
         if archive.read(name.rsplit("/", 1)[0] + "/" + track) != (path.parent / track).read_bytes():
             raise SystemExit(f"Packaged audio differs from signed app resource: {track}")

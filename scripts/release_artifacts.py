@@ -26,8 +26,8 @@ def files(platform, version):
     if platform == "linux":
         return {"epsilon-engine-linux-x86_64": Path("dist/epsilon-engine-linux-x86_64")}
     require(platform == "macos", "Unknown release platform")
-    return {f"EpsilonChess-v{version}-macOS.zip": Path("build/EpsilonChess.zip"),
-            "epsilon-engine-macos-universal": Path("dist/epsilon-engine-macos-universal")}
+    # The ad hoc app ZIP is a CI inspection artifact only.
+    return {"epsilon-engine-macos-universal": Path("dist/epsilon-engine-macos-universal")}
 
 
 def manifest(repo, sha, version, run_id, platform, hashes):

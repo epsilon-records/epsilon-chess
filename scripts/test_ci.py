@@ -145,10 +145,20 @@ class Provenance(unittest.TestCase):
 
     def test_round_trip(self):
         self.restore()
-        self.assertEqual(len(list(self.output.iterdir())), 3)
+        self.assertEqual({p.name for p in self.output.iterdir()},
+                         {"epsilon-engine-macos-universal", "epsilon-engine-linux-x86_64"})
         for platform in builds.PLATFORMS:
             for name, original in builds.files(platform, VERSION).items():
                 self.assertEqual((self.output / name).read_bytes(), original.read_bytes())
+
+    def test_review_zip_rejected_even_with_matching_archive_digest(self):
+        with zipfile.ZipFile(io.BytesIO(self.payloads[2])) as package:
+            entries = {name: package.read(name) for name in package.namelist()}
+        self.assertEqual(set(entries), {"epsilon-engine-macos-universal", "manifest.json"})
+        entries[f"EpsilonChess-v{VERSION}-macOS.zip"] = b"review only"
+        self.pack(2, entries)
+        with self.assertRaisesRegex(SystemExit, "Unexpected"):
+            self.restore()
 
     def test_stage_rejects_non_main_or_stale_checkout(self):
         for key, value in dict(GITHUB_REF="refs/heads/feature", GITHUB_SHA="b" * 40,

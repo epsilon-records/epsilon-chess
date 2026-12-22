@@ -6,7 +6,7 @@
 
 | Event or daily time (UTC) | Work |
 | --- | --- |
-| Merge into main | Check release policy and locks, build and smoke-test both engines, audit the classical binary, bundle and verify the Mac ZIP, and stage both archives. Check the website when its inputs change. |
+| Merge into main | Check release policy and locks, build and smoke-test both engines, audit the classical binary, verify the review-only Mac ZIP, and stage only the two standalone engines for publication. Check the website when its inputs change. |
 | 00:13 | Mistake Replay and neural pilot tests |
 | 01:41 | Rust and Swift tests, perft and speed, harness tests, Stockfish pair, recovery, accessibility and screenshot checks |
 | 02:17 | Full Elo gauntlet |
