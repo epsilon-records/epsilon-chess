@@ -20,6 +20,10 @@
   for = "/images/*"
   [headers.values]
     Cache-Control = "public, no-cache"
+[[headers]]
+  for = "/book/*"
+  [headers.values]
+    Cache-Control = "public, no-cache"
 [[redirects]]
   from = "https://www.epsilonchess.org/*"
   to = "https://epsilonchess.org/:splat"
