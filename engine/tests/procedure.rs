@@ -17,11 +17,25 @@ fn mv(b: &mut Board, uci: &str) -> Move {
     b.parse_uci(uci).unwrap_or_else(|| panic!("{uci} not legal"))
 }
 
+fn notes(d: &epsilon_engine::procedure::Decision) -> String {
+    d.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn quiet_move() {
+    let d = decide(START_FEN);
+    assert_eq!(d.source, Source::Quiet);
+    let text = notes(&d);
+    assert!(text.contains("This is a quiet move."));
+    assert!(!text.contains("This is a check.") && !text.contains("tempo"));
+}
+
 #[test]
 fn plays_mate_in_one() {
     let d = decide("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
     assert_eq!(d.san, "Ra8#");
     assert_eq!(d.source, Source::Checkmate);
+    assert!(!notes(&d).contains("tempo"));
 }
 
 #[test]
@@ -29,11 +43,17 @@ fn finds_knight_fork() {
     let d = decide("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1");
     assert_eq!(d.san, "Nc7+");
     assert_eq!(d.source, Source::Fork);
+    let text = notes(&d);
+    assert!(text.contains("This is a check."));
+    assert!(text.contains("This gains a tempo through check."));
+    assert!(!text.contains("tempo through attack"));
 }
 
 #[test]
 fn takes_undefended_material() {
-    assert_eq!(decide("4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1").san, "Qxd5");
+    let d = decide("4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1");
+    assert_eq!(d.san, "Qxd5");
+    assert!(!notes(&d).contains("tempo through attack"));
 }
 
 #[test]
@@ -127,6 +147,9 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1");
     assert_eq!(d.san, "Qg8+");
     assert_eq!(d.source, Source::Checkmate);
+    let text = notes(&d);
+    assert!(text.contains("This is a check."));
+    assert!(!text.contains("tempo"), "{text}");
     assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
     // The procedure would not sacrifice the queen; step 7 says so.
@@ -227,4 +250,13 @@ fn lower_elo_chooses_weaker_moves_across_openings() {
     }
     eprintln!("Summed depth-5 scores for 1000 and 2400: {totals:?}");
     assert!(totals[0] < totals[1]);
+}
+
+#[test]
+fn developing_attack() {
+    let d = decide("4k3/8/8/4p3/8/8/8/4K1N1 w - - 0 2");
+    assert_eq!(d.san, "Nf3");
+    let text = notes(&d);
+    assert!(text.contains("This gains a tempo through attack."));
+    assert!(!text.contains("This is a quiet move."));
 }
