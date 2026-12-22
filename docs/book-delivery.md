@@ -1,4 +1,4 @@
-# Free book delivery
+# Chess Made Simple delivery
 
 Use a separate inline form in the same Epsilon Records Kit account. Leave form 10170855 and its redirect settings unchanged. The chess form posts to https://app.kit.com/forms/10360724/subscriptions. In Settings → General, redirect submissions to https://epsilonchess.org/book/check-email/. In Settings → Confirmation Email, use double opt-in and redirect confirmed readers to the complete private URL attached to Orca item 331. Never include the private link on the initial success page. Verify both a new and an existing subscription with consent before promotion.
 
@@ -6,7 +6,7 @@ The private URL carries a 256-bit access key in the fragment. Preserve the fragm
 
 ## Test the delivery path
 
-Use a fresh, consenting address. Submit the inline form and finish any security check on Kit. Look in Updates and Spam for the Epsilon Records confirmation. Follow the button in a browser. Kit can add campaign query parameters before the fragment. Verify the reader unlocks, clears the key from the address bar and serves all three files. Compare each download with the private edition. Never log the confirmation URL or put it in a ticket.
+Use a fresh, consenting address. Submit the inline form and finish any security check on Kit. Look in Updates and Spam for the Epsilon Records confirmation. Follow the button in a browser. Kit can add campaign query parameters before the fragment. Verify the reader unlocks, clears the key from the address bar and opens the complete HTML edition in a new tab via Read in browser and offers separate HTML, EPUB, PDF, MP3 and 15-track ZIP downloads. Compare each download with the private edition. Never log the confirmation URL or put it in a ticket.
 
 Before switching redirects, check both /book/check-email/ and /book/ on the target deployment. Keep Kit’s redirects on https://epsilonchess.org. The production form-action policy excludes preview hosts. If production is unavailable, pause promotion until both routes are live. For isolated verification, open the pinned preview reader directly with the private fragment in a trusted browser without changing Kit’s redirects.
 

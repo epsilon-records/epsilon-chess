@@ -32,10 +32,14 @@ assert.doesNotMatch(signup, /\s(?:form)?target(?=[\s=/>])/i, 'Keep the Kit secur
 const inbox = fs.readFileSync(path.join(root, 'book/check-email/index.html'), 'utf8');
 assert.match(inbox, /confirm your subscription/i);
 assert.doesNotMatch(inbox + home + llms, /\/book\/#/);
-for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'mp3.bin', 'zip.bin']) {
+for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'pdf.bin', 'mp3.bin', 'zip.bin']) {
   assert.ok(fs.statSync(path.join(root, 'book', name)).size > 0, 'Missing reader asset ' + name);
 }
 const reader = fs.readFileSync(path.join(root, 'book/index.html'), 'utf8');
+const readerScript = fs.readFileSync(path.join(root, "book/reader.js"), "utf8");
+for (const source of [home, inbox, reader, readerScript, llms]) assert.match(source, /Chess Made Simple/);
+assert.match(reader, /<a [^>]*id="read"[^>]*>Read in browser<\/a>/);
+assert.ok(readerScript.includes("id('read').href = html"));
 assert.match(reader, /15 chapters · 35 min 19 sec/);
 for (const [asset, button] of [['mp3', 'listen'], ['zip', 'chapters']]) {
   const bytes = fs.statSync(path.join(root, 'book', asset + '.bin')).size;
