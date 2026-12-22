@@ -37,6 +37,11 @@ for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'mp3.bin'
 }
 const reader = fs.readFileSync(path.join(root, 'book/index.html'), 'utf8');
 assert.match(reader, /15 chapters · 35 min 19 sec/);
+for (const [asset, button] of [['mp3', 'listen'], ['zip', 'chapters']]) {
+  const bytes = fs.statSync(path.join(root, 'book', asset + '.bin')).size;
+  const megabytes = Math.round(bytes / 1_000_000);
+  assert.match(reader, new RegExp(`id="${button}"[^>]*>[^<]*\\b${megabytes} MB`));
+}
 assert.match(reader, /Narrated by Nate Houk/);
 assert.match(home, /class="hero-copy"[\s\S]*?class="btn hero-book" href="#book-signup"/);
 assert.match(signup, /id="book-signup"/);
