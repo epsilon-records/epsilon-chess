@@ -45,3 +45,18 @@ ${items.join('\n')}
     text: [INTRO, HOW, ...FORMATS.map(([name, button]) => `${name} (button: ${button})\n${url}`), PRIVATE, WHY].join('\n\n') + '\n',
   };
 }
+
+export function confirmationEmail(link) {
+  const subject = 'Confirm your subscription to get Chess Made Simple';
+  const intro = 'Confirm that you want the monthly Epsilon Records newsletter and your free copy of Chess Made Simple.';
+  const instructions = 'Open the link and press Confirm subscription. The link expires in 12 hours. If you did not request this, ignore this email.';
+  return {
+    from: FROM, reply_to: 'nate@epsilonchess.org', subject,
+    text: [intro, instructions, link, 'Epsilon Chess'].join('\n\n'),
+    html: `<html lang="en"><body style="font:16px/1.6 sans-serif;color:#17231c">
+<main style="max-width:520px;margin:auto;padding:24px"><strong>EPSILON CHESS</strong>
+<h1>Chess Made Simple</h1><p>${intro}</p>
+<p><a href="${escape(link)}" style="display:inline-block;background:#174d3a;color:white;padding:12px 18px">Review subscription</a></p>
+<p>${instructions}</p></main></body></html>`,
+  };
+}

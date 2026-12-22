@@ -1,10 +1,24 @@
 # Free book email
 
-`POST https://epsilonchess.org/api/kit-webhook` receives signed Kit events and sends “Your free copy of Chess Made Simple” through Resend. The function is `netlify/functions/kit-webhook.mjs`. Edit the email copy in `netlify/lib/book-email.mjs`.
+## Chess signup
 
-## Scheduled delivery (preferred)
+The homepage posts to `/api/book-signup`. Only the published production deploy can send. Leave `BOOK_DELIVERY_MODE=poll` and the existing `BOOK_POLL_START` unchanged. Provision `BOOK_SIGNUP_SECRET` as 32 random bytes encoded in unpadded base64url, marked secret in Netlify Production Functions only. Keep the same secret while requests are pending. It protects addresses and links separately from the Resend and Kit credentials. Never include a key, email, confirmation link or private book URL in logs or tickets.
 
-Both delivery paths are off unless explicitly enabled. Netlify runs `book-poll` every five minutes on the published production deploy. There is no public polling URL. Previews and unpublished production deploys cannot run either delivery path. No Kit webhook or upgrade is required by the code. A key alone does not establish that the account can read this form.
+The existing Kit V4 key needs [subscriber lookup](https://developers.kit.com/api-reference/subscribers/list-subscribers) and [subscriber creation](https://developers.kit.com/api-reference/subscribers/create-a-subscriber). Reading form members alone does not establish those permissions. No new Kit form, automation or webhook is needed. The signup checks all states before mailing and again after confirmation. Cancelled, bounced, complained and unknown states stop processing. Missing subscribers are created active only after consent. Existing active subscribers are left unchanged. Kit cannot promote an existing inactive record via this API. A reader who explicitly confirms through Resend receives the requested book, with a `review/<id>` marker for the owner to reconcile in Kit. Never automatically reactivate or delete a subscriber.
+
+Resend sends a 12-hour link to `/book/confirm/` with the proof in the fragment. The page clears it and requires a button click to POST to `/api/book-confirm`. Keep link tracking disabled for these transactional messages so the provider does not rewrite the private fragments. The first valid POST atomically records consent in the job. A successful subscriber lookup or creation adds a permanent `consent/<id>` record with the request and consent times and notice version. Both paths use the existing `delivery/<id>` and Resend idempotency key. A repeat signup cannot send the book again after success. Edit both messages in `netlify/lib/book-email.mjs`.
+
+The `book-delivery` store holds encrypted pending jobs under `signup/`. The five-minute `book-retries` function recovers expired leases, retries outages with backoff and removes completed and expired jobs. Confirmed work expires after 24 hours. Investigate `signup_retry_queued`, `signup_sync_expired`, `confirmation_expired_unsent`, `confirmation_rejected`, `signup_queue_unavailable` and `book_email_needs_review`. Check Kit permissions and Resend acceptance before intervening. The rolling one-hour window allows 100 total, 10 per IP and three per address, at least ten minutes apart. Repeated and suppressed requests get the same inbox redirect. Production logs use event names only.
+
+### Verification and rollback
+
+Run `node scripts/check-site.mjs` and `npm test --prefix netlify`. Use mocked provider calls for browser testing. Never create a test Kit subscriber or send real private links to test mailboxes. Provider acceptance and inbox placement require separate evidence. A public GET to the confirmation page must not change anything.
+
+For an emergency stop, set `BOOK_DELIVERY_MODE=check` and republish. This pauses both email paths and retries, while expiry clocks continue. Restore `poll` with the original cutoff and secret to resume. To roll back just the signup UI, restore the previous homepage and original Kit copy while keeping the confirmation routes, retry function, privacy disclosure and ledger for outstanding requests. Allow at least 36 hours after the last request and check for unresolved jobs before removing the new handlers. Never reset the legacy cutoff or backfill.
+
+## Legacy Kit confirmations
+
+Keep the poller for pending signups to form 10360724. Netlify runs `book-poll` every five minutes on the published production deploy. There is no public polling URL. Previews and unpublished production deploys cannot run either delivery path. No Kit webhook or upgrade is required by the code. A key alone does not establish that the account can read this form.
 
 1. After approval, publish with `BOOK_DELIVERY_MODE` unset. Keep all variables in Netlify Production, Functions scope only. Mark keys and the private URL secret. Redeploy after each configuration change.
 2. For a read-only probe set only `KIT_API_KEY` and `BOOK_DELIVERY_MODE=check`. After publishing, use **Run now** on the production scheduled function or wait five minutes. This mode requests one active form subscriber, logs only success or failure, and never opens Blobs or calls Resend. Require `book_poll_access_ok`. A 401 or 403 requires checking credentials, permissions and plan eligibility with Kit. Check the form ID for 404. For 429 or 5xx wait for the next run. Do not copy responses into logs or expand key access.
@@ -38,13 +52,13 @@ Both events are needed because every form in the Kit account triggers `subscribe
 
 ## One email per reader
 
-Netlify Blobs store `book-delivery` holds `joined/<id>`, `activated/<id>` and `delivery/<id>` for each Kit subscriber id. It never holds addresses. An atomic claim on `delivery/<id>` stops parallel sends. A Resend idempotency key covers a crash between sending and recording, for 24 hours. Deploy previews are disabled.
+Netlify Blobs store `book-delivery` holds `joined/<id>`, `activated/<id>` and `delivery/<id>` for each Kit subscriber id. These legacy records never hold addresses. An atomic claim on `delivery/<id>` stops parallel sends. A Resend idempotency key covers a crash between sending and recording, for 24 hours. Deploy previews are disabled.
 
 Kit does not document a way to replay an event. If a reader loses the email or a send fails for good, look up the subscriber id in Kit and check Resend for acceptance before sending anything manually.
 
 ## Webhook retries and shared delivery logs
 
-The function tries Resend up to three times within Kit’s 10-second limit. If that fails it returns 503, and Kit retries 7 more times over about 41 hours. Search the function log for these events. Each one includes `subscriberId`.
+The function tries Resend up to three times within Kit’s 10-second limit. If that fails it returns 503, and Kit retries 7 more times over about 41 hours. Search the function log for these events. The production poller records only event names.
 
 | Event | Meaning |
 | - | - |

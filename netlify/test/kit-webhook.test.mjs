@@ -19,7 +19,12 @@ const NOW = Date.parse('2026-12-22T12:00:00Z');
 let queue = Promise.resolve();
 const queuedWrites = (url, init) => {
   if (init?.method?.toLowerCase() !== 'put') return fetch(url, init);
-  const result = queue.then(() => fetch(url, init));
+  // The emulator caches ETags by file size and mtime. Separate local PUTs so
+  // same-sized replacements never share a coarse filesystem timestamp.
+  const result = queue.then(async () => {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return fetch(url, init);
+  });
   queue = result.catch(() => {});
   return result;
 };
@@ -359,4 +364,136 @@ test('both entry points refuse previews and unpublished production even when ena
     if (original === undefined) delete process.env.BOOK_DELIVERY_MODE;
     else process.env.BOOK_DELIVERY_MODE = original;
   }
+});
+
+import { signup, drain } from '../lib/signup.mjs';
+
+const origin = 'https://epsilonchess.org';
+const safe = 'delivered@resend.dev';
+function flow(initial, options = {}) {
+  const calls = [];
+  let row = initial ? { id: 8, state: initial, email_address: safe } : null;
+  const ctx = {
+    store, ip: '192.0.2.1', env: { ...polling, BOOK_SIGNUP_SECRET: 's'.repeat(43) },
+    now: () => clock, sleep: async ms => { clock += ms; },
+    log: (level, name) => logs.push({ level, name }),
+    fetch: async (target, init) => {
+      const url = new URL(target);
+      calls.push(init.method + ' ' + url.pathname);
+      if (url.hostname === 'api.resend.com') {
+        sends.push({ body: JSON.parse(init.body), headers: init.headers });
+        return options.failSend ? fail(503, 'temporary')() : ok();
+      }
+      assert.equal(url.hostname, 'api.kit.com');
+      assert.equal(url.pathname, '/v4/subscribers');
+      if (options.failKit) throw new Error(safe);
+      if (init.method === 'POST') {
+        assert.deepEqual(JSON.parse(init.body), { email_address: safe, state: 'active' });
+        row ??= { id: 8, email_address: safe, state: 'active' };
+        return Response.json({ subscriber: row }, { status: 201 });
+      }
+      assert.equal(url.searchParams.get('status'), 'all');
+      assert.equal(url.searchParams.get('email_address'), safe);
+      return Response.json({ subscribers: row ? [row] : [], pagination: { has_next_page: false } });
+    },
+  };
+  function request(path, fields, from = origin) {
+    return signup(new Request(origin + path, { method: 'POST', headers: { origin: from }, body: new URLSearchParams(fields) }), ctx);
+  }
+  return {
+    ctx, calls, setState: state => { row.state = state; },
+    start: (fields = {}, from) => request('/api/book-signup', { email_address: safe, ...fields }, from),
+    proof: () => sends.at(-1).body.text.match(/confirm\/#([\w.-]+)/)[1],
+    confirm: (token, consent = 'yes') => request('/api/book-confirm', { token, consent }),
+  };
+}
+
+test('only a deliberate valid POST records consent, creates a subscriber and sends the book once', async () => {
+  const f = flow();
+  assert.equal((await f.start()).status, 303);
+  const proof = f.proof();
+  assert.deepEqual(f.calls, ['GET /v4/subscribers', 'POST /emails']);
+  const message = sends[0].body;
+  assert.equal(message.from, 'Epsilon Chess <chess@mail.epsilonchess.org>');
+  assert.equal(message.reply_to, 'nate@epsilonchess.org');
+  assert.ok(message.html.includes(proof));
+  assert.ok(!message.text.includes(URL_WITH_KEY));
+  const pending = await store.get('signup/' + proof.split('.')[0]);
+  assert.ok(!pending.includes(safe) && !pending.includes(proof));
+  assert.equal((await f.confirm(proof, 'no')).status, 400);
+  assert.equal((await f.confirm(proof.slice(0, -1) + (proof.endsWith('X') ? 'Y' : 'X'))).status, 400);
+  const responses = await Promise.all([f.confirm(proof), f.confirm(proof)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [303, 400]);
+  assert.equal((await f.confirm(proof)).status, 400);
+  assert.equal(f.calls.filter(x => x === 'POST /v4/subscribers').length, 1);
+  assert.equal(sends.length, 2);
+  assert.ok(sends[1].body.text.includes(URL_WITH_KEY));
+  assert.ok(await store.get('consent/8'));
+  assert.ok(!JSON.stringify(logs).includes(safe));
+  await runPoll(() => page([reader(8)]));
+  assert.equal(sends.length, 2);
+});
+
+for (const state of ['cancelled', 'bounced', 'complained', 'unknown']) {
+  test('suppresses ' + state + ' before sending', async () => {
+    const f = flow(state);
+    assert.equal((await f.start()).status, 303);
+    assert.equal(sends.length, 0);
+    assert.deepEqual(f.calls, ['GET /v4/subscribers']);
+  });
+}
+
+test('state changes after link issuance stop delivery', async () => {
+  const f = flow('active');
+  await f.start();
+  f.setState('cancelled');
+  await f.confirm(f.proof());
+  assert.equal(sends.length, 1);
+  assert.equal(await store.get('delivery/8'), null);
+});
+
+test('previous inactive signup gets the requested book after consent without reactivation', async () => {
+  const f = flow('inactive');
+  await f.start();
+  await f.confirm(f.proof());
+  assert.ok(await store.get('review/8'));
+  assert.ok(!f.calls.includes('POST /v4/subscribers'));
+  assert.equal(sends.length, 2);
+});
+
+test('blocks cross-site requests, traps, repeated addresses and expired links', async () => {
+  const f = flow('active');
+  assert.equal((await f.start({}, 'https://example.org')).status, 403);
+  await f.start({ website: 'bot' });
+  assert.equal(f.calls.length, 0);
+  await Promise.all([f.start(), f.start()]);
+  assert.equal(sends.length, 1);
+  const proof = f.proof();
+  clock += 43200000;
+  assert.equal((await f.confirm(proof)).status, 400);
+  await drain(f.ctx);
+  assert.equal((await store.list({ prefix: 'signup/' })).blobs.length, 0);
+  await f.start();
+  assert.notEqual(f.proof(), proof);
+});
+
+test('scheduled retries recover confirmation and Kit outages without replaying consent', async () => {
+  const options = { failSend: true };
+  const f = flow(null, options);
+  await f.start();
+  assert.equal(sends.length, 3);
+  options.failSend = false;
+  clock += 300000;
+  await drain(f.ctx);
+  assert.equal(sends.length, 4);
+  assert.equal(new Set(sends.map(x => x.headers['idempotency-key'])).size, 1);
+  options.failKit = true;
+  const proof = f.proof();
+  await f.confirm(proof);
+  assert.equal((await f.confirm(proof)).status, 400);
+  options.failKit = false;
+  clock += 300000;
+  await drain(f.ctx);
+  assert.equal(sends.length, 5);
+  assert.equal((await store.list({ prefix: 'signup/' })).blobs.length, 0);
 });

@@ -21,8 +21,9 @@
 <div><p class="kicker">Free beginner’s guide · 15 chapters</p><h2>Chess Made Simple</h2>
 <p>You can win a rook. Can your opponent mate you first? Learn to check both players’ plans before you touch a piece.</p>
 <ul><li>Learn the rules, then use a seven-step checklist to choose a move.</li><li>Solve 13 board positions and replay a short game.</li><li>Prepare for your first tournament with a week of practice.</li></ul></div>
-<form class="book-form" id="book-signup" action="https://app.kit.com/forms/10360724/subscriptions" method="post">
-<h3>Get <em>Chess Made Simple</em> free</h3><p>Read offline in HTML, EPUB or PDF, or listen to the 15-chapter audiobook. If Kit shows a security check, complete it and select Subscribe. Then check your inbox for a confirmation email from Epsilon Records.</p>
+<form class="book-form" id="book-signup" action="/api/book-signup" method="post">
+<h3>Get <em>Chess Made Simple</em> free</h3><p>Read offline in HTML, EPUB or PDF, or listen to the 15-chapter audiobook. Check your inbox for a link from Epsilon Chess. Confirm your subscription there to receive the book.</p>
+<input type="hidden" name="website" tabindex="-1" autocomplete="off">
 <label for="book-email">Email address</label>
 <input id="book-email" name="email_address" type="email" autocomplete="email" required>
 <button class="btn btn-primary" type="submit">Subscribe and get the book</button>

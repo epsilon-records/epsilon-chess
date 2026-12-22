@@ -25,12 +25,17 @@ assert.ok(!redirects.some(({ from }) => /^(?:https?:)?\/\/epsilonchess\.org(?:\/
 
 // The signup and confirmation destinations have different jobs.
 const signup = home.match(/<form class="book-form"[\s\S]*?<\/form>/)?.[0] ?? '';
-assert.match(signup, /action="https:\/\/app\.kit\.com\/forms\/10360724\/subscriptions"/);
+assert.match(signup, /action="\/api\/book-signup"/);
 assert.match(signup, /method="post"/i);
 assert.match(signup, /name="email_address"/);
-assert.doesNotMatch(signup, /\s(?:form)?target(?=[\s=/>])/i, 'Keep the Kit security check in the signup tab');
+assert.doesNotMatch(signup, /\s(?:form)?target(?=[\s=/>])/i, 'Keep the confirmation flow in the signup tab');
 const inbox = fs.readFileSync(path.join(root, 'book/check-email/index.html'), 'utf8');
 assert.match(inbox, /confirm your subscription/i);
+const confirm = fs.readFileSync(path.join(root, 'book/confirm/index.html'), 'utf8');
+assert.match(confirm, /name="referrer" content="same-origin"/, 'A no-referrer form POST has a null Origin');
+assert.match(confirm, /action="\/api\/book-confirm" method="post"/);
+assert.match(confirm, /name="consent" value="yes" disabled/);
+assert.ok(fs.existsSync(path.join(root, 'book/confirmed/index.html')));
 assert.doesNotMatch(inbox + home + llms, /\/book\/#/);
 for (const name of ['index.html', 'reader.js', 'html.bin', 'epub.bin', 'pdf.bin', 'mp3.bin', 'zip.bin']) {
   assert.ok(fs.statSync(path.join(root, 'book', name)).size > 0, 'Missing reader asset ' + name);
