@@ -40,3 +40,27 @@ for (const overlay of [{selected:56},{check:56},{last:[56]},{legal:[56]},
   assert.notEqual(marked[center],base[center]);
   assert.equal(marked[center],rotated[(240*256+240)*4]);
 }
+
+// Includes fractional backing scale and non-divisible layout dimensions.
+for (const [size,classicScale] of [[128,0.5],[257,1.25],[644,1],[1288,2],[1025,3],[512,4]]) {
+  for (const darkMode of [false,true]) {
+    const fen = "4k3/8/8/8/8/8/4R3/r3K3 b - - 0 1";
+    const flags = 2 | (+darkMode << 2) | (Math.round(classicScale*256) << 8);
+    const frame = render({size,fen,classicScale,darkMode,legal:[0,20],last:[52,36],selected:4,check:60});
+    const native = execFileSync(process.argv[2],[fen,String(size),String(flags)],{maxBuffer:8e6});
+    assert.equal(native.compare(Buffer.from(frame.data)),0);
+    const solid = render({...blank,size,classicScale,darkMode,light:0xffffff,dark:0xffffff}).data;
+    const at = (x,y) => solid[(y*size+x)*4];
+    assert.equal(at(0,0),at(size-1,size-1));
+    assert.equal(at(0,0),at(size-1,0));
+    assert.ok(at(0,0)<at(Math.floor(size/2),0));
+    assert.equal(at(24,24),255);
+    if (!darkMode && classicScale >= 1) assert.equal(at(24,0),220);
+    if (classicScale === 2) {
+      assert.equal(at(0,0),darkMode ? 8 : 23);
+      assert.ok(at(2,0)>at(0,0) && at(2,0)<at(24,0));
+    }
+  }
+}
+assert.throws(() => render({...blank,classicScale:5}),RangeError);
+console.log("12 classic native/WASM frames matched");

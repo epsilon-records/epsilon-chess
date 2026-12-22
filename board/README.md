@@ -61,3 +61,22 @@ blending and color conversion across Metal and browser backends. Integer CPU
 compositing gives directly comparable bytes without GPU readback or shader
 precision assumptions. This is a design comparison, with no GPU benchmark.
 The tradeoffs are CPU work on redraw and a 16 MiB WASM frame reservation.
+
+## Composed classic grid
+
+For a live classic board pass `classicScale: window.devicePixelRatio`,
+`light: 0xede5d1`, `dark: 0x708f7a` and optionally `darkMode: true` to
+render. The scale is backing pixels per point (0.5 through 4). Omitting
+classicScale or passing zero retains the original unframed v1 output.
+The C flags carry scale rounded to Q8 in bits 8 through 19 and dark mode
+in bit 2. The 144-byte buffer is unchanged.
+
+Rust integrates the 3-point rounded grid and 1-point inner stroke with a
+5-point outer radius. It composites against opaque frame ink (#17131e
+in light mode, #080710 in dark mode). The host supplies the surrounding
+frame and shadow. Display the entire ImageData at backing resolution.
+Remove the shared canvas CSS radius and shared ::after border. Ensure
+the parent does not clip the grid corners, retaining its exterior frame,
+DOM buttons, keyboard focus and fallback styles. On Mac, review retains
+its native orange border. The existing interaction and style fallbacks
+continue to draw their own edges.

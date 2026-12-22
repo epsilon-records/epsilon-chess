@@ -77,6 +77,15 @@ struct AnnotationHighlight: View {
     }
 }
 
+private struct BoardClip: ViewModifier {
+    let shared: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if shared { content }
+        else { content.clipShape(RoundedRectangle(cornerRadius: 3)) }
+    }
+}
+
 struct BoardView: View {
     #if os(macOS)
     static let toolbarHeight: CGFloat = 28
@@ -304,6 +313,7 @@ struct BoardView: View {
     }
     #endif
 
+    @Environment(\.colorScheme) private var boardScheme
     @Environment(\.displayScale) private var displayScale
 
     private func sharedImage(size: CGFloat, marks: Marks) -> CGImage? {
@@ -324,7 +334,8 @@ struct BoardView: View {
                                  flipped: !model.whiteAtBottom, coordinates: settings.showCoordinates,
                                  light: lightRGB, dark: darkRGB, selected: model.selected,
                                  legal: settings.showLegalMoves ? marks.targets : [],
-                                 last: settings.highlightLastMove ? last : [], check: marks.checkedKing)
+                                 last: settings.highlightLastMove ? last : [], check: marks.checkedKing,
+                                 classicScale: model.isReviewing ? 0 : displayScale, darkMode: boardScheme == .dark)
         #else
         return nil
         #endif
@@ -335,9 +346,9 @@ struct BoardView: View {
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
             let marks = Marks(position: model.position, targets: model.legalTargets)
+            let raster = settings.boardPerspective == .flat ? sharedImage(size: size, marks: marks) : nil
             Group {
                 if settings.boardPerspective == .flat {
-                    let raster = sharedImage(size: size, marks: marks)
                     VStack(spacing: 0) {
                         ForEach(0..<8, id: \.self) { row in
                             HStack(spacing: 0) {
@@ -367,6 +378,7 @@ struct BoardView: View {
                     .overlay { movingPieces(cell: cell) }
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
+                    .modifier(BoardClip(shared: raster != nil && !model.isReviewing))
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
@@ -401,9 +413,9 @@ struct BoardView: View {
                         }
                     )
                     .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
             .task(id: settings.liveQuality) { model.qualityPreferenceChanged() }
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
@@ -411,12 +423,14 @@ struct BoardView: View {
                 Button("Cancel", role: .cancel) { }
             } message: { Text("Notes are saved with this position on this device.") }
             .overlay {
-                RoundedRectangle(cornerRadius: 5)
+                if raster == nil || model.isReviewing {
+                    RoundedRectangle(cornerRadius: 5)
                     .strokeBorder(settings.usesInk
                                   ? (model.isReviewing ? PlayInk.coral : PlayInk.black)
                                   : (model.isReviewing ? Color.orange : Color.primary.opacity(0.16)),
                                   lineWidth: model.isReviewing ? 4 : (settings.usesInk ? 3 : 1))
                     .allowsHitTesting(false)
+                }
             }
             .overlay {
                 if settings.boardPerspective == .flat {

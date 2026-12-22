@@ -91,6 +91,45 @@ fn pixel(mut color: u32, ink: u32, piece: u8, marks: u8, s: usize, x: i32, y: i3
     color
 }
 
+// Coordinates are Q8 backing pixels. Integrate a 3pt rounded grid and a
+// separate 5pt outer / 4pt inner stroke over the classic frame. Only the
+// corners need 16x16 sampling. Straight edges have analytic coverage.
+fn classic(color: u32, x: i32, y: i32, scale: i32, dark_mode: bool) -> u32 {
+    let (x, y) = (x * 256, y * 256);
+    let primary = if dark_mode { 0xffffff } else { 0 };
+    let frame = if dark_mode { 0x080710 } else { 0x17131e };
+    // Classic secondary edge: primary ink at 85% times 16% opacity.
+    let stroke = 136;
+    let edge = x.min(y);
+    if edge >= 5 * scale {
+        return color;
+    }
+    let inside = |u: i32, v: i32, center: i32, r: i32| {
+        (center - u).max(0).pow(2) + (center - v).max(0).pow(2) <= r * r
+    };
+    let (mut coverage, mut line) = (256, (scale - edge).clamp(0, 256));
+    if x.max(y) < 5 * scale {
+        coverage = 0;
+        line = 0;
+        for i in 0..16 {
+            for j in 0..16 {
+                let (u, v) = (x + 16 * i + 8, y + 16 * j + 8);
+                coverage += i32::from(inside(u, v, 3 * scale, 3 * scale));
+                line += i32::from(
+                    inside(u, v, 5 * scale, 5 * scale) && !inside(u, v, 5 * scale, 4 * scale),
+                );
+            }
+        }
+    }
+    let channel = |shift: u32| {
+        let c = |rgb: u32| (rgb >> shift & 255) as i32;
+        let base = c(frame) * (256 - coverage) + c(color) * coverage;
+        let value = base * 1000 + (c(primary) - c(color)) * line * stroke;
+        (((value + 128000) / 256000) as u32) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
 /// # Safety
 /// Input must cover 144 readable bytes and output must exclusively cover n*n*4 bytes.
 #[no_mangle]
@@ -110,6 +149,7 @@ pub unsafe extern "C" fn eb_render_v1(
         return 0;
     };
     let rgba = unsafe { std::slice::from_raw_parts_mut(out, (n * n * 4) as usize) };
+    let scale = (flags >> 8) & 0xfff;
     for y in 0..n {
         for x in 0..n {
             let s = eb_hit_v1(x, y, n, flags & 1) as usize;
@@ -129,6 +169,11 @@ pub unsafe extern "C" fn eb_render_v1(
             }
             let local = |v: i32| ((v * 8 % n) * 256 + 1024) / n;
             let c = pixel(bg, ink, board[s], marks, s, local(x), local(y));
+            let c = if (128..=1024).contains(&scale) {
+                classic(c, x.min(n - 1 - x), y.min(n - 1 - y), scale, flags & 4 != 0)
+            } else {
+                c
+            };
             let i = ((y * n + x) * 4) as usize;
             rgba[i..i + 4].copy_from_slice(&((c << 8) | 255).to_be_bytes());
         }
