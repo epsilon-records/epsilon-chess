@@ -1,3 +1,5 @@
+import hashlib
+import json
 import plistlib
 import subprocess
 import tempfile
@@ -32,6 +34,37 @@ class Preflight(unittest.TestCase):
     def inspect(self, channel="direct"):
         (self.root / "Info.plist").write_bytes(plistlib.dumps(self.info))
         return check.inspect_bundle(self.app, "1.2.3", "4", ["arm64", "x86_64"], channel)
+
+    def test_installer_requires_acceptance_and_hashes_after_stapling(self):
+        import stage_mac_installer as staging
+        self.inspect()
+        team = "0123456789"
+        installer = f"Developer ID Installer: Example ({team})"
+        args = ("1.2.3", "4", team, f"Developer ID Application: Example ({team})",
+                installer, "test-profile")
+
+        def fake(*command):
+            if command[0] == "pkgbuild":
+                command[-1].write_bytes(b"unsigned fixture")
+            if command[:2] == ("xcrun", "notarytool"):
+                return json.dumps({"id": "test", "status": status})
+            if command[:3] == ("xcrun", "stapler", "staple"):
+                command[-1].write_bytes(b"stapled fixture")
+            if command[0] == "pkgutil":
+                return installer
+
+        with patch.object(staging, "verify"), patch.object(staging, "run", side_effect=fake):
+            output = self.app.parent / "rejected"
+            status = "Invalid"
+            with self.assertRaisesRegex(ValueError, "Unconfirmed"):
+                staging.stage(self.app, output, *args)
+            self.assertFalse(list(output.glob("*.pkg.json")))
+            output = self.app.parent / "accepted"
+            status = "Accepted"
+            staging.stage(self.app, output, *args)
+            record = json.loads((output / "EpsilonChess-v1.2.3-macOS-universal.pkg.json").read_text())
+            self.assertIs(record["approved"], False)
+            self.assertEqual(record["sha256"], hashlib.sha256(b"stapled fixture").hexdigest())
 
     def test_order_and_architecture(self):
         expected = [name for name in [check.HELPER, "MacOS/" + check.HOST] if name]
