@@ -365,9 +365,13 @@ struct BoardView: View {
                                 .resizable().interpolation(.none).allowsHitTesting(false)
                         }
                     }
+                    .overlay { movingPieces(cell: cell) }
+                    .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
+                    .overlay { arrowOverlay(size: size) }
+                    .modifier(BoardClip(shared: raster != nil && !model.isReviewing))
                     #if os(macOS)
-                    // Keep the coordinate view stable when input is disabled. Composite it
-                    // behind the opaque squares before antialiasing the rounded board edge.
+                    // Keep the AppKit event monitor alive across artwork changes,
+                    // including a mid-drag transition to the fallback.
                     .background {
                         FlatAnnotationInput(target: annotationTarget)
                             .allowsHitTesting(false)
@@ -375,10 +379,6 @@ struct BoardView: View {
                     }
                     .compositingGroup()
                     #endif
-                    .overlay { movingPieces(cell: cell) }
-                    .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
-                    .overlay { arrowOverlay(size: size) }
-                    .modifier(BoardClip(shared: raster != nil && !model.isReviewing))
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
