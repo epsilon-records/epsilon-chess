@@ -316,6 +316,23 @@ struct BoardView: View {
     @Environment(\.colorScheme) private var boardScheme
     @Environment(\.displayScale) private var displayScale
 
+    private var sharedLiveBoard: Bool {
+        #if os(macOS)
+        ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1" &&
+            settings.pieceStyle == .classic && !settings.usesInk && !model.isReviewing
+        #else
+        false
+        #endif
+    }
+
+    #if os(macOS)
+    private var annotationInput: some View {
+        FlatAnnotationInput(target: annotationTarget)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+
     private func sharedImage(size: CGFloat, marks: Marks) -> CGImage? {
         #if os(macOS)
         guard ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1",
@@ -365,6 +382,12 @@ struct BoardView: View {
                                 .resizable().interpolation(.none).allowsHitTesting(false)
                         }
                     }
+                    #if os(macOS)
+                    // Review and the native fallback composite the AppKit view
+                    // behind opaque squares before antialiasing the outer edge.
+                    .background { if !sharedLiveBoard { annotationInput } }
+                    .compositingGroup()
+                    #endif
                     .overlay { movingPieces(cell: cell) }
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
@@ -372,12 +395,7 @@ struct BoardView: View {
                     #if os(macOS)
                     // Keep the AppKit event monitor alive across artwork changes,
                     // including a mid-drag transition to the fallback.
-                    .background {
-                        FlatAnnotationInput(target: annotationTarget)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    .compositingGroup()
+                    .background { if sharedLiveBoard { annotationInput } }
                     #endif
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
