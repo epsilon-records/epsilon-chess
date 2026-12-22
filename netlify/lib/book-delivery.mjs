@@ -1,0 +1,139 @@
+import { bookEmail } from './book-email.mjs';
+import { validSignature } from './kit-signature.mjs';
+import { sendEmail } from './resend.mjs';
+
+export const BOOK_FORM_ID = 10360724;
+// Kit gives up on a response after 10 seconds.
+const BUDGET_MS = 8000;
+// Longer than one invocation can run, shorter than Kit's first retry at 30 seconds.
+const CLAIM_MS = 20_000;
+
+const DELIVERY_URL = /^https:\/\/epsilonchess\.org\/book\/#[\w-]{43}$/;
+const EMAIL = /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/;
+
+const reply = (status, text) => new Response(text, { status, headers: { 'cache-control': 'no-store' } });
+
+function parseEvent(event) {
+  const subscriber = event?.data?.subscriber;
+  const at = Date.parse(event?.created);
+  if (!Number.isSafeInteger(subscriber?.id) || subscriber.id <= 0 || Number.isNaN(at)) return null;
+  return { type: event.type, at, id: subscriber.id, email: subscriber.email_address,
+    active: subscriber.state === 'active', formId: event.data.form?.id };
+}
+
+// Other forms share this Kit account and `subscriber.activated` does not name the form, so the book
+// needs both facts: the reader joined the book form, and is confirmed. The events can arrive in either
+// order. Each one is stored before the other is read, so concurrent deliveries cannot both miss.
+async function isConfirmedBookReader({ type, at, id, active, formId }, store) {
+  if (type === 'subscriber.subscribed_to_form') {
+    if (formId !== BOOK_FORM_ID) return false;
+    await store.setJSON(`joined/${id}`, { at });
+    if (active) return true;
+    const activated = await store.get(`activated/${id}`, { type: 'json' });
+    // An activation from before this signup does not confirm it.
+    return activated !== null && activated.at >= at;
+  }
+  if (type === 'subscriber.activated' && active) {
+    await store.setJSON(`activated/${id}`, { at });
+    const joined = await store.get(`joined/${id}`, { type: 'json' });
+    return joined !== null && at >= joined.at;
+  }
+  return false;
+}
+
+// Only one invocation at a time may send to a subscriber. Returns 'sent', 'busy' or the claim's etag.
+async function claim(key, store, now) {
+  const value = { status: 'sending', at: now() };
+  const created = await store.setJSON(key, value, { onlyIfNew: true });
+  if (created.modified) return { etag: created.etag };
+  const current = await store.getWithMetadata(key, { type: 'json' });
+  if (current?.data.status === 'sent') return 'sent';
+  if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS)) return 'busy';
+  const taken = await store.setJSON(key, value, { onlyIfMatch: current.etag });
+  return taken.modified ? { etag: taken.etag } : 'busy';
+}
+
+// Returns true when Kit should deliver the event again.
+async function deliver({ id, email }, { store, env, deadline, log, now, fetch, sleep }) {
+  const fields = { subscriberId: id };
+  if (typeof email !== 'string' || email.length > 254 || !EMAIL.test(email)) {
+    log('error', 'book_email_failed_permanently', { ...fields, error: 'invalid_address' });
+    return false;
+  }
+  const key = `delivery/${id}`;
+  const claimed = await claim(key, store, now);
+  if (claimed === 'sent') {
+    log('info', 'book_email_already_sent', fields);
+    return false;
+  }
+  if (claimed === 'busy') {
+    log('info', 'book_email_in_progress', fields);
+    return true;
+  }
+  // The key covers a crash between Resend accepting the email and the 'sent' record below.
+  const { outcome, ...detail } = await sendEmail({ ...bookEmail(env.BOOK_DELIVERY_URL), to: [email] }, {
+    apiKey: env.RESEND_API_KEY, idempotencyKey: `chess-made-simple/${id}`, deadline, now, fetch, sleep,
+    onRetry: (failure) => log('warn', 'book_email_retrying', { ...fields, ...failure }),
+  });
+  if (outcome === 'sent' || outcome === 'duplicate') {
+    // 'duplicate': Resend already took this key with different copy, for example across a deploy.
+    log(outcome === 'sent' ? 'info' : 'warn', outcome === 'sent' ? 'book_email_sent' : 'book_email_duplicate', { ...fields, ...detail });
+    await store.setJSON(key, { status: 'sent', at: now(), emailId: detail.emailId });
+    return false;
+  }
+  log('error', outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
+    { ...fields, ...detail, reason: outcome });
+  await store.setJSON(key, { status: 'failed', at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
+  return outcome !== 'rejected';
+}
+
+const consoleLog = (level, event, fields = {}) => console[level](JSON.stringify({ event, ...fields }));
+
+export async function handleKitWebhook(request, { store, env, log = consoleLog, now = Date.now, fetch, sleep }) {
+  const deadline = now() + BUDGET_MS;
+  const missing = ['KIT_WEBHOOK_SECRET', 'RESEND_API_KEY', 'BOOK_DELIVERY_URL'].filter((name) => !env[name]);
+  if (!missing.includes('BOOK_DELIVERY_URL') && !DELIVERY_URL.test(env.BOOK_DELIVERY_URL)) missing.push('BOOK_DELIVERY_URL (malformed)');
+  if (missing.length) {
+    log('error', 'book_delivery_misconfigured', { missing });
+    return reply(503, 'Not configured');
+  }
+  const rawBody = Buffer.from(await request.arrayBuffer());
+  if (!validSignature(rawBody, request.headers.get('x-kit-signature'), env.KIT_WEBHOOK_SECRET, now())) {
+    log('warn', 'kit_signature_rejected');
+    return reply(401, 'Invalid signature');
+  }
+  let events;
+  try {
+    ({ events } = JSON.parse(rawBody.toString('utf8')));
+  } catch {}
+  if (!Array.isArray(events)) {
+    log('error', 'kit_payload_invalid');
+    return reply(400, 'Invalid payload');
+  }
+
+  let retry = false;
+  for (const raw of events) {
+    const event = parseEvent(raw);
+    if (!event) {
+      log('error', 'kit_event_invalid');
+      continue;
+    }
+    // Stop early in a large batch. Kit resends all of it and finished readers are skipped.
+    if (now() >= deadline) {
+      log('warn', 'kit_batch_unfinished', { subscriberId: event.id });
+      retry = true;
+      break;
+    }
+    try {
+      if (await isConfirmedBookReader(event, store)) {
+        retry = (await deliver(event, { store, env, deadline, log, now, fetch, sleep })) || retry;
+      } else {
+        log('info', 'kit_event_ignored', { subscriberId: event.id });
+      }
+    } catch (cause) {
+      log('error', 'book_delivery_error', { subscriberId: event.id, error: cause?.name });
+      retry = true;
+    }
+  }
+  return retry ? reply(503, 'Retry later') : reply(200, 'OK');
+}

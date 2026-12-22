@@ -16,3 +16,8 @@ jobs:
         run: cmp docs/screenshots/macos-main.png public/images/macos-main.png
       - name: Validate static site
         run: node scripts/check-site.mjs
+      - name: Test site functions
+        working-directory: netlify
+        run: |
+          npm ci --ignore-scripts
+          npm test
