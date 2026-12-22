@@ -11,7 +11,7 @@ window.addEventListener("hashchange", () => { if (location.hash) location.reload
     const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0));
     const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
     async function edition(ext, type) {
-      const response = await fetch(ext + '.bin');
+      const response = await fetch(ext + '.bin', {cache: 'no-cache'});
       if (!response.ok) throw new Error('Edition unavailable');
       const data = new Uint8Array(await response.arrayBuffer());
       const file = await crypto.subtle.decrypt({
