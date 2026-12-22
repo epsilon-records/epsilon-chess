@@ -22,6 +22,10 @@ jobs:
         run: python3 ../scripts/test_classical_audit.py
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal && cargo --version
+      - name: Compare native and browser board pixels
+        run: |
+          rustup target add wasm32-unknown-unknown
+          sh ../board/build.sh test
       - name: Test (perft, hashing, search)
         if: github.event_name != 'push'
         run: cargo test --locked --release

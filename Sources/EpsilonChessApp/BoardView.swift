@@ -304,6 +304,32 @@ struct BoardView: View {
     }
     #endif
 
+    @Environment(\.displayScale) private var displayScale
+
+    private func sharedImage(size: CGFloat, marks: Marks) -> CGImage? {
+        #if os(macOS)
+        guard ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1",
+              settings.pieceStyle == .classic, !settings.usesInk,
+              dragFrom == nil, moving == nil,
+              model.annotationSquares.isEmpty, model.hint == nil, marks.checkmateKing == nil
+        else { return nil }
+        func rgb(_ color: Color) -> UInt32? {
+            guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+            func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
+            return byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
+        }
+        guard let lightRGB = rgb(light), let darkRGB = rgb(dark) else { return nil }
+        let last = model.lastMove.map { [$0.from, $0.to] } ?? []
+        return SharedBoard.image(fen: model.position.fen, size: Int((size * displayScale).rounded()),
+                                 flipped: !model.whiteAtBottom, coordinates: settings.showCoordinates,
+                                 light: lightRGB, dark: darkRGB, selected: model.selected,
+                                 legal: settings.showLegalMoves ? marks.targets : [],
+                                 last: settings.highlightLastMove ? last : [], check: marks.checkedKing)
+        #else
+        return nil
+        #endif
+    }
+
     private var artwork: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
@@ -311,16 +337,23 @@ struct BoardView: View {
             let marks = Marks(position: model.position, targets: model.legalTargets)
             Group {
                 if settings.boardPerspective == .flat {
+                    let raster = sharedImage(size: size, marks: marks)
                     VStack(spacing: 0) {
                         ForEach(0..<8, id: \.self) { row in
                             HStack(spacing: 0) {
                                 ForEach(0..<8, id: \.self) { column in
-                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
+                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks, shared: raster != nil)
                                 }
                             }
                         }
                     }
                     .frame(width: size, height: size)
+                    .background {
+                        if let raster {
+                            Image(decorative: raster, scale: displayScale)
+                                .resizable().interpolation(.none).allowsHitTesting(false)
+                        }
+                    }
                     #if os(macOS)
                     // Keep the coordinate view stable when input is disabled. Composite it
                     // behind the opaque squares before antialiasing the rounded board edge.
@@ -895,8 +928,17 @@ struct BoardView: View {
         return "Double-tap to select this square or its piece."
     }
 
-    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
-        squareArtwork(s, row: row, column: column, cell: cell, marks: marks)
+    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks, shared: Bool) -> some View {
+        Group {
+            if shared {
+                Color.clear.overlay {
+                    if boardFocused && keyboardSquare == s {
+                        RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
+                    }
+                }
+            }
+            else { squareArtwork(s, row: row, column: column, cell: cell, marks: marks) }
+        }
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .onTapGesture { activateSquare(s) }
