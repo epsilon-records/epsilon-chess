@@ -1,0 +1,362 @@
+import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, beforeEach, test } from 'node:test';
+import { getStore } from '@netlify/blobs';
+import { BlobsServer } from '@netlify/blobs/server';
+import { BOOK_FORM_ID, handleKitWebhook } from '../lib/book-delivery.mjs';
+
+const SECRET = 'whsec_test';
+const URL_WITH_KEY = `https://epsilonchess.org/book/#${'k'.repeat(43)}`;
+const ENV = { KIT_WEBHOOK_SECRET: SECRET, RESEND_API_KEY: 're_test', BOOK_DELIVERY_URL: URL_WITH_KEY };
+const EMAIL = 'ada@example.com';
+const NOW = Date.parse('2026-12-22T12:00:00Z');
+
+// The real Blobs client against Netlify's local server. Netlify's conditional writes are atomic, but the
+// local server checks and then writes in separate steps, so writes are queued to match production.
+let queue = Promise.resolve();
+const queuedWrites = (url, init) => {
+  if (init?.method?.toLowerCase() !== 'put') return fetch(url, init);
+  const result = queue.then(() => fetch(url, init));
+  queue = result.catch(() => {});
+  return result;
+};
+let directory, server, edgeURL, store, clock, logs, sends;
+before(async () => {
+  directory = await mkdtemp(path.join(tmpdir(), 'book-delivery-'));
+  server = new BlobsServer({ directory, token: 'test' });
+  edgeURL = `http://localhost:${(await server.start()).port}`;
+});
+after(async () => {
+  await server.stop();
+  await rm(directory, { recursive: true, force: true });
+});
+beforeEach(() => {
+  store = getStore({ name: `t-${randomUUID()}`, siteID: 'site', token: 'test', edgeURL, uncachedEdgeURL: edgeURL, consistency: 'strong', fetch: queuedWrites });
+  clock = NOW;
+  logs = [];
+  sends = [];
+});
+
+const ok = () => Response.json({ id: 'email_1' });
+const fail = (status, name, headers) => () => Response.json({ name, message: `about ${EMAIL}` }, { status, headers });
+
+// Answers each send with the next response, repeating the last one.
+function resend(...responses) {
+  return async (url, init) => {
+    sends.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return responses[Math.min(sends.length, responses.length) - 1]();
+  };
+}
+
+function event(type, { id = 1, state = 'active', email = EMAIL, at = NOW, form } = {}) {
+  return { id: randomUUID(), type, created: new Date(at).toISOString(),
+    data: { subscriber: { id, state, email_address: email }, ...(form && { form: { id: form } }) } };
+}
+const joined = (options) => event('subscriber.subscribed_to_form', { state: 'inactive', form: BOOK_FORM_ID, ...options });
+const activated = (options) => event('subscriber.activated', options);
+
+const sign = (body, { secret = SECRET, at = clock } = {}) => {
+  const t = Math.floor(at / 1000);
+  return `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
+};
+
+async function post(events, { signature, body = JSON.stringify({ delivery_id: 1, events }), fetch = resend(ok), env = ENV } = {}) {
+  const header = signature === undefined ? sign(body) : signature;
+  const request = new Request('https://epsilonchess.org/api/kit-webhook', {
+    method: 'POST', body, headers: header ? { 'x-kit-signature': header } : {},
+  });
+  const response = await handleKitWebhook(request, {
+    store, env, fetch, now: () => clock, sleep: async (ms) => { clock += ms; },
+    log: (level, name, fields) => logs.push({ level, name, ...fields }),
+  });
+  return response.status;
+}
+const logged = (name) => logs.filter((entry) => entry.name === name);
+
+test('rejects unsigned, forged, altered and replayed requests without acting', async () => {
+  const events = [joined({ state: 'active' })];
+  const body = JSON.stringify({ delivery_id: 1, events });
+  for (const signature of [
+    null, 'nonsense', 't=,v1=', `t=${NOW / 1000}`, `t=${NOW / 1000},v1=zz`,
+    sign(body, { secret: 'wrong' }), sign(body + ' '),
+    sign(body, { at: NOW - 301_000 }), sign(body, { at: NOW + 301_000 }),
+    sign(body).replace(/t=\d+/, `t=${NOW / 1000 + 1}`),
+  ]) {
+    assert.equal(await post(events, { signature }), 401, String(signature));
+  }
+  assert.equal(sends.length, 0);
+  assert.deepEqual((await store.list()).blobs, []);
+});
+
+test('accepts either signature during a secret rotation', async () => {
+  const events = [joined({ state: 'active' })];
+  const body = JSON.stringify({ delivery_id: 1, events });
+  const signature = `${sign(body, { secret: 'new' })},${sign(body).split(',')[1]}`;
+  assert.equal(await post(events, { signature }), 200);
+  assert.equal(sends.length, 1);
+});
+
+test('refuses to run without complete configuration', async () => {
+  for (const name of Object.keys(ENV)) {
+    assert.equal(await post([joined({ state: 'active' })], { env: { ...ENV, [name]: '' } }), 503);
+    assert.deepEqual(logs.at(-1).missing, [name]);
+  }
+  assert.equal(await post([], { env: { ...ENV, BOOK_DELIVERY_URL: 'https://example.com/' } }), 503);
+  assert.equal(sends.length, 0);
+});
+
+test('sends one complete email when a book reader confirms', async () => {
+  assert.equal(await post([joined()]), 200);
+  assert.equal(sends.length, 0, 'not before confirmation');
+  assert.equal(await post([activated({ at: NOW + 60_000 })]), 200);
+  assert.equal(sends.length, 1);
+  const [{ url, headers, body }] = sends;
+  assert.equal(url, 'https://api.resend.com/emails');
+  assert.equal(headers['idempotency-key'], 'chess-made-simple/1');
+  assert.equal(body.from, 'Epsilon Chess <chess@mail.epsilonchess.org>');
+  assert.deepEqual(body.to, [EMAIL]);
+  assert.equal(body.subject, 'Your free copy of Chess Made Simple');
+  assert.equal(body.reply_to, 'nate@epsilonchess.org');
+  assert.equal(body.html.split(`href="${URL_WITH_KEY}"`).length - 1, 7);
+  assert.equal(body.text.split(URL_WITH_KEY).length - 1, 7);
+  assert.equal(logged('book_email_sent')[0].subscriberId, 1);
+});
+
+test('sends when the events arrive out of order, and to an already confirmed reader', async () => {
+  await post([activated({ at: NOW + 60_000 })]);
+  assert.equal(sends.length, 0);
+  await post([joined()]);
+  assert.equal(sends.length, 1);
+  await post([joined({ id: 2, state: 'active' })]);
+  assert.equal(sends.length, 2);
+});
+
+test('ignores other forms, other events and confirmations older than the signup', async () => {
+  await post([activated({ at: NOW - 60_000 })]);
+  await post([joined()]);
+  await post([joined({ id: 2, form: 10170855, state: 'active' })]);
+  await post([activated({ id: 2 })]);
+  await post([event('subscriber.created', { id: 3 })]);
+  assert.equal(sends.length, 0);
+});
+
+test('never sends twice for repeat confirmations or Kit retries', async () => {
+  const events = [joined({ state: 'active' })];
+  await post(events);
+  await post(events);
+  clock += 48 * 3600_000;
+  await post([joined({ state: 'active', at: clock }), activated({ at: clock })]);
+  assert.equal(sends.length, 1);
+  assert.equal(logged('book_email_already_sent').length, 3);
+});
+
+test('sends once when deliveries race', async () => {
+  const events = [joined({ state: 'active' })];
+  const statuses = await Promise.all(Array.from({ length: 6 }, () => post(events, {
+    fetch: async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return resend(ok)(...args);
+    },
+  })));
+  assert.equal(sends.length, 1);
+  assert.ok(statuses.includes(200));
+  assert.ok(statuses.every((status) => status === 200 || status === 503));
+});
+
+test('recovers a send whose record was lost, reusing the idempotency key', async () => {
+  await store.setJSON('delivery/1', { status: 'sending', at: NOW });
+  const events = [joined({ state: 'active' })];
+  assert.equal(await post(events), 503, 'may still be running');
+  clock += 30_000;
+  assert.equal(await post(events), 200);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].headers['idempotency-key'], 'chess-made-simple/1');
+});
+
+test('a stale claim can be taken over only once', async () => {
+  await store.setJSON('delivery/1', { status: 'sending', at: NOW - 60_000 });
+  const events = [joined({ state: 'active' })];
+  await Promise.all(Array.from({ length: 4 }, () => post(events)));
+  assert.equal(sends.length, 1);
+});
+
+test('retries transient failures with growing delays and one idempotency key', async () => {
+  const timeout = () => { throw new DOMException('slow', 'TimeoutError'); };
+  assert.equal(await post([joined({ state: 'active' })], { fetch: resend(fail(500, 'application_error'), timeout, ok) }), 200);
+  assert.equal(sends.length, 3);
+  assert.equal(new Set(sends.map(({ headers }) => headers['idempotency-key'])).size, 1);
+  assert.equal(clock - NOW, 2000);
+  assert.equal(logged('book_email_retrying').length, 2);
+});
+
+test('hands a longer outage to Kit, whose retry then succeeds', async () => {
+  const events = [joined({ state: 'active' })];
+  assert.equal(await post(events, { fetch: resend(fail(429, 'rate_limit_exceeded')) }), 503);
+  assert.equal(sends.length, 3);
+  assert.equal(logged('book_email_failed_will_retry')[0].subscriberId, 1);
+  clock += 30_000;
+  assert.equal(await post(events, { fetch: async (...args) => { sends.push(args); return ok(); } }), 200);
+  assert.equal(sends.length, 4);
+});
+
+test('does not wait past Kit’s response limit', async () => {
+  const slow = fail(429, 'rate_limit_exceeded', { 'retry-after': '30' });
+  assert.equal(await post([joined({ state: 'active' })], { fetch: resend(slow) }), 503);
+  assert.equal(sends.length, 1);
+  assert.equal(clock, NOW);
+});
+
+test('logs permanent failures with the subscriber id and no address', async () => {
+  assert.equal(await post([joined({ id: 7, state: 'active' })], { fetch: resend(fail(422, 'invalid_parameter')) }), 200);
+  assert.equal(await post([joined({ id: 8, state: 'active', email: 'a@b.com, c@d.com' })]), 200);
+  assert.deepEqual(logged('book_email_failed_permanently').map(({ level, subscriberId }) => [level, subscriberId]), [['error', 7], ['error', 8]]);
+  assert.equal(sends.length, 1);
+  assert.doesNotMatch(JSON.stringify(logs), /@|re_test|whsec|kkkk/);
+});
+
+test('leaves account problems to Kit’s retries', async () => {
+  for (const [id, status, name] of [[1, 403, 'suspended_api_key'], [2, 429, 'daily_quota_exceeded']]) {
+    sends = [];
+    assert.equal(await post([joined({ id, state: 'active' })], { fetch: resend(fail(status, name)) }), 503);
+    assert.equal(sends.length, 1);
+  }
+});
+
+test('one bad event does not block the rest of a batch', async () => {
+  assert.equal(await post([null, { type: 'subscriber.activated' }, joined({ id: 1.5 }), joined({ id: 9, state: 'active' })]), 200);
+  assert.equal(sends.length, 1);
+  assert.equal(await post(null, { body: 'not json' }), 400);
+});
+
+test('older events cannot replace the newest signup or confirmation', async () => {
+  await post([joined(), joined({ at: NOW - 2000, state: 'active' }), activated({ at: NOW - 1000 })]);
+  assert.equal(sends.length, 0);
+  await post([activated({ id: 2 }), activated({ id: 2, at: NOW - 2000 }), joined({ id: 2, at: NOW - 1000 })]);
+  assert.equal(sends.length, 1);
+});
+
+test('retrying a stale claim never extends the idempotency window', async () => {
+  await store.setJSON('delivery/1', { status: 'sending', at: NOW - 86_340_000 });
+  const events = [joined({ state: 'active' })];
+  assert.equal(await post(events, { fetch: resend(fail(500, 'application_error')) }), 503);
+  const attempts = sends.length;
+  clock += 120_000;
+  assert.equal(await post(events), 200);
+  assert.equal(sends.length, attempts);
+  assert.equal(logged('book_email_needs_review')[0].subscriberId, 1);
+});
+
+import { poll } from '../lib/book-poll.mjs';
+
+const polling = { ...ENV, BOOK_DELIVERY_MODE: 'poll', KIT_API_KEY: 'test-key', BOOK_POLL_START: new Date(NOW).toISOString() };
+const reader = (id, at = NOW) => ({ id, added_at: new Date(at).toISOString(), state: 'active', email_address: EMAIL });
+const page = (subscribers, cursor = null) => Response.json({ subscribers, pagination: { has_next_page: !!cursor, end_cursor: cursor } });
+function runPoll(kit, env = polling, send = resend(ok)) {
+  return poll({ env, open: () => store, now: () => clock, sleep: async ms => { clock += ms; },
+    log: (level, event, fields) => logs.push({ level, name: event, ...fields }),
+    fetch: (url, options) => url instanceof URL ? kit(url, options) : send(url, options) });
+}
+
+test('disabled by default, check mode only reads Kit and redacts errors', async () => {
+  let calls = 0;
+  const kit = (url, options) => {
+    calls++;
+    assert.equal(url.pathname, '/v4/forms/10360724/subscribers');
+    assert.equal(url.searchParams.get('status'), 'active');
+    assert.equal(options.headers['X-Kit-Api-Key'], polling.KIT_API_KEY);
+    return page([reader(1)]);
+  };
+  await runPoll(kit, ENV);
+  const check = { BOOK_DELIVERY_MODE: 'check', KIT_API_KEY: polling.KIT_API_KEY };
+  await runPoll(kit, check);
+  await runPoll(() => new Response(EMAIL, { status: 401 }), check);
+  assert.equal(calls, 1);
+  assert.equal(logged('book_poll_access_ok').length, 1);
+  assert.equal(logged('book_poll_http_error')[0].status, 401);
+  assert.equal(await store.get('poll/v1'), null);
+  assert.equal(sends.length, 0);
+  assert.doesNotMatch(JSON.stringify(logs), /@|test-key/);
+});
+
+test('resumes pagination after outage and catches late confirmations without backfill', async () => {
+  const cursors = [];
+  let active = false;
+  const kit = url => {
+    const cursor = url.searchParams.get('after');
+    cursors.push(cursor);
+    if (!cursor) return page([reader(1, NOW - 1), { ...reader(2), state: active ? 'active' : 'inactive' }], 'next+');
+    return cursors.length === 2 ? new Response(null, { status: 503 }) : page([reader(3)]);
+  };
+  await runPoll(kit);
+  assert.equal(sends.length, 0);
+  await runPoll(kit);
+  active = true;
+  clock += 7 * 86400000;
+  await runPoll(kit);
+  assert.deepEqual(cursors, [null, 'next+', 'next+', null, 'next+']);
+  assert.deepEqual(sends.map(s => s.headers['idempotency-key']), ['chess-made-simple/3', 'chess-made-simple/2']);
+});
+
+test('overlapping polls share webhook claims and retry outages on the next scan', async () => {
+  const kit = () => page([reader(1)]);
+  await runPoll(kit, polling, resend(fail(500, 'application_error')));
+  assert.equal(sends.length, 3);
+  clock += 300000;
+  await Promise.all([runPoll(kit), runPoll(kit)]);
+  await post([activated(), joined()]);
+  assert.equal(sends.length, 4);
+  await runPoll(kit, { ...polling, BOOK_POLL_START: new Date(NOW - 1).toISOString() });
+  assert.equal(logged('book_poll_start_changed').length, 1);
+});
+
+test('future activation and malformed cutoffs never read or send, invalid cursors restart safely', async () => {
+  let calls = 0;
+  const kit = url => {
+    calls++;
+    if (url.searchParams.has('after')) return new Response(null, { status: 422 });
+    return page([reader(1)], 'expired');
+  };
+  for (const start of ['invalid', new Date(NOW + 1000).toISOString()]) {
+    await runPoll(kit, { ...polling, BOOK_POLL_START: start });
+  }
+  assert.equal(calls, 0);
+  await runPoll(kit);
+  await runPoll(kit);
+  assert.equal(calls, 4);
+  assert.equal(sends.length, 1);
+});
+
+test('both entry points refuse previews and unpublished production even when enabled', async () => {
+  const { default: scheduled } = await import('../functions/book-poll.mjs');
+  const { default: webhook } = await import('../functions/kit-webhook.mjs');
+  const original = process.env.BOOK_DELIVERY_MODE;
+  const originalKey = process.env.KIT_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = () => { calls++; throw new Error('unexpected network request'); };
+    process.env.KIT_API_KEY = 'test-key';
+    for (const deploy of [
+      { context: 'deploy-preview', published: true },
+      { context: 'production', published: false },
+      { context: 'production' },
+    ]) {
+      process.env.BOOK_DELIVERY_MODE = 'check';
+      await scheduled(null, { deploy });
+      process.env.BOOK_DELIVERY_MODE = 'poll';
+      await scheduled(null, { deploy });
+      process.env.BOOK_DELIVERY_MODE = 'webhook';
+      assert.equal((await webhook(null, { deploy })).status, 503);
+    }
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.KIT_API_KEY;
+    else process.env.KIT_API_KEY = originalKey;
+    if (original === undefined) delete process.env.BOOK_DELIVERY_MODE;
+    else process.env.BOOK_DELIVERY_MODE = original;
+  }
+});

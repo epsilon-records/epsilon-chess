@@ -1,6 +1,6 @@
 # Epsilon Chess website
 
-The public website lives in `public/` and deploys as a static site from the repository root. No framework or build step is required.
+The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md). No framework or build step is required.
 
 ## Local preview
 
@@ -14,10 +14,11 @@ Open http://127.0.0.1:4173.
 
 ```sh
 node scripts/check-site.mjs
+npm ci --prefix netlify && npm test --prefix netlify
 ```
 
 ## Netlify setup
 
-Connect `epsilon-records/epsilon-chess` to Netlify and deploy `main`. Leave the base directory blank, set the publish directory to `public`, and leave the build command empty. The root `netlify.toml` configures publishing, security headers, cache policy and the `www` to apex redirect. Add `epsilonchess.org` and `www.epsilonchess.org` as custom domains in Netlify, then apply the DNS records Netlify provides at the registrar and enable HTTPS. The apex `epsilonchess.org` is the canonical domain; `www.epsilonchess.org` redirects to it. Pull requests can use Netlify Deploy Previews.
+Connect `epsilon-records/epsilon-chess` to Netlify and deploy `main`. Leave the base directory, publish directory and build command empty. The root `netlify.toml` configures them, the function, security headers, cache policy and the `www` to apex redirect. Add `epsilonchess.org` and `www.epsilonchess.org` as custom domains in Netlify, then apply the DNS records Netlify provides at the registrar and enable HTTPS. The apex `epsilonchess.org` is the canonical domain; `www.epsilonchess.org` redirects to it. Pull requests can use Netlify Deploy Previews.
 
 The site intentionally has no third-party analytics or tracking scripts. Update the privacy page and Content Security Policy together if that changes.
