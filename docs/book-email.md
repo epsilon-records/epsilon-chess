@@ -27,7 +27,7 @@ Both events are needed because every form in the Kit account triggers `subscribe
 
 Netlify Blobs store `book-delivery` holds `joined/<id>`, `activated/<id>` and `delivery/<id>` for each Kit subscriber id. It never holds addresses. An atomic claim on `delivery/<id>` stops parallel sends. A Resend idempotency key covers a crash between sending and recording, for 24 hours. Deploy previews use their own store.
 
-Kit does not document a way to replay an event. If a reader loses the email or a send fails for good, look up the subscriber id in Kit and send that reader the private link by hand.
+Kit does not document a way to replay an event. If a reader loses the email or a send fails for good, look up the subscriber id in Kit and check Resend for acceptance before sending anything manually.
 
 ## Failures
 
@@ -40,7 +40,8 @@ The function tries Resend up to three times within Kit’s 10-second limit. If t
 | `book_email_failed_will_retry` | This request gave up and Kit will retry. If `reason` is `blocked`, fix the Resend key, domain or quota. |
 | `book_email_failed_permanently` | Resend refused the message or the address is invalid. Nobody will retry it. |
 | `book_email_duplicate` | Resend had already accepted this reader’s email with different content. |
+| `book_email_needs_review` | Automatic sends stopped to avoid duplicates after the 24-hour idempotency window. |
 
-If Kit marks a delivery permanently failed, the reader did not get the book. Fix the cause and send the link by hand. Logs never contain email addresses, keys or the private link.
+If Kit marks a delivery permanently failed or the function logs `book_email_needs_review`, check Resend and the function logs first. Resend may have accepted the email before the function failed to record it. Send manually only after confirming the original was never accepted. Logs never contain email addresses, keys or the private link.
 
-`Epsilon Chess <chess@mail.epsilonchess.org>` cannot receive mail. No reply-to address is set.
+`Epsilon Chess <chess@mail.epsilonchess.org>` cannot receive mail. The `Reply-To` header directs replies to `nate@epsilonchess.org`.

@@ -2,8 +2,6 @@
 export const FROM = 'Epsilon Chess <chess@mail.epsilonchess.org>';
 export const SUBJECT = 'Your free copy of Chess Made Simple';
 
-// No reply-to address has been decided, so the email does not set one.
-
 const INTRO = 'Thanks for confirming your subscription. Your free copy of Chess Made Simple is ready.';
 const HOW = 'Every link opens your private book page. Choose the matching button there.';
 const PRIVATE = 'Keep this email. The links are private to readers, so please don’t post them publicly.';
@@ -29,6 +27,7 @@ export function bookEmail(url) {
     `<li style="margin:0 0 12px"><a href="${href}" style="color:#1a5fb4;font-weight:bold">${escape(name)}</a><br><span style="color:#555">Button: ${escape(button)}</span></li>`);
   return {
     from: FROM,
+    reply_to: 'nate@epsilonchess.org',
     subject: SUBJECT,
     html: `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${escape(SUBJECT)}</title></head>

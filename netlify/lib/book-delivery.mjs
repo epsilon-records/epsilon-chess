@@ -21,36 +21,51 @@ function parseEvent(event) {
     active: subscriber.state === 'active', formId: event.data.form?.id };
 }
 
+// A replay must never roll back a newer signup or activation.
+async function recordLatest(store, key, at) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const current = await store.getWithMetadata(key, { type: 'json' });
+    if (current && current.data.at >= at) return current.data.at === at;
+    const condition = current ? { onlyIfMatch: current.etag } : { onlyIfNew: true };
+    if ((await store.setJSON(key, { at }, condition)).modified) return true;
+  }
+  throw new Error('Concurrent event updates');
+}
+
 // Other forms share this Kit account and `subscriber.activated` does not name the form, so the book
 // needs both facts: the reader joined the book form, and is confirmed. The events can arrive in either
 // order. Each one is stored before the other is read, so concurrent deliveries cannot both miss.
 async function isConfirmedBookReader({ type, at, id, active, formId }, store) {
   if (type === 'subscriber.subscribed_to_form') {
     if (formId !== BOOK_FORM_ID) return false;
-    await store.setJSON(`joined/${id}`, { at });
+    if (!await recordLatest(store, `joined/${id}`, at)) return false;
     if (active) return true;
     const activated = await store.get(`activated/${id}`, { type: 'json' });
     // An activation from before this signup does not confirm it.
     return activated !== null && activated.at >= at;
   }
   if (type === 'subscriber.activated' && active) {
-    await store.setJSON(`activated/${id}`, { at });
+    if (!await recordLatest(store, `activated/${id}`, at)) return false;
     const joined = await store.get(`joined/${id}`, { type: 'json' });
     return joined !== null && at >= joined.at;
   }
   return false;
 }
 
-// Only one invocation at a time may send to a subscriber. Returns 'sent', 'busy' or the claim's etag.
+// Only one invocation at a time may send to a subscriber. Keep the initial timestamp through every retry.
 async function claim(key, store, now) {
-  const value = { status: 'sending', at: now() };
+  const at = now();
+  const value = { status: 'sending', at, firstAt: at };
   const created = await store.setJSON(key, value, { onlyIfNew: true });
-  if (created.modified) return { etag: created.etag };
+  if (created.modified) return { etag: created.etag, firstAt: at };
   const current = await store.getWithMetadata(key, { type: 'json' });
   if (current?.data.status === 'sent') return 'sent';
   if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS)) return 'busy';
+  value.firstAt = current.data.firstAt ?? current.data.at;
+  // Leave time for the complete invocation before Resend forgets the key.
+  if (at + BUDGET_MS >= value.firstAt + 86_400_000) return 'expired';
   const taken = await store.setJSON(key, value, { onlyIfMatch: current.etag });
-  return taken.modified ? { etag: taken.etag } : 'busy';
+  return taken.modified ? { etag: taken.etag, firstAt: value.firstAt } : 'busy';
 }
 
 // Returns true when Kit should deliver the event again.
@@ -64,6 +79,10 @@ async function deliver({ id, email }, { store, env, deadline, log, now, fetch, s
   const claimed = await claim(key, store, now);
   if (claimed === 'sent') {
     log('info', 'book_email_already_sent', fields);
+    return false;
+  }
+  if (claimed === 'expired') {
+    log('error', 'book_email_needs_review', fields);
     return false;
   }
   if (claimed === 'busy') {
@@ -83,7 +102,7 @@ async function deliver({ id, email }, { store, env, deadline, log, now, fetch, s
   }
   log('error', outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
     { ...fields, ...detail, reason: outcome });
-  await store.setJSON(key, { status: 'failed', at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
+  await store.setJSON(key, { status: 'failed', firstAt: claimed.firstAt, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
   return outcome !== 'rejected';
 }
 

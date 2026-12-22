@@ -119,7 +119,7 @@ test('sends one complete email when a book reader confirms', async () => {
   assert.equal(body.from, 'Epsilon Chess <chess@mail.epsilonchess.org>');
   assert.deepEqual(body.to, [EMAIL]);
   assert.equal(body.subject, 'Your free copy of Chess Made Simple');
-  assert.ok(!('reply_to' in body));
+  assert.equal(body.reply_to, 'nate@epsilonchess.org');
   assert.equal(body.html.split(`href="${URL_WITH_KEY}"`).length - 1, 7);
   assert.equal(body.text.split(URL_WITH_KEY).length - 1, 7);
   assert.equal(logged('book_email_sent')[0].subscriberId, 1);
@@ -229,4 +229,22 @@ test('one bad event does not block the rest of a batch', async () => {
   assert.equal(await post([null, { type: 'subscriber.activated' }, joined({ id: 1.5 }), joined({ id: 9, state: 'active' })]), 200);
   assert.equal(sends.length, 1);
   assert.equal(await post(null, { body: 'not json' }), 400);
+});
+
+test('older events cannot replace the newest signup or confirmation', async () => {
+  await post([joined(), joined({ at: NOW - 2000, state: 'active' }), activated({ at: NOW - 1000 })]);
+  assert.equal(sends.length, 0);
+  await post([activated({ id: 2 }), activated({ id: 2, at: NOW - 2000 }), joined({ id: 2, at: NOW - 1000 })]);
+  assert.equal(sends.length, 1);
+});
+
+test('retrying a stale claim never extends the idempotency window', async () => {
+  await store.setJSON('delivery/1', { status: 'sending', at: NOW - 86_340_000 });
+  const events = [joined({ state: 'active' })];
+  assert.equal(await post(events, { fetch: resend(fail(500, 'application_error')) }), 503);
+  const attempts = sends.length;
+  clock += 120_000;
+  assert.equal(await post(events), 200);
+  assert.equal(sends.length, attempts);
+  assert.equal(logged('book_email_needs_review')[0].subscriberId, 1);
 });
