@@ -1,62 +1,54 @@
-// Copy for the book delivery email. Edit the words here; sending logic lives elsewhere.
+// The book delivery emails. The words live in netlify/i18n/; sending logic lives elsewhere.
+import { t } from './i18n.mjs';
+
 export const FROM = 'Epsilon Chess <chess@mail.epsilonchess.org>';
-export const SUBJECT = 'Your free copy of Chess Made Simple';
 
-const INTRO = 'Thanks for confirming your subscription. Your free copy of Chess Made Simple is ready.';
-const HOW = 'Every link opens your private book page. Choose the matching button there.';
-const PRIVATE = 'Keep this email. The links are private to readers, so please don’t post them publicly.';
-const WHY = 'You received this email because you asked for the book at epsilonchess.org and confirmed your subscription.';
-
-const FORMATS = [
-  ['Read in your browser', 'Read in browser'],
-  ['PDF', 'Download PDF'],
-  ['EPUB for e-readers', 'Download EPUB'],
-  ['HTML for offline reading', 'Download HTML'],
-  ['Listen online', 'Load audiobook'],
-  ['Full audiobook (MP3)', 'Load audiobook, then Download MP3'],
-  ['Individual chapters (ZIP)', 'Get chapters'],
-];
+const FORMATS = ['Read', 'Pdf', 'Epub', 'Html', 'Listen', 'Mp3', 'Chapters'];
 
 const escape = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // The page unlocks every edition with one key and has no per-format URLs,
 // so all formats share the same link.
-export function bookEmail(url) {
+export function bookEmail(url, locale = 'en') {
+  const say = (key, params) => t(locale, 'email', key, params);
+  const subject = say('bookSubject');
   const href = escape(url);
-  const items = FORMATS.map(([name, button]) =>
-    `<li style="margin:0 0 12px"><a href="${href}" style="color:#1a5fb4;font-weight:bold">${escape(name)}</a><br><span style="color:#555">Button: ${escape(button)}</span></li>`);
+  const formats = FORMATS.map((format) => [say('format' + format), say('button' + format)]);
+  const items = formats.map(([format, name]) =>
+    `<li style="margin:0 0 12px"><a href="${href}" style="color:#1a5fb4;font-weight:bold">${escape(format)}</a><br><span style="color:#555">${escape(say('button', { name }))}</span></li>`);
   return {
     from: FROM,
     reply_to: 'nate@epsilonchess.org',
-    subject: SUBJECT,
+    subject,
     html: `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${escape(SUBJECT)}</title></head>
+<html lang="${locale}"><head><meta charset="utf-8"><title>${escape(subject)}</title></head>
 <body style="margin:0;padding:24px;background:#fff;color:#111;font:16px/1.5 -apple-system,'Segoe UI',Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto">
 <h1 style="font-size:24px">Chess Made Simple</h1>
-<p>${escape(INTRO)}</p>
-<p>${escape(HOW)}</p>
+<p>${escape(say('bookIntro'))}</p>
+<p>${escape(say('bookHow'))}</p>
 <ul style="padding-left:20px">
 ${items.join('\n')}
 </ul>
-<p>${escape(PRIVATE)}</p>
-<p style="color:#555;font-size:13px">${escape(WHY)}</p>
+<p>${escape(say('bookPrivate'))}</p>
+<p style="color:#555;font-size:13px">${escape(say('bookWhy'))}</p>
 </div></body></html>`,
-    text: [INTRO, HOW, ...FORMATS.map(([name, button]) => `${name} (button: ${button})\n${url}`), PRIVATE, WHY].join('\n\n') + '\n',
+    text: [say('bookIntro'), say('bookHow'), ...formats.map(([format, name]) => `${format} ${say('buttonInline', { name })}\n${url}`),
+      say('bookPrivate'), say('bookWhy')].join('\n\n') + '\n',
   };
 }
 
-export function confirmationEmail(link) {
-  const subject = 'Confirm your subscription to get Chess Made Simple';
-  const intro = 'Confirm that you want the monthly Epsilon Records newsletter and your free copy of Chess Made Simple.';
-  const instructions = 'Open the link and press Confirm subscription. The link expires in 12 hours. If you did not request this, ignore this email.';
+export function confirmationEmail(link, locale = 'en') {
+  const say = (key) => t(locale, 'email', key);
+  const intro = say('bookConfirmIntro');
+  const instructions = say('confirmHow');
   return {
-    from: FROM, reply_to: 'nate@epsilonchess.org', subject,
+    from: FROM, reply_to: 'nate@epsilonchess.org', subject: say('bookConfirmSubject'),
     text: [intro, instructions, link, 'Epsilon Chess'].join('\n\n'),
-    html: `<html lang="en"><body style="font:16px/1.6 sans-serif;color:#17231c">
+    html: `<html lang="${locale}"><body style="font:16px/1.6 sans-serif;color:#17231c">
 <main style="max-width:520px;margin:auto;padding:24px"><strong>EPSILON CHESS</strong>
-<h1>Chess Made Simple</h1><p>${intro}</p>
-<p><a href="${escape(link)}" style="display:inline-block;background:#174d3a;color:white;padding:12px 18px">Review subscription</a></p>
-<p>${instructions}</p></main></body></html>`,
+<h1>Chess Made Simple</h1><p>${escape(intro)}</p>
+<p><a href="${escape(link)}" style="display:inline-block;background:#174d3a;color:white;padding:12px 18px">${escape(say('bookConfirmButton'))}</a></p>
+<p>${escape(instructions)}</p></main></body></html>`,
   };
 }

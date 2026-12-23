@@ -497,3 +497,26 @@ test('scheduled retries recover confirmation and Kit outages without replaying c
   assert.equal(sends.length, 5);
   assert.equal((await store.list({ prefix: 'signup/' })).blobs.length, 0);
 });
+
+test('book flow stays in the reader’s language, including retries', async () => {
+  const options = {};
+  const f = flow(null, options);
+  const started = await f.start({ locale: 'de' });
+  assert.equal(started.headers.get('location'), origin + '/de/book/check-email/');
+  assert.equal(sends[0].body.subject, 'Bestätige deine Anmeldung und erhalte Chess Made Simple');
+  assert.ok(sends[0].body.text.includes(origin + '/de/book/confirm/#'));
+  options.failSend = true;
+  const confirmed = await f.confirm(f.proof());
+  assert.equal(confirmed.headers.get('location'), origin + '/de/book/confirmed/');
+  assert.equal((await store.get('delivery/8', { type: 'json' })).locale, 'de');
+  options.failSend = false;
+  clock += 3600000;
+  await drain(f.ctx);
+  const book = sends.at(-1);
+  assert.equal(book.body.subject, 'Dein kostenloses Exemplar von Chess Made Simple');
+  assert.ok(book.body.text.includes(URL_WITH_KEY.replace('/book/', '/de/book/')));
+  assert.ok(sends.filter(({ headers }) => headers['idempotency-key'] === book.headers['idempotency-key'])
+    .every(({ body }) => JSON.stringify(body) === JSON.stringify(book.body)), 'one idempotency key, one message');
+  const invalid = await f.start({ locale: 'nl', email_address: 'nope' });
+  assert.equal(await invalid.text(), 'Vul een geldig e-mailadres in.');
+});

@@ -10,7 +10,7 @@ The public Epsilon Chess newsletter signup is **off by default**. While `CHESS_N
 
 The pending address is encrypted in Netlify Blobs (AES-256-GCM with keys derived from `CHESS_NEWSLETTER_SIGNUP_SECRET`). Logs contain event names only, never addresses, links, tokens or keys. Pending confirmations expire after 12 hours; confirmed work expires after 24 hours. The rolling one-hour window allows 100 requests total, 10 per client IP and 3 per address, with at least 10 minutes between attempts. Resend idempotency keys are `chess-newsletter/<job id>/confirm` and `chess-newsletter/<job id>/welcome`, so retries and lost replies cannot create a second email. Keep Resend open and click tracking off for `mail.epsilonchess.org`; the confirmation token is in the fragment.
 
-The sender is fixed in `netlify/lib/newsletter-email.mjs` as `Epsilon Chess <newsletter@mail.epsilonchess.org>`, on the already verified `mail.epsilonchess.org` domain. No DNS or domain changes are required. `CHESS_NEWSLETTER_REPLY_TO` sets the reply address and defaults to the existing documented mailbox `nate@epsilonchess.org`. Edit the confirmation and welcome copy in `netlify/lib/newsletter-email.mjs`; the copy and the mode-dependent privacy wording in `public/privacy/index.html` are **flagged for owner approval** before public activation.
+The sender is fixed in `netlify/lib/newsletter-email.mjs` as `Epsilon Chess <newsletter@mail.epsilonchess.org>`, on the already verified `mail.epsilonchess.org` domain. No DNS or domain changes are required. `CHESS_NEWSLETTER_REPLY_TO` sets the reply address and defaults to the existing documented mailbox `nate@epsilonchess.org`. Edit the confirmation and welcome copy in `netlify/i18n/` ([website languages](i18n.md#emails)); the copy and the mode-dependent privacy wording in `public/privacy/index.html` are **flagged for owner approval** before public activation.
 
 ## Modes, scopes and environment variables
 
@@ -60,7 +60,7 @@ The mocked-provider tests in `netlify/test/newsletter.test.mjs` cover off-by-def
 
 ## Cutover (each step needs owner approval)
 
-1. Approve the confirmation and welcome copy in `netlify/lib/newsletter-email.mjs`, the form/status copy in the `public/` pages, and the hidden mode-dependent privacy paragraph in `public/privacy/index.html`.
+1. Approve the confirmation and welcome copy in `netlify/i18n/` for each language, the form/status copy in the `public/` pages, and the hidden mode-dependent privacy paragraph in `public/privacy/index.html`.
 2. In Kit, create the dedicated tag and confirm no automation, sequence, incentive or broadcast starts from it, from new subscribers, or from form 10360724. Reserve the numeric tag ID. Confirm the Kit key has the operations above; reading form members alone is not enough.
 3. In Resend, confirm `mail.epsilonchess.org` is verified, open/click tracking is off, and the key is limited to that domain. Choose whether `newsletter@mail.epsilonchess.org` is the approved sender local part; otherwise change only the `FROM` constant in `netlify/lib/newsletter-email.mjs`.
 4. Deploy the code with `CHESS_NEWSLETTER_MODE` unset and the other newsletter variables unset. Verify the homepage, book signup, privacy page and `/api/book-signup` behave exactly as before; `/api/newsletter-status` returns `{"open":false}`.

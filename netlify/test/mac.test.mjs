@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildMac } from '../build-mac.mjs'
@@ -82,4 +82,18 @@ test('Netlify plugin reads the private object using build credentials', async t 
   assert.equal(requests.length, 2)
   assert.ok(requests[0].includes('mac-installers') && requests[0].includes(release.sha256))
   assert.deepEqual(await readFile(join(root, 'downloads', release.sha256, release.filename)), bytes)
+})
+
+test('localized pages get the same verified link in their language', async t => {
+  const root = await fixture(t)
+  for (const locale of ['nl', 'de']) {
+    await mkdir(join(root, locale))
+    await copyFile(new URL(`../../public/${locale}/index.html`, import.meta.url), join(root, locale, 'index.html'))
+  }
+  await buildMac(root, { CONTEXT: 'production', MAC_PUBLIC_APPROVAL: JSON.stringify(release) }, async () => bytes)
+  for (const [locale, label] of [['nl', 'Download voor macOS'], ['de', 'Für macOS herunterladen']]) {
+    const html = await readFile(join(root, locale, 'index.html'), 'utf8')
+    assert.ok(html.includes(`href="/downloads/${release.sha256}/${release.filename}" download="${release.filename}">${label}</a>`))
+    assert.doesNotMatch(html, /<!-- mac-/)
+  }
 })

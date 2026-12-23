@@ -42,3 +42,12 @@
   .edition-actions{flex-direction:column}
 }
 .checksum code { overflow-wrap: anywhere; }
+
+.language{display:flex;justify-content:flex-end;gap:4px 18px;max-width:1200px;margin:auto;padding:4px 32px;font-size:13px}
+.language a{padding:6px 0}
+.language a:hover{text-decoration:underline;text-underline-offset:4px}
+.language [aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.legal-notice{max-width:760px;margin-top:24px;padding:14px;border:2px solid var(--line);background:var(--surface)}
+@media(max-width:640px){.language{padding-inline:20px}}
+/* German labels are longer than English ones. */
+@media(min-width:901px) and (max-width:1000px){.nav-links:lang(de){gap:14px}}

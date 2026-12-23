@@ -462,3 +462,34 @@ test('controlled mode only accepts the test inbox and keeps the site closed', as
   assert.equal((await c.confirm(c.confirmToken(ada))).status, 303);
   assert.deepEqual(c.counts(ada), [1, 1]);
 });
+
+test('newsletter flow stays in the visitor’s language, with English for older jobs', async () => {
+  const c = setup();
+  const post = (path, fields, headers = {}) => c.request(path, fields, {
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers },
+  });
+  const signup = await post('/api/newsletter-signup', { locale: 'nl', email_address: ada }, { cookie: 'eps_lang=de' });
+  assert.equal(signup.headers.get('location'), origin + '/nl/newsletter/check-email/');
+  const confirmation = c.mail(ada, 'confirm')[0].body;
+  assert.equal(confirmation.subject, 'Bevestig je inschrijving voor de nieuwsbrief van Epsilon Chess');
+  assert.ok(confirmation.text.includes(origin + '/nl/newsletter/confirm/#'));
+  assert.ok(confirmation.text.includes(origin + '/nl/newsletter/unsubscribe/#'));
+  assert.ok(confirmation.headers['List-Unsubscribe'].startsWith('<' + origin + '/api/newsletter-stop?token='), 'API paths have no locale');
+  const confirmed = await post('/api/newsletter-confirm', { locale: 'de', token: c.confirmToken(ada), consent: 'yes' });
+  assert.equal(confirmed.headers.get('location'), origin + '/de/newsletter/confirmed/');
+  assert.equal(c.mail(ada, 'welcome')[0].body.subject, 'Willkommen beim Newsletter von Epsilon Chess');
+  const stopped = await post('/api/newsletter-stop', { locale: 'de', token: c.stopToken(ada) });
+  assert.equal(stopped.headers.get('location'), origin + '/de/newsletter/unsubscribed/');
+  const invalid = await post('/api/newsletter-confirm', { locale: 'nl', token: 'x', consent: 'yes' });
+  assert.equal(invalid.status, 400);
+  assert.match(await invalid.text(), /^Deze link is ongeldig.* epsilonchess\.org\/nl\/newsletter\/\.$/);
+
+  // A request without the form field uses the browser. A job saved before this release has no language.
+  const cookie = await post('/api/newsletter-signup', { email_address: bob }, { 'accept-language': 'de' });
+  assert.equal(cookie.headers.get('location'), origin + '/de/newsletter/check-email/');
+  const [key, record] = [...c.data].find(([name]) => name.startsWith('signup/'));
+  delete record.data.locale;
+  c.data.set(key, record);
+  assert.equal((await c.confirm(c.confirmToken(bob))).status, 303);
+  assert.equal(c.mail(bob, 'welcome')[0].body.subject, 'Welcome to the Epsilon Chess newsletter');
+});

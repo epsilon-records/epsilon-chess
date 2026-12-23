@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { deliver, DELIVERY_URL } from './book-delivery.mjs';
 import { confirmationEmail } from './book-email.mjs';
+import { localizePath, matchLocale, requestLocale, t } from './i18n.mjs';
 import { sendEmail } from './resend.mjs';
 
 const origin = 'https://epsilonchess.org';
@@ -98,8 +99,8 @@ async function processJob(ctx, id) {
     }
     const deadline = now() + 8000;
     if (job.phase === 'request') {
-      const link = origin + '/book/confirm/#' + token(env, id);
-      const result = await sendEmail({ ...confirmationEmail(link), to: [email] }, {
+      const link = origin + localizePath('/book/confirm/', job.locale ?? 'en') + '#' + token(env, id);
+      const result = await sendEmail({ ...confirmationEmail(link, job.locale), to: [email] }, {
         ...ctx, deadline, apiKey: env.RESEND_API_KEY, idempotencyKey: 'confirm/' + id,
         onRetry: () => log('warn', 'confirmation_retry'),
       });
@@ -122,7 +123,7 @@ async function processJob(ctx, id) {
       await store.setJSON('review/' + row.id, consent, { onlyIfNew: true });
       log('warn', 'signup_inactive_review');
     }
-    if (await deliver({ id: row.id, email }, { ...ctx, deadline })) throw new Error('delivery');
+    if (await deliver({ id: row.id, email, locale: job.locale }, { ...ctx, deadline })) throw new Error('delivery');
     await finish();
   } catch {
     const attempts = (job.attempts ?? 0) + 1;
@@ -132,19 +133,21 @@ async function processJob(ctx, id) {
 }
 
 const reply = (status, text = '') => new Response(text, { status, headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' } });
-const redirect = path => new Response(null, { status: 303, headers: { location: origin + path, 'cache-control': 'no-store' } });
-const inbox = () => redirect('/book/check-email/');
-const invalid = () => reply(400, 'This link is invalid, expired or already used. Request a new link at epsilonchess.org.');
+const redirect = (path, locale) => new Response(null, { status: 303, headers: { location: origin + localizePath(path, locale), 'cache-control': 'no-store' } });
+const say = (status, key, locale, params) => reply(status, t(locale, 'api', key, params));
 
 export async function signup(request, ctx) {
   const { store, env, now } = ctx;
-  if (!configured(env)) return reply(503, 'Signup is temporarily unavailable.');
+  if (!configured(env)) return say(503, 'signupUnavailable', requestLocale(request));
   if (request.method !== 'POST' || request.headers.get('origin') !== origin ||
       request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') return reply(403);
   if (Number(request.headers.get('content-length')) > 1024) return reply(413);
   const body = await request.text();
   if (body.length > 1024) return reply(413);
   const fields = new URLSearchParams(body);
+  const locale = requestLocale(request, fields);
+  const inbox = () => redirect('/book/check-email/', locale);
+  const invalid = () => say(400, 'invalidLink', locale, { url: 'epsilonchess.org' + (locale === 'en' ? '' : '/' + locale + '/') });
   if (new URL(request.url).pathname === '/api/book-confirm') {
     const proof = fields.get('token') ?? '';
     if (!/^[\w-]{32}\.[\w-]{43}$/.test(proof) || fields.get('consent') !== 'yes') return invalid();
@@ -154,20 +157,22 @@ export async function signup(request, ctx) {
     const record = await store.getWithMetadata(key, json);
     const at = now();
     if (!record || !['request', 'waiting'].includes(record.data.phase) || record.data.expires <= at) return invalid();
-    const job = { ...record.data, phase: 'confirmed', confirmed: at, next: at, expires: at + 24 * hour, attempts: 0 };
+    const job = { ...record.data, phase: 'confirmed', confirmed: at, next: at, expires: at + 24 * hour, attempts: 0,
+      // The book email follows the page the reader confirmed on.
+      locale: matchLocale(fields.get('locale')) ?? record.data.locale };
     if (!(await store.setJSON(key, job, { onlyIfMatch: record.etag })).modified) return invalid();
     await processJob(ctx, id);
-    return redirect('/book/confirmed/');
+    return redirect('/book/confirmed/', job.locale ?? locale);
   }
   if (fields.get('website')) return inbox();
   const email = (fields.get('email_address') ?? '').trim().toLowerCase();
-  if (email.length > 254 || !/^[a-z0-9_+.'%-]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email)) return reply(400, 'Enter a valid email address.');
+  if (email.length > 254 || !/^[a-z0-9_+.'%-]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email)) return say(400, 'invalidEmail', locale);
   const allowed = await admit(ctx, email);
-  if (allowed === 'limited') return reply(429, 'Too many requests. Try again in an hour.');
+  if (allowed === 'limited') return say(429, 'limited', locale);
   if (allowed === 'duplicate') return inbox();
   const id = randomBytes(16).toString('hex');
   const created = now();
-  const job = { created, expires: created + 12 * hour, next: created, phase: 'request', encrypted: seal(env, id, email) };
+  const job = { created, expires: created + 12 * hour, next: created, phase: 'request', encrypted: seal(env, id, email), locale };
   await store.setJSON('signup/' + id, job, { onlyIfNew: true });
   await processJob(ctx, id);
   return inbox();

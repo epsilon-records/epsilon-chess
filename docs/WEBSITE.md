@@ -1,6 +1,6 @@
 # Epsilon Chess website
 
-The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md) and an off-by-default branded [newsletter](newsletter-email.md) signup on Kit form 10360724. No framework or build step is required.
+The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md) and an off-by-default branded [newsletter](newsletter-email.md) signup on Kit form 10360724. No framework or build step is required. Dutch and German pages are generated from the English pages and committed; see [website languages](i18n.md).
 
 ## Local preview
 
@@ -21,7 +21,7 @@ npm ci --prefix netlify && npm test --prefix netlify
 
 ## Search, AI and sharing metadata
 
-The apex `https://epsilonchess.org` is canonical on every public page. Open Graph and Twitter images use absolute URLs under `https://epsilonchess.org/images/`. Inline JSON-LD on the homepage and privacy page is covered by hashes in the Content Security Policy; update the CSP hash in `netlify.toml` if that structured data changes.
+The apex `https://epsilonchess.org` is canonical on every public page. Open Graph and Twitter images use absolute URLs under `https://epsilonchess.org/images/`. Homepages list reciprocal `hreflang` alternates for `en`, `nl`, `de` and `x-default`, in the page and in the sitemap. Inline JSON-LD on the homepage and privacy page in each language is covered by hashes in the Content Security Policy; update the CSP hash in `netlify.toml` if that structured data changes.
 
 `public/robots.txt` allows public search and AI crawlers to index and cite the site, points to `https://epsilonchess.org/sitemap.xml`, and keeps API routes out of crawls. Crawlers follow only their own group, so every named group repeats `Disallow: /api/`. Private book and newsletter confirmation, unsubscribe, gated and 404 pages are marked `noindex` and excluded from the sitemap. `public/llms.txt` and `public/llms-full.txt` give concise and detailed machine-readable guides to the site, downloads, documentation, license and attribution. `public/humans.txt` credits the team and site; every page links to it with `rel="author"`. Update its date when the site changes.
 

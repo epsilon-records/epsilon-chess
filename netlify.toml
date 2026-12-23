@@ -16,7 +16,7 @@
   for = "/*"
   [headers.values]
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://app.kit.com https://epsilonchess.org; media-src 'self' blob:; img-src 'self'; script-src 'self' 'sha256-l8XNlDr6IeZs7hSUpwE3nft7duE2+dy6/62PZy5VhzE=' 'sha256-fsonsmKDZWcg7dJcmPeREnxJwtSsijacw8XY1vJwRyQ='; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'"
+    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://app.kit.com https://epsilonchess.org; media-src 'self' blob:; img-src 'self'; script-src 'self' 'sha256-l8XNlDr6IeZs7hSUpwE3nft7duE2+dy6/62PZy5VhzE=' 'sha256-fsonsmKDZWcg7dJcmPeREnxJwtSsijacw8XY1vJwRyQ=' 'sha256-nDT//T3nwpQEk/f0IcEAPy2pNj+ktRjDIjJLsYvwd0Y=' 'sha256-xQrYo3EQa0aynNot2X499KpT4TklKpaaSH3PGyNw1Fw=' 'sha256-ichV4lMncUILC+43HQh8IpSjZqWcghBnd5ag2OF+7ms=' 'sha256-QzZGLyE5h0UYLYzi1xsHqQaLTIyvh4q7u0tIssC4Y8Y='; style-src 'self'; font-src 'self'; connect-src 'self' https://epsilonkit.id; manifest-src 'self'"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
@@ -34,6 +34,14 @@
   for = "/book/*"
   [headers.values]
     Cache-Control = "public, no-cache"
+[[headers]]
+  for = "/nl/book/*"
+  [headers.values]
+    Cache-Control = "public, no-cache"
+[[headers]]
+  for = "/de/book/*"
+  [headers.values]
+    Cache-Control = "public, no-cache"
 [[redirects]]
   from = "https://www.epsilonchess.org/*"
   to = "https://epsilonchess.org/:splat"
@@ -49,6 +57,16 @@
   to = "https://epsilonchess.org/:splat"
   status = 301
   force = true
+
+# Existing files win, so these only answer missing pages, in the visitor's language.
+[[redirects]]
+  from = "/nl/*"
+  to = "/nl/404.html"
+  status = 404
+[[redirects]]
+  from = "/de/*"
+  to = "/de/404.html"
+  status = 404
 
 [[headers]]
   for = "/downloads/*"
