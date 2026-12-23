@@ -16,11 +16,12 @@
   for = "/*"
   [headers.values]
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://app.kit.com https://epsilonchess.org; media-src 'self' blob:; img-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'"
+    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://app.kit.com https://epsilonchess.org; media-src 'self' blob:; img-src 'self'; script-src 'self' 'sha256-l8XNlDr6IeZs7hSUpwE3nft7duE2+dy6/62PZy5VhzE=' 'sha256-fsonsmKDZWcg7dJcmPeREnxJwtSsijacw8XY1vJwRyQ='; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Cache-Control = "public, max-age=0, must-revalidate"
 [[headers]]
   for = "/fonts/*"
   [headers.values]
@@ -28,7 +29,7 @@
 [[headers]]
   for = "/images/*"
   [headers.values]
-    Cache-Control = "public, no-cache"
+    Cache-Control = "public, max-age=86400, must-revalidate"
 [[headers]]
   for = "/book/*"
   [headers.values]

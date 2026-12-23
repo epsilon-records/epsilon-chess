@@ -1,21 +1,39 @@
 # Epsilon Chess
 
-Epsilon Chess is a chess GUI by Epsilon Records, powered by Epsilon Engine.
+> Epsilon Chess is a native macOS chess application by Epsilon Records, powered by Epsilon Engine. Play, analyse, explore openings and understand every move with clear explanations built in. The website is at https://epsilonchess.org/.
 
-- Website: https://epsilonchess.org/
-- Source: https://github.com/epsilon-records/epsilon-chess
-- Epsilon Records: https://epsilonrecords.com/
-- Epsilon Engine is the default chess engine and has a UCI interface.
-- Features include game play, engine explanations, PGN import, FEN positions, opening exploration and game analysis.
+## Key pages
+
+- [Epsilon Chess home](https://epsilonchess.org/): macOS app overview, features, roadmap, Epsilon Engine, measured strength, the seven-step method, platforms and CLI downloads.
+- [Epsilon Engine](https://epsilonchess.org/#engine): the Rust chess engine behind Epsilon Chess, with a UCI interface and a distinctive seven-step decision procedure.
+- [Play online](https://play.epsilonchess.org): play Epsilon Chess directly in the browser on the independent Epsilon Chess platform.
+- [Free chess book](https://epsilonchess.org/#book): Chess Made Simple, a free 15-chapter beginner's guide with HTML, EPUB, PDF and narrated audio editions, delivered by email confirmation through Epsilon Records.
+- [Privacy](https://epsilonchess.org/privacy/): privacy information for the public website, book delivery and newsletter signup.
+
+## Downloads and documentation
+
+- [Epsilon Chess source code](https://github.com/epsilon-records/epsilon-chess) on GitHub.
+- [Release history](https://github.com/epsilon-records/epsilon-chess/releases).
 - [Epsilon Chess v0.2.10 release notes](https://github.com/epsilon-records/epsilon-chess/releases/tag/v0.2.10)
 - [Mac CLI and UCI engine for Intel and Apple silicon](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-macos-universal)
 - [Linux CLI and UCI engine for x86-64](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-linux-x86_64)
 - [SHA-256 checksums](https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/SHA256SUMS.txt)
 - [CLI guide](https://github.com/epsilon-records/epsilon-chess/blob/v0.2.10/docs/cli.md). Run with play for untimed games or --help for commands. With no arguments the engine accepts UCI.
+- [Detailed site guide for language models](https://epsilonchess.org/llms-full.txt).
+
+## Product notes
+
+- Epsilon Engine is the default chess engine and has a UCI interface.
+- Features include game play, engine explanations, PGN import, FEN positions, opening exploration and game analysis.
 - Engine Reasoning follows the computer’s perspective and explains minor-piece trades, coordinated knights and opposite-colored bishops.
 - In knight versus bishop endings with passed pawns on one file, Epsilon weighs king support and the tempo gained when the knight attacks the bishop with doubled pawns.
 - Ask the GM explains the position offline using Epsilon’s engine. Game → Commentary offers spoken commentary and captions.
 - Computer vs Computer matches can continue with the board closed while the Mac stays awake. Use the checkerboard in the menu bar to follow progress or reopen the board. Enable Pause after each game to review the final position.
 - Settings → Sound controls the Quiet Files soundtrack, reactions, move sounds and GM Commentary.
 - Casual games support undo and redo with both clocks, board annotations and offline draw offers for king and bishop versus king and knight. Computer vs Computer can install Stockfish 19 or use another local UCI engine.
-Chess Made Simple, free beginner book, HTML, EPUB, PDF and narrated MP3 via Epsilon Records email signup: https://epsilonchess.org/#book
+- Measured engine strength on 17 December 2026: 2,650 estimated Elo from 600 games at 10 seconds + 0.1 seconds per move, with a model-based 95% interval of 2,615–2,686 on the strength-limited Stockfish UCI_Elo scale. This is a historical benchmark, not a FIDE rating or a direct comparison with full-strength engines on other rating lists.
+- Chess Made Simple, free beginner book, HTML, EPUB, PDF and narrated MP3 via Epsilon Records email signup: https://epsilonchess.org/#book
+
+## License and attribution
+
+Epsilon Chess and Epsilon Engine are made by Epsilon Records in Amsterdam. The repository is licensed under the GNU General Public License v3.0; see [LICENSE](https://github.com/epsilon-records/epsilon-chess/blob/main/LICENSE). Website fonts are Space Grotesk and JetBrains Mono under the SIL Open Font License, with the license at https://epsilonchess.org/fonts/LICENSE.txt.

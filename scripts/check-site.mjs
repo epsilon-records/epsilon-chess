@@ -87,3 +87,4 @@ const privacy = fs.readFileSync(path.join(root, 'privacy/index.html'), 'utf8');
 assert.match(privacy, /data-newsletter-only hidden/);
 assert.match(privacy, /<script src="\/newsletter\.js" defer><\/script>/);
 assert.doesNotMatch(fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8'), /newsletter/);
+await import('./check-seo.mjs');

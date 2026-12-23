@@ -1,0 +1,91 @@
+# Epsilon Chess — full site guide
+
+Epsilon Chess is a native macOS chess application by Epsilon Records, powered by Epsilon Engine. The tagline is “Play. Understand. Evolve.” The canonical website is https://epsilonchess.org/.
+
+## Public pages
+
+- https://epsilonchess.org/ — main product page with sections for the free book, macOS features, Computer vs Computer, Ask the GM coaching, roadmap, Epsilon Engine, measured strength, the seven-step method, platforms and CLI downloads.
+- https://epsilonchess.org/privacy/ — privacy information for the website, book delivery, newsletter signup, hosting and contact.
+- https://epsilonchess.org/llms.txt — concise guide for language models.
+- https://epsilonchess.org/llms-full.txt — this detailed guide.
+
+Private or unlisted flows such as book confirmation and newsletter signup/confirmation/unsubscribe pages are marked noindex and are not part of the public sitemap. API routes under /api/ are not content pages.
+
+## The macOS application
+
+Epsilon Chess is for Apple silicon and Intel Macs running macOS 14 or later. The current site highlights include:
+
+- Quiet Files background music, with Settings → Sound controls for music, reactions, move sounds and GM Commentary.
+- Ask the GM for offline position review during casual play or Game Analysis. Positions stay on the Mac, and a suggested move can be previewed without changing the game.
+- Game Library backup and restore, plus Engine Reasoning scores from the computer’s side during play and review.
+- Undo and redo in casual games, including undoing a timeout and adding 1 or 10 minutes.
+- Board annotations: right-click to highlight a square, right-drag to draw an arrow, and toolbar controls to clear marks.
+- Computer vs Computer with Stockfish 19 or a local UCI engine, time controls and colour swapping for return games.
+- Pause after each game, and a menu bar checkerboard that keeps tracking Computer vs Computer matches after the board is closed while the Mac stays awake.
+- Offline draw rules including king and bishop versus king and knight.
+- Game Analysis keyboard navigation with arrow keys, [ and ], and VoiceOver support for all 64 squares.
+- Classic 2D and optional 3D board perspective with orbit, zoom, board flip and coordinates.
+
+## Epsilon Engine
+
+Epsilon Engine is the default chess engine behind Epsilon Chess. It is written in Rust, exposes a UCI interface and combines opening knowledge, handcrafted evaluation and look-ahead search with a seven-step decision procedure.
+
+The standalone engine is available as a command-line tool and UCI engine:
+
+- Mac CLI and UCI engine (Intel and Apple silicon): https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-macos-universal
+- Linux CLI and UCI engine (x86-64): https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/epsilon-engine-linux-x86_64
+- SHA-256 checksums: https://github.com/epsilon-records/epsilon-chess/releases/download/v0.2.10/SHA256SUMS.txt
+- CLI guide: https://github.com/epsilon-records/epsilon-chess/blob/v0.2.10/docs/cli.md
+- Release notes: https://github.com/epsilon-records/epsilon-chess/releases/tag/v0.2.10
+- Release history and ongoing benchmarks: https://github.com/epsilon-records/epsilon-chess/releases and https://github.com/epsilon-records/epsilon-chess/actions
+
+After downloading, rename the binary to epsilon-engine, verify the checksum, then run:
+
+    chmod +x epsilon-engine
+    ./epsilon-engine play
+
+Enter e4 or e2e4 to move, hint for a suggestion, or quit to exit. With no arguments the engine accepts UCI.
+
+Measured strength published on the site: 2,650 estimated Elo from 600 games at 10 seconds + 0.1 seconds per move, with a model-based 95% interval of 2,615–2,686. The estimate was measured on 17 December 2026 on the strength-limited Stockfish UCI_Elo scale at engine commit eccb9f0. Stockfish strength limits are calibrated under different time controls, so the site states this is not a FIDE rating or a direct comparison with full-strength engines on other rating lists.
+
+## The seven-step method
+
+Nate Houk's repeatable move-selection checklist is the teaching framework behind Epsilon Chess:
+
+1. Threat — read the opponent: identify checks, captures and immediate threats first.
+2. Fork — find double attacks and calculate the opponent's best reply.
+3. Pin — see pins, skewers and constrained defenders.
+4. Attack — compare checks, captures and threats, then consider quiet improvements.
+5. Defense — capture, block, retreat, protect or counterattack.
+6. Efficiency — use the least valuable unit that accomplishes the task safely.
+7. Verify — check legality, the opponent's strongest reply and the consequences.
+
+The site notes that the engine benchmark is not evidence that a human following the checklist will reach the same rating; practice and post-game review remain essential.
+
+## Free book: Chess Made Simple
+
+Chess Made Simple is a free 15-chapter beginner's guide by Epsilon Chess. Readers request it by email at https://epsilonchess.org/#book and confirm their subscription in the email from Epsilon Chess. Editions include offline HTML, EPUB, PDF and a narrated audiobook (15 chapters, 35 minutes 1 second, narrated by Nate Houk) plus individual chapter download.
+
+Roadmap items on the site are planned work, not currently available features. AI assistance is intended for study and explicitly assisted play, not ranked human competition.
+
+## Roadmap themes shown on the site
+
+- AI coaching: candidate comparisons, counterfactual analysis, Socratic lessons, voice coaching, strategic intent and AI debate.
+- Personal intelligence: Chess DNA, adaptive opponents, opening repertoires, Mistake Replay, personalized puzzles, spaced repetition, blindfold and time-pressure training, digital twins and Ghost Mode.
+- Analysis and discovery: Reasoning Explorer, search telemetry, positional heatmaps, branching timelines, practical difficulty, historical game search, interactive books, reverse chess, opening novelty and position similarity.
+- Epsilon Lab: multi-engine consensus, disagreement detection, engine marketplace, tournaments, distributed compute, version comparisons, reproducible benchmarks, adversarial positions, tuning and research assistance.
+- Online and variants: Bughouse four-player team games, centaur competitions in explicitly assisted modes, and separate Epsilon matchmaking.
+- AI integrations: planned Anthropic, Google Gemini, MLX and configurable OpenAI-compatible endpoints; basic engine analysis remains independent of LLMs.
+- Open ecosystem: chess intelligence API, MCP, historical game database, game imports, tablebases, electronic boards, streaming overlays and interoperable chess formats.
+
+## Play online
+
+https://play.epsilonchess.org is the independent Epsilon Chess platform for playing directly in the browser.
+
+## Privacy, hosting and contact
+
+The public website uses no advertising cookies, third-party analytics, embedded media or tracking pixels. Theme preference is stored in browser local storage. Book and newsletter signups use Resend for confirmation and delivery and Kit for mailing-list management after confirmation. The site is hosted by Netlify. See https://epsilonchess.org/privacy/ for the full policy. Contact: hello@epsilonrecords.com.
+
+## License and attribution
+
+Epsilon Chess and Epsilon Engine are made by Epsilon Records (Nate Houk), Amsterdam, https://epsilonrecords.com/. The project repository is https://github.com/epsilon-records/epsilon-chess and is licensed under the GNU General Public License v3.0 (https://www.gnu.org/licenses/gpl-3.0.html; repository copy at https://github.com/epsilon-records/epsilon-chess/blob/main/LICENSE). Website fonts Space Grotesk and JetBrains Mono are under the SIL Open Font License; see https://epsilonchess.org/fonts/LICENSE.txt. The site footer credits “Made with ❤️ by Epsilon” at https://madebyepsilon.com/ and links to Epsilon Records.
