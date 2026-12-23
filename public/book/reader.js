@@ -38,14 +38,28 @@ void (async () => {
       link.href = URL.createObjectURL(new Blob([file], { type }));
       link.download = 'Chess Made Simple.' + ext;
       link.hidden = false;
-      return link.href;
+      return { url: link.href, file };
     }
-    const [html] = await Promise.all([
+    // The standalone download is fully self-contained. A blob: tab cannot resolve
+    // relative URLs and the site's CSP blocks inline code, so the reader tab gets
+    // same-origin copies of the edition stylesheet and script injected here.
+    function forReaderTab(file) {
+      const head =
+        `<link rel="stylesheet" href="${location.origin}/book/edition.css">` +
+        `<script defer src="${location.origin}/book/edition.js"></script>`;
+      const html = new TextDecoder().decode(file);
+      return new TextEncoder().encode(
+        html.includes('<head>') ? html.replace('<head>', '<head>' + head) : head + html,
+      );
+    }
+    const [{ file: htmlFile }] = await Promise.all([
       edition('html', 'text/html'),
       edition('epub', 'application/epub+zip'),
       edition('pdf', 'application/pdf'),
     ]);
-    id('read').href = html;
+    id('read').href = URL.createObjectURL(
+      new Blob([forReaderTab(htmlFile)], { type: 'text/html' }),
+    );
     try {
       sessionStorage.setItem('book-key', token);
     } catch {
@@ -72,7 +86,7 @@ void (async () => {
       listen.textContent = text('loading');
       try {
         const audio = document.querySelector('audio');
-        audio.src = await edition('mp3', 'audio/mpeg');
+        audio.src = (await edition('mp3', 'audio/mpeg')).url;
         audio.hidden = false;
         listen.hidden = true;
       } catch {
