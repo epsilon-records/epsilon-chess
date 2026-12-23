@@ -5,6 +5,7 @@ After editing api/openapi.yaml, add --write to regenerate both JSON copies.
 Checks YAML/JSON parity, the website copy, authentication, internal references, route coverage and example fixtures
 without network access or third-party OpenAPI tools.
 """
+
 from __future__ import annotations
 
 import json
@@ -143,7 +144,9 @@ def main() -> int:
         JSON_PATH.write_text(text, encoding="utf-8")
         SITE_PATH.write_text(text, encoding="utf-8")
     if not SITE_PATH.exists() or SITE_PATH.read_bytes() != JSON_PATH.read_bytes():
-        fail("public/api-docs/openapi.json differs from api/openapi.json; run with --write")
+        fail(
+            "public/api-docs/openapi.json differs from api/openapi.json; run with --write"
+        )
     json_spec = json.loads(JSON_PATH.read_text(encoding="utf-8"))
     if yaml_spec != json_spec:
         fail("api/openapi.yaml and api/openapi.json differ")
@@ -181,7 +184,9 @@ def main() -> int:
             elif "security" in operation or "401" not in operation["responses"]:
                 fail(f"{method} {path} must use the default security and document 401")
     if routes != EXPECTED_ROUTES:
-        fail(f"route mismatch: extra={sorted(routes - EXPECTED_ROUTES)} missing={sorted(EXPECTED_ROUTES - routes)}")
+        fail(
+            f"route mismatch: extra={sorted(routes - EXPECTED_ROUTES)} missing={sorted(EXPECTED_ROUTES - routes)}"
+        )
     docs = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
     for path, _ in EXPECTED_ROUTES:
         if path not in docs:
@@ -194,11 +199,17 @@ def main() -> int:
     for name, response in spec.get("components", {}).get("responses", {}).items():
         schema = response["content"]["application/json"]["schema"]
         if "example" in response["content"]["application/json"]:
-            validate(spec, response["content"]["application/json"]["example"], schema, name)
-        for index, example in enumerate(response["content"]["application/json"].get("examples", {}).values()):
+            validate(
+                spec, response["content"]["application/json"]["example"], schema, name
+            )
+        for index, example in enumerate(
+            response["content"]["application/json"].get("examples", {}).values()
+        ):
             validate(spec, example["value"], schema, f"{name}.{index}")
 
-    print(f"OpenAPI contract valid: {len(routes)} routes, {len(spec['components']['schemas'])} schemas")
+    print(
+        f"OpenAPI contract valid: {len(routes)} routes, {len(spec['components']['schemas'])} schemas"
+    )
     return 0
 
 

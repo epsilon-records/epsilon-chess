@@ -77,15 +77,18 @@ private func decode<T: Decodable>(_ type: T.Type, _ text: String?) -> T? {
 
 private extension StateJSON.MoveJSON {
     var move: Move {
-        Move(from: from, to: to, promotion: promotion.flatMap(PieceKind.init(key:)),
-             isCastle: castle ?? false, isEnPassant: enPassant ?? false)
+        Move(
+            from: from, to: to, promotion: promotion.flatMap(PieceKind.init(key:)),
+            isCastle: castle ?? false, isEnPassant: enPassant ?? false)
     }
 }
 
 /// A move as the engine wrote it in UCI notation, for example "e7e8q".
 private func move(uci: String) -> Move? {
     let chars = Array(uci)
-    guard chars.count >= 4, let from = Sq.parse(String(chars[0...1])), let to = Sq.parse(String(chars[2...3])) else { return nil }
+    guard chars.count >= 4, let from = Sq.parse(String(chars[0...1])), let to = Sq.parse(String(chars[2...3])) else {
+        return nil
+    }
     let promotion: PieceKind? = chars.count > 4 ? PieceKind.allCases.first { $0.fenLetter == chars[4] } : nil
     return Move(from: from, to: to, promotion: promotion)
 }
@@ -98,7 +101,6 @@ public struct PositionReading: Decodable, Sendable {
     public let whiteMinorPlan, blackMinorPlan: String?
     public let whiteStrength, blackStrength, whiteTarget, blackTarget: String?
 }
-
 
 /// A position as the engine sees it, with its legal moves and their algebraic notation.
 public struct Position: Sendable {
@@ -235,8 +237,8 @@ public struct GameRecord: Sendable {
                     guard ply > 0, let value = UInt8(token.dropFirst()) else { return false }
                     return token == "$\(value)"
                 }
-                return token.first == "{" && token.last == "}" &&
-                    !token.dropFirst().dropLast().contains(where: { $0 == "{" || $0 == "}" })
+                return token.first == "{" && token.last == "}"
+                    && !token.dropFirst().dropLast().contains(where: { $0 == "{" || $0 == "}" })
             }
             if !valid.isEmpty { pgnAnnotations[ply] = valid }
         }
@@ -257,7 +259,9 @@ public struct GameRecord: Sendable {
             Move(from: h.from, to: h.to, promotion: move(uci: h.uci)?.promotion)
         }
         sanMoves = s.history.map(\.san)
-        result = s.result.map { GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text) }
+        result = s.result.map {
+            GameResult(kind: $0.kind, winner: $0.winner.flatMap(PieceColor.init(key:)), description: $0.text)
+        }
         adjudication = s.adjudicated ? result : nil
         drawClaims = s.drawClaims
         if !s.adjudicated { acceptedClaim = nil }
@@ -271,7 +275,8 @@ public struct GameRecord: Sendable {
         var replay = GameRecord(start: start)
         for recordedMove in moves.prefix(ply) {
             guard let legal = replay.current.legalMoves().first(where: { $0.uci == recordedMove.uci }),
-                  replay.play(legal) else { return nil }
+                replay.play(legal)
+            else { return nil }
         }
         return replay.current
     }
@@ -283,7 +288,8 @@ public struct GameRecord: Sendable {
         var fork = GameRecord(start: start)
         for recordedMove in moves.prefix(ply) {
             guard let legal = fork.current.legalMoves().first(where: { $0.uci == recordedMove.uci }),
-                  fork.play(legal) else { return nil }
+                fork.play(legal)
+            else { return nil }
         }
         return fork
     }
@@ -430,8 +436,10 @@ public struct Decision: Sendable {
     public let evaluation: String?
     public let variations: [AnalysisVariation]
 
-    public init(move: Move, san: String, source: DecisionSource, summary: String,
-                notes: [StepNote], line: String, evaluation: String?, variations: [AnalysisVariation] = []) {
+    public init(
+        move: Move, san: String, source: DecisionSource, summary: String,
+        notes: [StepNote], line: String, evaluation: String?, variations: [AnalysisVariation] = []
+    ) {
         self.move = move
         self.san = san
         self.source = source
@@ -481,8 +489,10 @@ public struct SearchLimits: Sendable {
     public var playingStyle: EnginePlayingStyle
     public var eloLimit: Int?
 
-    public init(maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false,
-                playingStyle: EnginePlayingStyle = .balanced, eloLimit: Int? = nil) {
+    public init(
+        maxDepth: Int, timeLimit: Double?, mateSearchMoves: Int = 3, useBook: Bool = false,
+        playingStyle: EnginePlayingStyle = .balanced, eloLimit: Int? = nil
+    ) {
         self.maxDepth = maxDepth
         self.useBook = useBook
         self.timeLimit = timeLimit
@@ -510,9 +520,11 @@ public struct ProcedureEngine: Sendable {
 
     /// The move for the side to move, with the explanation; nil when there is no legal move.
     public func decide(_ p: Position) -> Decision? {
-        let text = take(ec_decide_with_elo(p.command, UInt32(limits.maxDepth), limits.milliseconds,
-                                             UInt32(limits.mateSearchMoves), limits.useBook,
-                                             UInt32(limits.playingStyle.rawValue), UInt32(clamping: limits.eloLimit ?? 0)))
+        let text = take(
+            ec_decide_with_elo(
+                p.command, UInt32(limits.maxDepth), limits.milliseconds,
+                UInt32(limits.mateSearchMoves), limits.useBook,
+                UInt32(limits.playingStyle.rawValue), UInt32(clamping: limits.eloLimit ?? 0)))
         guard let d = decode(DecisionJSON.self, text) else { return nil }
         let played = p.legalMoves().first { $0.uci == d.uci } ?? move(uci: d.uci)
         guard let played else { return nil }

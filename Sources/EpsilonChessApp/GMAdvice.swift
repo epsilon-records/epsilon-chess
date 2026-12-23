@@ -19,20 +19,23 @@ struct GMPosition: Sendable {
     func evidence() async -> GMFacts {
         let engine = ProcedureEngine(limits: SearchLimits(maxDepth: 5, timeLimit: 0.35))
         guard board.hasLegalMove, let decision = engine.decide(board) else {
-            return GMFacts(snapshot: self, line: [], score: nil,
-                           explanation: "There are no legal moves to recommend.")
+            return GMFacts(
+                snapshot: self, line: [], score: nil,
+                explanation: "There are no legal moves to recommend.")
         }
         var game = GameRecord(start: board)
         for token in decision.line.split(separator: " ") {
             let position = game.current
             guard let move = position.legalMoves().first(where: { position.san($0) == token }),
-                  game.play(move) else { break }
+                game.play(move)
+            else { break }
         }
         let line = game.moves.first == decision.move ? game.moves : [decision.move]
         let explanation = [decision.summary, decision.notes.first(where: { $0.decisive })?.text]
             .compactMap { $0 }.joined(separator: " ")
-        return GMFacts(snapshot: self, line: line.map(\.uci), score: decision.evaluation,
-                       explanation: explanation)
+        return GMFacts(
+            snapshot: self, line: line.map(\.uci), score: decision.evaluation,
+            explanation: explanation)
     }
 }
 

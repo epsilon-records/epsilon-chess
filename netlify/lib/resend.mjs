@@ -15,14 +15,29 @@ function classify(status, name) {
 }
 
 // Resolves to { outcome: 'sent' | 'duplicate' | 'transient' | 'blocked' | 'rejected', ... } and never throws.
-export async function sendEmail(message, { apiKey, idempotencyKey, deadline, onRetry = () => {}, fetch = globalThis.fetch, sleep = pause, now = Date.now }) {
+export async function sendEmail(
+  message,
+  {
+    apiKey,
+    idempotencyKey,
+    deadline,
+    onRetry = () => {},
+    fetch = globalThis.fetch,
+    sleep = pause,
+    now = Date.now,
+  },
+) {
   for (let attempt = 1; ; attempt++) {
     let result;
     let retryAfter = 0;
     try {
       const response = await fetch(ENDPOINT, {
         method: 'POST',
-        headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey,
+        },
         body: JSON.stringify(message),
         signal: AbortSignal.timeout(Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - now()))),
       });
@@ -30,7 +45,12 @@ export async function sendEmail(message, { apiKey, idempotencyKey, deadline, onR
       const body = await response.json().catch(() => ({}));
       if (response.ok) return { outcome: 'sent', attempt, emailId: body?.id };
       const error = /^\w{1,64}$/.test(body?.name) ? body.name : 'unknown';
-      result = { outcome: classify(response.status, error), attempt, status: response.status, error };
+      result = {
+        outcome: classify(response.status, error),
+        attempt,
+        status: response.status,
+        error,
+      };
       retryAfter = Number(response.headers.get('retry-after')) * 1000 || 0;
     } catch (cause) {
       result = { outcome: 'transient', attempt, error: cause?.name ?? 'network_error' };

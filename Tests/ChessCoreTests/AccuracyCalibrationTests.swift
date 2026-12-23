@@ -48,8 +48,10 @@ final class AccuracyCalibrationTests: XCTestCase {
     func testPlayerAccuracyUsesActualStartingSideAndUnevenMoveCounts() {
         let scores: [Double?] = [0, 0, 200, -200]
         for first in PieceColor.allCases {
-            XCTAssertEqual(calibration.playerAccuracy(for: first, startingSide: first, positionEvaluations: scores), 100)
-            XCTAssertEqual(calibration.playerAccuracy(for: first.opposite, startingSide: first, positionEvaluations: scores), 62)
+            XCTAssertEqual(
+                calibration.playerAccuracy(for: first, startingSide: first, positionEvaluations: scores), 100)
+            XCTAssertEqual(
+                calibration.playerAccuracy(for: first.opposite, startingSide: first, positionEvaluations: scores), 62)
         }
     }
 

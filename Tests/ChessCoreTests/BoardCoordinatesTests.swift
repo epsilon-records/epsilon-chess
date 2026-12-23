@@ -21,10 +21,10 @@ final class BoardCoordinatesTests: XCTestCase {
     }
 
     func testTopLeftAndBottomRightCornersForBothPerspectives() {
-        XCTAssertEqual(BoardCoordinates.square(row: 0, column: 0, whiteAtBottom: true), 56) // a8
+        XCTAssertEqual(BoardCoordinates.square(row: 0, column: 0, whiteAtBottom: true), 56)  // a8
         XCTAssertEqual(BoardCoordinates.square(row: 7, column: 7, whiteAtBottom: true), 7)  // h1
-        XCTAssertEqual(BoardCoordinates.square(row: 0, column: 0, whiteAtBottom: false), 7) // h1
-        XCTAssertEqual(BoardCoordinates.square(row: 7, column: 7, whiteAtBottom: false), 56) // a8
+        XCTAssertEqual(BoardCoordinates.square(row: 0, column: 0, whiteAtBottom: false), 7)  // h1
+        XCTAssertEqual(BoardCoordinates.square(row: 7, column: 7, whiteAtBottom: false), 56)  // a8
     }
 
     func testInvalidCoordinatesReturnNil() {

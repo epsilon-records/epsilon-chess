@@ -10,13 +10,16 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
     init(done: @escaping @MainActor () -> Void) { self.done = done }
 
-    static let voice = AVSpeechSynthesisVoice.speechVoices()
+    static let voice =
+        AVSpeechSynthesisVoice.speechVoices()
         .filter {
             $0.language.hasPrefix("en-") && !$0.voiceTraits.contains(.isNoveltyVoice)
                 && !$0.voiceTraits.contains(.isPersonalVoice)
         }
-        .max { ($0.quality.rawValue, $0.language == "en-US" ? 1 : 0)
-             < ($1.quality.rawValue, $1.language == "en-US" ? 1 : 0) }
+        .max {
+            ($0.quality.rawValue, $0.language == "en-US" ? 1 : 0)
+                < ($1.quality.rawValue, $1.language == "en-US" ? 1 : 0)
+        }
         ?? AVSpeechSynthesisVoice(language: "en-US")
 
     static func utterance(_ line: String, priority: Int) -> AVSpeechUtterance {
@@ -41,7 +44,8 @@ final class CommentaryVoice: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
     private func play(clipID: String, fallback: String, priority: Int) {
         if let url = CoreResources.url(for: "levy-\(clipID)", extension: "mp3"),
-           let clip = try? AVAudioPlayer(contentsOf: url) {
+            let clip = try? AVAudioPlayer(contentsOf: url)
+        {
             clip.delegate = self
             player = clip
             if clip.play() { return }

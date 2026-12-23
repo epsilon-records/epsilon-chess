@@ -12,7 +12,11 @@ pub const COLOR_NAMES: [&str; 2] = ["White", "Black"];
 /// The king counts as priceless in exchanges.
 #[inline(always)]
 pub fn exchange_value(kind: usize) -> i32 {
-    if kind == KING { 10_000 } else { VALUES[kind] }
+    if kind == KING {
+        10_000
+    } else {
+        VALUES[kind]
+    }
 }
 
 /// Bishop, rook and queen directions as (file, rank) steps.
@@ -20,7 +24,16 @@ pub const ROOK_DIRS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 pub const BISHOP_DIRS: [(i32, i32); 4] = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 pub fn sliding_dirs(kind: usize) -> &'static [(i32, i32)] {
-    const QUEEN_DIRS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+    const QUEEN_DIRS: [(i32, i32); 8] = [
+        (1, 0),
+        (-1, 0),
+        (0, 1),
+        (0, -1),
+        (1, 1),
+        (1, -1),
+        (-1, 1),
+        (-1, -1),
+    ];
     match kind {
         BISHOP => &BISHOP_DIRS,
         ROOK => &ROOK_DIRS,
@@ -33,7 +46,11 @@ pub fn sliding_dirs(kind: usize) -> &'static [(i32, i32)] {
 fn step(s: usize, df: i32, dr: i32) -> Option<usize> {
     let f = (s & 7) as i32 + df;
     let r = (s >> 3) as i32 + dr;
-    if (0..8).contains(&f) && (0..8).contains(&r) { Some((r * 8 + f) as usize) } else { None }
+    if (0..8).contains(&f) && (0..8).contains(&r) {
+        Some((r * 8 + f) as usize)
+    } else {
+        None
+    }
 }
 
 impl Board {
@@ -41,7 +58,11 @@ impl Board {
     #[inline(always)]
     pub fn piece_at(&self, s: usize) -> Option<(usize, usize)> {
         let p = self.mailbox[s];
-        if p == NO_PIECE { None } else { Some((p as usize / 6, p as usize % 6)) }
+        if p == NO_PIECE {
+            None
+        } else {
+            Some((p as usize / 6, p as usize % 6))
+        }
     }
 
     /// Bitboard of `color`'s pieces attacking `target` with the board as it stands.
@@ -62,7 +83,9 @@ impl Board {
 
     /// Squares the piece on `s` attacks (for pawns, the two capture squares).
     pub fn attacked_from(&self, s: usize) -> Bitboard {
-        let Some((color, kind)) = self.piece_at(s) else { return 0 };
+        let Some((color, kind)) = self.piece_at(s) else {
+            return 0;
+        };
         let occ = self.occupied();
         match kind {
             PAWN => attacks::PAWN_ATTACKS[color][s],
@@ -95,7 +118,11 @@ impl Board {
 
     /// Piece (color, kind) that `m` captures.
     pub fn captured_piece(&self, m: Move) -> Option<(usize, usize)> {
-        if m.is_en_passant() { Some((1 - self.side, PAWN)) } else { self.piece_at(m.to()) }
+        if m.is_en_passant() {
+            Some((1 - self.side, PAWN))
+        } else {
+            self.piece_at(m.to())
+        }
     }
 
     pub fn king_square_of(&self, color: usize) -> usize {
@@ -106,7 +133,9 @@ impl Board {
     /// both sides recapturing with their least valuable unit and stopping when it would lose.
     /// Pawns capturing onto the last rank promote to a queen.
     pub fn exchange_gain(&self, target: usize, color: usize) -> i32 {
-        let Some((vc, vk)) = self.piece_at(target) else { return 0 };
+        let Some((vc, vk)) = self.piece_at(target) else {
+            return 0;
+        };
         if vc == color || vk == KING {
             return 0;
         }
@@ -127,7 +156,11 @@ impl Board {
             let rank = target >> 3;
             let promotes = kind == PAWN && (rank == 0 || rank == 7);
             let placed_kind = if promotes { QUEEN } else { kind };
-            let promotion_gain = if promotes { VALUES[QUEEN] - VALUES[PAWN] } else { 0 };
+            let promotion_gain = if promotes {
+                VALUES[QUEEN] - VALUES[PAWN]
+            } else {
+                0
+            };
             gains.push(on_square + promotion_gain - gains.last().copied().unwrap_or(0));
             on_square = exchange_value(placed_kind);
             b.raw_move(from, target, (side * 6 + placed_kind) as u8);
@@ -181,10 +214,16 @@ impl Board {
 
     /// Standard algebraic notation for a legal move.
     pub fn san(&mut self, m: Move) -> String {
-        let Some((_, kind)) = self.piece_at(m.from()) else { return m.uci() };
+        let Some((_, kind)) = self.piece_at(m.from()) else {
+            return m.uci();
+        };
         let mut text;
         if m.is_castle() {
-            text = if m.to() & 7 == 6 { "O-O".to_string() } else { "O-O-O".to_string() };
+            text = if m.to() & 7 == 6 {
+                "O-O".to_string()
+            } else {
+                "O-O-O".to_string()
+            };
         } else {
             let capture = self.captured_piece(m).is_some();
             if kind == PAWN {
@@ -203,7 +242,11 @@ impl Board {
                 let rivals: Vec<Move> = self
                     .legal_moves()
                     .into_iter()
-                    .filter(|r| r.to() == m.to() && r.from() != m.from() && self.piece_at(r.from()).map(|p| p.1) == Some(kind))
+                    .filter(|r| {
+                        r.to() == m.to()
+                            && r.from() != m.from()
+                            && self.piece_at(r.from()).map(|p| p.1) == Some(kind)
+                    })
                     .collect();
                 if !rivals.is_empty() {
                     let share_file = rivals.iter().any(|r| r.from() & 7 == m.from() & 7);
@@ -245,7 +288,9 @@ impl Board {
 
     /// Neither side can possibly mate: K v K, K + one minor v K, or only same-colored bishops.
     pub fn has_insufficient_material(&self) -> bool {
-        let others: Vec<(usize, usize)> = (0..64).filter_map(|s| self.piece_at(s).filter(|p| p.1 != KING).map(|p| (s, p.1))).collect();
+        let others: Vec<(usize, usize)> = (0..64)
+            .filter_map(|s| self.piece_at(s).filter(|p| p.1 != KING).map(|p| (s, p.1)))
+            .collect();
         if others.is_empty() {
             return true;
         }
@@ -280,7 +325,9 @@ impl Board {
     fn sealed_pawns(&self) -> bool {
         let pawns = [self.pieces[PAWN], self.pieces[6 + PAWN]];
         let all = pawns[WHITE] | pawns[BLACK];
-        if all == 0 || self.en_passant >= 0 || self.occupied().count_ones() != all.count_ones() + 2
+        if all == 0
+            || self.en_passant >= 0
+            || self.occupied().count_ones() != all.count_ones() + 2
             || ((pawns[WHITE] << 8) | (pawns[BLACK] >> 8)) & !all != 0
         {
             return false;
@@ -300,7 +347,8 @@ impl Board {
             let mut frontier = self.pieces[6 * side + KING];
             let mut seen = frontier;
             while frontier != 0 {
-                let next = attacks::KING_ATTACKS[frontier.trailing_zeros() as usize] & !(seen | attacks | pawns[side]);
+                let next = attacks::KING_ATTACKS[frontier.trailing_zeros() as usize]
+                    & !(seen | attacks | pawns[side]);
                 if next & enemy != 0 {
                     return false;
                 }
@@ -320,7 +368,8 @@ impl Board {
         if own[KNIGHT] != 0 {
             // A lone knight can use an enemy blocker, except a queen
             // which can always take the checking knight in such a net.
-            return own[KNIGHT].count_ones() > 1 || own[BISHOP] != 0
+            return own[KNIGHT].count_ones() > 1
+                || own[BISHOP] != 0
                 || other[PAWN] | other[KNIGHT] | other[BISHOP] | other[ROOK] != 0;
         }
         if own[BISHOP] == 0 {

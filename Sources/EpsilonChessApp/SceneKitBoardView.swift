@@ -57,7 +57,8 @@ struct SceneKitBoardView: View {
             label += ", " + badge.explanation
         }
         for move in overlays.premoves { label += move.premoveDescription(at: square) }
-        return label + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows)
+        return label
+            + BoardAnnotationLabel.suffix(for: square, squares: overlays.annotationSquares, arrows: overlays.arrows)
     }
 
     var body: some View {
@@ -74,17 +75,24 @@ struct SceneKitBoardView: View {
         )
         .id(perspective.rawValue)
         .aspectRatio(1, contentMode: .fit)
-        .accessibilityLabel("Three-dimensional chess board. Tap to select, drag pieces to move, drag the board to rotate, and scroll or pinch to zoom.")
+        .accessibilityLabel(
+            "Three-dimensional chess board. Tap to select, drag pieces to move, drag the board to rotate, and scroll or pinch to zoom."
+        )
         .accessibilityRepresentation {
             Grid {
                 ForEach(0..<8, id: \.self) { row in
                     GridRow {
                         ForEach(0..<8, id: \.self) { column in
-                            let square = BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
-                            Button { onSquareTap(square) } label: { Text(Sq.name(square)) }
-                                .accessibilityFocused(spokenSquare, equals: square)
-                                .accessibilityLabel(squareDescription(square))
-                                .accessibilityHint("Double-tap to select this square or move the selected piece here.")
+                            let square =
+                                BoardCoordinates.square(row: row, column: column, whiteAtBottom: whiteAtBottom) ?? 0
+                            Button {
+                                onSquareTap(square)
+                            } label: {
+                                Text(Sq.name(square))
+                            }
+                            .accessibilityFocused(spokenSquare, equals: square)
+                            .accessibilityLabel(squareDescription(square))
+                            .accessibilityHint("Double-tap to select this square or move the selected piece here.")
                         }
                     }
                 }
@@ -107,7 +115,8 @@ func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
             if let name = current.name, name.hasPrefix("piece_") {
                 let parts = name.split(separator: "_")
                 if parts.count == 3, let row = Int(parts[1]), let column = Int(parts[2]),
-                   (0..<8).contains(row), (0..<8).contains(column) {
+                    (0..<8).contains(row), (0..<8).contains(column)
+                {
                     return row * 8 + column
                 }
             }
@@ -118,10 +127,11 @@ func scenePieceSquare(at point: CGPoint, in view: SCNView) -> Int? {
 }
 
 func sceneBoardSquare(at point: CGPoint, in view: SCNView, whiteAtBottom: Bool) -> Int? {
-    guard let hit = view.hitTest(point, options: [.categoryBitMask: BoardSceneCategory.solid]).first(where: {
-        (-4.0...4.0).contains($0.worldCoordinates.x) &&
-        (-4.0...4.0).contains($0.worldCoordinates.z)
-    }) else { return nil }
+    guard
+        let hit = view.hitTest(point, options: [.categoryBitMask: BoardSceneCategory.solid]).first(where: {
+            (-4.0...4.0).contains($0.worldCoordinates.x) && (-4.0...4.0).contains($0.worldCoordinates.z)
+        })
+    else { return nil }
     let column = Int(floor(hit.worldCoordinates.x + 4))
     let row = Int(floor(hit.worldCoordinates.z + 4))
     guard (0..<8).contains(row), (0..<8).contains(column) else { return nil }
@@ -151,7 +161,8 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
         view.autoenablesDefaultLighting = true
         view.allowsCameraControl = true
         view.cameraControlConfiguration.allowsTranslation = false
-        let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleClick(_:)))
+        let click = NSClickGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handleClick(_:)))
         view.addGestureRecognizer(click)
         let drag = NSPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDrag(_:)))
         drag.delegate = context.coordinator
@@ -177,7 +188,8 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
         SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
         view.pointOfView = root.childNode(withName: "board_camera", recursively: false)
         view.defaultCameraController.target = SCNVector3(0, 0, 0)
-        SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(
+            root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -192,7 +204,9 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(
+            root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays,
+            whiteAtBottom: whiteAtBottom)
     }
 
     func updatePieces(in root: SCNNode, coordinator: Coordinator) {
@@ -204,15 +218,19 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
-        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
-        let motion = overlays.motion?.playback(reduceMotion: overlays.reduceMotion || coordinator.lastPieceSignature == nil,
-                                               alreadyShown: coordinator.lastMotionID)
+        let pieceSignature =
+            pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        let motion = overlays.motion?.playback(
+            reduceMotion: overlays.reduceMotion || coordinator.lastPieceSignature == nil,
+            alreadyShown: coordinator.lastMotionID)
         // Final-ply review clears travel without necessarily changing any squares.
         let motionCleared = coordinator.lastMotionID != nil && overlays.motion == nil
         coordinator.lastMotionID = overlays.motion?.id
         let motionPreferenceChanged = coordinator.reduceMotion != overlays.reduceMotion
         coordinator.reduceMotion = overlays.reduceMotion
-        guard coordinator.lastPieceSignature != pieceSignature || motionPreferenceChanged || motionCleared else { return }
+        guard coordinator.lastPieceSignature != pieceSignature || motionPreferenceChanged || motionCleared else {
+            return
+        }
         for node in root.childNodes where node.name?.hasPrefix("piece_") == true {
             node.removeAllActions()
             node.removeFromParentNode()
@@ -221,13 +239,16 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else {
+                continue
+            }
             let node = coordinator.pieceSet.node(for: piece)
             node.name = "piece_\(row)_\(column)"
             node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
             root.addChildNode(node)
             if let leg = motion?.legs.first(where: { $0.to == index }),
-               let origin = BoardCoordinates.displayPosition(for: leg.from, whiteAtBottom: whiteAtBottom) {
+                let origin = BoardCoordinates.displayPosition(for: leg.from, whiteAtBottom: whiteAtBottom)
+            {
                 let travel = SCNAction.move(to: node.position, duration: BoardMotion.duration)
                 travel.timingMode = .easeInEaseOut
                 let start = SCNVector3(Float(origin.column) - 3.5, 0.06, Float(origin.row) - 3.5)
@@ -267,12 +288,14 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? NSPanGestureRecognizer,
-                  let view = pan.view as? SCNView else { return true }
+                let view = pan.view as? SCNView
+            else { return true }
             let point = pan.location(in: view)
             let translation = pan.translation(in: view)
             let origin = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
             guard let from = scenePieceSquare(at: origin, in: view),
-                  onBeginDrag?(from) == true else { return false }
+                onBeginDrag?(from) == true
+            else { return false }
             dragFromSquare = from
             return true
         }
@@ -282,7 +305,8 @@ struct SceneKitBoardRepresentable: NSViewRepresentable {
             switch gesture.state {
             case .ended:
                 if let from = dragFromSquare {
-                    onDrop?(from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
+                    onDrop?(
+                        from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
                 }
                 dragFromSquare = nil
             case .cancelled, .failed:
@@ -339,7 +363,8 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
         view.pointOfView = root.childNode(withName: "board_camera", recursively: false)
         view.defaultCameraController.target = SCNVector3(0, 0, 0)
-        SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(
+            root: root, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
         return view
     }
 
@@ -349,7 +374,9 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
         context.coordinator.onDrop = onDrop
         context.coordinator.whiteAtBottom = whiteAtBottom
         updatePieces(in: context.coordinator.scene.rootNode, coordinator: context.coordinator)
-        SceneKitBoardRepresentable.updateOverlays(root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays, whiteAtBottom: whiteAtBottom)
+        SceneKitBoardRepresentable.updateOverlays(
+            root: context.coordinator.scene.rootNode, coordinator: context.coordinator, overlays: overlays,
+            whiteAtBottom: whiteAtBottom)
     }
 
     private func updatePieces(in root: SCNNode, coordinator: Coordinator) {
@@ -361,14 +388,17 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
             SceneKitBoardRepresentable.updateCamera(root: root, perspective: perspective)
             coordinator.contextPerspective = perspective
         }
-        let pieceSignature = pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
+        let pieceSignature =
+            pieces.map { $0?.label ?? "-" }.joined(separator: "|") + (whiteAtBottom ? ":white" : ":black")
         guard coordinator.lastPieceSignature != pieceSignature else { return }
         root.childNodes.filter { $0.name?.hasPrefix("piece_") == true }.forEach { $0.removeFromParentNode() }
         for index in pieces.indices {
             guard let piece = pieces[index] else { continue }
             let row = index / 8
             let column = index % 8
-            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else { continue }
+            guard let display = BoardCoordinates.displayPosition(for: index, whiteAtBottom: whiteAtBottom) else {
+                continue
+            }
             let node = SceneKitBoardRepresentable.makePiece(piece)
             node.name = "piece_\(row)_\(column)"
             node.position = SCNVector3(Float(display.column) - 3.5, 0.06, Float(display.row) - 3.5)
@@ -391,12 +421,14 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
-                  let view = pan.view as? SCNView else { return true }
+                let view = pan.view as? SCNView
+            else { return true }
             let point = pan.location(in: view)
             let translation = pan.translation(in: view)
             let origin = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
             guard let from = scenePieceSquare(at: origin, in: view),
-                  onBeginDrag?(from) == true else { return false }
+                onBeginDrag?(from) == true
+            else { return false }
             dragFromSquare = from
             return true
         }
@@ -406,7 +438,8 @@ private struct SceneKitBoardRepresentable: UIViewRepresentable {
             switch gesture.state {
             case .ended:
                 if let from = dragFromSquare {
-                    onDrop?(from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
+                    onDrop?(
+                        from, sceneBoardSquare(at: gesture.location(in: view), in: view, whiteAtBottom: whiteAtBottom))
                 }
                 dragFromSquare = nil
             case .cancelled, .failed:
@@ -462,7 +495,8 @@ extension SceneKitBoardRepresentable {
         for (index, arrow) in arrows.enumerated() {
             let queued = index >= overlays.arrows.count
             guard let from = BoardCoordinates.displayPosition(for: arrow.from, whiteAtBottom: whiteAtBottom),
-                  let to = BoardCoordinates.displayPosition(for: arrow.to, whiteAtBottom: whiteAtBottom) else { continue }
+                let to = BoardCoordinates.displayPosition(for: arrow.to, whiteAtBottom: whiteAtBottom)
+            else { continue }
             let start = SCNVector3(Float(from.column) - 3.5, 0.17, Float(from.row) - 3.5)
             let end = SCNVector3(Float(to.column) - 3.5, 0.17, Float(to.row) - 3.5)
             let dx = end.x - start.x
@@ -475,7 +509,9 @@ extension SceneKitBoardRepresentable {
                 let baseZ = end.z - uz * 0.28
                 let px = -uz * 0.13
                 let pz = ux * 0.13
-                let color = queued ? platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 1)
+                let color =
+                    queued
+                    ? platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 1)
                     : platformColor(red: 1.0, green: 0.48, blue: 0.05, alpha: 0.92)
                 if queued {
                     let shaft = SCNBox(width: 0.08, height: 0.012, length: CGFloat(length - 0.28), chamferRadius: 0)
@@ -501,7 +537,9 @@ extension SceneKitBoardRepresentable {
                 lineNode.name = "overlay_arrow_line_\(index)"
                 root.addChildNode(lineNode)
 
-                let vertices = [end, SCNVector3(baseX + px, 0.17, baseZ + pz), SCNVector3(baseX - px, 0.17, baseZ - pz)]
+                let vertices = [
+                    end, SCNVector3(baseX + px, 0.17, baseZ + pz), SCNVector3(baseX - px, 0.17, baseZ - pz),
+                ]
                 let headSource = SCNGeometrySource(vertices: vertices)
                 let headElement = SCNGeometryElement(indices: [Int32(0), 1, 2], primitiveType: .triangles)
                 let headGeometry = SCNGeometry(sources: [headSource], elements: [headElement])
@@ -518,7 +556,9 @@ extension SceneKitBoardRepresentable {
         for square in 0..<64 {
             let rank = square / 8
             let file = square % 8
-            guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else { continue }
+            guard let display = BoardCoordinates.displayPosition(for: square, whiteAtBottom: whiteAtBottom) else {
+                continue
+            }
             let x = Float(display.column) - 3.5
             let z = Float(display.row) - 3.5
             if square == overlays.badgeSquare, let quality = overlays.badge {
@@ -549,14 +589,38 @@ extension SceneKitBoardRepresentable {
             }
             // Layer in the same order as the 2D board so independent overlays can coexist.
             let highlights: [(Bool, ScenePlatformColor, String)] = [
-                (overlays.lastMoveSquares.contains(square), platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last"),
-                (overlays.annotationSquares.contains(square), platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation"),
-                (overlays.hintSquares.contains(square), platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint"),
-                (overlays.selectedSquare == square, platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48), "selected"),
-                (overlays.premoves.contains(where: { $0.from == square }), platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.52), "premove_from"),
-                (overlays.premoves.contains(where: { $0.to == square }), platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.85), "premove_to"),
-                (overlays.checkedKing == square, platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62), "check"),
-                (overlays.checkmateKing == square, platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82), "checkmate")
+                (
+                    overlays.lastMoveSquares.contains(square),
+                    platformColor(red: 1.0, green: 0.82, blue: 0.08, alpha: 0.38), "last"
+                ),
+                (
+                    overlays.annotationSquares.contains(square),
+                    platformColor(red: 0.62, green: 0.30, blue: 0.82, alpha: 0.42), "annotation"
+                ),
+                (
+                    overlays.hintSquares.contains(square),
+                    platformColor(red: 0.12, green: 0.48, blue: 0.95, alpha: 0.38), "hint"
+                ),
+                (
+                    overlays.selectedSquare == square, platformColor(red: 1.0, green: 0.48, blue: 0.08, alpha: 0.48),
+                    "selected"
+                ),
+                (
+                    overlays.premoves.contains(where: { $0.from == square }),
+                    platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.52), "premove_from"
+                ),
+                (
+                    overlays.premoves.contains(where: { $0.to == square }),
+                    platformColor(red: 1, green: 0.15, blue: 0.22, alpha: 0.85), "premove_to"
+                ),
+                (
+                    overlays.checkedKing == square, platformColor(red: 1.0, green: 0.48, blue: 0.04, alpha: 0.62),
+                    "check"
+                ),
+                (
+                    overlays.checkmateKing == square, platformColor(red: 0.88, green: 0.02, blue: 0.08, alpha: 0.82),
+                    "checkmate"
+                ),
             ]
             for (layer, highlight) in highlights.enumerated() where highlight.0 {
                 let geometry = SCNBox(width: 0.96, height: 0.001, length: 0.96, chamferRadius: 0)
@@ -575,7 +639,7 @@ extension SceneKitBoardRepresentable {
                 // Flat, unlit bands keep their contrast under the board lights.
                 let ink = platformColor(red: 0.19, green: 0.04, blue: 0.32, alpha: 1)
                 let bands: [(CGFloat, CGFloat, ScenePlatformColor)] = [
-                    (0.35, 0.42, ink), (0.305, 0.35, .white)
+                    (0.35, 0.42, ink), (0.305, 0.35, .white),
                 ]
                 for (inner, outer, color) in bands {
                     let ring = SCNTube(innerRadius: inner, outerRadius: outer, height: 0.004)
@@ -598,7 +662,7 @@ extension SceneKitBoardRepresentable {
                     (0.96, 0.035, x, z - 0.462),
                     (0.96, 0.035, x, z + 0.462),
                     (0.035, 0.96, x - 0.462, z),
-                    (0.035, 0.96, x + 0.462, z)
+                    (0.035, 0.96, x + 0.462, z),
                 ]
                 for (edge, spec) in edgeSpecs.enumerated() {
                     let geometry = SCNBox(width: spec.0, height: 0.004, length: spec.1, chamferRadius: 0)
@@ -636,7 +700,8 @@ extension SceneKitBoardRepresentable {
 
     static func updateCamera(root: SCNNode, perspective: BoardPerspective) {
         guard let camera = root.childNode(withName: "board_camera", recursively: false),
-              let projection = camera.camera else { return }
+            let projection = camera.camera
+        else { return }
         switch perspective {
         case .flat:
             break
@@ -657,7 +722,8 @@ private extension SceneKitBoardRepresentable {
         for row in 0..<8 {
             for column in 0..<8 {
                 guard let node = root.childNode(withName: "square_\\(row)_\\(column)", recursively: false),
-                      let material = node.geometry?.firstMaterial else { continue }
+                    let material = node.geometry?.firstMaterial
+                else { continue }
                 material.diffuse.contents = (row + column).isMultiple(of: 2) ? colors.0 : colors.1
             }
         }
@@ -682,7 +748,7 @@ private extension SceneKitBoardRepresentable {
 
         let border = SCNBox(width: 8.18, height: 0.22, length: 8.18, chamferRadius: 0.04)
         let borderMaterial = SCNMaterial()
-        borderMaterial.diffuse.contents = platformGray( 0.18, alpha: 1)
+        borderMaterial.diffuse.contents = platformGray(0.18, alpha: 1)
         border.materials = [borderMaterial]
         let borderNode = SCNNode(geometry: border)
         borderNode.position = SCNVector3(0, -0.17, 0)
@@ -730,15 +796,27 @@ private extension SceneKitBoardRepresentable {
     fileprivate static func boardColors(_ theme: BoardTheme) -> (ScenePlatformColor, ScenePlatformColor) {
         switch theme {
         case .green:
-            return (platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1), platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1))
+            return (
+                platformColor(red: 0.93, green: 0.90, blue: 0.82, alpha: 1),
+                platformColor(red: 0.44, green: 0.56, blue: 0.48, alpha: 1)
+            )
         case .wood:
-            return (platformColor(red: 0.94, green: 0.85, blue: 0.71, alpha: 1), platformColor(red: 0.71, green: 0.53, blue: 0.39, alpha: 1))
+            return (
+                platformColor(red: 0.94, green: 0.85, blue: 0.71, alpha: 1),
+                platformColor(red: 0.71, green: 0.53, blue: 0.39, alpha: 1)
+            )
         case .blue:
-            return (platformColor(red: 0.87, green: 0.90, blue: 0.94, alpha: 1), platformColor(red: 0.45, green: 0.56, blue: 0.69, alpha: 1))
+            return (
+                platformColor(red: 0.87, green: 0.90, blue: 0.94, alpha: 1),
+                platformColor(red: 0.45, green: 0.56, blue: 0.69, alpha: 1)
+            )
         case .slate:
-            return (platformGray( 0.86, alpha: 1), platformGray( 0.50, alpha: 1))
+            return (platformGray(0.86, alpha: 1), platformGray(0.50, alpha: 1))
         case .epsilon:
-            return (platformColor(red: 1, green: 0.93, blue: 0.62, alpha: 1), platformColor(red: 0.96, green: 0.66, blue: 0.13, alpha: 1))
+            return (
+                platformColor(red: 1, green: 0.93, blue: 0.62, alpha: 1),
+                platformColor(red: 0.96, green: 0.66, blue: 0.13, alpha: 1)
+            )
         }
     }
 
@@ -747,10 +825,11 @@ private extension SceneKitBoardRepresentable {
         let root = SCNNode()
         let white = piece.color == .white
         let material = SCNMaterial()
-        material.diffuse.contents = white
-            ? platformGray( 0.94, alpha: 1)
-            : platformGray( 0.12, alpha: 1)
-        material.specular.contents = platformGray( white ? 0.45 : 0.25, alpha: 1)
+        material.diffuse.contents =
+            white
+            ? platformGray(0.94, alpha: 1)
+            : platformGray(0.12, alpha: 1)
+        material.specular.contents = platformGray(white ? 0.45 : 0.25, alpha: 1)
         material.shininess = 28
 
         func add(_ geometry: SCNGeometry, y: Float) {

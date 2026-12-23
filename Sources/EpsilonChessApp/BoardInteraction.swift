@@ -74,8 +74,9 @@ struct BoardAnnotationGesture {
 
     static func square(at point: CGPoint, size: CGSize, whiteAtBottom: Bool) -> Int? {
         guard point.x >= 0, point.x < size.width, point.y >= 0, point.y < size.height else { return nil }
-        return BoardCoordinates.square(row: Int(point.y * 8 / size.height), column: Int(point.x * 8 / size.width),
-                                       whiteAtBottom: whiteAtBottom)
+        return BoardCoordinates.square(
+            row: Int(point.y * 8 / size.height), column: Int(point.x * 8 / size.width),
+            whiteAtBottom: whiteAtBottom)
     }
 }
 
@@ -206,13 +207,17 @@ final class BoardMouseInput: NSObject {
     private var monitor: Any?
 
     func attach(to view: NSView, square: @escaping (CGPoint, NSView, Bool) -> Int?) {
-        NotificationCenter.default.addObserver(self, selector: #selector(windowResigned(_:)),
-                                               name: NSWindow.didResignKeyNotification, object: nil)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .keyDown]) {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowResigned(_:)),
+            name: NSWindow.didResignKeyNotification, object: nil)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [
+            .leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .keyDown,
+        ]) {
             [weak self, weak view] event in
             guard let self, let view, let window = view.window, event.window === window,
-                  !view.isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
-                  let target = self.target else {
+                !view.isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
+                let target = self.target
+            else {
                 self?.cancel()
                 return event
             }
@@ -224,7 +229,9 @@ final class BoardMouseInput: NSObject {
             let point = view.convert(event.locationInWindow, from: nil)
             let hit = view.visibleRect.contains(point) ? square(point, view, target.context.whiteAtBottom) : nil
             if event.type == .leftMouseDown {
-                guard let menu = self.menu(at: hit, control: event.modifierFlags.contains(.control)) else { return event }
+                guard let menu = self.menu(at: hit, control: event.modifierFlags.contains(.control)) else {
+                    return event
+                }
                 NSMenu.popUpContextMenu(menu, with: event, for: view)
                 return nil
             }
@@ -269,7 +276,8 @@ final class BoardMouseInput: NSObject {
         // Only discard an unfinished premove. Cancelling an arrow must
         // preserve any premove that was already queued.
         if gesture?.premoveClick == true, let origin, origin.isCurrent,
-           origin.model.canQueuePremove, origin.model.premove == nil {
+            origin.model.canQueuePremove, origin.model.premove == nil
+        {
             origin.model.cancelPremove()
         }
         cancel()

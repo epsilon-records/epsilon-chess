@@ -16,7 +16,10 @@ use std::time::{Duration, Instant};
 
 use epsilon_engine::book;
 use epsilon_engine::eval;
-use epsilon_engine::search::{mate_in, search_threads, Limits, RootOptions, SearchControl, SearchInfo, SearchLine, Searcher, TranspositionTable};
+use epsilon_engine::search::{
+    mate_in, search_threads, Limits, RootOptions, SearchControl, SearchInfo, SearchLine, Searcher,
+    TranspositionTable,
+};
 use epsilon_engine::strength::{self, Skill};
 use epsilon_engine::types::Move;
 use epsilon_engine::{Board, START_FEN};
@@ -94,18 +97,37 @@ impl Options {
 
 fn print_options() {
     let o = Options::default();
-    send(&format!("option name Debug Log File type string default <empty>"));
+    send(&format!(
+        "option name Debug Log File type string default <empty>"
+    ));
     send(&format!("option name NumaPolicy type string default auto"));
-    send(&format!("option name Threads type spin default 1 min 1 max 256"));
-    send(&format!("option name Hash type spin default {} min 1 max 65536", o.hash_mb));
+    send(&format!(
+        "option name Threads type spin default 1 min 1 max 256"
+    ));
+    send(&format!(
+        "option name Hash type spin default {} min 1 max 65536",
+        o.hash_mb
+    ));
     send("option name Clear Hash type button");
     send("option name Ponder type check default false");
     send("option name MultiPV type spin default 1 min 1 max 256");
-    send(&format!("option name Skill Level type spin default {} min 0 max {}", strength::MAX_SKILL, strength::MAX_SKILL));
-    send(&format!("option name Move Overhead type spin default {} min 0 max 5000", o.move_overhead));
+    send(&format!(
+        "option name Skill Level type spin default {} min 0 max {}",
+        strength::MAX_SKILL,
+        strength::MAX_SKILL
+    ));
+    send(&format!(
+        "option name Move Overhead type spin default {} min 0 max 5000",
+        o.move_overhead
+    ));
     send("option name nodestime type spin default 0 min 0 max 10000");
     send("option name UCI_LimitStrength type check default false");
-    send(&format!("option name UCI_Elo type spin default {} min {} max {}", strength::MAX_ELO, strength::MIN_ELO, strength::MAX_ELO));
+    send(&format!(
+        "option name UCI_Elo type spin default {} min {} max {}",
+        strength::MAX_ELO,
+        strength::MIN_ELO,
+        strength::MAX_ELO
+    ));
     send("option name UCI_ShowWDL type check default false");
     send("option name OwnBook type check default true");
 }
@@ -122,18 +144,39 @@ struct Go {
     searchmoves: Vec<Move>,
 }
 
-const GO_KEYWORDS: [&str; 13] =
-    ["wtime", "btime", "winc", "binc", "movestogo", "depth", "nodes", "mate", "movetime", "infinite", "ponder", "searchmoves", "perft"];
+const GO_KEYWORDS: [&str; 13] = [
+    "wtime",
+    "btime",
+    "winc",
+    "binc",
+    "movestogo",
+    "depth",
+    "nodes",
+    "mate",
+    "movetime",
+    "infinite",
+    "ponder",
+    "searchmoves",
+    "perft",
+];
 
 fn value(tokens: &[&str], key: &str) -> Option<u64> {
-    tokens.iter().position(|t| *t == key).and_then(|i| tokens.get(i + 1)).and_then(|v| v.parse().ok())
+    tokens
+        .iter()
+        .position(|t| *t == key)
+        .and_then(|i| tokens.get(i + 1))
+        .and_then(|v| v.parse().ok())
 }
 
 /// Time management: an optimum share of the clock (soft limit, adjusted by the search for
 /// stability) and a maximum (hard limit), after the move overhead.
 fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
     let mut g = Go {
-        limits: Limits { max_depth: 64, time: None, nodes: value(tokens, "nodes") },
+        limits: Limits {
+            max_depth: 64,
+            time: None,
+            nodes: value(tokens, "nodes"),
+        },
         times: None,
         infinite: tokens.contains(&"infinite"),
         ponder: tokens.contains(&"ponder"),
@@ -164,19 +207,30 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
         g.times = Some((t, t));
         return g;
     }
-    let (clock, inc) = if board.side == 0 { ("wtime", "winc") } else { ("btime", "binc") };
+    let (clock, inc) = if board.side == 0 {
+        ("wtime", "winc")
+    } else {
+        ("btime", "binc")
+    };
     if let Some(ms) = value(tokens, clock) {
         let inc = value(tokens, inc).unwrap_or(0) as f64;
         let left = (ms.saturating_sub(o.move_overhead)).max(1) as f64;
-        let to_go = value(tokens, "movestogo").map(|m| m.clamp(1, 50) as f64).unwrap_or_else(|| (50.0 - board.fullmove as f64 / 2.0).max(25.0));
+        let to_go = value(tokens, "movestogo")
+            .map(|m| m.clamp(1, 50) as f64)
+            .unwrap_or_else(|| (50.0 - board.fullmove as f64 / 2.0).max(25.0));
         let optimum = (left / to_go + inc * 0.8).min(left * 0.2).max(1.0);
-        let maximum = (optimum * 4.5).min(left * if to_go <= 1.0 { 0.85 } else { 0.4 }).max(optimum);
+        let maximum = (optimum * 4.5)
+            .min(left * if to_go <= 1.0 { 0.85 } else { 0.4 })
+            .max(optimum);
         if o.nodestime > 0 {
             // Count nodes instead of milliseconds (for reproducible tests).
             let budget = (optimum * o.nodestime as f64) as u64;
             g.limits.nodes = Some(g.limits.nodes.map_or(budget, |n| n.min(budget)));
         } else {
-            g.times = Some((Duration::from_millis(optimum as u64), Duration::from_millis(maximum as u64)));
+            g.times = Some((
+                Duration::from_millis(optimum as u64),
+                Duration::from_millis(maximum as u64),
+            ));
         }
     }
     g
@@ -197,7 +251,9 @@ fn info_line(i: &SearchInfo, wdl: Option<(u32, u32, u32)>) -> String {
         Some(false) => " upperbound",
         None => "",
     };
-    let wdl = wdl.map(|(w, d, l)| format!(" wdl {w} {d} {l}")).unwrap_or_default();
+    let wdl = wdl
+        .map(|(w, d, l)| format!(" wdl {w} {d} {l}"))
+        .unwrap_or_default();
     format!(
         "info depth {} seldepth {} multipv {} score {}{bound}{wdl} nodes {} nps {} hashfull {} tbhits {} time {} pv {}",
         i.depth,
@@ -214,12 +270,22 @@ fn info_line(i: &SearchInfo, wdl: Option<(u32, u32, u32)>) -> String {
 }
 
 fn random() -> u64 {
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1);
     t.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (t >> 31)
 }
 
 /// Searches and answers with bestmove. Runs on its own thread so "stop" and "ponderhit" are read.
-fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control: Arc<SearchControl>, halt: Arc<AtomicBool>) {
+fn go(
+    mut board: Board,
+    g: Go,
+    o: Options,
+    tt: Arc<TranspositionTable>,
+    control: Arc<SearchControl>,
+    halt: Arc<AtomicBool>,
+) {
     // Book first, unless the GUI restricted the moves or asked for analysis.
     if o.own_book && g.searchmoves.is_empty() && !g.infinite && !g.ponder && g.mate.is_none() {
         if let Some(m) = book::book_move(&mut board, 0) {
@@ -235,7 +301,12 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
     if let Some((soft, hard)) = g.times {
         control.set_times(Some(soft), Some(hard));
     }
-    let opts = RootOptions { multipv: o.multipv.max(skill.multipv()), searchmoves: g.searchmoves.clone(), mate: g.mate, thread: 0 };
+    let opts = RootOptions {
+        multipv: o.multipv.max(skill.multipv()),
+        searchmoves: g.searchmoves.clone(),
+        mate: g.mate,
+        thread: 0,
+    };
     let material = board.non_pawn_material();
     let show_wdl = o.show_wdl;
     let shown = o.multipv;
@@ -251,7 +322,10 @@ fn go(mut board: Board, g: Go, o: Options, tt: Arc<TranspositionTable>, control:
         },
         &mut |i: &SearchInfo| {
             if i.multipv <= shown {
-                send(&info_line(i, show_wdl.then(|| strength::wdl(i.score, material))));
+                send(&info_line(
+                    i,
+                    show_wdl.then(|| strength::wdl(i.score, material)),
+                ));
             }
         },
     );
@@ -304,13 +378,25 @@ fn bench(args: &[&str]) {
         let board = Board::from_fen(fen).expect("bench position");
         let tt = Arc::new(TranspositionTable::new(hash as usize));
         let control = SearchControl::new(&Limits::depth(depth));
-        search_threads(&board, &tt, &control, threads.max(1), depth, &RootOptions::default(), &|_: &mut Searcher| {}, &mut |_: &SearchInfo| {});
+        search_threads(
+            &board,
+            &tt,
+            &control,
+            threads.max(1),
+            depth,
+            &RootOptions::default(),
+            &|_: &mut Searcher| {},
+            &mut |_: &SearchInfo| {},
+        );
         let n = control.nodes.load(Ordering::Relaxed);
         eprintln!("Position: {}/{} ({fen}): {n} nodes", i + 1, BENCH.len());
         nodes += n;
     }
     let ms = start.elapsed().as_millis().max(1);
-    send(&format!("bench depth {depth}: {nodes} nodes {} nps {ms} ms", nodes as u128 * 1000 / ms));
+    send(&format!(
+        "bench depth {depth}: {nodes} nodes {} nps {ms} ms",
+        nodes as u128 * 1000 / ms
+    ));
     send("===========================");
     send(&format!("Total time (ms) : {ms}"));
     send(&format!("Nodes searched  : {nodes}"));
@@ -319,7 +405,14 @@ fn bench(args: &[&str]) {
 
 /// `speedtest [threads] [seconds]`: nodes per second with all threads on a fixed set.
 fn speedtest(args: &[&str], hash: usize) {
-    let threads = args.first().and_then(|a| a.parse().ok()).unwrap_or_else(|| thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
+    let threads = args
+        .first()
+        .and_then(|a| a.parse().ok())
+        .unwrap_or_else(|| {
+            thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+        });
     let seconds: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(30);
     let per = Duration::from_millis(seconds * 1000 / BENCH.len() as u64);
     let tt = Arc::new(TranspositionTable::new(hash));
@@ -328,11 +421,23 @@ fn speedtest(args: &[&str], hash: usize) {
     for fen in BENCH {
         let board = Board::from_fen(fen).unwrap();
         let control = SearchControl::new(&Limits::time(per));
-        search_threads(&board, &tt, &control, threads, 64, &RootOptions::default(), &|_: &mut Searcher| {}, &mut |_: &SearchInfo| {});
+        search_threads(
+            &board,
+            &tt,
+            &control,
+            threads,
+            64,
+            &RootOptions::default(),
+            &|_: &mut Searcher| {},
+            &mut |_: &SearchInfo| {},
+        );
         nodes += control.nodes.load(Ordering::Relaxed);
     }
     let ms = start.elapsed().as_millis().max(1);
-    send(&format!("Version          : Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
+    send(&format!(
+        "Version          : Epsilon Chess {}",
+        env!("CARGO_PKG_VERSION")
+    ));
     send(&format!("Threads          : {threads}"));
     send(&format!("Hash (MB)        : {hash}"));
     send(&format!("Total nodes      : {nodes}"));
@@ -351,18 +456,32 @@ fn display_from(b: &Board, black: bool) {
         for column in 0..8 {
             let file = if black { 7 - column } else { column };
             let p = b.mailbox[rank * 8 + file];
-            let c = if p as usize >= 12 { ' ' } else { "PNBRQKpnbrqk".as_bytes()[p as usize] as char };
+            let c = if p as usize >= 12 {
+                ' '
+            } else {
+                "PNBRQKpnbrqk".as_bytes()[p as usize] as char
+            };
             out.push_str(&format!(" | {c}"));
         }
-        out.push_str(&format!(" | {}\n +---+---+---+---+---+---+---+---+\n", rank + 1));
+        out.push_str(&format!(
+            " | {}\n +---+---+---+---+---+---+---+---+\n",
+            rank + 1
+        ));
     }
-    out.push_str(if black { "   h   g   f   e   d   c   b   a\n" } else { "   a   b   c   d   e   f   g   h\n" });
+    out.push_str(if black {
+        "   h   g   f   e   d   c   b   a\n"
+    } else {
+        "   a   b   c   d   e   f   g   h\n"
+    });
     send(&out);
     send(&format!("Fen: {}", b.to_fen()));
     send(&format!("Key: {:016X}", b.hash));
     let us = b.side;
     let ks = b.king_square(us);
-    let checkers: Vec<String> = epsilon_engine::rules::squares(b.attackers_bb(ks, 1 - us)).into_iter().map(epsilon_engine::types::square_name).collect();
+    let checkers: Vec<String> = epsilon_engine::rules::squares(b.attackers_bb(ks, 1 - us))
+        .into_iter()
+        .map(epsilon_engine::types::square_name)
+        .collect();
     send(&format!("Checkers: {}", checkers.join(" ")));
 }
 
@@ -400,10 +519,30 @@ fn eval_command(b: &Board) {
     row("  Shelter", &d.king_shelter);
     row("  Zone attacks", &d.king_attacks);
     send(" -----------------+-------------+-------------+------------");
-    send(&format!(" Phase: {}/{}  MG: {:+} cp  EG: {:+} cp  Scale: {}/64  Scaled EG: {:+} cp", s.phase, eval::MAX_PHASE, d.mg, d.eg, s.scale, d.scaled_eg));
-    send(&format!(" Tempo (White POV): {:+} cp ({:+} cp for side to move)", d.tempo, eval::TEMPO));
-    send(&format!(" Final evaluation: {:+.2} ({:+} cp, white side), hand-written evaluation", s.total as f64 / 100.0, s.total));
-    send(&format!(" Static eval (side to move): {:+} cp ({:+.2})", d.side_to_move_total, d.side_to_move_total as f64 / 100.0));
+    send(&format!(
+        " Phase: {}/{}  MG: {:+} cp  EG: {:+} cp  Scale: {}/64  Scaled EG: {:+} cp",
+        s.phase,
+        eval::MAX_PHASE,
+        d.mg,
+        d.eg,
+        s.scale,
+        d.scaled_eg
+    ));
+    send(&format!(
+        " Tempo (White POV): {:+} cp ({:+} cp for side to move)",
+        d.tempo,
+        eval::TEMPO
+    ));
+    send(&format!(
+        " Final evaluation: {:+.2} ({:+} cp, white side), hand-written evaluation",
+        s.total as f64 / 100.0,
+        s.total
+    ));
+    send(&format!(
+        " Static eval (side to move): {:+} cp ({:+.2})",
+        d.side_to_move_total,
+        d.side_to_move_total as f64 / 100.0
+    ));
 }
 
 fn json_escape(s: &str) -> String {
@@ -429,10 +568,22 @@ fn compiler_command() {
     send(&format!("Compilation target: {}", env!("EPSILON_TARGET")));
     send(&format!("Build profile     : {}", env!("EPSILON_PROFILE")));
     send(&format!("Build commit      : {}", env!("EPSILON_GIT_HASH")));
-    send(&format!("Build dirty       : {}", env!("EPSILON_GIT_DIRTY")));
-    send(&format!("Cargo features    : {}", env!("EPSILON_CARGO_FEATURES")));
-    send(&format!("Evaluation        : {}", env!("EPSILON_EVAL_KIND")));
-    send(&format!("Tablebase policy  : {}", env!("EPSILON_TB_POLICY")));
+    send(&format!(
+        "Build dirty       : {}",
+        env!("EPSILON_GIT_DIRTY")
+    ));
+    send(&format!(
+        "Cargo features    : {}",
+        env!("EPSILON_CARGO_FEATURES")
+    ));
+    send(&format!(
+        "Evaluation        : {}",
+        env!("EPSILON_EVAL_KIND")
+    ));
+    send(&format!(
+        "Tablebase policy  : {}",
+        env!("EPSILON_TB_POLICY")
+    ));
 }
 
 fn audit_json() -> String {
@@ -483,23 +634,29 @@ fn uci() {
     let mut tt = Arc::new(TranspositionTable::new(o.hash_mb));
     // The running search: its thread, control and halt flag.
     let mut worker: Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)> = None;
-    let finish = |worker: &mut Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)>| {
-        if let Some((handle, control, halt)) = worker.take() {
-            halt.store(true, Ordering::Relaxed);
-            control.stop.store(true, Ordering::Relaxed);
-            let _ = handle.join();
-        }
-    };
+    let finish =
+        |worker: &mut Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)>| {
+            if let Some((handle, control, halt)) = worker.take() {
+                halt.store(true, Ordering::Relaxed);
+                control.stop.store(true, Ordering::Relaxed);
+                let _ = handle.join();
+            }
+        };
 
     while let Ok(line) = rx.recv() {
         log(">>", &line);
         let tokens: Vec<&str> = line.split_whitespace().collect();
-        let Some(&command) = tokens.first() else { continue };
+        let Some(&command) = tokens.first() else {
+            continue;
+        };
         match command {
             "help" => send(cli::UCI_HELP),
             "version" => send(env!("CARGO_PKG_VERSION")),
             "uci" => {
-                send(&format!("id name Epsilon Chess {}", env!("CARGO_PKG_VERSION")));
+                send(&format!(
+                    "id name Epsilon Chess {}",
+                    env!("CARGO_PKG_VERSION")
+                ));
                 send("id author Epsilon Records");
                 print_options();
                 send("uciok");
@@ -525,8 +682,17 @@ fn uci() {
                 let g = parse_go(&tokens, &mut board, &o);
                 let control = SearchControl::with_ponder(&g.limits, g.ponder);
                 let halt = Arc::new(AtomicBool::new(false));
-                let (b, oo, t, c, h) = (board.clone(), o.clone(), tt.clone(), control.clone(), halt.clone());
-                let handle = thread::Builder::new().stack_size(32 << 20).spawn(move || go(b, g, oo, t, c, h)).expect("search thread");
+                let (b, oo, t, c, h) = (
+                    board.clone(),
+                    o.clone(),
+                    tt.clone(),
+                    control.clone(),
+                    halt.clone(),
+                );
+                let handle = thread::Builder::new()
+                    .stack_size(32 << 20)
+                    .spawn(move || go(b, g, oo, t, c, h))
+                    .expect("search thread");
                 worker = Some((handle, control, halt));
             }
             "stop" => finish(&mut worker),
@@ -540,8 +706,16 @@ fn uci() {
                 let text = tokens.join(" ");
                 let lower = text.to_lowercase();
                 let name_end = lower.find(" value ").unwrap_or(lower.len());
-                let name = lower.get("setoption name ".len()..name_end).unwrap_or("").trim().to_string();
-                let raw_value = text.get(name_end + " value ".len()..).unwrap_or("").trim().to_string();
+                let name = lower
+                    .get("setoption name ".len()..name_end)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let raw_value = text
+                    .get(name_end + " value ".len()..)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
                 let v = raw_value.to_lowercase();
                 let num = v.parse::<u64>().ok();
                 let on = v == "true";
@@ -560,16 +734,27 @@ fn uci() {
                     "nodestime" => o.nodestime = num.unwrap_or(0).min(10000),
                     "skill level" => o.skill = num.unwrap_or(20).min(20) as u32,
                     "uci_limitstrength" => o.limit_strength = on,
-                    "uci_elo" => o.elo = num.unwrap_or(strength::MAX_ELO as u64).clamp(strength::MIN_ELO as u64, strength::MAX_ELO as u64) as u32,
+                    "uci_elo" => {
+                        o.elo = num
+                            .unwrap_or(strength::MAX_ELO as u64)
+                            .clamp(strength::MIN_ELO as u64, strength::MAX_ELO as u64)
+                            as u32
+                    }
                     "uci_showwdl" => o.show_wdl = on,
-                    "numapolicy" => send("info string NumaPolicy: threads are not bound to NUMA nodes"),
+                    "numapolicy" => {
+                        send("info string NumaPolicy: threads are not bound to NUMA nodes")
+                    }
                     "debug log file" => {
                         let path = raw_value.clone();
                         if let Ok(mut guard) = log_file().lock() {
                             *guard = if path.is_empty() || path == "<empty>" {
                                 None
                             } else {
-                                OpenOptions::new().create(true).append(true).open(&path).ok()
+                                OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(&path)
+                                    .ok()
                             };
                         }
                     }
@@ -578,19 +763,26 @@ fn uci() {
             }
             "bench" => bench(&tokens[1..]),
             "speedtest" => speedtest(&tokens[1..], o.hash_mb),
-            "perft" => perft(&mut board, tokens.get(1).and_then(|d| d.parse().ok()).unwrap_or(5)),
+            "perft" => perft(
+                &mut board,
+                tokens.get(1).and_then(|d| d.parse().ok()).unwrap_or(5),
+            ),
             "d" => display(&board),
             "eval" => eval_command(&board),
             "evaljson" => send(&eval::detailed_breakdown(&board).to_json(&board)),
             "flip" => board = board.flipped(),
             "compiler" => compiler_command(),
             "audit" => send(&audit_json()),
-            "export_net" => send("info string This engine has no neural network: it uses a hand-written evaluation."),
+            "export_net" => send(
+                "info string This engine has no neural network: it uses a hand-written evaluation.",
+            ),
             "quit" => {
                 finish(&mut worker);
                 return;
             }
-            _ => send(&format!("Unknown command: '{line}'. Type help for more information.")),
+            _ => send(&format!(
+                "Unknown command: '{line}'. Type help for more information."
+            )),
         }
     }
     // stdin closed: let a running search finish and answer.
@@ -613,9 +805,11 @@ fn perft(board: &mut Board, depth: u32) {
     } else {
         total = board.perft(depth);
     }
-    send(&format!("perft {depth}: {total} nodes in {} ms", start.elapsed().as_millis()));
+    send(&format!(
+        "perft {depth}: {total} nodes in {} ms",
+        start.elapsed().as_millis()
+    ));
 }
-
 
 #[cfg(test)]
 mod time_management_tests {
@@ -639,7 +833,11 @@ mod time_management_tests {
     fn clock_allocation_respects_increment_and_hard_cap() {
         let mut board = Board::from_fen(START_FEN).unwrap();
         let options = Options::default();
-        let g = parse_go(&["wtime", "60000", "winc", "2000", "movestogo", "30"], &mut board, &options);
+        let g = parse_go(
+            &["wtime", "60000", "winc", "2000", "movestogo", "30"],
+            &mut board,
+            &options,
+        );
         let (soft, hard) = durations(&g);
         assert!(soft > 0);
         assert!(hard >= soft);
@@ -651,7 +849,11 @@ mod time_management_tests {
         let mut board = Board::from_fen(START_FEN).unwrap();
         let mut options = Options::default();
         options.move_overhead = 100;
-        let g = parse_go(&["wtime", "150", "winc", "0", "movestogo", "10"], &mut board, &options);
+        let g = parse_go(
+            &["wtime", "150", "winc", "0", "movestogo", "10"],
+            &mut board,
+            &options,
+        );
         let (soft, hard) = durations(&g);
         assert!(soft >= 1);
         assert!(hard >= soft);
@@ -660,9 +862,14 @@ mod time_management_tests {
 
     #[test]
     fn black_clock_is_used_when_black_is_to_move() {
-        let mut board = Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1").unwrap();
+        let mut board =
+            Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1").unwrap();
         let options = Options::default();
-        let g = parse_go(&["wtime", "50000", "btime", "12000", "binc", "500"], &mut board, &options);
+        let g = parse_go(
+            &["wtime", "50000", "btime", "12000", "binc", "500"],
+            &mut board,
+            &options,
+        );
         let (soft, hard) = durations(&g);
         assert!(soft > 0 && hard >= soft);
         assert!(hard <= 4_800);
@@ -673,7 +880,11 @@ mod time_management_tests {
         let mut board = Board::from_fen(START_FEN).unwrap();
         let mut options = Options::default();
         options.nodestime = 100;
-        let g = parse_go(&["wtime", "30000", "winc", "0", "movestogo", "30"], &mut board, &options);
+        let g = parse_go(
+            &["wtime", "30000", "winc", "0", "movestogo", "30"],
+            &mut board,
+            &options,
+        );
         assert!(g.times.is_none());
         assert!(g.limits.nodes.unwrap() > 0);
     }
@@ -681,10 +892,17 @@ mod time_management_tests {
     #[test]
     fn node_time_respects_the_tighter_node_limit() {
         let mut board = Board::start();
-        let options = Options { nodestime: 10, ..Options::default() };
+        let options = Options {
+            nodestime: 10,
+            ..Options::default()
+        };
         // After overhead, 20,000 ms / 10 moves at 10 nodes/ms gives 20,000 nodes.
         for (requested, expected) in [("1024", 1024), ("30000", 20000)] {
-            let g = parse_go(&["nodes", requested, "wtime", "20010", "movestogo", "10"], &mut board, &options);
+            let g = parse_go(
+                &["nodes", requested, "wtime", "20010", "movestogo", "10"],
+                &mut board,
+                &options,
+            );
             assert_eq!(g.limits.nodes, Some(expected));
         }
     }
@@ -692,9 +910,22 @@ mod time_management_tests {
     #[test]
     fn skill_node_cap_applies_before_search_control_is_created() {
         let mut board = Board::start();
-        let options = Options { skill: 0, ..Options::default() };
-        assert_eq!(parse_go(&["movetime", "1000"], &mut board, &options).limits.nodes, Some(3200));
-        assert_eq!(parse_go(&["nodes", "1024"], &mut board, &options).limits.nodes, Some(1024));
+        let options = Options {
+            skill: 0,
+            ..Options::default()
+        };
+        assert_eq!(
+            parse_go(&["movetime", "1000"], &mut board, &options)
+                .limits
+                .nodes,
+            Some(3200)
+        );
+        assert_eq!(
+            parse_go(&["nodes", "1024"], &mut board, &options)
+                .limits
+                .nodes,
+            Some(1024)
+        );
     }
 
     #[test]

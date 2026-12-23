@@ -32,8 +32,10 @@ struct ReactionHistory {
 
     mutating func cancel() { pending.removeAll() }
 
-    mutating func consume(ticket: UUID, classification: String,
-                          competitive: Bool, reviewing: Bool) -> GameTrack? {
+    mutating func consume(
+        ticket: UUID, classification: String,
+        competitive: Bool, reviewing: Bool
+    ) -> GameTrack? {
         guard pending.remove(ticket) != nil else { return nil }
         guard !competitive, !reviewing else { return nil }
         return GameTrack(classification: classification)
@@ -84,15 +86,18 @@ final class GameAudio {
     var musicActive = false { didSet { update() } }
     var gameVisible = false { didSet { update() } }
 
-    init(defaults: UserDefaults = .standard,
-         makePlayer: @escaping @MainActor (GameTrack, URL) -> (any GameTrackPlayer)? = { _, url in
-             try? AVAudioPlayer(contentsOf: url)
-         }) {
+    init(
+        defaults: UserDefaults = .standard,
+        makePlayer: @escaping @MainActor (GameTrack, URL) -> (any GameTrackPlayer)? = { _, url in
+            try? AVAudioPlayer(contentsOf: url)
+        }
+    ) {
         self.makePlayer = makePlayer
         self.defaults = defaults
-        preferences = defaults.data(forKey: Self.key).flatMap {
-            try? JSONDecoder().decode(GameAudioPreferences.self, from: $0)
-        } ?? GameAudioPreferences()
+        preferences =
+            defaults.data(forKey: Self.key).flatMap {
+                try? JSONDecoder().decode(GameAudioPreferences.self, from: $0)
+            } ?? GameAudioPreferences()
     }
 
     func canPlay(_ track: GameTrack) -> Bool {
@@ -142,8 +147,10 @@ struct GameAudioControls: View {
             Toggle("Applaud Brilliant (!!)", isOn: $audio.preferences.applause)
             Slider(value: $audio.preferences.volume, in: 0...1) { Text("Music and reaction volume") }
             Toggle("Mute music and reactions", isOn: $audio.preferences.muted)
-            Text("Reactions require live move evaluations and only play for new moves in casual games. Move sound effects are separate.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Reactions require live move evaluations and only play for new moves in casual games. Move sound effects are separate."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

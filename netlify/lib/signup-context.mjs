@@ -7,7 +7,10 @@ export function production(context) {
 export function signupContext(context) {
   return {
     store: getStore({ name: 'book-delivery', consistency: 'strong' }),
-    ip: context.ip, env: process.env, fetch, now: Date.now,
+    ip: context.ip,
+    env: process.env,
+    fetch,
+    now: Date.now,
     log: (level, event) => console[level](event),
   };
 }

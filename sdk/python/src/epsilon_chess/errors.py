@@ -27,7 +27,12 @@ class HTTPStatusError(EpsilonChessError):
     """The server, or a proxy in front of it, returned a non-success status."""
 
     def __init__(
-        self, message: str, *, status: int, body: bytes = b"", retry_after: int | None = None
+        self,
+        message: str,
+        *,
+        status: int,
+        body: bytes = b"",
+        retry_after: int | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
@@ -52,7 +57,9 @@ class APIError(HTTPStatusError):
     ) -> None:
         super().__init__(
             f"{message} ({code}, HTTP {status})",
-            status=status, body=body, retry_after=retry_after,
+            status=status,
+            body=body,
+            retry_after=retry_after,
         )
         self.code = code
         self.message = message

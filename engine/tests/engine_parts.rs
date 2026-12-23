@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use epsilon_engine::search::{search_threads, Limits, RootOptions, SearchControl, SearchInfo, Searcher, TranspositionTable};
+use epsilon_engine::search::{
+    search_threads, Limits, RootOptions, SearchControl, SearchInfo, Searcher, TranspositionTable,
+};
 use epsilon_engine::strength::{wdl, Skill};
 use epsilon_engine::Board;
 
@@ -27,7 +29,8 @@ fn static_exchange() {
 
 #[test]
 fn null_move_restores_the_position() {
-    let mut b = Board::from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2").unwrap();
+    let mut b =
+        Board::from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2").unwrap();
     let (fen, hash) = (b.to_fen(), b.hash);
     b.make_null();
     assert_eq!(b.side, 1);
@@ -39,12 +42,19 @@ fn null_move_restores_the_position() {
 
 #[test]
 fn flip_mirrors_the_position() {
-    let b = Board::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1").unwrap();
+    let b = Board::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+        .unwrap();
     let f = b.flipped();
-    assert_eq!(f.to_fen(), "r3k2r/pppbbppp/2n2q1P/1P2p3/3pn3/BN2PNP1/P1PPQPB1/R3K2R b KQkq - 0 1");
+    assert_eq!(
+        f.to_fen(),
+        "r3k2r/pppbbppp/2n2q1P/1P2p3/3pn3/BN2PNP1/P1PPQPB1/R3K2R b KQkq - 0 1"
+    );
     assert_eq!(f.flipped().to_fen(), b.to_fen());
     // Evaluation is symmetric: the flipped position scores the same for its side to move.
-    assert_eq!(epsilon_engine::eval::evaluate(&b), epsilon_engine::eval::evaluate(&f));
+    assert_eq!(
+        epsilon_engine::eval::evaluate(&b),
+        epsilon_engine::eval::evaluate(&f)
+    );
 }
 
 #[test]
@@ -70,11 +80,24 @@ fn skill_levels() {
 
 #[test]
 fn multipv_and_searchmoves() {
-    let b = Board::from_fen("r1b2rk1/2q1bppp/p2p1n2/np2p3/3PP3/2P2N1P/PPB2PP1/RNBQR1K1 w - - 0 12").unwrap();
+    let b = Board::from_fen("r1b2rk1/2q1bppp/p2p1n2/np2p3/3PP3/2P2N1P/PPB2PP1/RNBQR1K1 w - - 0 12")
+        .unwrap();
     let tt = Arc::new(TranspositionTable::new(8));
     let control = SearchControl::new(&Limits::depth(6));
-    let opts = RootOptions { multipv: 3, ..RootOptions::default() };
-    let lines = search_threads(&b, &tt, &control, 1, 6, &opts, &|_: &mut Searcher| {}, &mut |_: &SearchInfo| {});
+    let opts = RootOptions {
+        multipv: 3,
+        ..RootOptions::default()
+    };
+    let lines = search_threads(
+        &b,
+        &tt,
+        &control,
+        1,
+        6,
+        &opts,
+        &|_: &mut Searcher| {},
+        &mut |_: &SearchInfo| {},
+    );
     assert_eq!(lines.len(), 3);
     assert!(lines[0].score >= lines[1].score && lines[1].score >= lines[2].score);
     assert!(lines[0].mv != lines[1].mv && lines[1].mv != lines[2].mv);
@@ -82,8 +105,20 @@ fn multipv_and_searchmoves() {
     let mut bb = b.clone();
     let only = bb.parse_uci("h3h4").unwrap();
     let control = SearchControl::new(&Limits::depth(5));
-    let opts = RootOptions { searchmoves: vec![only], ..RootOptions::default() };
-    let lines = search_threads(&b, &tt, &control, 1, 5, &opts, &|_: &mut Searcher| {}, &mut |_: &SearchInfo| {});
+    let opts = RootOptions {
+        searchmoves: vec![only],
+        ..RootOptions::default()
+    };
+    let lines = search_threads(
+        &b,
+        &tt,
+        &control,
+        1,
+        5,
+        &opts,
+        &|_: &mut Searcher| {},
+        &mut |_: &SearchInfo| {},
+    );
     assert_eq!(lines[0].mv, only);
 }
 
@@ -92,7 +127,16 @@ fn threads_agree_on_a_mate() {
     let b = Board::from_fen("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1").unwrap();
     let tt = Arc::new(TranspositionTable::new(8));
     let control = SearchControl::new(&Limits::depth(6));
-    let lines = search_threads(&b, &tt, &control, 3, 6, &RootOptions::default(), &|_: &mut Searcher| {}, &mut |_: &SearchInfo| {});
+    let lines = search_threads(
+        &b,
+        &tt,
+        &control,
+        3,
+        6,
+        &RootOptions::default(),
+        &|_: &mut Searcher| {},
+        &mut |_: &SearchInfo| {},
+    );
     assert_eq!(lines[0].mv.uci(), "d5g8");
     assert_eq!(lines[0].mate_in(), Some(2));
 }

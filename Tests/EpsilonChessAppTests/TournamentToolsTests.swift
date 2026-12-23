@@ -66,7 +66,7 @@ final class TournamentToolsTests: XCTestCase {
         let fixtures: [(TournamentTool, String, String)] = [
             (.epsilon, "Epsilon Chess.app/Contents/MacOS/epsilon-engine", "Epsilon Chess.app/Contents/Real Engine"),
             (.opponent, "opt/homebrew/bin/stockfish", "opt/homebrew/Cellar/Stockfish 17"),
-            (.cuteChess, "usr/local/bin/cutechess-cli", "usr/local/Cellar/Cute Chess")
+            (.cuteChess, "usr/local/bin/cutechess-cli", "usr/local/Cellar/Cute Chess"),
         ]
         for (_, alias, target) in fixtures {
             let link = root.appendingPathComponent(alias)
@@ -114,18 +114,22 @@ final class TournamentToolsTests: XCTestCase {
         let match = EngineTournamentController(defaults: defaults, bundle: root, root: root)
         let pgn = root.appendingPathComponent("Match Results/game.pgn")
         match[.cuteChess] = try install("Custom CLI/cutechess-cli").path
-        let engines = try [install("bin/epsilon-engine").path,
-                           install("Epsilon Chess.app/Contents/MacOS/epsilon-engine").path]
+        let engines = try [
+            install("bin/epsilon-engine").path,
+            install("Epsilon Chess.app/Contents/MacOS/epsilon-engine").path,
+        ]
         let opponents = try [install("usr/local/bin/stockfish").path, install("Custom Engines/Stockfish 17").path]
         for engine in engines {
             for opponent in opponents {
                 match[.epsilon] = engine
                 match[.opponent] = opponent
                 let args = try XCTUnwrap(match.launchConfiguration(pgn: pgn)).arguments
-                XCTAssertEqual(Array(args.prefix(8)), [
-                    "-engine", "name=Epsilon", "cmd=\(engine)", "proto=uci",
-                    "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci"
-                ])
+                XCTAssertEqual(
+                    Array(args.prefix(8)),
+                    [
+                        "-engine", "name=Epsilon", "cmd=\(engine)", "proto=uci",
+                        "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci",
+                    ])
                 XCTAssertTrue(args.contains(pgn.path))
             }
         }
@@ -167,8 +171,9 @@ final class TournamentToolsTests: XCTestCase {
         let moved = root.appendingPathComponent("New Location.app")
         try files.moveItem(at: root.appendingPathComponent("Chess.app"), to: moved)
         defaults.set(first.path, forKey: "match.epsilonPath")
-        XCTAssertEqual(TournamentTool.epsilon.selection(defaults: defaults, bundle: moved)?.path,
-                       moved.appendingPathComponent(helper).path)
+        XCTAssertEqual(
+            TournamentTool.epsilon.selection(defaults: defaults, bundle: moved)?.path,
+            moved.appendingPathComponent(helper).path)
         XCTAssertNil(defaults.string(forKey: "match.epsilonPath"))
         let custom = try install("My Tools/Custom UCI")
         try install("usr/local/bin/stockfish")

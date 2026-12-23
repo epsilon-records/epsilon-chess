@@ -10,7 +10,11 @@ import { BOOK_FORM_ID, handleKitWebhook } from '../lib/book-delivery.mjs';
 
 const SECRET = 'whsec_test';
 const URL_WITH_KEY = `https://epsilonchess.org/book/#${'k'.repeat(43)}`;
-const ENV = { KIT_WEBHOOK_SECRET: SECRET, RESEND_API_KEY: 're_test', BOOK_DELIVERY_URL: URL_WITH_KEY };
+const ENV = {
+  KIT_WEBHOOK_SECRET: SECRET,
+  RESEND_API_KEY: 're_test',
+  BOOK_DELIVERY_URL: URL_WITH_KEY,
+};
 const EMAIL = 'ada@example.com';
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 
@@ -22,7 +26,7 @@ const queuedWrites = (url, init) => {
   // The emulator caches ETags by file size and mtime. Separate local PUTs so
   // same-sized replacements never share a coarse filesystem timestamp.
   const result = queue.then(async () => {
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
     return fetch(url, init);
   });
   queue = result.catch(() => {});
@@ -39,14 +43,23 @@ after(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 beforeEach(() => {
-  store = getStore({ name: `t-${randomUUID()}`, siteID: 'site', token: 'test', edgeURL, uncachedEdgeURL: edgeURL, consistency: 'strong', fetch: queuedWrites });
+  store = getStore({
+    name: `t-${randomUUID()}`,
+    siteID: 'site',
+    token: 'test',
+    edgeURL,
+    uncachedEdgeURL: edgeURL,
+    consistency: 'strong',
+    fetch: queuedWrites,
+  });
   clock = NOW;
   logs = [];
   sends = [];
 });
 
 const ok = () => Response.json({ id: 'email_1' });
-const fail = (status, name, headers) => () => Response.json({ name, message: `about ${EMAIL}` }, { status, headers });
+const fail = (status, name, headers) => () =>
+  Response.json({ name, message: `about ${EMAIL}` }, { status, headers });
 
 // Answers each send with the next response, repeating the last one.
 function resend(...responses) {
@@ -57,10 +70,15 @@ function resend(...responses) {
 }
 
 function event(type, { id = 1, state = 'active', email = EMAIL, at = NOW, form } = {}) {
-  return { id: randomUUID(), type, created: new Date(at).toISOString(),
-    data: { subscriber: { id, state, email_address: email }, ...(form && { form: { id: form } }) } };
+  return {
+    id: randomUUID(),
+    type,
+    created: new Date(at).toISOString(),
+    data: { subscriber: { id, state, email_address: email }, ...(form && { form: { id: form } }) },
+  };
 }
-const joined = (options) => event('subscriber.subscribed_to_form', { state: 'inactive', form: BOOK_FORM_ID, ...options });
+const joined = (options) =>
+  event('subscriber.subscribed_to_form', { state: 'inactive', form: BOOK_FORM_ID, ...options });
 const activated = (options) => event('subscriber.activated', options);
 
 const sign = (body, { secret = SECRET, at = clock } = {}) => {
@@ -68,13 +86,29 @@ const sign = (body, { secret = SECRET, at = clock } = {}) => {
   return `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
 };
 
-async function post(events, { signature, body = JSON.stringify({ delivery_id: 1, events }), fetch = resend(ok), env = ENV } = {}) {
+async function post(
+  events,
+  {
+    signature,
+    body = JSON.stringify({ delivery_id: 1, events }),
+    fetch = resend(ok),
+    env = ENV,
+  } = {},
+) {
   const header = signature === undefined ? sign(body) : signature;
   const request = new Request('https://epsilonchess.org/api/kit-webhook', {
-    method: 'POST', body, headers: header ? { 'x-kit-signature': header } : {},
+    method: 'POST',
+    body,
+    headers: header ? { 'x-kit-signature': header } : {},
   });
   const response = await handleKitWebhook(request, {
-    store, env, fetch, now: () => clock, sleep: async (ms) => { clock += ms; },
+    store,
+    env,
+    fetch,
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
     log: (level, name, fields) => logs.push({ level, name, ...fields }),
   });
   return response.status;
@@ -85,9 +119,15 @@ test('rejects unsigned, forged, altered and replayed requests without acting', a
   const events = [joined({ state: 'active' })];
   const body = JSON.stringify({ delivery_id: 1, events });
   for (const signature of [
-    null, 'nonsense', 't=,v1=', `t=${NOW / 1000}`, `t=${NOW / 1000},v1=zz`,
-    sign(body, { secret: 'wrong' }), sign(body + ' '),
-    sign(body, { at: NOW - 301_000 }), sign(body, { at: NOW + 301_000 }),
+    null,
+    'nonsense',
+    't=,v1=',
+    `t=${NOW / 1000}`,
+    `t=${NOW / 1000},v1=zz`,
+    sign(body, { secret: 'wrong' }),
+    sign(body + ' '),
+    sign(body, { at: NOW - 301_000 }),
+    sign(body, { at: NOW + 301_000 }),
     sign(body).replace(/t=\d+/, `t=${NOW / 1000 + 1}`),
   ]) {
     assert.equal(await post(events, { signature }), 401, String(signature));
@@ -160,12 +200,16 @@ test('never sends twice for repeat confirmations or Kit retries', async () => {
 
 test('sends once when deliveries race', async () => {
   const events = [joined({ state: 'active' })];
-  const statuses = await Promise.all(Array.from({ length: 6 }, () => post(events, {
-    fetch: async (...args) => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      return resend(ok)(...args);
-    },
-  })));
+  const statuses = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      post(events, {
+        fetch: async (...args) => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          return resend(ok)(...args);
+        },
+      }),
+    ),
+  );
   assert.equal(sends.length, 1);
   assert.ok(statuses.includes(200));
   assert.ok(statuses.every((status) => status === 200 || status === 503));
@@ -189,8 +233,15 @@ test('a stale claim can be taken over only once', async () => {
 });
 
 test('retries transient failures with growing delays and one idempotency key', async () => {
-  const timeout = () => { throw new DOMException('slow', 'TimeoutError'); };
-  assert.equal(await post([joined({ state: 'active' })], { fetch: resend(fail(500, 'application_error'), timeout, ok) }), 200);
+  const timeout = () => {
+    throw new DOMException('slow', 'TimeoutError');
+  };
+  assert.equal(
+    await post([joined({ state: 'active' })], {
+      fetch: resend(fail(500, 'application_error'), timeout, ok),
+    }),
+    200,
+  );
   assert.equal(sends.length, 3);
   assert.equal(new Set(sends.map(({ headers }) => headers['idempotency-key'])).size, 1);
   assert.equal(clock - NOW, 2000);
@@ -203,7 +254,15 @@ test('hands a longer outage to Kit, whose retry then succeeds', async () => {
   assert.equal(sends.length, 3);
   assert.equal(logged('book_email_failed_will_retry')[0].subscriberId, 1);
   clock += 30_000;
-  assert.equal(await post(events, { fetch: async (...args) => { sends.push(args); return ok(); } }), 200);
+  assert.equal(
+    await post(events, {
+      fetch: async (...args) => {
+        sends.push(args);
+        return ok();
+      },
+    }),
+    200,
+  );
   assert.equal(sends.length, 4);
 });
 
@@ -215,31 +274,64 @@ test('does not wait past Kit’s response limit', async () => {
 });
 
 test('logs permanent failures with the subscriber id and no address', async () => {
-  assert.equal(await post([joined({ id: 7, state: 'active' })], { fetch: resend(fail(422, 'invalid_parameter')) }), 200);
+  assert.equal(
+    await post([joined({ id: 7, state: 'active' })], {
+      fetch: resend(fail(422, 'invalid_parameter')),
+    }),
+    200,
+  );
   assert.equal(await post([joined({ id: 8, state: 'active', email: 'a@b.com, c@d.com' })]), 200);
-  assert.deepEqual(logged('book_email_failed_permanently').map(({ level, subscriberId }) => [level, subscriberId]), [['error', 7], ['error', 8]]);
+  assert.deepEqual(
+    logged('book_email_failed_permanently').map(({ level, subscriberId }) => [level, subscriberId]),
+    [
+      ['error', 7],
+      ['error', 8],
+    ],
+  );
   assert.equal(sends.length, 1);
   assert.doesNotMatch(JSON.stringify(logs), /@|re_test|whsec|kkkk/);
 });
 
 test('leaves account problems to Kit’s retries', async () => {
-  for (const [id, status, name] of [[1, 403, 'suspended_api_key'], [2, 429, 'daily_quota_exceeded']]) {
+  for (const [id, status, name] of [
+    [1, 403, 'suspended_api_key'],
+    [2, 429, 'daily_quota_exceeded'],
+  ]) {
     sends = [];
-    assert.equal(await post([joined({ id, state: 'active' })], { fetch: resend(fail(status, name)) }), 503);
+    assert.equal(
+      await post([joined({ id, state: 'active' })], { fetch: resend(fail(status, name)) }),
+      503,
+    );
     assert.equal(sends.length, 1);
   }
 });
 
 test('one bad event does not block the rest of a batch', async () => {
-  assert.equal(await post([null, { type: 'subscriber.activated' }, joined({ id: 1.5 }), joined({ id: 9, state: 'active' })]), 200);
+  assert.equal(
+    await post([
+      null,
+      { type: 'subscriber.activated' },
+      joined({ id: 1.5 }),
+      joined({ id: 9, state: 'active' }),
+    ]),
+    200,
+  );
   assert.equal(sends.length, 1);
   assert.equal(await post(null, { body: 'not json' }), 400);
 });
 
 test('older events cannot replace the newest signup or confirmation', async () => {
-  await post([joined(), joined({ at: NOW - 2000, state: 'active' }), activated({ at: NOW - 1000 })]);
+  await post([
+    joined(),
+    joined({ at: NOW - 2000, state: 'active' }),
+    activated({ at: NOW - 1000 }),
+  ]);
   assert.equal(sends.length, 0);
-  await post([activated({ id: 2 }), activated({ id: 2, at: NOW - 2000 }), joined({ id: 2, at: NOW - 1000 })]);
+  await post([
+    activated({ id: 2 }),
+    activated({ id: 2, at: NOW - 2000 }),
+    joined({ id: 2, at: NOW - 1000 }),
+  ]);
   assert.equal(sends.length, 1);
 });
 
@@ -256,13 +348,31 @@ test('retrying a stale claim never extends the idempotency window', async () => 
 
 import { poll } from '../lib/book-poll.mjs';
 
-const polling = { ...ENV, BOOK_DELIVERY_MODE: 'poll', KIT_API_KEY: 'test-key', BOOK_POLL_START: new Date(NOW).toISOString() };
-const reader = (id, at = NOW) => ({ id, added_at: new Date(at).toISOString(), state: 'active', email_address: EMAIL });
-const page = (subscribers, cursor = null) => Response.json({ subscribers, pagination: { has_next_page: !!cursor, end_cursor: cursor } });
+const polling = {
+  ...ENV,
+  BOOK_DELIVERY_MODE: 'poll',
+  KIT_API_KEY: 'test-key',
+  BOOK_POLL_START: new Date(NOW).toISOString(),
+};
+const reader = (id, at = NOW) => ({
+  id,
+  added_at: new Date(at).toISOString(),
+  state: 'active',
+  email_address: EMAIL,
+});
+const page = (subscribers, cursor = null) =>
+  Response.json({ subscribers, pagination: { has_next_page: !!cursor, end_cursor: cursor } });
 function runPoll(kit, env = polling, send = resend(ok)) {
-  return poll({ env, open: () => store, now: () => clock, sleep: async ms => { clock += ms; },
+  return poll({
+    env,
+    open: () => store,
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
     log: (level, event, fields) => logs.push({ level, name: event, ...fields }),
-    fetch: (url, options) => url instanceof URL ? kit(url, options) : send(url, options) });
+    fetch: (url, options) => (url instanceof URL ? kit(url, options) : send(url, options)),
+  });
 }
 
 test('disabled by default, check mode only reads Kit and redacts errors', async () => {
@@ -289,10 +399,14 @@ test('disabled by default, check mode only reads Kit and redacts errors', async 
 test('resumes pagination after outage and catches late confirmations without backfill', async () => {
   const cursors = [];
   let active = false;
-  const kit = url => {
+  const kit = (url) => {
     const cursor = url.searchParams.get('after');
     cursors.push(cursor);
-    if (!cursor) return page([reader(1, NOW - 1), { ...reader(2), state: active ? 'active' : 'inactive' }], 'next+');
+    if (!cursor)
+      return page(
+        [reader(1, NOW - 1), { ...reader(2), state: active ? 'active' : 'inactive' }],
+        'next+',
+      );
     return cursors.length === 2 ? new Response(null, { status: 503 }) : page([reader(3)]);
   };
   await runPoll(kit);
@@ -302,7 +416,10 @@ test('resumes pagination after outage and catches late confirmations without bac
   clock += 7 * 86400000;
   await runPoll(kit);
   assert.deepEqual(cursors, [null, 'next+', 'next+', null, 'next+']);
-  assert.deepEqual(sends.map(s => s.headers['idempotency-key']), ['chess-made-simple/3', 'chess-made-simple/2']);
+  assert.deepEqual(
+    sends.map((s) => s.headers['idempotency-key']),
+    ['chess-made-simple/3', 'chess-made-simple/2'],
+  );
 });
 
 test('overlapping polls share webhook claims and retry outages on the next scan', async () => {
@@ -319,7 +436,7 @@ test('overlapping polls share webhook claims and retry outages on the next scan'
 
 test('future activation and malformed cutoffs never read or send, invalid cursors restart safely', async () => {
   let calls = 0;
-  const kit = url => {
+  const kit = (url) => {
     calls++;
     if (url.searchParams.has('after')) return new Response(null, { status: 422 });
     return page([reader(1)], 'expired');
@@ -342,7 +459,10 @@ test('both entry points refuse previews and unpublished production even when ena
   const originalFetch = globalThis.fetch;
   let calls = 0;
   try {
-    globalThis.fetch = () => { calls++; throw new Error('unexpected network request'); };
+    globalThis.fetch = () => {
+      calls++;
+      throw new Error('unexpected network request');
+    };
     process.env.KIT_API_KEY = 'test-key';
     for (const deploy of [
       { context: 'deploy-preview', published: true },
@@ -374,8 +494,13 @@ function flow(initial, options = {}) {
   const calls = [];
   let row = initial ? { id: 8, state: initial, email_address: safe } : null;
   const ctx = {
-    store, ip: '192.0.2.1', env: { ...polling, BOOK_SIGNUP_SECRET: 's'.repeat(43) },
-    now: () => clock, sleep: async ms => { clock += ms; },
+    store,
+    ip: '192.0.2.1',
+    env: { ...polling, BOOK_SIGNUP_SECRET: 's'.repeat(43) },
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
     log: (level, name) => logs.push({ level, name }),
     fetch: async (target, init) => {
       const url = new URL(target);
@@ -398,11 +523,23 @@ function flow(initial, options = {}) {
     },
   };
   function request(path, fields, from = origin) {
-    return signup(new Request(origin + path, { method: 'POST', headers: { origin: from }, body: new URLSearchParams(fields) }), ctx);
+    return signup(
+      new Request(origin + path, {
+        method: 'POST',
+        headers: { origin: from },
+        body: new URLSearchParams(fields),
+      }),
+      ctx,
+    );
   }
   return {
-    ctx, calls, setState: state => { row.state = state; },
-    start: (fields = {}, from) => request('/api/book-signup', { email_address: safe, ...fields }, from),
+    ctx,
+    calls,
+    setState: (state) => {
+      row.state = state;
+    },
+    start: (fields = {}, from) =>
+      request('/api/book-signup', { email_address: safe, ...fields }, from),
     proof: () => sends.at(-1).body.text.match(/confirm\/#([\w.-]+)/)[1],
     confirm: (token, consent = 'yes') => request('/api/book-confirm', { token, consent }),
   };
@@ -421,11 +558,14 @@ test('only a deliberate valid POST records consent, creates a subscriber and sen
   const pending = await store.get('signup/' + proof.split('.')[0]);
   assert.ok(!pending.includes(safe) && !pending.includes(proof));
   assert.equal((await f.confirm(proof, 'no')).status, 400);
-  assert.equal((await f.confirm(proof.slice(0, -1) + (proof.endsWith('X') ? 'Y' : 'X'))).status, 400);
+  assert.equal(
+    (await f.confirm(proof.slice(0, -1) + (proof.endsWith('X') ? 'Y' : 'X'))).status,
+    400,
+  );
   const responses = await Promise.all([f.confirm(proof), f.confirm(proof)]);
-  assert.deepEqual(responses.map(r => r.status).sort(), [303, 400]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [303, 400]);
   assert.equal((await f.confirm(proof)).status, 400);
-  assert.equal(f.calls.filter(x => x === 'POST /v4/subscribers').length, 1);
+  assert.equal(f.calls.filter((x) => x === 'POST /v4/subscribers').length, 1);
   assert.equal(sends.length, 2);
   assert.ok(sends[1].body.text.includes(URL_WITH_KEY));
   assert.ok(await store.get('consent/8'));
@@ -486,7 +626,7 @@ test('scheduled retries recover confirmation and Kit outages without replaying c
   clock += 300000;
   await drain(f.ctx);
   assert.equal(sends.length, 4);
-  assert.equal(new Set(sends.map(x => x.headers['idempotency-key'])).size, 1);
+  assert.equal(new Set(sends.map((x) => x.headers['idempotency-key'])).size, 1);
   options.failKit = true;
   const proof = f.proof();
   await f.confirm(proof);
@@ -515,8 +655,12 @@ test('book flow stays in the reader’s language, including retries', async () =
   const book = sends.at(-1);
   assert.equal(book.body.subject, 'Dein kostenloses Exemplar von Chess Made Simple');
   assert.ok(book.body.text.includes(URL_WITH_KEY.replace('/book/', '/de/book/')));
-  assert.ok(sends.filter(({ headers }) => headers['idempotency-key'] === book.headers['idempotency-key'])
-    .every(({ body }) => JSON.stringify(body) === JSON.stringify(book.body)), 'one idempotency key, one message');
+  assert.ok(
+    sends
+      .filter(({ headers }) => headers['idempotency-key'] === book.headers['idempotency-key'])
+      .every(({ body }) => JSON.stringify(body) === JSON.stringify(book.body)),
+    'one idempotency key, one message',
+  );
   const invalid = await f.start({ locale: 'nl', email_address: 'nope' });
   assert.equal(await invalid.text(), 'Vul een geldig e-mailadres in.');
 });

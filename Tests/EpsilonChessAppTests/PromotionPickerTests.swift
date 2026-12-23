@@ -8,7 +8,8 @@ final class PromotionPickerTests: XCTestCase {
         for rank in [0, 7] {
             for file in 0..<8 {
                 for whiteBelow in [false, true] {
-                    let square = try XCTUnwrap(BoardCoordinates.displayPosition(for: rank * 8 + file, whiteAtBottom: whiteBelow))
+                    let square = try XCTUnwrap(
+                        BoardCoordinates.displayPosition(for: rank * 8 + file, whiteAtBottom: whiteBelow))
                     let layout = PromotionLayout(square: square, size: 320)
                     let queen = try XCTUnwrap(layout.rows.firstIndex(of: .piece(.queen)))
                     XCTAssertEqual(layout.center.x, CGFloat(whiteBelow ? file : 7 - file) * 40 + 20)
@@ -52,15 +53,19 @@ final class PromotionPickerTests: XCTestCase {
         settings.confirmMove = true
         settings.soundsEnabled = false
         settings.learnOpeningMoves = false
-        for (fen, from, to) in [("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7", "a8"),
-                                ("4k3/8/8/8/8/8/6p1/4K2R b - - 0 1", "g2", "h1")] {
+        for (fen, from, to) in [
+            ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7", "a8"),
+            ("4k3/8/8/8/8/8/6p1/4K2R b - - 0 1", "g2", "h1"),
+        ] {
             let start = try XCTUnwrap(Position(fen: fen))
             let source = Sq.parse(from)!
             let target = Sq.parse(to)!
             for kind in GameModel.Promotion.kinds {
                 settings.autoQueen = false
-                let game = GameModel(competitive: true, record: GameRecord(start: start),
-                                     human: start.sideToMove) { _ in }
+                let game = GameModel(
+                    competitive: true, record: GameRecord(start: start),
+                    human: start.sideToMove
+                ) { _ in }
                 game.tap(source)
                 game.tap(target)
                 let old = try XCTUnwrap(game.promotionChoices)

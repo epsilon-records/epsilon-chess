@@ -15,7 +15,8 @@ public struct TimeControl: Hashable, Sendable {
     /// Starting time is 0.1–180 minutes; increment is 0–180 seconds.
     public static func validated(minutes: Double, increment: Double) -> TimeControl? {
         guard minutes.isFinite, increment.isFinite,
-              (0.1...180).contains(minutes), (0...180).contains(increment) else { return nil }
+            (0.1...180).contains(minutes), (0...180).contains(increment)
+        else { return nil }
         return TimeControl(minutes: minutes, increment: increment)
     }
 
@@ -49,7 +50,8 @@ public struct TimeControl: Hashable, Sendable {
 
     public static let presets: [TimeControl] = [
         TimeControl(minutes: 1), TimeControl(minutes: 2, increment: 1),
-        TimeControl(minutes: 3), TimeControl(minutes: 3, increment: 2), TimeControl(minutes: 5), TimeControl(minutes: 5, increment: 3),
+        TimeControl(minutes: 3), TimeControl(minutes: 3, increment: 2), TimeControl(minutes: 5),
+        TimeControl(minutes: 5, increment: 3),
         TimeControl(minutes: 10), TimeControl(minutes: 10, increment: 5), TimeControl(minutes: 15, increment: 10),
         TimeControl(minutes: 30), TimeControl(minutes: 30, increment: 20),
     ]

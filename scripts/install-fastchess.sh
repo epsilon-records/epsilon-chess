@@ -17,7 +17,9 @@ echo "$SHA256  $TMP/$ARCHIVE" | sha256sum --check --status || {
 }
 tar -xf "$TMP/$ARCHIVE" -C "$TMP"
 SOURCE="$TMP/fastchess-linux-x86-64/fastchess"
-test -x "$SOURCE" || { echo "fastchess binary missing from release archive" >&2; exit 1; }
+test -x "$SOURCE" || {
+  echo "fastchess binary missing from release archive" >&2; exit 1
+}
 mkdir -p "$(dirname "$DEST")"
 install -m 0755 "$SOURCE" "$DEST"
 printf '%s\n' "$DEST"

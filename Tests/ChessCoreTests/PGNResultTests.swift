@@ -132,8 +132,10 @@ final class PGNResultTests: XCTestCase {
 
     func testClocksAreValidatedBeforeNativeDefaults() throws {
         let board = "4k3/8/8/8/8/8/4P3/4K3 w - - "
-        for clocks in ["-1 1", "+0 1", "xx 1", "0 0", "1 -2", "0 +1", "1.5 1", "0 １",
-                       "65536 1", "0 65536", "0", "0 1 extra"] {
+        for clocks in [
+            "-1 1", "+0 1", "xx 1", "0 0", "1 -2", "0 +1", "1.5 1", "0 １",
+            "65536 1", "0 65536", "0", "0 1 extra",
+        ] {
             XCTAssertNil(Position(importFEN: board + clocks))
             XCTAssertThrowsError(try PGNImporter.importGame("[FEN \"\(board + clocks)\"]\n*"))
         }

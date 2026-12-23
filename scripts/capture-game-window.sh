@@ -18,14 +18,35 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm
   reasoning=0
   gm=0
   review=0
-  if [[ "$sample" == 960-light ]]; then width=960; review=1; fi
-  if [[ "$sample" == 1240-dark ]]; then width=1240; review=1; fi
+  if [[ "$sample" == 960-light ]]; then
+    width=960
+    review=1
+  fi
+  if [[ "$sample" == 1240-dark ]]; then
+    width=1240
+    review=1
+  fi
   threeD=0
-  if [[ "$sample" == *-3d ]]; then width="${sample%-3d}"; threeD=1; fi
-  if [[ "$sample" == gm-light ]]; then width=1240; gm=1; fi
-  if [[ "$sample" == gm-dark ]]; then width=960; gm=1; fi
-  if [[ "$sample" == reasoning ]]; then width=1240; reasoning=1; fi
-  if [[ "$sample" == reasoning-white ]]; then width=960; reasoning=1; fi
+  if [[ "$sample" == *-3d ]]; then
+    width="${sample%-3d}"
+    threeD=1
+  fi
+  if [[ "$sample" == gm-light ]]; then
+    width=1240
+    gm=1
+  fi
+  if [[ "$sample" == gm-dark ]]; then
+    width=960
+    gm=1
+  fi
+  if [[ "$sample" == reasoning ]]; then
+    width=1240
+    reasoning=1
+  fi
+  if [[ "$sample" == reasoning-white ]]; then
+    width=960
+    reasoning=1
+  fi
   height=820
   if [[ "$width" == 960 ]]; then height=700; fi
   if [[ -n "${EPSILON_CAPTURE_FAN:-}" ]]; then
@@ -48,7 +69,7 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm
     kill -0 "$pid"
     sleep 1
   done
-  read -r window region fits < "$marker"
+  read -r window region fits <"$marker"
   echo "Window $window at $region, fits display: $fits"
   [[ "$region" == *",$width,$height" && "$fits" == true ]] || {
     echo "::error::Unexpected or clipped frame $region"
@@ -60,7 +81,9 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm
     "Edit > Copy FEN [\$@c]" "View > Flip Board [~@f]" "Edit > Undo Move [@z]" "Edit > Redo Move [\$@z]" \
     "Game > Commentary > Start GM Commentary" "Game > Commentary > Captions Only" "Game > Commentary > Stop" \
     "Game > Previous Move [@f702]" "Game > Annotate" "Analysis > Hint [\$@h]" "Help > Epsilon Chess Help"; do
-    grep -qxF "$item" "$marker.menus" || { echo "::error::Menu item missing: $item"; exit 1; }
+    grep -qxF "$item" "$marker.menus" || {
+      echo "::error::Menu item missing: $item"; exit 1
+    }
   done
   screencapture -x -o -l "$window" "$out/$sample-game.png"
   check_dimensions "$out/$sample-game.png"
@@ -80,5 +103,5 @@ for sample in 1240 960 960-light 1240-dark reasoning reasoning-white gm-light gm
   kill "$pid"
   wait "$pid" || true
   trap - EXIT
-  if [[ "$sample" == overflow || ( "$sample" == captures-* && "$width" == 960 ) ]]; then break; fi
+  if [[ "$sample" == overflow || ("$sample" == captures-* && "$width" == 960) ]]; then break; fi
 done

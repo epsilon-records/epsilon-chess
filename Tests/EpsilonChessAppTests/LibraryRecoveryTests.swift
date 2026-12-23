@@ -31,8 +31,9 @@ final class LibraryRecoveryTests: XCTestCase {
 
     private func games(_ count: Int, pgnBytes: Int = 4) -> [ArchivedGame] {
         (0..<count).map {
-            ArchivedGame(id: "game-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil,
-                         pgn: String(repeating: "x", count: pgnBytes), engineMatch: $0 % 2 == 0)
+            ArchivedGame(
+                id: "game-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil,
+                pgn: String(repeating: "x", count: pgnBytes), engineMatch: $0 % 2 == 0)
         }
     }
 
@@ -165,8 +166,9 @@ final class LibraryRecoveryTests: XCTestCase {
                 save.append(clock.measure { saved = storage.write(data, to: .currentLibrary) })
                 XCTAssertTrue(saved)
             }
-            print("LIBRARY_COST games=\(count) bytes=\(try Data(contentsOf: file).count)",
-                  "encode_median=\(encode.sorted()[2]) save_median=\(save.sorted()[2]) save_max=\(save.max()!)")
+            print(
+                "LIBRARY_COST games=\(count) bytes=\(try Data(contentsOf: file).count)",
+                "encode_median=\(encode.sorted()[2]) save_median=\(save.sorted()[2]) save_max=\(save.max()!)")
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
@@ -174,8 +176,9 @@ final class LibraryRecoveryTests: XCTestCase {
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
-        let domain = try PropertyListSerialization.propertyList(
-            from: Data(contentsOf: export), format: nil) as? [String: Any]
+        let domain =
+            try PropertyListSerialization.propertyList(
+                from: Data(contentsOf: export), format: nil) as? [String: Any]
         XCTAssertEqual(domain?["archivedGames.v2"] as? Data, try Data(contentsOf: file))
     }
 }

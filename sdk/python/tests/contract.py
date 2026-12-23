@@ -47,7 +47,9 @@ def sample(schema: dict[str, Any], *, null: bool = False) -> Any:
         nullable = {"type": "null"} in schema["oneOf"]
         if null and nullable:
             return None
-        return sample(next(s for s in schema["oneOf"] if s != {"type": "null"}), null=null)
+        return sample(
+            next(s for s in schema["oneOf"] if s != {"type": "null"}), null=null
+        )
     if "enum" in schema:
         return schema["enum"][-1]
     kind = schema["type"]
@@ -56,9 +58,13 @@ def sample(schema: dict[str, Any], *, null: bool = False) -> Any:
             return None
         kind = next(k for k in kind if k != "null")
     if kind == "object":
-        return {k: sample(v, null=null) for k, v in schema.get("properties", {}).items()}
+        return {
+            k: sample(v, null=null) for k, v in schema.get("properties", {}).items()
+        }
     if kind == "array":
-        return [sample(schema["items"], null=null) for _ in range(schema.get("minItems", 1))]
+        return [
+            sample(schema["items"], null=null) for _ in range(schema.get("minItems", 1))
+        ]
     if kind == "integer":
         return schema.get("minimum", -7)
     if kind == "boolean":

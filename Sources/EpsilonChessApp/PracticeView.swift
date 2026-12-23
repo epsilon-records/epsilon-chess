@@ -58,7 +58,9 @@ struct PracticeView: View {
         let piece = session.position.board[index]
         let light = (Sq.file(index) + Sq.rank(index)) % 2 == 1
         let target = session.position.legalMoves().contains { $0.from == selected && $0.to == index }
-        return Button { tap(index, session) } label: {
+        return Button {
+            tap(index, session)
+        } label: {
             ZStack {
                 (light ? settings.boardTheme.light : settings.boardTheme.dark)
                 if let piece {
@@ -94,8 +96,10 @@ struct PracticeView: View {
                 }
                 Text(feedback).accessibilityAddTraits(.updatesFrequently)
                 if hint {
-                    Text(session.progress.ply == 0 ? session.lesson.hint :
-                         "Start on " + String(session.lesson.line[session.progress.ply].prefix(2)) + ".")
+                    Text(
+                        session.progress.ply == 0
+                            ? session.lesson.hint
+                            : "Start on " + String(session.lesson.line[session.progress.ply].prefix(2)) + ".")
                 } else {
                     Button("Show hint") { hint = true }
                 }
@@ -119,9 +123,13 @@ struct PracticeView: View {
         }
         guard let from = selected else { return }
         let moves = current.position.legalMoves().filter { $0.from == from && $0.to == square }
-        if moves.count > 1 { promotions = moves }
-        else if let move = moves.first { submit(move) }
-        else { feedback = "That move is illegal. Try another square." }
+        if moves.count > 1 {
+            promotions = moves
+        } else if let move = moves.first {
+            submit(move)
+        } else {
+            feedback = "That move is illegal. Try another square."
+        }
     }
 
     private func submit(_ move: Move) {
@@ -168,8 +176,9 @@ struct PracticeStore {
         let name = key(lesson)
         if restart { defaults.removeObject(forKey: name) }
         if let data = defaults.data(forKey: name),
-           let progress = try? JSONDecoder().decode(PracticeProgress.self, from: data),
-           let restored = PracticeSession(lesson, progress: progress) {
+            let progress = try? JSONDecoder().decode(PracticeProgress.self, from: data),
+            let restored = PracticeSession(lesson, progress: progress)
+        {
             return restored
         }
         return PracticeSession(lesson)

@@ -28,7 +28,8 @@ public enum PGNImportError: LocalizedError, Equatable {
         case .malformedMovetext: return "Check the PGN comments, variations and game ending."
         case .invalidHeader: return "Check the PGN headers."
         case .conflictingAdjudication:
-            return "The recorded adjudication conflicts with the position, score or archive. The original game was left unchanged."
+            return
+                "The recorded adjudication conflicts with the position, score or archive. The original game was left unchanged."
         case .invalidFEN: return "The PGN starting position is invalid."
         case .illegalMove: return "The PGN contains an illegal or unrecognized move."
         }
@@ -41,9 +42,10 @@ public extension Position {
     init?(importFEN source: String) {
         let fields = source.split(whereSeparator: \.isWhitespace)
         guard fields.count == 6,
-              fields.suffix(2).allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
-              UInt16(fields[4]) != nil,
-              let full = UInt16(fields[5]), full > 0 else { return nil }
+            fields.suffix(2).allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+            UInt16(fields[4]) != nil,
+            let full = UInt16(fields[5]), full > 0
+        else { return nil }
         self.init(fen: fields.joined(separator: " "))
     }
 }
@@ -58,13 +60,17 @@ public enum PGNImporter {
 
     /// Only local library entries supply archival metadata. Unversioned
     /// records may predate FEN-aware numbering.
-    public static func replayArchive(_ source: String, version: Int?, result: String,
-                                     adjudication: String?) throws -> ImportedPGN {
+    public static func replayArchive(
+        _ source: String, version: Int?, result: String,
+        adjudication: String?
+    ) throws -> ImportedPGN {
         try parse(source, legacyNumbering: version == nil, archivedResult: result, archivedAdjudication: adjudication)
     }
 
-    private static func parse(_ source: String, legacyNumbering: Bool, archivedResult: String?,
-                              archivedAdjudication: String?) throws -> ImportedPGN {
+    private static func parse(
+        _ source: String, legacyNumbering: Bool, archivedResult: String?,
+        archivedAdjudication: String?
+    ) throws -> ImportedPGN {
         let regex = try NSRegularExpression(pattern: #"^\[([A-Za-z0-9_]+)\s+\"((?:\\.|[^\"])*)\"\]$"#)
         var headers: [String: String] = [:]
         var body = source[...]
@@ -105,17 +111,20 @@ public enum PGNImporter {
         for san in sanTokens {
             // The bridge already supplies canonical SAN for every legal move.
             // Keep the entire history in one record, including unclaimed draws.
-            guard let move = game.current.legalMoves().first(where: {
-                normalizeSAN(game.current.san($0)) == normalizeSAN(san)
-            }), game.play(move) else {
+            guard
+                let move = game.current.legalMoves().first(where: {
+                    normalizeSAN(game.current.san($0)) == normalizeSAN(san)
+                }), game.play(move)
+            else {
                 throw PGNImportError.illegalMove(san)
             }
         }
 
         if let value = headers["EpsilonDrawClaim"] {
             guard resultToken == "1/2-1/2", headers["Result"].map({ $0 == resultToken }) ?? true,
-                  let claim = game.drawClaims.first(where: { $0.pgnValue == value }),
-                  game.claimDraw(claim) else {
+                let claim = game.drawClaims.first(where: { $0.pgnValue == value }),
+                game.claimDraw(claim)
+            else {
                 throw PGNImportError.invalidHeader("EpsilonDrawClaim")
             }
         }
@@ -124,7 +133,8 @@ public enum PGNImporter {
         // must actually have captured en passant.
         for index in line.enPassant {
             guard let before = game.position(atPly: index),
-                  before.legalMoves().contains(where: { $0.isEnPassant && $0.uci == game.moves[index].uci }) else {
+                before.legalMoves().contains(where: { $0.isEnPassant && $0.uci == game.moves[index].uci })
+            else {
                 throw PGNImportError.malformedMovetext
             }
         }
@@ -142,9 +152,10 @@ public enum PGNImporter {
         }
         // Old local games could end on a claimable position. Let the library
         // verify the stored reason before sealing the native game with a score.
-        let pendingClaim = game.result == nil && resultToken == "1/2-1/2" &&
-            explicit == nil && legacy == nil && headers["EpsilonDrawClaim"] == nil &&
-            (archivedResult == "Draw by threefold repetition." || archivedResult == "Draw by the fifty-move rule.")
+        let pendingClaim =
+            game.result == nil && resultToken == "1/2-1/2" && explicit == nil && legacy == nil
+            && headers["EpsilonDrawClaim"] == nil
+            && (archivedResult == "Draw by threefold repetition." || archivedResult == "Draw by the fifty-move rule.")
         if game.result == nil, resultToken != "*", !pendingClaim {
             let winner: PieceColor? = resultToken == "1-0" ? .white : resultToken == "0-1" ? .black : nil
             switch explicit ?? legacy {
@@ -225,7 +236,8 @@ public enum PGNImporter {
             if raw.first == "$" {
                 let digits = raw.dropFirst()
                 guard !moves.isEmpty, !expectsMove, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
-                      let glyph = UInt8(digits) else { throw PGNImportError.malformedMovetext }
+                    let glyph = UInt8(digits)
+                else { throw PGNImportError.malformedMovetext }
                 annotations[moves.count, default: []].append("$\(glyph)")
                 return
             }
@@ -282,8 +294,9 @@ public enum PGNImporter {
                 token = token.dropLast(4)
                 enPassant.insert(moves.count)
             }
-            moves.append(String(token).replacingOccurrences(of: "0-0-0", with: "O-O-O")
-                .replacingOccurrences(of: "0-0", with: "O-O"))
+            moves.append(
+                String(token).replacingOccurrences(of: "0-0-0", with: "O-O-O")
+                    .replacingOccurrences(of: "0-0", with: "O-O"))
             expectsMove = false
         }
     }

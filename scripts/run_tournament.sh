@@ -16,12 +16,24 @@ CONCURRENCY="$7"
 HASH="$8"
 OUT="$9"
 
-[[ -x "$ENGINE" ]] || { echo "Engine is not executable: $ENGINE" >&2; exit 2; }
-[[ -x "$STOCKFISH" ]] || { echo "Stockfish is not executable: $STOCKFISH" >&2; exit 2; }
-command -v "$FASTCHESS" >/dev/null 2>&1 || { echo "fastchess not found: $FASTCHESS" >&2; exit 2; }
-[[ "$GAMES" =~ ^[0-9]+$ ]] && (( GAMES >= 2 && GAMES % 2 == 0 )) || { echo "GAMES must be a positive even integer" >&2; exit 2; }
-[[ "$CONCURRENCY" =~ ^[0-9]+$ ]] && (( CONCURRENCY >= 1 )) || { echo "CONCURRENCY must be a positive integer" >&2; exit 2; }
-[[ "$HASH" =~ ^[0-9]+$ ]] && (( HASH >= 1 )) || { echo "HASH must be a positive integer" >&2; exit 2; }
+[[ -x "$ENGINE" ]] || {
+  echo "Engine is not executable: $ENGINE" >&2; exit 2
+}
+[[ -x "$STOCKFISH" ]] || {
+  echo "Stockfish is not executable: $STOCKFISH" >&2; exit 2
+}
+command -v "$FASTCHESS" >/dev/null 2>&1 || {
+  echo "fastchess not found: $FASTCHESS" >&2; exit 2
+}
+[[ "$GAMES" =~ ^[0-9]+$ ]] && ((GAMES >= 2 && GAMES % 2 == 0)) || {
+  echo "GAMES must be a positive even integer" >&2; exit 2
+}
+[[ "$CONCURRENCY" =~ ^[0-9]+$ ]] && ((CONCURRENCY >= 1)) || {
+  echo "CONCURRENCY must be a positive integer" >&2; exit 2
+}
+[[ "$HASH" =~ ^[0-9]+$ ]] && ((HASH >= 1)) || {
+  echo "HASH must be a positive integer" >&2; exit 2
+}
 mkdir -p "$OUT"
 ROUNDS=$((GAMES / 2))
 FASTCHESS_VERSION="$("$FASTCHESS" --version 2>&1 | head -n 1 || true)"
@@ -65,9 +77,11 @@ with open(os.path.join(out, "metadata.json"), "w", encoding="utf-8") as f:
     f.write("\n")
 PY
 
-read -ra anchors <<< "${LEVELS//$'\n'/ }"
+read -ra anchors <<<"${LEVELS//$'\n'/ }"
 for elo in "${anchors[@]}"; do
-  [[ "$elo" =~ ^[0-9]+$ ]] || { echo "Invalid Stockfish UCI_Elo level: $elo" >&2; exit 2; }
+  [[ "$elo" =~ ^[0-9]+$ ]] || {
+    echo "Invalid Stockfish UCI_Elo level: $elo" >&2; exit 2
+  }
   echo "::group::Stockfish UCI_Elo $elo"
   "$FASTCHESS" \
     -engine cmd="$ENGINE" name=Epsilon option.Threads=1 option.Hash="$HASH" option.OwnBook=false \

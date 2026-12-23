@@ -16,7 +16,9 @@ final class PracticeTests: XCTestCase {
                     XCTAssertEqual(outcome, .complete)
                 } else if case .reply(let san) = outcome {
                     XCTAssertFalse(san.isEmpty)
-                } else { XCTFail(lesson.id) }
+                } else {
+                    XCTFail(lesson.id)
+                }
                 let data = try JSONEncoder().encode(session.progress)
                 let saved = try JSONDecoder().decode(PracticeProgress.self, from: data)
                 let restored = try XCTUnwrap(PracticeSession(lesson, progress: saved))
@@ -66,8 +68,9 @@ final class PracticeTests: XCTestCase {
 
     func testRejectsBrokenReplyAndInvalidSavedStep() throws {
         let lesson = try XCTUnwrap(PracticeLesson.catalog.first)
-        let bad = PracticeLesson(id: "Broken", endgame: false, fen: lesson.fen,
-                                 line: ["d5f6", "e8e1", "f6h7"], objective: "", hint: "", explanation: "")
+        let bad = PracticeLesson(
+            id: "Broken", endgame: false, fen: lesson.fen,
+            line: ["d5f6", "e8e1", "f6h7"], objective: "", hint: "", explanation: "")
         XCTAssertNil(PracticeSession(bad))
         let data = Data(#"{"ply":1,"correct":1,"attempts":1}"#.utf8)
         XCTAssertNil(PracticeSession(lesson, progress: try JSONDecoder().decode(PracticeProgress.self, from: data)))

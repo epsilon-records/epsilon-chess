@@ -1,4 +1,5 @@
 """Preview the script or render one approved Fish Audio clip outside the app."""
+
 import argparse
 import http.client
 import json
@@ -38,19 +39,43 @@ def render(name, folder):
     payload = json.dumps(dict(text=LINES[name], reference_id=REFERENCE, format="mp3"))
     conn = http.client.HTTPSConnection("api.fish.audio", timeout=60)
     try:
-        conn.request("POST", "/v1/tts", payload, {
-            "Authorization": "Bearer " + key, "Content-Type": "application/json", "model": "s3-pro"})
+        conn.request(
+            "POST",
+            "/v1/tts",
+            payload,
+            {
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json",
+                "model": "s3-pro",
+            },
+        )
         response = conn.getresponse()
         if response.status != 200:
-            raise RuntimeError(f"Fish Audio HTTP {response.status}. Check usage before retrying.")
+            raise RuntimeError(
+                f"Fish Audio HTTP {response.status}. Check usage before retrying."
+            )
         data = response.read(2_000_001)
     finally:
         conn.close()
     if not data or len(data) > 2_000_000:
         raise ValueError("Invalid response size")
-    probe = subprocess.run(["ffprobe", "-v", "error", "-f", "mp3", "-show_entries",
-                            "stream=codec_name", "-of", "csv=p=0", "pipe:0"],
-                           input=data, capture_output=True, timeout=10)
+    probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-f",
+            "mp3",
+            "-show_entries",
+            "stream=codec_name",
+            "-of",
+            "csv=p=0",
+            "pipe:0",
+        ],
+        input=data,
+        capture_output=True,
+        timeout=10,
+    )
     if probe.returncode or probe.stdout.strip() != b"mp3":
         raise ValueError("Expected MP3 audio")
     with output.open("xb") as file:
@@ -60,7 +85,9 @@ def render(name, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--render", choices=LINES, help="One billable request in the current directory")
+    parser.add_argument(
+        "--render", choices=LINES, help="One billable request in the current directory"
+    )
     args = parser.parse_args()
     if args.render:
         render(args.render, Path.cwd())

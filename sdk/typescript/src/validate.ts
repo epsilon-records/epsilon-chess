@@ -53,8 +53,7 @@ const CHECKS: Record<string, (value: unknown) => void> = {
   },
   move: (value) => moveToken("move", value),
   depth: (value) => integer("depth", value, LIMITS.minDepth, LIMITS.maxDepth),
-  movetimeMs: (value) =>
-    integer("movetimeMs", value, LIMITS.minMovetimeMs, LIMITS.maxMovetimeMs),
+  movetimeMs: (value) => integer("movetimeMs", value, LIMITS.minMovetimeMs, LIMITS.maxMovetimeMs),
   nodes: (value) => integer("nodes", value, LIMITS.minNodes, LIMITS.maxNodes),
   elo: (value) => integer("elo", value, LIMITS.minElo, LIMITS.maxElo),
 };

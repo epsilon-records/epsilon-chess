@@ -52,8 +52,11 @@ enum BoardTool: Equatable {
         case .arrow(nil):
             self = .arrow(from: square)
         case .arrow(let from?):
-            if from == square { model.removeAnnotationArrows(from: square) }
-            else { model.addAnnotationArrow(from: from, to: square) }
+            if from == square {
+                model.removeAnnotationArrows(from: square)
+            } else {
+                model.addAnnotationArrow(from: from, to: square)
+            }
             self = .arrow(from: nil)
         }
     }
@@ -81,8 +84,7 @@ private struct BoardClip: ViewModifier {
     let shared: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
-        if shared { content }
-        else { content.clipShape(RoundedRectangle(cornerRadius: 3)) }
+        if shared { content } else { content.clipShape(RoundedRectangle(cornerRadius: 3)) }
     }
 }
 
@@ -107,7 +109,10 @@ struct BoardView: View {
     @State private var tool = BoardTool.move
     @Binding private var showingNoteEditor: Bool
 
-    init(model: GameModel, showsAnnotationControls: Bool = true, gridInset: CGFloat = 2, showingNoteEditor: Binding<Bool> = .constant(false)) {
+    init(
+        model: GameModel, showsAnnotationControls: Bool = true, gridInset: CGFloat = 2,
+        showingNoteEditor: Binding<Bool> = .constant(false)
+    ) {
         self.model = model
         self.showsAnnotationControls = showsAnnotationControls
         self.gridInset = gridInset
@@ -160,7 +165,9 @@ struct BoardView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .minimumScaleFactor(0.75)
-                        .help("Control-click for board actions. Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept.")
+                        .help(
+                            "Control-click for board actions. Right-click to highlight or right-drag for arrows. Shift-right-click two squares to premove. A: arrow, H: highlight, N: note, U: undo annotation. Shift-A: clear arrows, Shift-H: clear highlights, C: clear both. Notes are kept."
+                        )
                 }
                 #else
                 if showsAnnotationControls { annotationControls }
@@ -259,7 +266,8 @@ struct BoardView: View {
     private var reviewDiagram: some View {
         let ply = model.reviewPly ?? model.record.moves.count
         let marks = Marks(position: model.position, targets: [])
-        return artwork
+        return
+            artwork
             .allowsHitTesting(false)
             .overlay {
                 Color.clear.contentShape(Rectangle()).onTapGesture { boardFocused = true }
@@ -284,7 +292,9 @@ struct BoardView: View {
                     }
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Read-only chess board, ply \(ply) of \(model.record.moves.count), \(model.whiteAtBottom ? "white" : "black") at bottom")
+                .accessibilityLabel(
+                    "Read-only chess board, ply \(ply) of \(model.record.moves.count), \(model.whiteAtBottom ? "white" : "black") at bottom"
+                )
             }
             .focusable()
             .focusEffectDisabled()
@@ -295,13 +305,16 @@ struct BoardView: View {
             .onKeyPress { press in
                 // Some layouts produce brackets with Option (e.g. German Option-5/6).
                 if press.modifiers.isDisjoint(with: [.command, .control]),
-                   press.characters == "[" || press.characters == "]" {
+                    press.characters == "[" || press.characters == "]"
+                {
                     seek(press.characters == "[" ? -1 : 1)
                     return .handled
                 }
                 // Arrow events also carry numeric-pad and function flags.
                 guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
-                if let next = ReviewNavigation.destination(press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom) {
+                if let next = ReviewNavigation.destination(
+                    press.key, from: keyboardSquare, whiteBelow: model.whiteAtBottom)
+                {
                     keyboardSquare = next
                     spokenSquare = next
                 } else if press.key != .return && press.key != .space {
@@ -318,8 +331,8 @@ struct BoardView: View {
 
     private var sharedLiveBoard: Bool {
         #if os(macOS)
-        ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1" &&
-            settings.pieceStyle == .classic && !settings.usesInk && !model.isReviewing
+        ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1" && settings.pieceStyle == .classic
+            && !settings.usesInk && !model.isReviewing
         #else
         false
         #endif
@@ -336,9 +349,9 @@ struct BoardView: View {
     private func sharedImage(size: CGFloat, marks: Marks) -> CGImage? {
         #if os(macOS)
         guard ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1",
-              settings.pieceStyle == .classic, !settings.usesInk,
-              dragFrom == nil, moving == nil,
-              model.annotationSquares.isEmpty, model.hint == nil, marks.checkmateKing == nil
+            settings.pieceStyle == .classic, !settings.usesInk,
+            dragFrom == nil, moving == nil,
+            model.annotationSquares.isEmpty, model.hint == nil, marks.checkmateKing == nil
         else { return nil }
         func rgb(_ color: Color) -> UInt32? {
             guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
@@ -347,12 +360,13 @@ struct BoardView: View {
         }
         guard let lightRGB = rgb(light), let darkRGB = rgb(dark) else { return nil }
         let last = model.lastMove.map { [$0.from, $0.to] } ?? []
-        return SharedBoard.image(fen: model.position.fen, size: Int((size * displayScale).rounded()),
-                                 flipped: !model.whiteAtBottom, coordinates: settings.showCoordinates,
-                                 light: lightRGB, dark: darkRGB, selected: model.selected,
-                                 legal: settings.showLegalMoves ? marks.targets : [],
-                                 last: settings.highlightLastMove ? last : [], check: marks.checkedKing,
-                                 classicScale: model.isReviewing ? 0 : displayScale, darkMode: boardScheme == .dark)
+        return SharedBoard.image(
+            fen: model.position.fen, size: Int((size * displayScale).rounded()),
+            flipped: !model.whiteAtBottom, coordinates: settings.showCoordinates,
+            light: lightRGB, dark: darkRGB, selected: model.selected,
+            legal: settings.showLegalMoves ? marks.targets : [],
+            last: settings.highlightLastMove ? last : [], check: marks.checkedKing,
+            classicScale: model.isReviewing ? 0 : displayScale, darkMode: boardScheme == .dark)
         #else
         return nil
         #endif
@@ -370,7 +384,9 @@ struct BoardView: View {
                         ForEach(0..<8, id: \.self) { row in
                             HStack(spacing: 0) {
                                 ForEach(0..<8, id: \.self) { column in
-                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks, shared: raster != nil)
+                                    squareView(
+                                        square(row: row, column: column), row: row, column: column, cell: cell,
+                                        marks: marks, shared: raster != nil)
                                 }
                             }
                         }
@@ -416,7 +432,8 @@ struct BoardView: View {
                             checkedKing: marks.checkedKing, checkmateKing: marks.checkmateKing,
                             hintSquares: model.hint.map { Set([$0.move.from, $0.move.to]) } ?? [],
                             arrows: displayArrows, annotationSquares: model.annotationSquares,
-                            annotationTarget: annotationTarget, motion: model.boardMotion, reduceMotion: reduceMotion, premoves: model.premoves
+                            annotationTarget: annotationTarget, motion: model.boardMotion, reduceMotion: reduceMotion,
+                            premoves: model.premoves
                         ),
                         onSquareTap: activateSquare,
                         onBeginDrag: { square in
@@ -438,16 +455,20 @@ struct BoardView: View {
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
                 Button("Save") { model.setAnnotationNote(noteDraft) }
-                Button("Cancel", role: .cancel) { }
-            } message: { Text("Notes are saved with this position on this device.") }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Notes are saved with this position on this device.")
+            }
             .overlay {
                 if raster == nil || model.isReviewing {
                     RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(settings.usesInk
-                                  ? (model.isReviewing ? PlayInk.coral : PlayInk.black)
-                                  : (model.isReviewing ? Color.orange : Color.primary.opacity(0.16)),
-                                  lineWidth: model.isReviewing ? 4 : (settings.usesInk ? 3 : 1))
-                    .allowsHitTesting(false)
+                        .strokeBorder(
+                            settings.usesInk
+                                ? (model.isReviewing ? PlayInk.coral : PlayInk.black)
+                                : (model.isReviewing ? Color.orange : Color.primary.opacity(0.16)),
+                            lineWidth: model.isReviewing ? 4 : (settings.usesInk ? 3 : 1)
+                        )
+                        .allowsHitTesting(false)
                 }
             }
             .overlay {
@@ -463,9 +484,9 @@ struct BoardView: View {
                 if boardFocused {
                     // Draw inside the actual grid, even during live resize or a change of turn.
                     RoundedRectangle(cornerRadius: 3)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
             #endif
@@ -479,31 +500,51 @@ struct BoardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: {
+        .onGeometryChange(for: CGFloat.self) {
+            min($0.size.width, $0.size.height)
+        } action: {
             boardWidth = $0
         }
     }
 
     private var playableBoard: some View {
         artwork
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")")
-        .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
-        .accessibilityHint("Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to use the current tool.")
-        .focusable(model.promotionChoices == nil)
-        #if os(macOS)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(
+                "Chess board, \(settings.boardPerspective.name) perspective\(model.isReviewing ? ", historical position" : ", live position")"
+            )
+            .accessibilityValue(settings.boardPerspective == .flat ? "" : destinationFeedback)
+            .accessibilityHint(
+                "Click the board to focus it. Use arrow keys to move the keyboard square, then Return or Space to use the current tool."
+            )
+            .focusable(model.promotionChoices == nil)
+            #if os(macOS)
         .focusEffectDisabled()
-        #endif
-        .focused($boardFocused)
-        .onKeyPress(.leftArrow) { moveKeyboardCursor(horizontal: -1, vertical: 0); return .handled }
-        .onKeyPress(.rightArrow) { moveKeyboardCursor(horizontal: 1, vertical: 0); return .handled }
-        .onKeyPress(.upArrow) { moveKeyboardCursor(horizontal: 0, vertical: 1); return .handled }
-        .onKeyPress(.downArrow) { moveKeyboardCursor(horizontal: 0, vertical: -1); return .handled }
-        .onKeyPress(.return) { activateSquare(keyboardSquare); return .handled }
-        .onKeyPress(.space) { activateSquare(keyboardSquare); return .handled }
-        #if os(macOS)
+            #endif
+            .focused($boardFocused)
+            .onKeyPress(.leftArrow) {
+                moveKeyboardCursor(horizontal: -1, vertical: 0); return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                moveKeyboardCursor(horizontal: 1, vertical: 0); return .handled
+            }
+            .onKeyPress(.upArrow) {
+                moveKeyboardCursor(horizontal: 0, vertical: 1); return .handled
+            }
+            .onKeyPress(.downArrow) {
+                moveKeyboardCursor(horizontal: 0, vertical: -1); return .handled
+            }
+            .onKeyPress(.return) {
+                activateSquare(keyboardSquare); return .handled
+            }
+            .onKeyPress(.space) {
+                activateSquare(keyboardSquare); return .handled
+            }
+            #if os(macOS)
         .onKeyPress(phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), annotationTarget != nil else { return .ignored }
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), annotationTarget != nil else {
+                return .ignored
+            }
             // Caps Lock must not turn a mark into a clear, so read Shift itself.
             let letter = press.characters.lowercased()
             let key = press.modifiers.contains(.shift) ? letter.uppercased() : letter
@@ -541,16 +582,19 @@ struct BoardView: View {
         .accessibilityHidden(model.promotionChoices != nil)
         .overlay {
             if let choice = model.promotionChoices,
-               let square = BoardCoordinates.displayPosition(for: choice.to, whiteAtBottom: model.whiteAtBottom) {
+                let square = BoardCoordinates.displayPosition(for: choice.to, whiteAtBottom: model.whiteAtBottom)
+            {
                 GeometryReader { geo in
                     let size = min(geo.size.width, geo.size.height)
                     let flat = settings.boardPerspective == .flat
                     // SCNView can finish layout or move its camera after SwiftUI's update.
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flat)) { _ in
                         let anchor = flat ? nil : projection.center(square, size: size)
-                        PromotionPicker(model: model, choice: choice,
-                                        layout: PromotionLayout(square: square, size: size, projected: anchor))
-                            .id(choice.id)
+                        PromotionPicker(
+                            model: model, choice: choice,
+                            layout: PromotionLayout(square: square, size: size, projected: anchor)
+                        )
+                        .id(choice.id)
                     }
                 }
             }
@@ -587,8 +631,8 @@ struct BoardView: View {
     #if os(macOS)
     /// Stays after the last mark is cleared, so the clear can be undone.
     private var showsAnnotationToolbar: Bool {
-        showsAnnotationControls &&
-            (!model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty || model.canUndoAnnotation)
+        showsAnnotationControls
+            && (!model.annotationArrows.isEmpty || !model.annotationSquares.isEmpty || model.canUndoAnnotation)
     }
 
     private var markupHint: String {
@@ -632,18 +676,23 @@ struct BoardView: View {
             arrow = "\(drawn ? "Remove" : "Draw") Arrow from \(Sq.name(start)) to \(name)"
         }
         return [
-            [BoardMenuAction(title: model.annotationSquares.contains(square) ? "Remove Highlight from \(name)" : "Highlight \(name)") {
-                boardFocused = true
-                markSquare(at: square)
-            },
-             BoardMenuAction(title: arrow) {
-                boardFocused = true
-                markArrow(at: square)
-             },
-             BoardMenuAction(title: "Edit Position Note…", perform: editNote)],
+            [
+                BoardMenuAction(
+                    title: model.annotationSquares.contains(square)
+                        ? "Remove Highlight from \(name)" : "Highlight \(name)"
+                ) {
+                    boardFocused = true
+                    markSquare(at: square)
+                },
+                BoardMenuAction(title: arrow) {
+                    boardFocused = true
+                    markArrow(at: square)
+                },
+                BoardMenuAction(title: "Edit Position Note…", perform: editNote),
+            ],
             AnnotationCommand.allCases.map { command in
                 BoardMenuAction(title: command.title, isEnabled: command.isAvailable(on: model)) { annotate(command) }
-            }
+            },
         ]
     }
 
@@ -656,10 +705,13 @@ struct BoardView: View {
     #else
     private var annotationControls: some View {
         HStack(spacing: 5) {
-            Toggle("Highlight Squares", systemImage: "square.dashed", isOn: Binding(
-                get: { tool == .highlight },
-                set: { tool = $0 ? .highlight : .move }
-            ))
+            Toggle(
+                "Highlight Squares", systemImage: "square.dashed",
+                isOn: Binding(
+                    get: { tool == .highlight },
+                    set: { tool = $0 ? .highlight : .move }
+                )
+            )
             .help("Highlight squares, or right-click a square")
             Button("Edit Position Note", systemImage: "note.text") {
                 noteDraft = model.annotationNote
@@ -671,10 +723,13 @@ struct BoardView: View {
             }
             .disabled(model.annotationSquares.isEmpty && model.annotationArrows.isEmpty && tool.arrowStart == nil)
             .help("Clear arrows and highlights")
-            Toggle("Draw Move Arrows", systemImage: "arrow.up.right", isOn: Binding(
-                get: { tool.drawsArrows },
-                set: { tool = $0 ? .arrow(from: nil) : .move }
-            ))
+            Toggle(
+                "Draw Move Arrows", systemImage: "arrow.up.right",
+                isOn: Binding(
+                    get: { tool.drawsArrows },
+                    set: { tool = $0 ? .arrow(from: nil) : .move }
+                )
+            )
             .help("Draw move arrows, or right-drag between squares")
         }
         .toggleStyle(.button)
@@ -715,7 +770,9 @@ struct BoardView: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("board"))
             .onChanged { value in
                 if dragFrom == nil {
-                    guard showsAnnotationControls, tool == .move, let s = square(at: value.startLocation, cell: cell), model.beginDrag(s) else { return }
+                    guard showsAnnotationControls, tool == .move, let s = square(at: value.startLocation, cell: cell),
+                        model.beginDrag(s)
+                    else { return }
                     dragFrom = s
                 }
                 dragPoint = value.location
@@ -735,8 +792,10 @@ struct BoardView: View {
     @ViewBuilder
     private func movingPieces(cell: CGFloat) -> some View {
         if let moving {
-            MovingPieces(motion: moving, cell: cell, style: settings.pieceStyle,
-                         center: { center(of: $0, cell: cell) }) {
+            MovingPieces(
+                motion: moving, cell: cell, style: settings.pieceStyle,
+                center: { center(of: $0, cell: cell) }
+            ) {
                 if self.moving?.id == moving.id { self.moving = nil }
             }
             .id(moving.id)
@@ -776,7 +835,9 @@ struct BoardView: View {
                 var path = Path()
                 path.move(to: start)
                 path.addLine(to: end)
-                context.stroke(path, with: .color(Color.orange.opacity(0.88)), style: StrokeStyle(lineWidth: max(4, cell * 0.11), lineCap: .round))
+                context.stroke(
+                    path, with: .color(Color.orange.opacity(0.88)),
+                    style: StrokeStyle(lineWidth: max(4, cell * 0.11), lineCap: .round))
                 let angle = atan2(end.y - start.y, end.x - start.x)
                 let length = cell * 0.23
                 let left = CGPoint(x: end.x - length * cos(angle - .pi / 6), y: end.y - length * sin(angle - .pi / 6))
@@ -790,8 +851,9 @@ struct BoardView: View {
                 let to = center(of: queued.to, cell: cell)
                 let angle = atan2(to.y - from.y, to.x - from.x)
                 func point(_ origin: CGPoint, _ distance: CGFloat, _ turn: CGFloat = 0) -> CGPoint {
-                    CGPoint(x: origin.x + cell * distance * cos(angle + turn),
-                            y: origin.y + cell * distance * sin(angle + turn))
+                    CGPoint(
+                        x: origin.x + cell * distance * cos(angle + turn),
+                        y: origin.y + cell * distance * sin(angle + turn))
                 }
                 let box = CGRect(x: 0, y: 0, width: cell * 0.84, height: cell * 0.84)
                 for center in [from, to] {
@@ -808,14 +870,16 @@ struct BoardView: View {
                 path.addLine(to: tip)
                 path.addLine(to: point(tip, -0.21, -0.68))
                 for (color, width) in [(Color.black, CGFloat(0.11)), (Color.red, CGFloat(0.065))] {
-                    context.stroke(path, with: .color(color),
-                                   style: StrokeStyle(lineWidth: cell * width, lineCap: .round, lineJoin: .round))
+                    context.stroke(
+                        path, with: .color(color),
+                        style: StrokeStyle(lineWidth: cell * width, lineCap: .round, lineJoin: .round))
                 }
                 let badge = CGPoint(x: to.x - cell * 0.29, y: to.y - cell * 0.29)
                 let radius = cell * 0.16
                 let disc = CGRect(x: badge.x - radius, y: badge.y - radius, width: radius * 2, height: radius * 2)
                 context.fill(Path(ellipseIn: disc), with: .color(.black))
-                let number = Text(String(order + 1)).font(.system(size: cell * 0.21, weight: .bold)).foregroundColor(.white)
+                let number = Text(String(order + 1)).font(.system(size: cell * 0.21, weight: .bold)).foregroundColor(
+                    .white)
                 context.draw(number, at: badge)
             }
             if let start = tool.arrowStart {
@@ -885,10 +949,14 @@ struct BoardView: View {
                 if settings.usesInk { Rectangle().strokeBorder(PlayInk.black, lineWidth: 2).padding(3) }
             }
             if isCheckedKing {
-                RadialGradient(colors: [Color.orange.opacity(0.88), Color.orange.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: cell * 0.62)
+                RadialGradient(
+                    colors: [Color.orange.opacity(0.88), Color.orange.opacity(0.18), .clear], center: .center,
+                    startRadius: 0, endRadius: cell * 0.62)
             }
             if isCheckmateKing {
-                RadialGradient(colors: [Color.red.opacity(0.98), Color.red.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: cell * 0.72)
+                RadialGradient(
+                    colors: [Color.red.opacity(0.98), Color.red.opacity(0.55), .clear], center: .center, startRadius: 0,
+                    endRadius: cell * 0.72)
                 RoundedRectangle(cornerRadius: cell * 0.08)
                     .stroke(Color.white.opacity(0.95), lineWidth: max(3, cell * 0.055))
                     .padding(cell * 0.07)
@@ -934,7 +1002,8 @@ struct BoardView: View {
             label += ", " + quality.explanation
         }
         let queued = model.premoves.map { $0.premoveDescription(at: square) }.joined()
-        return label + queued + BoardAnnotationLabel.suffix(for: square, squares: model.annotationSquares, arrows: displayArrows)
+        return label + queued
+            + BoardAnnotationLabel.suffix(for: square, squares: model.annotationSquares, arrows: displayArrows)
     }
 
     private func squareValue(_ square: Int, marks: Marks) -> String {
@@ -968,18 +1037,19 @@ struct BoardView: View {
                         RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
                     }
                 }
+            } else {
+                squareArtwork(s, row: row, column: column, cell: cell, marks: marks)
             }
-            else { squareArtwork(s, row: row, column: column, cell: cell, marks: marks) }
         }
-            .frame(width: cell, height: cell)
-            .contentShape(Rectangle())
-            .onTapGesture { activateSquare(s) }
-            // Keep the native focus control out of the artwork rendered by ImageRenderer.
-            .accessibilityRepresentation {
-                Button(squareLabel(s)) { activateSquare(s) }
-                    .accessibilityFocused($spokenSquare, equals: s)
-                    .accessibilityValue(squareValue(s, marks: marks))
-                    .accessibilityHint(squareHint(s, marks: marks))
-            }
+        .frame(width: cell, height: cell)
+        .contentShape(Rectangle())
+        .onTapGesture { activateSquare(s) }
+        // Keep the native focus control out of the artwork rendered by ImageRenderer.
+        .accessibilityRepresentation {
+            Button(squareLabel(s)) { activateSquare(s) }
+                .accessibilityFocused($spokenSquare, equals: s)
+                .accessibilityValue(squareValue(s, marks: marks))
+                .accessibilityHint(squareHint(s, marks: marks))
+        }
     }
 }

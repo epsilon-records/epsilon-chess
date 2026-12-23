@@ -22,7 +22,8 @@ final class BoardLayoutTests: XCTestCase {
                 @MainActor func render(_ ply: Int?, controls: Bool = true) throws -> CGImage {
                     model.reviewMove(ply)
                     XCTAssertEqual(model.reviewPly, ply)
-                    let view = BoardView(model: model, showsAnnotationControls: controls).frame(width: side, height: side + BoardView.toolbarHeight)
+                    let view = BoardView(model: model, showsAnnotationControls: controls).frame(
+                        width: side, height: side + BoardView.toolbarHeight)
                     let renderer = ImageRenderer(content: view)
                     renderer.scale = 1
                     let image = try XCTUnwrap(renderer.cgImage)
@@ -43,8 +44,9 @@ final class BoardLayoutTests: XCTestCase {
                 // at scale 1. Clip only the board perimeter when comparing states.
                 func rank(_ image: CGImage, _ row: Int, margin: CGFloat = 12) throws -> Data {
                     let board = CGRect(x: 2, y: BoardView.toolbarHeight + 2, width: 8 * cell, height: 8 * cell)
-                    let strip = CGRect(x: board.minX, y: board.minY + CGFloat(row) * cell,
-                                       width: board.width, height: cell)
+                    let strip = CGRect(
+                        x: board.minX, y: board.minY + CGFloat(row) * cell,
+                        width: board.width, height: cell)
                     // The adjacent last-move highlight also casts a shadow across ranks.
                     let interior = strip.insetBy(dx: 0, dy: margin == 0 ? 0 : 6)
                     let rect = interior.intersection(board.insetBy(dx: margin, dy: margin))
@@ -80,9 +82,10 @@ final class BoardLayoutTests: XCTestCase {
             let columns = GameColumns(size: CGSize(width: 1661, height: 960 - GameColumns.headerHeight - 2))
             let cell = columns.board / 8
             return try [CGFloat(0), CGFloat(7)].map { row in
-                let region = CGRect(x: columns.history + columns.gap + 16,
-                                    y: 960 - columns.board + row * cell + 16,
-                                    width: cell - 32, height: cell - 32)
+                let region = CGRect(
+                    x: columns.history + columns.gap + 16,
+                    y: 960 - columns.board + row * cell + 16,
+                    width: cell - 32, height: cell - 32)
                 return try png(XCTUnwrap(image.cropping(to: region)))
             }
         }

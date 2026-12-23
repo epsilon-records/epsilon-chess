@@ -17,7 +17,8 @@ public struct PlayerPerformance: Sendable {
         } else {
             meanPawnLoss = values.reduce(0.0) { $0 + $1 / Double(values.count) }
             let middle = values.count / 2
-            medianPawnLoss = values.count.isMultiple(of: 2)
+            medianPawnLoss =
+                values.count.isMultiple(of: 2)
                 ? values[middle - 1] / 2 + values[middle] / 2 : values[middle]
         }
     }

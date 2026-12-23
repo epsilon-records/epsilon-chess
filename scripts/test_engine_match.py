@@ -1,4 +1,5 @@
 """Unit tests for command construction without launching chess engines."""
+
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -14,9 +15,14 @@ spec.loader.exec_module(module)
 class EngineMatchTests(unittest.TestCase):
     def test_paired_games_and_options(self):
         args = SimpleNamespace(
-            cutechess="/usr/bin/cutechess-cli", engine="/tmp/epsilon",
-            opponent="/tmp/opponent", time_control="40/60+0.5",
-            threads=2, hash=128, pairs=12, concurrency=1,
+            cutechess="/usr/bin/cutechess-cli",
+            engine="/tmp/epsilon",
+            opponent="/tmp/opponent",
+            time_control="40/60+0.5",
+            threads=2,
+            hash=128,
+            pairs=12,
+            concurrency=1,
         )
         command = module.command(args, Path("/tmp/match/games.pgn"))
         self.assertEqual(command[command.index("-games") + 1], "2")
@@ -36,8 +42,10 @@ class EngineMatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "engine"
             path.write_bytes(b"abc")
-            self.assertEqual(module.sha256(str(path)),
-                             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            self.assertEqual(
+                module.sha256(str(path)),
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            )
 
 
 if __name__ == "__main__":

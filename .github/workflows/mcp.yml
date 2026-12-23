@@ -4,7 +4,7 @@ on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: '42 3 * * 1'
+    - cron: "42 3 * * 1"
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.14']
+        python: ["3.10", "3.14"]
     defaults:
       run:
         working-directory: mcp
@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Build the API server
         run: |
           rustup toolchain install stable --profile minimal

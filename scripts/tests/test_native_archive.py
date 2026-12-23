@@ -1,4 +1,5 @@
 """Regression checks for the native-only distribution."""
+
 import io
 from pathlib import Path
 import runpy
@@ -22,6 +23,12 @@ class NativeArchiveTests(unittest.TestCase):
         check_native_archive(self.package())
 
     def test_legacy_desktop_files_rejected(self):
-        for path in ("Frameworks/libepsilon_desktop.dylib", "Resources/Rune.framework/Rune"):
-            with self.subTest(path=path), self.assertRaisesRegex(RuntimeError, "legacy desktop"):
+        for path in (
+            "Frameworks/libepsilon_desktop.dylib",
+            "Resources/Rune.framework/Rune",
+        ):
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(RuntimeError, "legacy desktop"),
+            ):
                 check_native_archive(self.package(path))

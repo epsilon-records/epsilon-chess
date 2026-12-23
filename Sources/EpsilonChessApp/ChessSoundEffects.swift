@@ -100,8 +100,8 @@ final class ChessSoundEffects {
         appendUInt32(UInt32(36 + pcm.count), to: &wav)
         wav.append(contentsOf: Array("WAVEfmt ".utf8))
         appendUInt32(16, to: &wav)
-        appendUInt16(1, to: &wav) // PCM
-        appendUInt16(1, to: &wav) // mono
+        appendUInt16(1, to: &wav)  // PCM
+        appendUInt16(1, to: &wav)  // mono
         appendUInt32(UInt32(sampleRate), to: &wav)
         appendUInt32(UInt32(sampleRate) * 2, to: &wav)
         appendUInt16(2, to: &wav)

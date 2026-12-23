@@ -81,15 +81,23 @@ struct AppChessEngine: Sendable {
         if choice != .epsilon {
             #if os(macOS)
             if !executablePath.isEmpty,
-               let decision = UCIProcessEngine(path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation, neural: choice == .neural).decide(position) {
+                let decision = UCIProcessEngine(
+                    path: executablePath, limits: limits, multiPV: multiPV, cancellation: cancellation,
+                    neural: choice == .neural
+                ).decide(position)
+            {
                 return decision
             }
             guard fallbackOnExternalFailure, cancellation?.isCancelled != true else { return nil }
-            let reason = choice == .neural ? "Neural v1 unavailable. Using classical Epsilon" : executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
+            let reason =
+                choice == .neural
+                ? "Neural v1 unavailable. Using classical Epsilon"
+                : executablePath.isEmpty ? "No external UCI executable configured" : "External UCI engine unavailable"
             if let fallback = ProcedureEngine(limits: limits).decide(position), cancellation?.isCancelled != true {
-                return Decision(move: fallback.move, san: fallback.san, source: fallback.source,
-                                summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
-                                notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
+                return Decision(
+                    move: fallback.move, san: fallback.san, source: fallback.source,
+                    summary: "\(reason); Epsilon Engine fallback. \(fallback.summary)",
+                    notes: fallback.notes, line: fallback.line, evaluation: fallback.evaluation)
             }
             return nil
             #else
@@ -98,21 +106,27 @@ struct AppChessEngine: Sendable {
             #endif
         }
         guard let decision = ProcedureEngine(limits: limits).decide(position),
-              cancellation?.isCancelled != true else { return nil }
+            cancellation?.isCancelled != true
+        else { return nil }
         return checked(decision, in: position, cancellation: cancellation)
     }
 
-    func checked(_ decision: Decision, in position: Position, cancellation: EngineCancellationToken? = nil) -> Decision? {
+    func checked(_ decision: Decision, in position: Position, cancellation: EngineCancellationToken? = nil) -> Decision?
+    {
         guard choice == .epsilon, limits.useBook, decision.source == .book,
-              decision.move == reconsiderBookMove else { return decision }
+            decision.move == reconsiderBookMove
+        else { return decision }
         var search = limits
         search.useBook = false
         guard let fresh = ProcedureEngine(limits: search).decide(position),
-              cancellation?.isCancelled != true,
-              position.legalMoves().contains(fresh.move) else { return nil }
-        return Decision(move: fresh.move, san: fresh.san, source: fresh.source,
-                        summary: "Self-play: more losses and draws combined than wins with \(decision.san). Searched instead. \(fresh.summary)",
-                        notes: fresh.notes, line: fresh.line, evaluation: fresh.evaluation, variations: fresh.variations)
+            cancellation?.isCancelled != true,
+            position.legalMoves().contains(fresh.move)
+        else { return nil }
+        return Decision(
+            move: fresh.move, san: fresh.san, source: fresh.source,
+            summary:
+                "Self-play: more losses and draws combined than wins with \(decision.san). Searched instead. \(fresh.summary)",
+            notes: fresh.notes, line: fresh.line, evaluation: fresh.evaluation, variations: fresh.variations)
     }
 
 }
@@ -174,12 +188,14 @@ private struct UCIProcessEngine {
             let handshakeDeadline = Date().addingTimeInterval(8)
             var handshakeComplete = false
             while cancellation?.isCancelled != true, Date() < handshakeDeadline,
-                  let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow)) {
+                let line = buffer.nextLine(timeout: max(0.01, handshakeDeadline.timeIntervalSinceNow))
+            {
                 if line.hasPrefix("id name ") { engineName = String(line.dropFirst(8)) }
                 let optionTokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
                 if line.lowercased().hasPrefix("option name multipv "),
-                   let maxIndex = optionTokens.firstIndex(of: "max"),
-                   maxIndex + 1 < optionTokens.count {
+                    let maxIndex = optionTokens.firstIndex(of: "max"),
+                    maxIndex + 1 < optionTokens.count
+                {
                     multiPVMaximum = max(1, Int(optionTokens[maxIndex + 1]) ?? 1)
                 }
                 if line == "uciok" { handshakeComplete = true; break }
@@ -196,7 +212,8 @@ private struct UCIProcessEngine {
             let readyDeadline = Date().addingTimeInterval(8)
             var ready = false
             while cancellation?.isCancelled != true, Date() < readyDeadline,
-                  let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow)) {
+                let line = buffer.nextLine(timeout: max(0.01, readyDeadline.timeIntervalSinceNow))
+            {
                 if line == "info string EpsilonEvaluator Neural v1" { confirmed = true }
                 if line == "readyok" { ready = true; break }
             }
@@ -214,15 +231,19 @@ private struct UCIProcessEngine {
             let searchDeadline = Date().addingTimeInterval(searchTimeout)
             var bestMove: String?
             while cancellation?.isCancelled != true, Date() < searchDeadline,
-                  let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow)) {
+                let line = buffer.nextLine(timeout: max(0.01, searchDeadline.timeIntervalSinceNow))
+            {
                 let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
                 guard let first = tokens.first else { continue }
                 if first == "info", !tokens.contains("string") {
-                    let rank = tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil } ?? 1
+                    let rank =
+                        tokens.firstIndex(of: "multipv").flatMap { $0 + 1 < tokens.count ? Int(tokens[$0 + 1]) : nil }
+                        ?? 1
                     var lineEvaluation: String?
                     // A bound still carries a usable PV, but gives no exact evaluation.
                     if let score = tokens.firstIndex(of: "score"), score + 2 < tokens.count,
-                       !tokens.contains("lowerbound"), !tokens.contains("upperbound") {
+                        !tokens.contains("lowerbound"), !tokens.contains("upperbound")
+                    {
                         if tokens[score + 1] == "cp", let cp = Double(tokens[score + 2]) {
                             lineEvaluation = String(format: "%.2f", cp / 100)
                         } else if tokens[score + 1] == "mate", let moves = Int32(tokens[score + 2]) {
@@ -238,7 +259,9 @@ private struct UCIProcessEngine {
                     break
                 }
             }
-            guard cancellation?.isCancelled != true, let uci = bestMove, let move = position.legalMoves().first(where: { $0.uci == uci }) else {
+            guard cancellation?.isCancelled != true, let uci = bestMove,
+                let move = position.legalMoves().first(where: { $0.uci == uci })
+            else {
                 return nil
             }
 
@@ -247,7 +270,8 @@ private struct UCIProcessEngine {
                 var lineGame = GameRecord(start: position)
                 for token in entry.pv {
                     guard let next = lineGame.current.legalMoves().first(where: { $0.uci == token }),
-                          lineGame.play(next) else { break }
+                        lineGame.play(next)
+                    else { break }
                 }
                 let sanLine = lineGame.sanMoves.joined(separator: " ")
                 guard !sanLine.isEmpty else { return nil }
@@ -256,10 +280,11 @@ private struct UCIProcessEngine {
             // A UCI engine may choose a lower-ranked move or report no PV for
             // bestmove. Only use a legally replayed line with the exact root UCI.
             let chosen = variations.first { rankedLines[$0.rank]?.pv.first == uci }
-            return Decision(move: move, san: position.san(move), source: neural ? .neural : .quiet,
-                            summary: neural ? "Epsilon Neural v1 experimental search." : "Selected by \(engineName).", notes: [],
-                            line: chosen?.line ?? "", evaluation: chosen?.evaluation,
-                            variations: chosen == nil ? [] : variations)
+            return Decision(
+                move: move, san: position.san(move), source: neural ? .neural : .quiet,
+                summary: neural ? "Epsilon Neural v1 experimental search." : "Selected by \(engineName).", notes: [],
+                line: chosen?.line ?? "", evaluation: chosen?.evaluation,
+                variations: chosen == nil ? [] : variations)
         } catch {
             return nil
         }

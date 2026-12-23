@@ -63,7 +63,9 @@ final class PGNVariationTests: XCTestCase {
             let alternative = PGNVariation(startingPly: 2, moves: ["g8f8"], variations: [continuation])
             let line = PGNVariation(startingPly: 0, moves: ["h8g8", "a1a2", "g8h8"], variations: [alternative])
             let pgn = GameRecord(start: start).exportPGN(variations: [line])
-            XCTAssertTrue(pgn.contains("(\(number)... Kg8 \(number + 1). Ra2 Kh8 (\(number + 1)... Kf8 (\(number + 2). Ra3)))"), pgn)
+            XCTAssertTrue(
+                pgn.contains("(\(number)... Kg8 \(number + 1). Ra2 Kh8 (\(number + 1)... Kf8 (\(number + 2). Ra3)))"),
+                pgn)
         }
     }
 

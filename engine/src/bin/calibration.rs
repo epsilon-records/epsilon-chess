@@ -1,7 +1,10 @@
 //! Emits the same numeric evaluation consumed by Game Analysis for each position command.
 use std::io::{self, BufRead, Write};
 
-use epsilon_engine::{Board, procedure::{ProcedureEngine, ProcedureLimits}};
+use epsilon_engine::{
+    procedure::{ProcedureEngine, ProcedureLimits},
+    Board,
+};
 
 fn main() {
     let depth = match std::env::args().nth(1) {

@@ -48,8 +48,9 @@ struct BoardEditor: View {
                     Label(reason.message, systemImage: "exclamationmark.triangle")
                 case .success(let position):
                     if position.hasLegalMove {
-                        Label(position.isInCheck ? "Valid position · King in check" : "Valid position",
-                              systemImage: "checkmark.circle")
+                        Label(
+                            position.isInCheck ? "Valid position · King in check" : "Valid position",
+                            systemImage: "checkmark.circle")
                     } else {
                         Text(GameRecord(start: position).result?.description ?? "Game over")
                     }
@@ -147,8 +148,12 @@ struct BoardEditor: View {
         .focusable()
         .focused($focused, equals: index)
         .overlay { if focused == index { Rectangle().strokeBorder(Color.accentColor, lineWidth: 3) } }
-        .onKeyPress(.delete) { draft.place(nil, at: index); return .handled }
-        .onKeyPress(.return) { draft.place(brush, at: index); return .handled }
+        .onKeyPress(.delete) {
+            draft.place(nil, at: index); return .handled
+        }
+        .onKeyPress(.return) {
+            draft.place(brush, at: index); return .handled
+        }
         .accessibilityLabel(Sq.name(index))
         .accessibilityValue(piece.map { "\($0.color.name) \($0.kind.name)" } ?? "Empty")
         .accessibilityHint(brush.map { "Place \($0.color.name) \($0.kind.name)" } ?? "Remove piece")
@@ -197,9 +202,13 @@ struct BoardEditor: View {
     }
 
     private func right(_ label: String, _ flag: Character) -> some View {
-        Toggle(label, isOn: Binding(get: { draft.rights.contains(flag) }, set: { enabled in
-            if enabled { draft.rights.insert(flag) } else { draft.rights.remove(flag) }
-        }))
+        Toggle(
+            label,
+            isOn: Binding(
+                get: { draft.rights.contains(flag) },
+                set: { enabled in
+                    if enabled { draft.rights.insert(flag) } else { draft.rights.remove(flag) }
+                }))
     }
 }
 #endif

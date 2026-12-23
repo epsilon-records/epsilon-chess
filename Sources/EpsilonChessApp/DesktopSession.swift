@@ -21,9 +21,11 @@ enum DesktopSession {
 
     private static let writer: Int32 = {
         do {
-            let directory = try FileManager.default.url(for: .applicationSupportDirectory,
-                in: .userDomainMask, appropriateFor: nil, create: true)
-                .appendingPathComponent("com.epsilonrecords.chess", isDirectory: true)
+            let directory = try FileManager.default.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask, appropriateFor: nil, create: true
+            )
+            .appendingPathComponent("com.epsilonrecords.chess", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             return try acquire(at: directory.appendingPathComponent("session.lock"))
         } catch {

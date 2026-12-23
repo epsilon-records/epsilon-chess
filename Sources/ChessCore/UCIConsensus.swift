@@ -32,8 +32,10 @@ public struct ConsensusComparison: Sendable {
         return matches
     }
 
-    public static func run(position: Position, engines: [UCIConsensusEngine],
-                           limits: SearchLimits) async throws -> Self {
+    public static func run(
+        position: Position, engines: [UCIConsensusEngine],
+        limits: SearchLimits
+    ) async throws -> Self {
         try Task.checkCancellation()
         let first = await EngineConsensus.analyze(position: position, engines: engines, limits: limits)
         try Task.checkCancellation()
@@ -45,8 +47,10 @@ public struct ConsensusComparison: Sendable {
 
 extension EngineConsensus {
     /// Each worker owns a fresh process. Failed engines never receive a substitute vote.
-    public static func analyze(position: Position, engines: [UCIConsensusEngine],
-                               limits: SearchLimits, parallelism: Int = 2) async -> Self {
+    public static func analyze(
+        position: Position, engines: [UCIConsensusEngine],
+        limits: SearchLimits, parallelism: Int = 2
+    ) async -> Self {
         let ids = Dictionary(grouping: engines, by: \.id)
         let paths = Dictionary(grouping: engines, by: { $0.executable.path })
         let eligible = engines.filter {
@@ -92,7 +96,8 @@ private extension UCIConsensusEngine {
         let writer = input.fileHandleForWriting
         let fd = writer.fileDescriptor
         guard fcntl(fd, F_SETNOSIGPIPE, 1) != -1,
-              fcntl(fd, F_SETFL, O_NONBLOCK) != -1 else { return nil }
+            fcntl(fd, F_SETFL, O_NONBLOCK) != -1
+        else { return nil }
 
         output.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
@@ -115,7 +120,8 @@ private extension UCIConsensusEngine {
             func next() -> String? {
                 let remaining = deadline - ProcessInfo.processInfo.systemUptime
                 guard remaining > 0, let line = buffer.nextLine(timeout: remaining),
-                      ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+                    ProcessInfo.processInfo.systemUptime < deadline
+                else { return nil }
                 return line
             }
             func expect(_ token: String) -> Bool {
@@ -152,27 +158,35 @@ private extension UCIConsensusEngine {
                 let words = line.split(whereSeparator: \.isWhitespace)
                 if words.first == "bestmove" {
                     guard words.count == 2 || (words.count == 4 && words[2] == "ponder"),
-                          let move = position.legalMoves().first(where: { $0.uci == words[1] }) else { return nil }
-                    return EngineOpinion(engineID: id, move: move, evaluation: root == move.uci ? score : nil,
-                                         wdl: root == move.uci ? wdl : nil)
+                        let move = position.legalMoves().first(where: { $0.uci == words[1] })
+                    else { return nil }
+                    return EngineOpinion(
+                        engineID: id, move: move, evaluation: root == move.uci ? score : nil,
+                        wdl: root == move.uci ? wdl : nil)
                 }
                 guard words.first == "info", !words.contains("string"),
-                      let pv = words.firstIndex(of: "pv"), pv + 1 < words.count else { continue }
+                    let pv = words.firstIndex(of: "pv"), pv + 1 < words.count
+                else { continue }
                 if let rank = words.firstIndex(of: "multipv"),
-                   rank + 1 >= pv || words[rank + 1] != "1" { continue }
+                    rank + 1 >= pv || words[rank + 1] != "1"
+                {
+                    continue
+                }
                 root = String(words[pv + 1])
                 score = nil
                 wdl = nil
                 guard let index = words.firstIndex(of: "score"), index + 2 < pv,
-                      !words.contains("lowerbound"), !words.contains("upperbound"),
-                      let value = Int32(words[index + 2]) else { continue }
+                    !words.contains("lowerbound"), !words.contains("upperbound"),
+                    let value = Int32(words[index + 2])
+                else { continue }
                 switch words[index + 1] {
                 case "cp": score = String(Double(value) / 100)
                 case "mate": score = uciMateDescription(value)
                 default: continue
                 }
                 if let i = words.firstIndex(of: "wdl"), i + 3 < pv,
-                   let w = Int(words[i + 1]), let d = Int(words[i + 2]), let l = Int(words[i + 3]) {
+                    let w = Int(words[i + 1]), let d = Int(words[i + 2]), let l = Int(words[i + 3])
+                {
                     wdl = ConsensusWDL(w, d, l)
                 }
             }

@@ -17,10 +17,7 @@ export type MoveRequest = Request<Schemas["MoveRequest"]>;
  * `movetimeMs` mutually exclusive, which the generated type cannot express.
  */
 export type SearchRequest = Request<Omit<Schemas["SearchRequest"], "depth" | "movetimeMs">> &
-  (
-    | { depth?: number; movetimeMs?: undefined }
-    | { depth?: undefined; movetimeMs?: number }
-  );
+  ({ depth?: number; movetimeMs?: undefined } | { depth?: undefined; movetimeMs?: number });
 
 export type HealthResponse = Schemas["HealthResponse"];
 export type PositionState = Schemas["PositionState"];

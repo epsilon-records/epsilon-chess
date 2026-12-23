@@ -74,10 +74,7 @@ test("maps every contract error code to EpsilonApiError", async () => {
     spec.components.schemas.ErrorResponse.properties.error.properties.code.enum;
   for (const code of [...codes, "future_code"]) {
     const body = JSON.stringify({ error: { code, message: "why" } });
-    const error = await failure(
-      replying(422, body, { "x-id": "7" }).position(),
-      EpsilonApiError,
-    );
+    const error = await failure(replying(422, body, { "x-id": "7" }).position(), EpsilonApiError);
     assert.ok(error instanceof EpsilonHttpError);
     assert.deepEqual(
       [error.code, error.message, error.status, error.body, error.headers.get("x-id")],
@@ -220,11 +217,15 @@ test("authenticates with an API key, which a per-call header overrides", async (
 });
 
 test("does not reveal credentials", async () => {
-  assert.doesNotMatch(inspect(new EpsilonClient({ apiKey: "s3cret" }), { showHidden: true }), /s3cret/);
+  assert.doesNotMatch(
+    inspect(new EpsilonClient({ apiKey: "s3cret" }), { showHidden: true }),
+    /s3cret/,
+  );
   for (const apiKey of ["", "s3cret key", "s3cret\n", "s3cret\u00e9", "s3cret".repeat(100)]) {
     assert.throws(
       () => new EpsilonClient({ apiKey }),
-      (e) => e instanceof EpsilonValidationError && e.field === "apiKey" && !/s3cret/.test(inspect(e)),
+      (e) =>
+        e instanceof EpsilonValidationError && e.field === "apiKey" && !/s3cret/.test(inspect(e)),
     );
   }
   const client = new EpsilonClient({ headers: { authorization: "Bearer s3cret" } });
@@ -247,11 +248,15 @@ test("handles base URLs", async () => {
   };
   assert.equal(await requested(), "http://127.0.0.1:8787/v1/health");
   assert.equal(await requested("https://example.test/"), "https://example.test/v1/health");
-  assert.equal(await requested(new URL("https://example.test/chess//")), "https://example.test/chess/v1/health");
+  assert.equal(
+    await requested(new URL("https://example.test/chess//")),
+    "https://example.test/chess/v1/health",
+  );
   for (const baseUrl of ["", "/v1", "ftp://x", "http://u:p4ss@x", "http://x?q=1", "http://x#h"]) {
     assert.throws(
       () => new EpsilonClient({ baseUrl }),
-      (e) => e instanceof EpsilonValidationError && e.field === "baseUrl" && !/p4ss/.test(inspect(e)),
+      (e) =>
+        e instanceof EpsilonValidationError && e.field === "baseUrl" && !/p4ss/.test(inspect(e)),
       baseUrl,
     );
   }

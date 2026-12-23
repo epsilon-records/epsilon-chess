@@ -9,8 +9,10 @@ final class DrawOfferTests: XCTestCase {
     private let before = "6k1/1B6/8/8/3K4/8/n7/8 b - - 0 1"
 
     @MainActor
-    private func game(_ fen: String, competitive: Bool = false,
-                      test: (GameModel, (String) throws -> Void) throws -> Void) throws {
+    private func game(
+        _ fen: String, competitive: Bool = false,
+        test: (GameModel, (String) throws -> Void) throws -> Void
+    ) throws {
         let settings = AppSettings.shared
         let saved = (settings.engineChoice, settings.allowTakebacks, settings.soundsEnabled)
         defer { (settings.engineChoice, settings.allowTakebacks, settings.soundsEnabled) = saved }
@@ -25,8 +27,10 @@ final class DrawOfferTests: XCTestCase {
         try test(model) { uci in
             let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
             let finish = try XCTUnwrap(reply)
-            finish(Decision(move: move, san: model.position.san(move), source: .quiet,
-                            summary: "", notes: [], line: "", evaluation: nil))
+            finish(
+                Decision(
+                    move: move, san: model.position.san(move), source: .quiet,
+                    summary: "", notes: [], line: "", evaluation: nil))
         }
     }
 

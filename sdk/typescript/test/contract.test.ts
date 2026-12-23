@@ -25,7 +25,13 @@ function recorder() {
 const contractOperations = Object.entries<Record<string, any>>(spec.paths).flatMap(
   ([path, methods]) =>
     Object.entries(methods).map(([method, operation]) => ({ path, method, ...operation })),
-) as { path: string; method: string; operationId: string; requestBody?: { $ref: string }; security?: unknown[] }[];
+) as {
+  path: string;
+  method: string;
+  operationId: string;
+  requestBody?: { $ref: string };
+  security?: unknown[];
+}[];
 
 test("every contract operation has a method that calls its route", async () => {
   assert.deepEqual(
@@ -49,14 +55,39 @@ test("every contract operation has a method that calls its route", async () => {
 test("local validation agrees with the contract's request schemas", async () => {
   const token = "x".repeat(16);
   const common: unknown[] = [
-    {}, null, [], "e4", { fen: "x" }, { fen: "" }, { fen: null }, { fen: 1 },
-    { fen: "x".repeat(128) }, { fen: "x".repeat(129) },
-    { moves: [] }, { moves: null }, { moves: "e4" }, { moves: ["e4", "e7e5"] },
-    { moves: [""] }, { moves: [1] }, { moves: [null] }, { moves: ["e 4"] }, { moves: ["e4\n"] },
-    { moves: ["\u0000"] }, { moves: ["\u007f"] }, { moves: [token] }, { moves: [token + "x"] },
-    { moves: Array(256).fill("e4") }, { moves: Array(257).fill("e4") },
-    { unknown: 1 }, { move: "e4" }, { move: "" }, { move: 4 }, { move: null }, { move: token + "x" },
-    { move: "e4", moves: ["d4"], fen: "x" }, { move: "e4", depth: 1 },
+    {},
+    null,
+    [],
+    "e4",
+    { fen: "x" },
+    { fen: "" },
+    { fen: null },
+    { fen: 1 },
+    { fen: "x".repeat(128) },
+    { fen: "x".repeat(129) },
+    { moves: [] },
+    { moves: null },
+    { moves: "e4" },
+    { moves: ["e4", "e7e5"] },
+    { moves: [""] },
+    { moves: [1] },
+    { moves: [null] },
+    { moves: ["e 4"] },
+    { moves: ["e4\n"] },
+    { moves: ["\u0000"] },
+    { moves: ["\u007f"] },
+    { moves: [token] },
+    { moves: [token + "x"] },
+    { moves: Array(256).fill("e4") },
+    { moves: Array(257).fill("e4") },
+    { unknown: 1 },
+    { move: "e4" },
+    { move: "" },
+    { move: 4 },
+    { move: null },
+    { move: token + "x" },
+    { move: "e4", moves: ["d4"], fen: "x" },
+    { move: "e4", depth: 1 },
   ];
   const limits = ["depth", "movetimeMs", "nodes", "elo"].flatMap((field) => {
     const { minimum, maximum } = spec.components.schemas.SearchRequest.properties[field];
@@ -64,12 +95,21 @@ test("local validation agrees with the contract's request schemas", async () => 
       (value) => ({ [field]: value }),
     );
   });
-  const cases = [...common, ...limits, { depth: 1, movetimeMs: 1 }, { depth: 1, nodes: 1, elo: 1500 }];
+  const cases = [
+    ...common,
+    ...limits,
+    { depth: 1, movetimeMs: 1 },
+    { depth: 1, nodes: 1, elo: 1500 },
+  ];
 
   for (const [operationId, schema] of [
-    ["position", "PositionRequest"], ["legalMoves", "PositionRequest"],
-    ["evaluate", "PositionRequest"], ["exportPgn", "PositionRequest"],
-    ["applyMove", "MoveRequest"], ["analyze", "SearchRequest"], ["bestmove", "SearchRequest"],
+    ["position", "PositionRequest"],
+    ["legalMoves", "PositionRequest"],
+    ["evaluate", "PositionRequest"],
+    ["exportPgn", "PositionRequest"],
+    ["applyMove", "MoveRequest"],
+    ["analyze", "SearchRequest"],
+    ["bestmove", "SearchRequest"],
   ] as const) {
     let accepted = 0;
     for (const request of cases) {

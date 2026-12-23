@@ -7,7 +7,8 @@ public struct MatchStatistics: Sendable {
     public let losses: Int
     public init?(wins: Int, draws: Int, losses: Int) {
         guard wins >= 0, draws >= 0, losses >= 0,
-              wins <= 1_000_000_000, draws <= 1_000_000_000, losses <= 1_000_000_000 else { return nil }
+            wins <= 1_000_000_000, draws <= 1_000_000_000, losses <= 1_000_000_000
+        else { return nil }
         self.wins = wins; self.draws = draws; self.losses = losses
     }
     public var games: Double { Double(wins) + Double(draws) + Double(losses) }

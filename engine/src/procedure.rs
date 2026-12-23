@@ -21,8 +21,15 @@ pub enum Step {
 }
 
 impl Step {
-    pub const ALL: [Step; 7] =
-        [Step::OpponentThreat, Step::Fork, Step::Pin, Step::Attack, Step::Defense, Step::LeastValuableUnit, Step::Verification];
+    pub const ALL: [Step; 7] = [
+        Step::OpponentThreat,
+        Step::Fork,
+        Step::Pin,
+        Step::Attack,
+        Step::Defense,
+        Step::LeastValuableUnit,
+        Step::Verification,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -118,7 +125,6 @@ pub struct Decision {
     pub evaluation: Option<String>,
 }
 
-
 /// Qualitative playing profiles. These are behavior presets, not calibrated Elo ratings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
@@ -130,33 +136,81 @@ pub enum PlayingStyle {
     BeginnerFriendly = 3,
 }
 impl PlayingStyle {
-    pub const ALL: [PlayingStyle; 4] = [PlayingStyle::Balanced, PlayingStyle::Tactical, PlayingStyle::Positional, PlayingStyle::BeginnerFriendly];
+    pub const ALL: [PlayingStyle; 4] = [
+        PlayingStyle::Balanced,
+        PlayingStyle::Tactical,
+        PlayingStyle::Positional,
+        PlayingStyle::BeginnerFriendly,
+    ];
     pub fn from_code(code: u32) -> Self {
-        match code { 1 => Self::Tactical, 2 => Self::Positional, 3 => Self::BeginnerFriendly, _ => Self::Balanced }
+        match code {
+            1 => Self::Tactical,
+            2 => Self::Positional,
+            3 => Self::BeginnerFriendly,
+            _ => Self::Balanced,
+        }
     }
-    pub fn search_multipv(self) -> usize { if self == Self::Balanced { 1 } else { 4 } }
-    pub fn skill_level(self) -> u32 { if self == Self::BeginnerFriendly { 7 } else { MAX_SKILL } }
-    fn skill(self) -> Skill { Skill { level: self.skill_level() } }
+    pub fn search_multipv(self) -> usize {
+        if self == Self::Balanced {
+            1
+        } else {
+            4
+        }
+    }
+    pub fn skill_level(self) -> u32 {
+        if self == Self::BeginnerFriendly {
+            7
+        } else {
+            MAX_SKILL
+        }
+    }
+    fn skill(self) -> Skill {
+        Skill {
+            level: self.skill_level(),
+        }
+    }
     fn bias(self, c: &Candidate) -> i32 {
         match self {
             Self::Balanced | Self::BeginnerFriendly => 0,
-            Self::Tactical => (c.capture_gain / 12 + c.fork_gain / 12 + c.attack_value() / 2 + if c.gives_check { 12 } else { 0 }).clamp(0, 30),
-            Self::Positional => (c.quiet / 8 + c.pin_value / 12 + c.skewer_gain / 12 - c.loose_pieces * 4).clamp(-25, 25),
+            Self::Tactical => (c.capture_gain / 12
+                + c.fork_gain / 12
+                + c.attack_value() / 2
+                + if c.gives_check { 12 } else { 0 })
+            .clamp(0, 30),
+            Self::Positional => (c.quiet / 8 + c.pin_value / 12 + c.skewer_gain / 12
+                - c.loose_pieces * 4)
+                .clamp(-25, 25),
         }
     }
     fn choose_line(self, lines: &[SearchLine], candidates: &[Candidate], seed: u64) -> usize {
-        if lines.len() < 2 || self == Self::Balanced { return 0; }
-        if self == Self::BeginnerFriendly { return self.skill().pick(lines, seed); }
-        lines.iter().enumerate().max_by_key(|(_, line)| {
-            let bias = candidates.iter().find(|c| c.mv == line.mv).map(|c| self.bias(c)).unwrap_or(0);
-            line.score + bias
-        }).map(|(index, _)| index).unwrap_or(0)
+        if lines.len() < 2 || self == Self::Balanced {
+            return 0;
+        }
+        if self == Self::BeginnerFriendly {
+            return self.skill().pick(lines, seed);
+        }
+        lines
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, line)| {
+                let bias = candidates
+                    .iter()
+                    .find(|c| c.mv == line.mv)
+                    .map(|c| self.bias(c))
+                    .unwrap_or(0);
+                line.score + bias
+            })
+            .map(|(index, _)| index)
+            .unwrap_or(0)
     }
 }
 fn position_seed(board: &Board) -> u64 {
-    board.to_fen().bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
-        (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01B3)
-    })
+    board
+        .to_fen()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+            (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01B3)
+        })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -174,18 +228,36 @@ pub struct ProcedureLimits {
 impl ProcedureLimits {
     /// For play: deepens until the time is used, up to 8 plies.
     pub fn play() -> Self {
-        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), node_limit: None, mate_moves: 3, use_book: true, style: PlayingStyle::Balanced }
+        ProcedureLimits {
+            max_depth: 8,
+            time: Some(Duration::from_millis(1500)),
+            node_limit: None,
+            mate_moves: 3,
+            use_book: true,
+            style: PlayingStyle::Balanced,
+        }
     }
     /// For tests and analysis: a fixed depth, so results do not depend on machine speed.
     pub fn fixed(depth: u32) -> Self {
-        ProcedureLimits { max_depth: depth, time: None, node_limit: None, mate_moves: 3, use_book: false, style: PlayingStyle::Balanced }
+        ProcedureLimits {
+            max_depth: depth,
+            time: None,
+            node_limit: None,
+            mate_moves: 3,
+            use_book: false,
+            style: PlayingStyle::Balanced,
+        }
     }
     fn search_limits(&self, skill: Skill) -> Limits {
         let nodes = match (skill.max_nodes(), self.node_limit) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        Limits { max_depth: self.max_depth.min(skill.max_depth()), time: self.time, nodes }
+        Limits {
+            max_depth: self.max_depth.min(skill.max_depth()),
+            time: self.time,
+            nodes,
+        }
     }
 }
 
@@ -240,8 +312,16 @@ fn piece_text(b: &Board, s: usize) -> String {
 /// Formats centipawns as pawns, for example 300 → "3 pawns".
 pub fn pawns(centipawns: i32) -> String {
     let value = centipawns as f64 / 100.0;
-    let text = if value == value.round() { format!("{}", value as i64) } else { format!("{value:.1}") };
-    if value == 1.0 { "1 pawn".into() } else { format!("{text} pawns") }
+    let text = if value == value.round() {
+        format!("{}", value as i64)
+    } else {
+        format!("{value:.1}")
+    };
+    if value == 1.0 {
+        "1 pawn".into()
+    } else {
+        format!("{text} pawns")
+    }
 }
 
 /// Formats a search score for the mover: "+1.4", "-0.3", "mate in 3" or "mated in 2".
@@ -262,7 +342,10 @@ pub struct ProcedureEngine {
 
 impl ProcedureEngine {
     pub fn new(limits: ProcedureLimits) -> Self {
-        ProcedureEngine { limits, strength: None }
+        ProcedureEngine {
+            limits,
+            strength: None,
+        }
     }
 
     /// Use the same search caps and line selection as UCI_LimitStrength.
@@ -351,7 +434,9 @@ impl ProcedureEngine {
         }
 
         for t in squares(reach) {
-            let Some((vc, vk)) = after.piece_at(t) else { continue };
+            let Some((vc, vk)) = after.piece_at(t) else {
+                continue;
+            };
             if vc == us || vk == KING {
                 continue;
             }
@@ -374,22 +459,38 @@ impl ProcedureEngine {
             if s == moved {
                 continue;
             }
-            let Some((_, kind)) = after.piece_at(s) else { continue };
+            let Some((_, kind)) = after.piece_at(s) else {
+                continue;
+            };
             if kind == KING {
                 continue;
             }
             let loss = after.exposure(s);
             if loss > worst {
                 worst = loss;
-                reason = format!("the {} on {} can be won (about {})", PIECE_NAMES[kind], square_name(s), pawns(loss));
+                reason = format!(
+                    "the {} on {} can be won (about {})",
+                    PIECE_NAMES[kind],
+                    square_name(s),
+                    pawns(loss)
+                );
             }
         }
         if let Some((color, kind)) = after.piece_at(moved) {
             if color == us {
                 let loss = after.exposure(moved);
                 if loss > 0 {
-                    let own = format!("the {} moved to {} can be won (about {})", PIECE_NAMES[kind], square_name(moved), pawns(loss));
-                    reason = if worst > 0 { format!("{reason}, and {own}") } else { own };
+                    let own = format!(
+                        "the {} moved to {} can be won (about {})",
+                        PIECE_NAMES[kind],
+                        square_name(moved),
+                        pawns(loss)
+                    );
+                    reason = if worst > 0 {
+                        format!("{reason}, and {own}")
+                    } else {
+                        own
+                    };
                     worst += loss;
                 }
             }
@@ -397,22 +498,33 @@ impl ProcedureEngine {
         for reply in after.legal_moves() {
             let mut next = after.after(reply);
             if next.in_check() && !next.has_legal_move() {
-                return (100_000, format!("it allows checkmate with {}", after.san(reply)));
+                return (
+                    100_000,
+                    format!("it allows checkmate with {}", after.san(reply)),
+                );
             }
             if let Some((vc, vk)) = after.captured_piece(reply) {
                 if vc == us {
-                    let promotion = reply.promotion().map(|k| VALUES[k] - VALUES[PAWN]).unwrap_or(0);
+                    let promotion = reply
+                        .promotion()
+                        .map(|k| VALUES[k] - VALUES[PAWN])
+                        .unwrap_or(0);
                     let loss = VALUES[vk] + promotion - next.exchange_gain(reply.to(), us).max(0);
                     if loss > worst {
                         worst = loss;
-                        reason = format!("{} wins material (about {})", after.san(reply), pawns(loss));
+                        reason =
+                            format!("{} wins material (about {})", after.san(reply), pawns(loss));
                     }
                 }
             }
             let (fork, _) = fork_gain(&next, reply.to(), 1 - us);
             if fork > worst {
                 worst = fork;
-                reason = format!("it allows a fork with {} (about {})", after.san(reply), pawns(fork));
+                reason = format!(
+                    "it allows a fork with {} (about {})",
+                    after.san(reply),
+                    pawns(fork)
+                );
             }
         }
         (worst, reason)
@@ -427,7 +539,11 @@ impl ProcedureEngine {
         }
         let motif = c.fork_gain.max(c.line_value()).max(c.attack_value());
         let unit = ((1000 - exchange_value(c.kind)) / 50).max(0);
-        let tempo = if c.gains_tempo_through_attack() { 10 } else { 0 };
+        let tempo = if c.gains_tempo_through_attack() {
+            10
+        } else {
+            0
+        };
         c.net() + motif + c.quiet / 2 + tempo + unit - 15 * c.loose_pieces
     }
 
@@ -455,7 +571,11 @@ impl ProcedureEngine {
         if current_threat > 0 && c.risk < current_threat {
             return Source::Defense;
         }
-        if c.net() < 0 { Source::DamageControl } else { Source::Quiet }
+        if c.net() < 0 {
+            Source::DamageControl
+        } else {
+            Source::Quiet
+        }
     }
 
     /// Step 7's one-move risk for a move: the material the opponent's best reply wins (for tests).
@@ -473,9 +593,19 @@ impl ProcedureEngine {
         if !b.has_legal_move() {
             return false;
         }
-        let mut s = Searcher::new(&Limits { max_depth: depth.min(self.limits.max_depth), time: self.limits.time, nodes: None });
-        let Some(line) = s.best_line(&mut b, depth.min(self.limits.max_depth), |_| {}) else { return false };
-        let ours = if b.side == color { line.score } else { -line.score };
+        let mut s = Searcher::new(&Limits {
+            max_depth: depth.min(self.limits.max_depth),
+            time: self.limits.time,
+            nodes: None,
+        });
+        let Some(line) = s.best_line(&mut b, depth.min(self.limits.max_depth), |_| {}) else {
+            return false;
+        };
+        let ours = if b.side == color {
+            line.score
+        } else {
+            -line.score
+        };
         ours <= -50 || (ours.abs() <= 25 && b.fullmove > 30)
     }
 
@@ -484,7 +614,11 @@ impl ProcedureEngine {
     /// Runs the procedure for the side to move. None when there is no legal move.
     pub fn decide(&self, board: &Board) -> Option<Decision> {
         let start = Instant::now();
-        let remaining = || self.limits.time.map(|limit| limit.saturating_sub(start.elapsed()));
+        let remaining = || {
+            self.limits
+                .time
+                .map(|limit| limit.saturating_sub(start.elapsed()))
+        };
         let mut p = board.clone();
         let us = p.side;
         let moves = p.legal_moves();
@@ -496,7 +630,10 @@ impl ProcedureEngine {
         let threats = p.threats_against(us);
         let current_threat = threats.first().map(|t| t.1).unwrap_or(0);
 
-        let candidates: Vec<Candidate> = moves.iter().filter_map(|&m| self.analyse(m, &mut p)).collect();
+        let candidates: Vec<Candidate> = moves
+            .iter()
+            .filter_map(|&m| self.analyse(m, &mut p))
+            .collect();
         let mut best_i = 0;
         let mut best_score = i32::MIN;
         for (i, c) in candidates.iter().enumerate() {
@@ -536,15 +673,27 @@ impl ProcedureEngine {
                 if time.is_some_and(|t| t.as_millis() == 0) {
                     return (None, 0);
                 }
-                let mut verifier = Searcher::new(&Limits { time, nodes: self.limits.node_limit, ..Limits::depth(depth) });
+                let mut verifier = Searcher::new(&Limits {
+                    time,
+                    nodes: self.limits.node_limit,
+                    ..Limits::depth(depth)
+                });
                 let (score, _) = verifier.score_of(board, candidates[procedure_i].mv, depth);
                 let completed = !verifier.stopped && !remaining().is_some_and(|t| t.is_zero());
                 (completed.then_some(score), verifier.nodes)
             };
-            let search_limits = Limits { time: remaining(), ..self.limits.search_limits(self.strength.unwrap_or_else(|| self.limits.style.skill())) };
+            let search_limits = Limits {
+                time: remaining(),
+                ..self
+                    .limits
+                    .search_limits(self.strength.unwrap_or_else(|| self.limits.style.skill()))
+            };
             let mut searcher = Searcher::new(&search_limits);
             let mut sb = p.clone();
-            if let Some(mate) = searcher.mate_by_checks(&mut sb, self.limits.mate_moves).filter(|l| !l.is_empty()) {
+            if let Some(mate) = searcher
+                .mate_by_checks(&mut sb, self.limits.mate_moves)
+                .filter(|l| !l.is_empty())
+            {
                 if let Some(i) = find(mate[0]) {
                     let mate_score = MATE - mate.len() as i32;
                     if mate[0] != candidates[procedure_i].mv {
@@ -559,8 +708,14 @@ impl ProcedureEngine {
                     line_moves = mate;
                 }
             } else {
-                let options = RootOptions { multipv: self.strength.map_or_else(|| self.limits.style.search_multipv(), Skill::multipv), ..RootOptions::default() };
-                let lines = searcher.search_root(&mut sb, search_limits.max_depth, &options, &mut |_| {});
+                let options = RootOptions {
+                    multipv: self
+                        .strength
+                        .map_or_else(|| self.limits.style.search_multipv(), Skill::multipv),
+                    ..RootOptions::default()
+                };
+                let lines =
+                    searcher.search_root(&mut sb, search_limits.max_depth, &options, &mut |_| {});
                 let seed = position_seed(&p);
                 let root_index = match self.strength {
                     Some(skill) => skill.pick(&lines, seed),
@@ -572,7 +727,9 @@ impl ProcedureEngine {
                     line_moves = root.pv.clone();
                     evaluation = Some(root.score);
                     let root_mates = root.score >= MATE_THRESHOLD;
-                    if root_mates { search_source = Some(Source::Checkmate); }
+                    if root_mates {
+                        search_source = Some(Source::Checkmate);
+                    }
                     if root.mv != candidates[procedure_i].mv {
                         if let Some(i) = find(root.mv) {
                             best_i = i;
@@ -590,7 +747,11 @@ impl ProcedureEngine {
             }
         }
         let best = &candidates[best_i];
-        let chosen = if book_i.is_some() { Source::Book } else { search_source.unwrap_or_else(|| Self::source(best, current_threat)) };
+        let chosen = if book_i.is_some() {
+            Source::Book
+        } else {
+            search_source.unwrap_or_else(|| Self::source(best, current_threat))
+        };
         let decisive = chosen.step();
         let line_text = p.san_line(&line_moves);
         let evaluation_text = evaluation.map(format_evaluation);
@@ -605,43 +766,103 @@ impl ProcedureEngine {
             }
             best.cloned()
         };
-        let safe: Vec<&Candidate> = candidates.iter().filter(|c| c.net() >= 0 && !c.stalemates).collect();
+        let safe: Vec<&Candidate> = candidates
+            .iter()
+            .filter(|c| c.net() >= 0 && !c.stalemates)
+            .collect();
         let mut notes: Vec<StepNote> = vec![];
-        let mut note = |step: Step, text: String| notes.push(StepNote { step, text, decisive: Some(step) == decisive });
+        let mut note = |step: Step, text: String| {
+            notes.push(StepNote {
+                step,
+                text,
+                decisive: Some(step) == decisive,
+            })
+        };
         let us_name = COLOR_NAMES[us];
 
         // 1. Opponent's threat
         if p.in_check() {
-            let names: Vec<String> = p.attackers(p.king_square(us), 1 - us).into_iter().map(|s| piece_text(&p, s)).collect();
-            note(Step::OpponentThreat, format!("{us_name} is in check from the {}.", names.join(" and ")));
+            let names: Vec<String> = p
+                .attackers(p.king_square(us), 1 - us)
+                .into_iter()
+                .map(|s| piece_text(&p, s))
+                .collect();
+            note(
+                Step::OpponentThreat,
+                format!("{us_name} is in check from the {}.", names.join(" and ")),
+            );
         } else if threats.is_empty() {
-            note(Step::OpponentThreat, format!("No immediate threat: no {us_name} piece can be won by exchange."));
+            note(
+                Step::OpponentThreat,
+                format!("No immediate threat: no {us_name} piece can be won by exchange."),
+            );
         } else {
-            let list: Vec<String> =
-                threats.iter().take(3).map(|&(s, loss)| format!("the {} (about {})", piece_text(&p, s), pawns(loss))).collect();
-            note(Step::OpponentThreat, format!("Under threat: {}.", list.join(", ")));
+            let list: Vec<String> = threats
+                .iter()
+                .take(3)
+                .map(|&(s, loss)| format!("the {} (about {})", piece_text(&p, s), pawns(loss)))
+                .collect();
+            note(
+                Step::OpponentThreat,
+                format!("Under threat: {}.", list.join(", ")),
+            );
         }
 
         // 2. Fork: when the fork decided the move, describe the move played.
         let fork_note = if decisive == Some(Step::Fork) {
             Some(best.clone())
         } else {
-            top(safe.iter().copied().filter(|c| c.fork_gain > 0).collect(), &|c| c.fork_gain + c.net())
+            top(
+                safe.iter().copied().filter(|c| c.fork_gain > 0).collect(),
+                &|c| c.fork_gain + c.net(),
+            )
         };
         if let Some(f) = fork_note {
-            let names: Vec<String> = f.fork_targets.iter().map(|&s| piece_text(&f.after, s)).collect();
-            note(Step::Fork, format!("{} attacks the {}, winning about {}.", san_of(f.mv), names.join(" and "), pawns(f.fork_gain)));
+            let names: Vec<String> = f
+                .fork_targets
+                .iter()
+                .map(|&s| piece_text(&f.after, s))
+                .collect();
+            note(
+                Step::Fork,
+                format!(
+                    "{} attacks the {}, winning about {}.",
+                    san_of(f.mv),
+                    names.join(" and "),
+                    pawns(f.fork_gain)
+                ),
+            );
         } else {
             note(Step::Fork, "No safe fork available.".into());
         }
 
         // 3. Pin and skewer
-        if let Some(l) = top(safe.iter().copied().filter(|c| c.line_value() > 0).collect(), &|c| c.line_value() + c.net()) {
+        if let Some(l) = top(
+            safe.iter()
+                .copied()
+                .filter(|c| c.line_value() > 0)
+                .collect(),
+            &|c| c.line_value() + c.net(),
+        ) {
             let text = if l.skewer_gain > 0 && l.skewer_gain >= l.pin_value + l.pile_on_gain {
-                format!("{} {}, winning about {}.", san_of(l.mv), l.skewer_text, pawns(l.skewer_gain))
+                format!(
+                    "{} {}, winning about {}.",
+                    san_of(l.mv),
+                    l.skewer_text,
+                    pawns(l.skewer_gain)
+                )
             } else if let (true, Some(t)) = (l.pile_on_gain > 0, l.pile_on_target) {
-                let name = l.after.piece_at(t).map(|(_, k)| PIECE_NAMES[k]).unwrap_or("piece");
-                format!("{} attacks the pinned {} on {} again.", san_of(l.mv), name, square_name(t))
+                let name = l
+                    .after
+                    .piece_at(t)
+                    .map(|(_, k)| PIECE_NAMES[k])
+                    .unwrap_or("piece");
+                format!(
+                    "{} attacks the pinned {} on {} again.",
+                    san_of(l.mv),
+                    name,
+                    square_name(t)
+                )
             } else {
                 format!("{} {}.", san_of(l.mv), l.pin_text)
             };
@@ -651,10 +872,21 @@ impl ProcedureEngine {
         }
 
         // 4. Attack: checks, captures, threats
-        let attacks: Vec<&Candidate> =
-            safe.iter().copied().filter(|c| c.gives_check || c.capture_gain > 0 || c.threat_gain > 0 || c.mates).collect();
+        let attacks: Vec<&Candidate> = safe
+            .iter()
+            .copied()
+            .filter(|c| c.gives_check || c.capture_gain > 0 || c.threat_gain > 0 || c.mates)
+            .collect();
         if search_source.is_some() {
-            note(Step::Attack, format!("{} leads by force to: {} ({}).", san_of(best.mv), line_text, evaluation_text.clone().unwrap_or_default()));
+            note(
+                Step::Attack,
+                format!(
+                    "{} leads by force to: {} ({}).",
+                    san_of(best.mv),
+                    line_text,
+                    evaluation_text.clone().unwrap_or_default()
+                ),
+            );
         } else if let Some(a) = top(attacks, &Self::score) {
             let mut parts: Vec<String> = vec![];
             if a.mates {
@@ -663,19 +895,34 @@ impl ProcedureEngine {
                 parts.push("check".into());
             }
             if let Some(k) = a.mv.promotion() {
-                parts.push(format!("promotes to a {} (about {} gained)", PIECE_NAMES[k], pawns(VALUES[k] - VALUES[PAWN])));
+                parts.push(format!(
+                    "promotes to a {} (about {} gained)",
+                    PIECE_NAMES[k],
+                    pawns(VALUES[k] - VALUES[PAWN])
+                ));
             }
             if a.capture_gain > 0 {
                 if let Some((_, vk)) = p.captured_piece(a.mv) {
-                    parts.push(format!("captures the {}, net about {}", PIECE_NAMES[vk], pawns(a.net())));
+                    parts.push(format!(
+                        "captures the {}, net about {}",
+                        PIECE_NAMES[vk],
+                        pawns(a.net())
+                    ));
                 }
             }
             if let (true, Some(t)) = (a.threat_gain > 0, a.threat_target) {
                 if let Some((_, vk)) = a.after.piece_at(t) {
-                    parts.push(format!("threatens the {} on {}", PIECE_NAMES[vk], square_name(t)));
+                    parts.push(format!(
+                        "threatens the {} on {}",
+                        PIECE_NAMES[vk],
+                        square_name(t)
+                    ));
                 }
             }
-            note(Step::Attack, format!("{}: {}.", san_of(a.mv), parts.join("; ")));
+            note(
+                Step::Attack,
+                format!("{}: {}.", san_of(a.mv), parts.join("; ")),
+            );
         } else {
             note(Step::Attack, "No safe check, capture or threat.".into());
         }
@@ -685,12 +932,24 @@ impl ProcedureEngine {
         if current_threat == 0 && !in_check {
             note(Step::Defense, "Nothing to defend.".into());
         } else if let Some(d) = top(
-            candidates.iter().filter(|c| !c.stalemates && (c.risk < current_threat.max(1) || in_check)).collect(),
+            candidates
+                .iter()
+                .filter(|c| !c.stalemates && (c.risk < current_threat.max(1) || in_check))
+                .collect(),
             &Self::score,
         ) {
-            note(Step::Defense, format!("{} {}.", san_of(d.mv), defense_kind(&d, &threats, &p)));
+            note(
+                Step::Defense,
+                format!("{} {}.", san_of(d.mv), defense_kind(&d, &threats, &p)),
+            );
         } else if let Some(&(threatened, _)) = threats.first() {
-            let escape = top(candidates.iter().filter(|c| c.mv.from() == threatened).collect(), &Self::score);
+            let escape = top(
+                candidates
+                    .iter()
+                    .filter(|c| c.mv.from() == threatened)
+                    .collect(),
+                &Self::score,
+            );
             match (p.piece_at(threatened), escape) {
                 (Some((_, k)), Some(e)) if !e.risk_reason.is_empty() => note(
                     Step::Defense,
@@ -705,13 +964,18 @@ impl ProcedureEngine {
                 _ => note(Step::Defense, "No move saves all the material; limiting the loss.".into()),
             }
         } else {
-            note(Step::Defense, "No move saves all the material; limiting the loss.".into());
+            note(
+                Step::Defense,
+                "No move saves all the material; limiting the loss.".into(),
+            );
         }
 
         // 6. Least valuable unit
-        let same_job = candidates
-            .iter()
-            .find(|c| c.mv.to() == best.mv.to() && c.mv.from() != best.mv.from() && exchange_value(c.kind) > exchange_value(best.kind));
+        let same_job = candidates.iter().find(|c| {
+            c.mv.to() == best.mv.to()
+                && c.mv.from() != best.mv.from()
+                && exchange_value(c.kind) > exchange_value(best.kind)
+        });
         if let Some(alt) = same_job {
             note(
                 Step::LeastValuableUnit,
@@ -725,21 +989,33 @@ impl ProcedureEngine {
         } else {
             note(
                 Step::LeastValuableUnit,
-                format!("Executed with the {}. Order of preference: pawn, pieces, queen.", PIECE_NAMES[best.kind]),
+                format!(
+                    "Executed with the {}. Order of preference: pawn, pieces, queen.",
+                    PIECE_NAMES[best.kind]
+                ),
             );
         }
 
         // 7. Verification
         let best_san = san_of(best.mv);
-        let opening = book_i.and_then(|_| crate::book::opening_name(&best.after.clone().repetition_key()))
+        let opening = book_i
+            .and_then(|_| crate::book::opening_name(&best.after.clone().repetition_key()))
             .or_else(|| crate::book::opening_name(&p.clone().repetition_key()));
         if book_i.is_some() {
-            let name = opening.map(|(eco, n)| format!(" ({eco} {n})")).unwrap_or_default();
+            let name = opening
+                .map(|(eco, n)| format!(" ({eco} {n})"))
+                .unwrap_or_default();
             note(Step::Verification, format!("{best_san} is a book move{name}: sound opening theory, so no search was needed."));
         } else if best.mates {
-            note(Step::Verification, format!("{best_san} is checkmate; no reply exists."));
+            note(
+                Step::Verification,
+                format!("{best_san} is checkmate; no reply exists."),
+            );
         } else if search_source == Some(Source::Checkmate) {
-            note(Step::Verification, format!("Forced mate found by search: {line_text}."));
+            note(
+                Step::Verification,
+                format!("Forced mate found by search: {line_text}."),
+            );
         } else if searched_depth > 0 {
             let one_move = if best.risk == 0 {
                 "the opponent cannot win material, fork or mate in one".to_string()
@@ -754,9 +1030,18 @@ impl ProcedureEngine {
                 ),
             );
         } else if best.risk == 0 {
-            note(Step::Verification, format!("After {best_san}, the opponent cannot win material, fork or mate in one."));
+            note(
+                Step::Verification,
+                format!("After {best_san}, the opponent cannot win material, fork or mate in one."),
+            );
         } else {
-            note(Step::Verification, format!("After {best_san}, the worst case is that {}.", best.risk_reason));
+            note(
+                Step::Verification,
+                format!(
+                    "After {best_san}, the worst case is that {}.",
+                    best.risk_reason
+                ),
+            );
         }
 
         if let Some((procedure_score, search_score)) = overruled {
@@ -797,7 +1082,10 @@ impl ProcedureEngine {
                 summary = format!("{best_san} forces {e}: {line_text}.");
             }
         } else if search_source == Some(Source::Combination) {
-            summary = format!("{best_san} wins by force ({}): {line_text}.", evaluation_text.clone().unwrap_or_default());
+            summary = format!(
+                "{best_san} wins by force ({}): {line_text}.",
+                evaluation_text.clone().unwrap_or_default()
+            );
         }
         Some(Decision {
             mv: best.mv,
@@ -813,7 +1101,10 @@ impl ProcedureEngine {
 
 fn defense_kind(c: &Candidate, threats: &[(usize, i32)], p: &Board) -> String {
     let us = p.side;
-    let threatened = threats.first().map(|t| t.0).unwrap_or_else(|| p.king_square(us));
+    let threatened = threats
+        .first()
+        .map(|t| t.0)
+        .unwrap_or_else(|| p.king_square(us));
     let before = p.attackers_bb(threatened, 1 - us);
     if c.gives_check || c.threat_gain > threats.first().map(|t| t.1).unwrap_or(0) {
         return "counters with a bigger threat".into();
@@ -827,14 +1118,20 @@ fn defense_kind(c: &Candidate, threats: &[(usize, i32)], p: &Board) -> String {
     if c.after.attackers_bb(threatened, 1 - us).count_ones() < before.count_ones() {
         return "interposes on the line of attack".into();
     }
-    let name = p.piece_at(threatened).map(|(_, k)| PIECE_NAMES[k]).unwrap_or("piece");
+    let name = p
+        .piece_at(threatened)
+        .map(|(_, k)| PIECE_NAMES[k])
+        .unwrap_or("piece");
     format!("defends the {name} on {}", square_name(threatened))
 }
 
 fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
     match source {
         Source::Checkmate => format!("{san} is checkmate."),
-        Source::Fork => format!("{san} forks two targets and should win about {}.", pawns(c.fork_gain)),
+        Source::Fork => format!(
+            "{san} forks two targets and should win about {}.",
+            pawns(c.fork_gain)
+        ),
         Source::Pin => {
             if c.pile_on_gain > 0 {
                 format!("{san} piles on a pinned piece.")
@@ -863,7 +1160,9 @@ fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
 
 /// Material the piece on `forker` wins by attacking two targets at once; the victim is to move.
 fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
-    let Some((color, kind)) = pos.piece_at(forker) else { return (0, vec![]) };
+    let Some((color, kind)) = pos.piece_at(forker) else {
+        return (0, vec![]);
+    };
     if color != attacker {
         return (0, vec![]);
     }
@@ -871,7 +1170,9 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
     let mut targets: Vec<usize> = vec![];
     let mut hits_king = false;
     for t in squares(pos.attacked_from(forker)) {
-        let Some((vc, vk)) = pos.piece_at(t) else { continue };
+        let Some((vc, vk)) = pos.piece_at(t) else {
+            continue;
+        };
         if vc == attacker {
             continue;
         }
@@ -881,7 +1182,11 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
             continue;
         }
         let defended = pos.attackers_bb(t, vc) != 0;
-        let g = if defended { (VALUES[vk] - VALUES[kind]).max(0) } else { VALUES[vk] };
+        let g = if defended {
+            (VALUES[vk] - VALUES[kind]).max(0)
+        } else {
+            VALUES[vk]
+        };
         if g > 0 {
             gains.push(g);
             targets.push(t);
@@ -892,7 +1197,11 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
     }
     gains.sort_by(|a, b| b.cmp(a));
     // The opponent saves the most valuable target; a check leaves the other one hanging.
-    let gain = if hits_king { gains.first().copied().unwrap_or(0) } else { gains.get(1).copied().unwrap_or(0) };
+    let gain = if hits_king {
+        gains.first().copied().unwrap_or(0)
+    } else {
+        gains.get(1).copied().unwrap_or(0)
+    };
     // A fork only works if the forking piece cannot simply be taken.
     if pos.exposure(forker) > 0 {
         return (0, vec![]);
@@ -902,20 +1211,30 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
 
 /// Pins and skewers created by the slider on `s`.
 fn line_motifs(pos: &Board, s: usize, us: usize) -> (i32, String, i32, String) {
-    let Some((color, kind)) = pos.piece_at(s) else { return (0, String::new(), 0, String::new()) };
+    let Some((color, kind)) = pos.piece_at(s) else {
+        return (0, String::new(), 0, String::new());
+    };
     if color != us {
         return (0, String::new(), 0, String::new());
     }
     let (mut pin, mut skewer) = (0, 0);
     let (mut pin_text, mut skewer_text) = (String::new(), String::new());
     for &(df, dr) in sliding_dirs(kind) {
-        let Some(first) = pos.first_piece(s, df, dr) else { continue };
-        let Some((fc, fk)) = pos.piece_at(first) else { continue };
+        let Some(first) = pos.first_piece(s, df, dr) else {
+            continue;
+        };
+        let Some((fc, fk)) = pos.piece_at(first) else {
+            continue;
+        };
         if fc == us {
             continue;
         }
-        let Some(second) = pos.first_piece(first, df, dr) else { continue };
-        let Some((bc, bk)) = pos.piece_at(second) else { continue };
+        let Some(second) = pos.first_piece(first, df, dr) else {
+            continue;
+        };
+        let Some((bc, bk)) = pos.piece_at(second) else {
+            continue;
+        };
         if bc == us {
             continue;
         }
@@ -934,7 +1253,11 @@ fn line_motifs(pos: &Board, s: usize, us: usize) -> (i32, String, i32, String) {
             }
         } else if bk != KING && (fk == KING || VALUES[fk] > VALUES[kind]) {
             let defended = pos.attackers_bb(second, bc) != 0;
-            let g = if defended { (VALUES[bk] - VALUES[kind]).max(0) } else { VALUES[bk] };
+            let g = if defended {
+                (VALUES[bk] - VALUES[kind]).max(0)
+            } else {
+                VALUES[bk]
+            };
             if g > skewer {
                 skewer = g;
                 skewer_text = format!(
@@ -956,13 +1279,21 @@ fn pinned_pieces(pos: &Board, us: usize) -> Vec<usize> {
     for s in squares(pos.by_color[us]) {
         let (_, kind) = pos.piece_at(s).unwrap();
         for &(df, dr) in sliding_dirs(kind) {
-            let Some(first) = pos.first_piece(s, df, dr) else { continue };
-            let Some((fc, fk)) = pos.piece_at(first) else { continue };
+            let Some(first) = pos.first_piece(s, df, dr) else {
+                continue;
+            };
+            let Some((fc, fk)) = pos.piece_at(first) else {
+                continue;
+            };
             if fc == us || fk == KING {
                 continue;
             }
-            let Some(second) = pos.first_piece(first, df, dr) else { continue };
-            let Some((bc, bk)) = pos.piece_at(second) else { continue };
+            let Some(second) = pos.first_piece(first, df, dr) else {
+                continue;
+            };
+            let Some((bc, bk)) = pos.piece_at(second) else {
+                continue;
+            };
             if bc != us && (bk == KING || VALUES[bk] > VALUES[fk]) {
                 out.push(first);
             }
@@ -1010,10 +1341,18 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
             s + (7 - centre_distance) * 3
         }
         ROOK => {
-            if !endgame && fullmove < 12 { -10 } else { 0 }
+            if !endgame && fullmove < 12 {
+                -10
+            } else {
+                0
+            }
         }
         QUEEN => {
-            if fullmove < 10 { -30 } else { 0 }
+            if fullmove < 10 {
+                -30
+            } else {
+                0
+            }
         }
         _ => {
             if m.is_castle() {
@@ -1030,7 +1369,9 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
 fn material_balance(us: usize, p: &Board) -> i32 {
     let mut total = 0;
     for k in PAWN..KING {
-        total += (p.pieces[us * 6 + k].count_ones() as i32 - p.pieces[(1 - us) * 6 + k].count_ones() as i32) * VALUES[k];
+        total += (p.pieces[us * 6 + k].count_ones() as i32
+            - p.pieces[(1 - us) * 6 + k].count_ones() as i32)
+            * VALUES[k];
     }
     total
 }

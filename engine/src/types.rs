@@ -68,7 +68,11 @@ impl Move {
     #[inline(always)]
     pub const fn promotion(self) -> Option<usize> {
         let p = (self.0 >> 12) & 7;
-        if p == 0 { None } else { Some(p as usize - 1) }
+        if p == 0 {
+            None
+        } else {
+            Some(p as usize - 1)
+        }
     }
     #[inline(always)]
     pub const fn flags(self) -> u32 {
@@ -106,7 +110,10 @@ pub struct MoveList {
 impl MoveList {
     #[inline(always)]
     pub fn new() -> Self {
-        MoveList { moves: [Move::NONE; 256], len: 0 }
+        MoveList {
+            moves: [Move::NONE; 256],
+            len: 0,
+        }
     }
     #[inline(always)]
     pub fn push(&mut self, m: Move) {

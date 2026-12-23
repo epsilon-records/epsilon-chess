@@ -29,13 +29,17 @@ struct PromotionLayout {
 
     init(square: BoardGridCoordinate, size: CGFloat, projected: CGPoint? = nil) {
         let side = size / 8
-        let anchor = projected ?? CGPoint(x: (CGFloat(square.column) + 0.5) * side,
-                                          y: (CGFloat(square.row) + 0.5) * side)
+        let anchor =
+            projected
+            ?? CGPoint(
+                x: (CGFloat(square.column) + 0.5) * side,
+                y: (CGFloat(square.row) + 0.5) * side)
         cell = side
         opensUp = anchor.y > size / 2
         let y = anchor.y + (opensUp ? -2 : 2) * side
-        center = CGPoint(x: min(max(anchor.x, side / 2), size - side / 2),
-                         y: min(max(y, side * 2.5), size - side * 2.5))
+        center = CGPoint(
+            x: min(max(anchor.x, side / 2), size - side / 2),
+            y: min(max(y, side * 2.5), size - side * 2.5))
     }
 
     var rows: [PromotionAction] {
@@ -82,20 +86,24 @@ struct PromotionPicker: View {
         .onKeyPress(.downArrow) { step(1) }
         .onKeyPress(.return) { activateFocused() }
         .onKeyPress(.space) { activateFocused() }
-        .onKeyPress(.escape) { cancel(); return .handled }
+        .onKeyPress(.escape) {
+            cancel(); return .handled
+        }
     }
 
     private func row(_ action: PromotionAction) -> some View {
         let kind = action.kind
-        let label = kind.map { "Promote \(choice.color.name) pawn on \(Sq.name(choice.to)) to \($0.name)" }
+        let label =
+            kind.map { "Promote \(choice.color.name) pawn on \(Sq.name(choice.to)) to \($0.name)" }
             ?? "Cancel promotion"
         return Button {
             action.activate(on: model, for: choice)
         } label: {
             ZStack {
                 if let kind {
-                    PieceView(piece: Piece(kind, choice.color), style: AppSettings.shared.pieceStyle,
-                              size: layout.cell * 0.86)
+                    PieceView(
+                        piece: Piece(kind, choice.color), style: AppSettings.shared.pieceStyle,
+                        size: layout.cell * 0.86)
                 } else {
                     Image(systemName: "xmark").font(.system(size: layout.cell * 0.35, weight: .semibold))
                 }

@@ -13,8 +13,10 @@ final class EngineTournamentController {
     private let root: URL
     private let managed: ManagedStockfish
 
-    init(defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL,
-         root: URL = URL(fileURLWithPath: "/"), managed: ManagedStockfish = Stockfish.managed) {
+    init(
+        defaults: UserDefaults = .standard, bundle: URL = Bundle.main.bundleURL,
+        root: URL = URL(fileURLWithPath: "/"), managed: ManagedStockfish = Stockfish.managed
+    ) {
         self.managed = managed
         self.defaults = defaults
         self.bundle = bundle
@@ -52,10 +54,18 @@ final class EngineTournamentController {
             && (0...3600).contains(incrementSeconds)
     }
 
-    var pairs = max(1, UserDefaults.standard.object(forKey: "match.pairs") as? Int ?? 10) { didSet { UserDefaults.standard.set(pairs, forKey: "match.pairs") } }
-    var secondsPerGame = max(1, UserDefaults.standard.object(forKey: "match.secondsPerGame") as? Int ?? 60) { didSet { UserDefaults.standard.set(secondsPerGame, forKey: "match.secondsPerGame") } }
-    var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) { didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") } }
-    var outputDirectory = UserDefaults.standard.string(forKey: "match.outputDirectory") ?? "" { didSet { UserDefaults.standard.set(outputDirectory, forKey: "match.outputDirectory") } }
+    var pairs = max(1, UserDefaults.standard.object(forKey: "match.pairs") as? Int ?? 10) {
+        didSet { UserDefaults.standard.set(pairs, forKey: "match.pairs") }
+    }
+    var secondsPerGame = max(1, UserDefaults.standard.object(forKey: "match.secondsPerGame") as? Int ?? 60) {
+        didSet { UserDefaults.standard.set(secondsPerGame, forKey: "match.secondsPerGame") }
+    }
+    var incrementSeconds = max(0, UserDefaults.standard.object(forKey: "match.incrementSeconds") as? Int ?? 1) {
+        didSet { UserDefaults.standard.set(incrementSeconds, forKey: "match.incrementSeconds") }
+    }
+    var outputDirectory = UserDefaults.standard.string(forKey: "match.outputDirectory") ?? "" {
+        didSet { UserDefaults.standard.set(outputDirectory, forKey: "match.outputDirectory") }
+    }
     private(set) var log = ""
     private let activity = MatchActivity()
     private(set) var isRunning = false {
@@ -75,7 +85,8 @@ final class EngineTournamentController {
     func launchConfiguration(pgn file: URL) -> (executable: URL, arguments: [String])? {
         error = nil
         guard let epsilon = launchPath(.epsilon), let opponent = launchPath(.opponent),
-              let cli = launchPath(.cuteChess) else { return nil }
+            let cli = launchPath(.cuteChess)
+        else { return nil }
         do {
             for path in [epsilon, opponent, cli] {
                 try managed.checkManaged(URL(fileURLWithPath: path))
@@ -84,14 +95,17 @@ final class EngineTournamentController {
             self.error = error.localizedDescription
             return nil
         }
-        return (URL(fileURLWithPath: cli), [
-            "-engine", "name=Epsilon", "cmd=\(epsilon)", "proto=uci",
-            "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci",
-            "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
-            "-rounds", String(pairs), "-games", "2", "-repeat",
-            "-concurrency", "1", "-recover", "-pgnout", file.path,
-            "-ratinginterval", "1"
-        ])
+        return (
+            URL(fileURLWithPath: cli),
+            [
+                "-engine", "name=Epsilon", "cmd=\(epsilon)", "proto=uci",
+                "-engine", "name=Opponent", "cmd=\(opponent)", "proto=uci",
+                "-each", "tc=\(secondsPerGame)+\(incrementSeconds)",
+                "-rounds", String(pairs), "-games", "2", "-repeat",
+                "-concurrency", "1", "-recover", "-pgnout", file.path,
+                "-ratinginterval", "1",
+            ]
+        )
     }
 
     func start() {
@@ -210,8 +224,11 @@ struct EngineTournamentView: View {
                 .foregroundStyle(.secondary)
             Form {
                 toolRow(.epsilon, "Epsilon", "Open the packaged app or choose an executable Epsilon UCI binary.")
-                toolRow(.opponent, "Opponent", "Install Stockfish (brew install stockfish) or choose another UCI executable.")
-                toolRow(.cuteChess, "Cute Chess", "Install Cute Chess with cutechess-cli or browse to its CLI executable.")
+                toolRow(
+                    .opponent, "Opponent",
+                    "Install Stockfish (brew install stockfish) or choose another UCI executable.")
+                toolRow(
+                    .cuteChess, "Cute Chess", "Install Cute Chess with cutechess-cli or browse to its CLI executable.")
                 Stepper("Paired rounds: \(match.pairs) (\(match.pairs * 2) games)", value: $match.pairs, in: 1...500)
                 Stepper("Seconds per game: \(match.secondsPerGame)", value: $match.secondsPerGame, in: 1...86400)
                 Stepper("Increment: \(match.incrementSeconds) seconds", value: $match.incrementSeconds, in: 0...3600)

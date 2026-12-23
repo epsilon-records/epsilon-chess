@@ -11,9 +11,11 @@ struct EloPicker: View {
                 Text("≈ \(String(elo))").tag(Optional(elo))
             }
         }
-        Text(forMatch
-             ? "Approximate, uncalibrated strength for this match only. Overrides Epsilon’s style-based move selection."
-             : "Approximate, uncalibrated strength for play and the default for new matches. Overrides Epsilon’s style-based move selection.")
-            .font(.caption).foregroundStyle(.secondary)
+        Text(
+            forMatch
+                ? "Approximate, uncalibrated strength for this match only. Overrides Epsilon’s style-based move selection."
+                : "Approximate, uncalibrated strength for play and the default for new matches. Overrides Epsilon’s style-based move selection."
+        )
+        .font(.caption).foregroundStyle(.secondary)
     }
 }

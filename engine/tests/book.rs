@@ -22,7 +22,10 @@ fn start_position_has_book_moves_and_they_are_legal() {
 #[test]
 fn engine_plays_from_the_book_and_says_so() {
     let b = Board::start();
-    let limits = ProcedureLimits { use_book: true, ..ProcedureLimits::fixed(2) };
+    let limits = ProcedureLimits {
+        use_book: true,
+        ..ProcedureLimits::fixed(2)
+    };
     let d = ProcedureEngine::new(limits).decide(&b).unwrap();
     assert_eq!(d.source, Source::Book);
     assert!(d.summary.contains("book"), "{}", d.summary);
@@ -31,7 +34,9 @@ fn engine_plays_from_the_book_and_says_so() {
 #[test]
 fn book_is_off_when_not_asked_for() {
     let b = Board::start();
-    let d = ProcedureEngine::new(ProcedureLimits::fixed(2)).decide(&b).unwrap();
+    let d = ProcedureEngine::new(ProcedureLimits::fixed(2))
+        .decide(&b)
+        .unwrap();
     assert_ne!(d.source, Source::Book);
 }
 

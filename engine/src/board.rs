@@ -22,7 +22,12 @@ struct Keys {
 
 const fn make_keys() -> Keys {
     let mut state = 0x45_70_73_69_6C_6F_6E_u64; // "Epsilon"
-    let mut k = Keys { piece: [[0; 64]; 12], castling: [0; 16], en_passant: [0; 8], black: 0 };
+    let mut k = Keys {
+        piece: [[0; 64]; 12],
+        castling: [0; 16],
+        en_passant: [0; 8],
+        black: 0,
+    };
     let mut p = 0;
     while p < 12 {
         let mut s = 0;
@@ -203,7 +208,11 @@ impl Board {
                     empty = 0;
                 }
                 let c = ['p', 'n', 'b', 'r', 'q', 'k'][p as usize % 6];
-                out.push(if (p as usize) < 6 { c.to_ascii_uppercase() } else { c });
+                out.push(if (p as usize) < 6 {
+                    c.to_ascii_uppercase()
+                } else {
+                    c
+                });
             }
             if empty > 0 {
                 out.push_str(&empty.to_string());
@@ -221,7 +230,11 @@ impl Board {
         }
         out.push_str(if rights.is_empty() { "-" } else { &rights });
         out.push(' ');
-        out.push_str(&if self.en_passant >= 0 { square_name(self.en_passant as usize) } else { "-".into() });
+        out.push_str(&if self.en_passant >= 0 {
+            square_name(self.en_passant as usize)
+        } else {
+            "-".into()
+        });
         out.push_str(&format!(" {} {}", self.halfmove, self.fullmove));
         out
     }
@@ -314,7 +327,11 @@ impl Board {
     /// The piece index `m` captures, or NO_PIECE.
     #[inline(always)]
     pub fn captured(&self, m: Move) -> u8 {
-        if m.is_en_passant() { ((1 - self.side) * 6) as u8 } else { self.mailbox[m.to()] }
+        if m.is_en_passant() {
+            ((1 - self.side) * 6) as u8
+        } else {
+            self.mailbox[m.to()]
+        }
     }
 
     // MARK: Move generation
@@ -497,7 +514,11 @@ impl Board {
         self.put(placed, to);
         if m.is_castle() {
             let home = if self.side == WHITE { 0 } else { 56 };
-            let (rf, rt) = if to == home + 6 { (home + 7, home + 5) } else { (home, home + 3) };
+            let (rf, rt) = if to == home + 6 {
+                (home + 7, home + 5)
+            } else {
+                (home, home + 3)
+            };
             let rook = self.remove(rf);
             self.put(rook, rt);
         }
@@ -508,7 +529,11 @@ impl Board {
         if self.en_passant >= 0 {
             self.hash ^= KEYS.en_passant[(self.en_passant & 7) as usize];
         }
-        self.en_passant = if m.is_double_push() { ((from + to) / 2) as i8 } else { -1 };
+        self.en_passant = if m.is_double_push() {
+            ((from + to) / 2) as i8
+        } else {
+            -1
+        };
         if self.en_passant >= 0 {
             self.hash ^= KEYS.en_passant[(self.en_passant & 7) as usize];
         }
@@ -534,15 +559,34 @@ impl Board {
         let from = m.from();
         let to = m.to();
         let moved = self.remove(to);
-        self.put(if m.promotion().is_some() { (self.side * 6 + PAWN) as u8 } else { moved }, from);
+        self.put(
+            if m.promotion().is_some() {
+                (self.side * 6 + PAWN) as u8
+            } else {
+                moved
+            },
+            from,
+        );
         if m.is_castle() {
             let home = if self.side == WHITE { 0 } else { 56 };
-            let (rf, rt) = if to == home + 6 { (home + 7, home + 5) } else { (home, home + 3) };
+            let (rf, rt) = if to == home + 6 {
+                (home + 7, home + 5)
+            } else {
+                (home, home + 3)
+            };
             let rook = self.remove(rt);
             self.put(rook, rf);
         }
         if u.captured != NO_PIECE {
-            let at = if m.is_en_passant() { if self.side == WHITE { to - 8 } else { to + 8 } } else { to };
+            let at = if m.is_en_passant() {
+                if self.side == WHITE {
+                    to - 8
+                } else {
+                    to + 8
+                }
+            } else {
+                to
+            };
             self.put(u.captured, at);
         }
         self.castling = u.castling;
@@ -592,8 +636,18 @@ impl Board {
     pub fn flipped(&self) -> Board {
         let fen = self.to_fen();
         let f: Vec<&str> = fen.split(' ').collect();
-        let swap = |c: char| if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() };
-        let placement: Vec<String> = f[0].split('/').rev().map(|r| r.chars().map(swap).collect()).collect();
+        let swap = |c: char| {
+            if c.is_ascii_uppercase() {
+                c.to_ascii_lowercase()
+            } else {
+                c.to_ascii_uppercase()
+            }
+        };
+        let placement: Vec<String> = f[0]
+            .split('/')
+            .rev()
+            .map(|r| r.chars().map(swap).collect())
+            .collect();
         let side = if f[1] == "w" { "b" } else { "w" };
         let castling: String = if f[2] == "-" {
             "-".into()
@@ -612,12 +666,21 @@ impl Board {
             let rank = ch.next().unwrap().to_digit(10).unwrap();
             format!("{file}{}", 9 - rank)
         };
-        Board::from_fen(&format!("{} {side} {castling} {ep} {} {}", placement.join("/"), f[4], f[5])).unwrap_or_else(|_| self.clone())
+        Board::from_fen(&format!(
+            "{} {side} {castling} {ep} {} {}",
+            placement.join("/"),
+            f[4],
+            f[5]
+        ))
+        .unwrap_or_else(|_| self.clone())
     }
 
     /// Non-pawn material of both sides, in centipawns.
     pub fn non_pawn_material(&self) -> i32 {
-        (0..12).filter(|p| p % 6 != PAWN && p % 6 != KING).map(|p| self.pieces[p].count_ones() as i32 * VALUES[p % 6]).sum()
+        (0..12)
+            .filter(|p| p % 6 != PAWN && p % 6 != KING)
+            .map(|p| self.pieces[p].count_ones() as i32 * VALUES[p % 6])
+            .sum()
     }
 
     /// Whether a pseudo-legal move gives check (false if it is illegal).
@@ -631,7 +694,11 @@ impl Board {
     /// Whether the side to move has a piece other than pawns and the king.
     pub fn has_non_pawn_material(&self, color: usize) -> bool {
         let b = color * 6;
-        self.pieces[b + KNIGHT] | self.pieces[b + BISHOP] | self.pieces[b + ROOK] | self.pieces[b + QUEEN] != 0
+        self.pieces[b + KNIGHT]
+            | self.pieces[b + BISHOP]
+            | self.pieces[b + ROOK]
+            | self.pieces[b + QUEEN]
+            != 0
     }
 
     /// Key of the pawn structure, for the correction history.
@@ -675,8 +742,12 @@ impl Board {
         if m.is_en_passant() {
             occ ^= bit(if self.side == WHITE { to - 8 } else { to + 8 });
         }
-        let bishops = self.pieces[BISHOP] | self.pieces[6 + BISHOP] | self.pieces[QUEEN] | self.pieces[6 + QUEEN];
-        let rooks = self.pieces[ROOK] | self.pieces[6 + ROOK] | self.pieces[QUEEN] | self.pieces[6 + QUEEN];
+        let bishops = self.pieces[BISHOP]
+            | self.pieces[6 + BISHOP]
+            | self.pieces[QUEEN]
+            | self.pieces[6 + QUEEN];
+        let rooks =
+            self.pieces[ROOK] | self.pieces[6 + ROOK] | self.pieces[QUEEN] | self.pieces[6 + QUEEN];
         let attackers_of = |occ: Bitboard| -> Bitboard {
             (attacks::PAWN_ATTACKS[BLACK][to] & self.pieces[PAWN])
                 | (attacks::PAWN_ATTACKS[WHITE][to] & self.pieces[6 + PAWN])
@@ -708,7 +779,11 @@ impl Board {
             }
             if kind == KING {
                 // The king may capture only if the other side has no attackers left.
-                return if attackers & self.by_color[stm ^ 1] != 0 { !result } else { result };
+                return if attackers & self.by_color[stm ^ 1] != 0 {
+                    !result
+                } else {
+                    result
+                };
             }
             swap = V[kind] - swap;
             if swap < i32::from(result) {

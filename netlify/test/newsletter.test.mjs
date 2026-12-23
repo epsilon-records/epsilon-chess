@@ -10,7 +10,9 @@ const bob = 'bob@example.invalid';
 const hour = 3600000;
 
 function setup(overrides = {}) {
-  let time = Date.UTC(2027, 0, 5, 12), version = 0, nextId = 100;
+  let time = Date.UTC(2027, 0, 5, 12),
+    version = 0,
+    nextId = 100;
   const env = {
     CHESS_NEWSLETTER_MODE: 'public',
     CHESS_NEWSLETTER_SIGNUP_SECRET: randomBytes(32).toString('base64url'),
@@ -19,15 +21,36 @@ function setup(overrides = {}) {
     CHESS_NEWSLETTER_RESEND_API_KEY: 'mock-resend',
     ...overrides,
   };
-  const data = new Map(), people = new Map(), accepted = new Map(), calls = [], writes = [], logs = [];
+  const data = new Map(),
+    people = new Map(),
+    accepted = new Map(),
+    calls = [],
+    writes = [],
+    logs = [];
   const c = {
-    env, data, people, accepted, calls, writes, logs, ip: '192.0.2.1', fail: null, loseReply: null,
+    env,
+    data,
+    people,
+    accepted,
+    calls,
+    writes,
+    logs,
+    ip: '192.0.2.1',
+    fail: null,
+    loseReply: null,
     now: () => time,
-    advance(ms) { time += ms; },
+    advance(ms) {
+      time += ms;
+    },
     person(email, state, extra = {}) {
       const row = {
-        id: nextId++, email_address: email, state, created_at: new Date(time).toISOString(),
-        tags: [], forms: [], ...extra,
+        id: nextId++,
+        email_address: email,
+        state,
+        created_at: new Date(time).toISOString(),
+        tags: [],
+        forms: [],
+        ...extra,
       };
       people.set(email, row);
       return row;
@@ -36,12 +59,16 @@ function setup(overrides = {}) {
   const byId = (id) => [...people.values()].find((row) => String(row.id) === String(id));
   const store = {
     get: async (key) => data.get(key)?.data ?? null,
-    set: async (key, value) => { data.set(key, { data: value, etag: String(++version) }); },
-    delete: async (key) => { data.delete(key); },
+    set: async (key, value) => {
+      data.set(key, { data: value, etag: String(++version) });
+    },
+    delete: async (key) => {
+      data.delete(key);
+    },
     list: async ({ prefix }) => ({
       blobs: [...data.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })),
     }),
-    getWithMetadata: async (key) => data.has(key) ? structuredClone(data.get(key)) : null,
+    getWithMetadata: async (key) => (data.has(key) ? structuredClone(data.get(key)) : null),
     async setJSON(key, value, options = {}) {
       const row = data.get(key);
       if (row ? row.etag !== options.onlyIfMatch : !options.onlyIfNew) return { modified: false };
@@ -54,7 +81,8 @@ function setup(overrides = {}) {
 
   function kitAnswer(url, method, body) {
     const path = url.pathname.replace(/^\/v4/, '');
-    const page = (rows, field = 'subscribers') => Response.json({ [field]: rows, pagination: { has_next_page: false } });
+    const page = (rows, field = 'subscribers') =>
+      Response.json({ [field]: rows, pagination: { has_next_page: false } });
     if (path === '/subscribers' && method === 'GET') {
       assert.equal(url.searchParams.get('status'), 'all');
       const row = people.get(url.searchParams.get('email_address'));
@@ -62,7 +90,8 @@ function setup(overrides = {}) {
     }
     if (path === '/subscribers' && method === 'POST') {
       const existing = people.get(body.email_address);
-      if (existing) return Response.json({ subscriber: structuredClone(existing) }, { status: 200 });
+      if (existing)
+        return Response.json({ subscriber: structuredClone(existing) }, { status: 200 });
       const row = c.person(body.email_address, body.state);
       return Response.json({ subscriber: structuredClone(row) }, { status: 201 });
     }
@@ -70,7 +99,10 @@ function setup(overrides = {}) {
     if (tags && method === 'GET') {
       const row = byId(tags[1]);
       if (!row) return Response.json({}, { status: 404 });
-      return page(row.tags.map((id) => ({ id })), 'tags');
+      return page(
+        row.tags.map((id) => ({ id })),
+        'tags',
+      );
     }
     const tag = /^\/tags\/(\d+)\/subscribers\/(\d+)$/.exec(path);
     if (tag) {
@@ -89,14 +121,22 @@ function setup(overrides = {}) {
     if (/^\/forms\/10360724\/subscribers$/.test(path) && method === 'GET') {
       const after = url.searchParams.get('created_after');
       const before = url.searchParams.get('created_before');
-      const rows = [...people.values()].filter((row) => row.forms.includes(10360724) &&
-        row.created_at.slice(0, 10) >= after && row.created_at.slice(0, 10) <= before);
-      return page(rows.map((row) => ({ id: row.id, email_address: row.email_address, state: row.state })));
+      const rows = [...people.values()].filter(
+        (row) =>
+          row.forms.includes(10360724) &&
+          row.created_at.slice(0, 10) >= after &&
+          row.created_at.slice(0, 10) <= before,
+      );
+      return page(
+        rows.map((row) => ({ id: row.id, email_address: row.email_address, state: row.state })),
+      );
     }
     const single = /^\/subscribers\/(\d+)$/.exec(path);
     if (single && method === 'GET') {
       const row = byId(single[1]);
-      return row ? Response.json({ subscriber: structuredClone(row) }) : Response.json({}, { status: 404 });
+      return row
+        ? Response.json({ subscriber: structuredClone(row) })
+        : Response.json({}, { status: 404 });
     }
     const stop = /^\/subscribers\/(\d+)\/unsubscribe$/.exec(path);
     if (stop && method === 'POST') {
@@ -137,8 +177,14 @@ function setup(overrides = {}) {
     return response;
   };
   c.ctx = {
-    env, store, ip: c.ip, now: c.now, fetch: c.fetch,
-    sleep: async (ms) => { time += ms; },
+    env,
+    store,
+    ip: c.ip,
+    now: c.now,
+    fetch: c.fetch,
+    sleep: async (ms) => {
+      time += ms;
+    },
     log: (level, name, fields) => logs.push({ level, name, ...fields }),
   };
   c.request = async (path, fields = {}, opts = {}) => {
@@ -148,27 +194,51 @@ function setup(overrides = {}) {
       'content-type': opts.type ?? 'application/x-www-form-urlencoded',
     };
     const clean = Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== null));
-    const body = ['GET', 'HEAD'].includes(method) ? undefined : (opts.raw ?? new URLSearchParams(fields).toString());
-    return handleNewsletter(new Request((opts.site ?? origin) + path, { method, headers: clean, body }), c.ctx);
+    const body = ['GET', 'HEAD'].includes(method)
+      ? undefined
+      : (opts.raw ?? new URLSearchParams(fields).toString());
+    return handleNewsletter(
+      new Request((opts.site ?? origin) + path, { method, headers: clean, body }),
+      c.ctx,
+    );
   };
   c.signup = (email, opts) => c.request('/api/newsletter-signup', { email_address: email }, opts);
-  c.confirm = (token, opts) => c.request('/api/newsletter-confirm', { token, consent: 'yes' }, opts);
+  c.confirm = (token, opts) =>
+    c.request('/api/newsletter-confirm', { token, consent: 'yes' }, opts);
   c.stop = (token, opts) => c.request('/api/newsletter-stop', { token }, opts);
-  c.drain = async (ms = 0) => { time += ms; await drain(c.ctx); };
-  c.mail = (email, kind) => [...accepted.values()].filter((item) =>
-    item.body.to?.[0] === email && (!kind || item.key.endsWith('/' + kind)));
+  c.drain = async (ms = 0) => {
+    time += ms;
+    await drain(c.ctx);
+  };
+  c.mail = (email, kind) =>
+    [...accepted.values()].filter(
+      (item) => item.body.to?.[0] === email && (!kind || item.key.endsWith('/' + kind)),
+    );
   c.counts = (email) => [c.mail(email, 'confirm').length, c.mail(email, 'welcome').length];
-  c.confirmToken = (email) => c.mail(email, 'confirm').at(-1).body.text.match(/newsletter\/confirm\/#([\w.-]+)/)[1];
-  c.stopToken = (email, kind = 'welcome') => c.mail(email, kind).at(-1).body.text.match(/newsletter\/unsubscribe\/#([\w.-]+)/)[1];
+  c.confirmToken = (email) =>
+    c
+      .mail(email, 'confirm')
+      .at(-1)
+      .body.text.match(/newsletter\/confirm\/#([\w.-]+)/)[1];
+  c.stopToken = (email, kind = 'welcome') =>
+    c
+      .mail(email, kind)
+      .at(-1)
+      .body.text.match(/newsletter\/unsubscribe\/#([\w.-]+)/)[1];
   return c;
 }
 
 test('off by default, incomplete configuration and previews never send', async () => {
   for (const change of [
-    { CHESS_NEWSLETTER_MODE: undefined }, { CHESS_NEWSLETTER_MODE: 'off' }, { CHESS_NEWSLETTER_MODE: 'on' },
-    { CHESS_NEWSLETTER_MODE: 'PUBLIC' }, { CHESS_NEWSLETTER_KIT_API_KEY: '' },
-    { CHESS_NEWSLETTER_RESEND_API_KEY: '' }, { CHESS_NEWSLETTER_TAG_ID: '' },
-    { CHESS_NEWSLETTER_TAG_ID: 'abc' }, { CHESS_NEWSLETTER_SIGNUP_SECRET: 'short' },
+    { CHESS_NEWSLETTER_MODE: undefined },
+    { CHESS_NEWSLETTER_MODE: 'off' },
+    { CHESS_NEWSLETTER_MODE: 'on' },
+    { CHESS_NEWSLETTER_MODE: 'PUBLIC' },
+    { CHESS_NEWSLETTER_KIT_API_KEY: '' },
+    { CHESS_NEWSLETTER_RESEND_API_KEY: '' },
+    { CHESS_NEWSLETTER_TAG_ID: '' },
+    { CHESS_NEWSLETTER_TAG_ID: 'abc' },
+    { CHESS_NEWSLETTER_SIGNUP_SECRET: 'short' },
     { CHESS_NEWSLETTER_REPLY_TO: 'not-an-address' },
   ]) {
     const c = setup(change);
@@ -176,14 +246,22 @@ test('off by default, incomplete configuration and previews never send', async (
     await c.drain(hour);
     assert.equal(c.calls.length + c.data.size, 0);
     assert.equal(publicOpen(c.env), false);
-    assert.equal(stopConfigured(c.env), /^[A-Za-z0-9_-]{43}$/.test(c.env.CHESS_NEWSLETTER_SIGNUP_SECRET ?? '') && Boolean(c.env.CHESS_NEWSLETTER_KIT_API_KEY));
+    assert.equal(
+      stopConfigured(c.env),
+      /^[A-Za-z0-9_-]{43}$/.test(c.env.CHESS_NEWSLETTER_SIGNUP_SECRET ?? '') &&
+        Boolean(c.env.CHESS_NEWSLETTER_KIT_API_KEY),
+    );
   }
   const publicEnv = setup().env;
   assert.equal(publicOpen(publicEnv), true);
   assert.equal(publicOpen({ ...publicEnv, CHESS_NEWSLETTER_MODE: 'drain' }), false);
   const { default: signupFunction } = await import('../functions/newsletter-signup.mjs');
   const { default: retriesFunction } = await import('../functions/newsletter-retries.mjs');
-  for (const deploy of [undefined, { context: 'deploy-preview', published: true }, { context: 'production', published: false }]) {
+  for (const deploy of [
+    undefined,
+    { context: 'deploy-preview', published: true },
+    { context: 'production', published: false },
+  ]) {
     assert.equal((await signupFunction(null, { deploy })).status, 503);
     await retriesFunction(null, { deploy });
   }
@@ -204,7 +282,10 @@ test('one confirmation, deliberate same-origin confirmation, one tag and one wel
   assert.equal((await c.confirm(proof, { from: 'https://evil.example' })).status, 403);
   assert.equal((await c.confirm(proof, { from: 'null' })).status, 403);
   assert.equal((await c.confirm(proof, { type: 'application/json' })).status, 403);
-  assert.equal((await c.request('/api/newsletter-confirm', { token: proof, consent: 'no' })).status, 400);
+  assert.equal(
+    (await c.request('/api/newsletter-confirm', { token: proof, consent: 'no' })).status,
+    400,
+  );
   const flipped = proof.slice(0, -1) + (proof.endsWith('A') ? 'B' : 'A');
   assert.equal((await c.confirm(flipped)).status, 400);
   assert.equal(c.writes.length, 0);
@@ -234,7 +315,10 @@ test('configurable reply-to is used and malformed values fail closed', async () 
 test('duplicate, concurrent and replayed signups send nothing more', async () => {
   const c = setup();
   await Promise.all([
-    c.signup(ada), c.signup(ada.toUpperCase()), c.signup(' ADA@example.invalid '), c.signup(ada),
+    c.signup(ada),
+    c.signup(ada.toUpperCase()),
+    c.signup(' ADA@example.invalid '),
+    c.signup(ada),
   ]);
   assert.deepEqual(c.counts(ada), [1, 0]);
   const proof = c.confirmToken(ada);
@@ -248,7 +332,10 @@ test('duplicate, concurrent and replayed signups send nothing more', async () =>
   assert.equal((await c.signup(ada)).status, 303);
   await c.drain(hour);
   assert.deepEqual(c.counts(ada), [1, 1]);
-  assert.equal(c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length, 1);
+  assert.equal(
+    c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length,
+    1,
+  );
 });
 
 test('link expiry, fresh signup and pending index', async () => {
@@ -336,7 +423,10 @@ async function storeCount(c, prefix) {
 
 test('transient failures retry with the same idempotency key and recover', async () => {
   const c = setup();
-  c.fail = (method, url) => url.hostname === 'api.resend.com' ? Response.json({ name: 'temporary' }, { status: 503 }) : null;
+  c.fail = (method, url) =>
+    url.hostname === 'api.resend.com'
+      ? Response.json({ name: 'temporary' }, { status: 503 })
+      : null;
   assert.equal((await c.signup(ada)).status, 303);
   assert.deepEqual(c.counts(ada), [0, 0]);
   assert.ok(c.logs.some((entry) => entry.name === 'newsletter_retry_queued'));
@@ -359,7 +449,10 @@ test('transient failures retry with the same idempotency key and recover', async
   await c.drain(5 * 60 * 1000);
   assert.deepEqual(c.counts(ada), [1, 1]);
   assert.equal(c.writes.filter((write) => write === 'POST /v4/subscribers').length, 1);
-  assert.equal(c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length, 1);
+  assert.equal(
+    c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length,
+    1,
+  );
 });
 
 test('uncertain acceptance reuses the same idempotency key and never duplicates', async () => {
@@ -375,7 +468,8 @@ test('uncertain acceptance reuses the same idempotency key and never duplicates'
   assert.equal(c.accepted.size, 1);
 
   // Accept the welcome, lose every reply, then recover by reusing the same key.
-  c.loseReply = (method, url) => url.hostname === 'api.resend.com' && c.mail(ada, 'welcome').length > 0;
+  c.loseReply = (method, url) =>
+    url.hostname === 'api.resend.com' && c.mail(ada, 'welcome').length > 0;
   assert.equal((await c.confirm(c.confirmToken(ada))).status, 303);
   assert.deepEqual(c.counts(ada), [1, 1]);
   assert.equal(c.accepted.size, 2);
@@ -385,7 +479,10 @@ test('uncertain acceptance reuses the same idempotency key and never duplicates'
   assert.deepEqual(c.counts(ada), [1, 1]);
   assert.equal(c.accepted.size, 2);
   assert.equal(c.writes.filter((write) => write === 'POST /v4/subscribers').length, 1);
-  assert.equal(c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length, 1);
+  assert.equal(
+    c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length,
+    1,
+  );
 });
 
 test('opt-out blocks future signups, removes the dedicated tag and keeps other lists', async () => {
@@ -393,8 +490,20 @@ test('opt-out blocks future signups, removes the dedicated tag and keeps other l
   const row = c.person(ada, 'active', { tags: [77], forms: [55] });
   await c.signup(ada);
   const stopProof = c.stopToken(ada, 'confirm');
-  assert.equal((await c.request('/api/newsletter-stop', { token: stopProof }, { method: 'GET' })).status, 405);
-  assert.equal((await c.request('/api/newsletter-stop', { token: stopProof }, { from: 'https://evil.example' })).status, 400);
+  assert.equal(
+    (await c.request('/api/newsletter-stop', { token: stopProof }, { method: 'GET' })).status,
+    405,
+  );
+  assert.equal(
+    (
+      await c.request(
+        '/api/newsletter-stop',
+        { token: stopProof },
+        { from: 'https://evil.example' },
+      )
+    ).status,
+    400,
+  );
   assert.equal((await c.stop(stopProof)).status, 303);
   assert.deepEqual(row.tags, [77]);
   assert.equal(row.state, 'active', 'other Kit lists stay intact');
@@ -410,7 +519,8 @@ test('opt-out blocks future signups, removes the dedicated tag and keeps other l
   await d.confirm(d.confirmToken(ada));
   const proof = d.stopToken(ada);
   d.env.CHESS_NEWSLETTER_MODE = 'off';
-  d.fail = (method, url) => url.hostname === 'api.kit.com' ? new Response(null, { status: 503 }) : null;
+  d.fail = (method, url) =>
+    url.hostname === 'api.kit.com' ? new Response(null, { status: 503 }) : null;
   assert.equal((await d.stop(proof)).status, 303);
   assert.ok(d.logs.some((entry) => entry.name === 'newsletter_stop_retry'));
   assert.equal(d.people.get(ada).state, 'active');
@@ -425,17 +535,22 @@ test('one-click unsubscribe POST works without Origin and does not reactivate', 
   await c.confirm(c.confirmToken(ada));
   const token = c.stopToken(ada);
   const target = origin + '/api/newsletter-stop?token=' + token;
-  const response = await handleNewsletter(new Request(target, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'List-Unsubscribe=One-Click',
-  }), c.ctx);
+  const response = await handleNewsletter(
+    new Request(target, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'List-Unsubscribe=One-Click',
+    }),
+    c.ctx,
+  );
   assert.equal(response.status, 200);
   assert.equal(c.people.get(ada).state, 'inactive');
 });
 
 test('drain finishes queued confirmations while off pauses them', async () => {
   const c = setup();
-  c.fail = (method, url) => url.hostname === 'api.resend.com' ? new Response(null, { status: 503 }) : null;
+  c.fail = (method, url) =>
+    url.hostname === 'api.resend.com' ? new Response(null, { status: 503 }) : null;
   await c.signup(ada);
   assert.deepEqual(c.counts(ada), [0, 0]);
   c.fail = null;
@@ -465,27 +580,58 @@ test('controlled mode only accepts the test inbox and keeps the site closed', as
 
 test('newsletter flow stays in the visitor’s language, with English for older jobs', async () => {
   const c = setup();
-  const post = (path, fields, headers = {}) => c.request(path, fields, {
-    headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers },
-  });
-  const signup = await post('/api/newsletter-signup', { locale: 'nl', email_address: ada }, { cookie: 'eps_lang=de' });
+  const post = (path, fields, headers = {}) =>
+    c.request(path, fields, {
+      headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    });
+  const signup = await post(
+    '/api/newsletter-signup',
+    { locale: 'nl', email_address: ada },
+    { cookie: 'eps_lang=de' },
+  );
   assert.equal(signup.headers.get('location'), origin + '/nl/newsletter/check-email/');
   const confirmation = c.mail(ada, 'confirm')[0].body;
-  assert.equal(confirmation.subject, 'Bevestig je inschrijving voor de nieuwsbrief van Epsilon Chess');
+  assert.equal(
+    confirmation.subject,
+    'Bevestig je inschrijving voor de nieuwsbrief van Epsilon Chess',
+  );
   assert.ok(confirmation.text.includes(origin + '/nl/newsletter/confirm/#'));
   assert.ok(confirmation.text.includes(origin + '/nl/newsletter/unsubscribe/#'));
-  assert.ok(confirmation.headers['List-Unsubscribe'].startsWith('<' + origin + '/api/newsletter-stop?token='), 'API paths have no locale');
-  const confirmed = await post('/api/newsletter-confirm', { locale: 'de', token: c.confirmToken(ada), consent: 'yes' });
+  assert.ok(
+    confirmation.headers['List-Unsubscribe'].startsWith(
+      '<' + origin + '/api/newsletter-stop?token=',
+    ),
+    'API paths have no locale',
+  );
+  const confirmed = await post('/api/newsletter-confirm', {
+    locale: 'de',
+    token: c.confirmToken(ada),
+    consent: 'yes',
+  });
   assert.equal(confirmed.headers.get('location'), origin + '/de/newsletter/confirmed/');
-  assert.equal(c.mail(ada, 'welcome')[0].body.subject, 'Willkommen beim Newsletter von Epsilon Chess');
+  assert.equal(
+    c.mail(ada, 'welcome')[0].body.subject,
+    'Willkommen beim Newsletter von Epsilon Chess',
+  );
   const stopped = await post('/api/newsletter-stop', { locale: 'de', token: c.stopToken(ada) });
   assert.equal(stopped.headers.get('location'), origin + '/de/newsletter/unsubscribed/');
-  const invalid = await post('/api/newsletter-confirm', { locale: 'nl', token: 'x', consent: 'yes' });
+  const invalid = await post('/api/newsletter-confirm', {
+    locale: 'nl',
+    token: 'x',
+    consent: 'yes',
+  });
   assert.equal(invalid.status, 400);
-  assert.match(await invalid.text(), /^Deze link is ongeldig.* epsilonchess\.org\/nl\/newsletter\/\.$/);
+  assert.match(
+    await invalid.text(),
+    /^Deze link is ongeldig.* epsilonchess\.org\/nl\/newsletter\/\.$/,
+  );
 
   // A request without the form field uses the browser. A job saved before this release has no language.
-  const cookie = await post('/api/newsletter-signup', { email_address: bob }, { 'accept-language': 'de' });
+  const cookie = await post(
+    '/api/newsletter-signup',
+    { email_address: bob },
+    { 'accept-language': 'de' },
+  );
   assert.equal(cookie.headers.get('location'), origin + '/de/newsletter/check-email/');
   const [key, record] = [...c.data].find(([name]) => name.startsWith('signup/'));
   delete record.data.locale;

@@ -27,7 +27,8 @@ struct GMPanel: View {
                             .help(turn.position.board.fen)
                         if let facts = turn.facts {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Epsilon · \(turn.position.perspective.name) · \(facts.score ?? "No score")").font(.caption.bold())
+                                Text("Epsilon · \(turn.position.perspective.name) · \(facts.score ?? "No score")").font(
+                                    .caption.bold())
                                 if !facts.engineReferences.isEmpty {
                                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], alignment: .leading) {
                                         ForEach(facts.engineReferences) { GMPreview(reference: $0) }
@@ -38,7 +39,9 @@ struct GMPanel: View {
                                     .accessibilityIdentifier("gm.review.\(turn.id.uuidString)")
                             }
                             .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        } else if let status = turn.status { Text(status) }
+                        } else if let status = turn.status {
+                            Text(status)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
