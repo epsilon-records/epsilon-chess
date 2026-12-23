@@ -174,6 +174,7 @@ engine/target/release/epsilon-engine status --moves d4 d5 --json
 ```
 
 See the [CLI guide](docs/cli.md) for two-player games, FEN, PGN, draw claims, search settings and scripting.
+See the [REST API guide](docs/api.md), [OpenAPI contract](api/openapi.yaml) and `api/openapi.json` for the stateless HTTP/JSON API v1 (`epsilon-api`).
 
 ### UCI protocol
 

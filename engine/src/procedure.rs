@@ -163,6 +163,8 @@ fn position_seed(board: &Board) -> u64 {
 pub struct ProcedureLimits {
     pub max_depth: u32,
     pub time: Option<Duration>,
+    /// Optional deterministic node budget for the look-ahead search.
+    pub node_limit: Option<u64>,
     pub mate_moves: u32,
     /// Play from the opening book while the position is in it.
     pub use_book: bool,
@@ -172,14 +174,18 @@ pub struct ProcedureLimits {
 impl ProcedureLimits {
     /// For play: deepens until the time is used, up to 8 plies.
     pub fn play() -> Self {
-        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), mate_moves: 3, use_book: true, style: PlayingStyle::Balanced }
+        ProcedureLimits { max_depth: 8, time: Some(Duration::from_millis(1500)), node_limit: None, mate_moves: 3, use_book: true, style: PlayingStyle::Balanced }
     }
     /// For tests and analysis: a fixed depth, so results do not depend on machine speed.
     pub fn fixed(depth: u32) -> Self {
-        ProcedureLimits { max_depth: depth, time: None, mate_moves: 3, use_book: false, style: PlayingStyle::Balanced }
+        ProcedureLimits { max_depth: depth, time: None, node_limit: None, mate_moves: 3, use_book: false, style: PlayingStyle::Balanced }
     }
     fn search_limits(&self, skill: Skill) -> Limits {
-        Limits { max_depth: self.max_depth.min(skill.max_depth()), time: self.time, nodes: skill.max_nodes() }
+        let nodes = match (skill.max_nodes(), self.node_limit) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        Limits { max_depth: self.max_depth.min(skill.max_depth()), time: self.time, nodes }
     }
 }
 
@@ -530,7 +536,7 @@ impl ProcedureEngine {
                 if time.is_some_and(|t| t.as_millis() == 0) {
                     return (None, 0);
                 }
-                let mut verifier = Searcher::new(&Limits { time, ..Limits::depth(depth) });
+                let mut verifier = Searcher::new(&Limits { time, nodes: self.limits.node_limit, ..Limits::depth(depth) });
                 let (score, _) = verifier.score_of(board, candidates[procedure_i].mv, depth);
                 let completed = !verifier.stopped && !remaining().is_some_and(|t| t.is_zero());
                 (completed.then_some(score), verifier.nodes)

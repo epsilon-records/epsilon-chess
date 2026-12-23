@@ -162,6 +162,7 @@ fn limits_with_style(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bo
     ProcedureLimits {
         use_book, max_depth: max_depth.max(1),
         time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
+        node_limit: None,
         mate_moves, style: PlayingStyle::from_code(style),
     }
 }
