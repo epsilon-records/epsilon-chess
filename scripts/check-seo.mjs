@@ -77,6 +77,7 @@ for (const file of htmlFiles) {
   for (const icon of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/site.webmanifest']) {
     assert.ok(s.includes(`href="${icon}"`), `${rel}: missing ${icon} link`);
   }
+  assert.ok(s.includes('<link rel="author" href="/humans.txt" type="text/plain">'), `${rel}: humans.txt author link`);
   assert.match(s, /<meta property="og:type" content="website">/, `${rel}: og:type`);
   assert.match(s, /<meta property="og:site_name" content="Epsilon Chess">/, `${rel}: og:site_name`);
   assert.equal(s.match(/<meta property="og:title" content="([^"]+)">/)?.[1], title, `${rel}: og:title`);
@@ -194,8 +195,57 @@ assert.match(robots, /^User-agent: \*$/m, 'robots wildcard group');
 assert.match(robots, /^Allow: \/$/m, 'robots allow public pages');
 assert.match(robots, /^Sitemap: https:\/\/epsilonchess\.org\/sitemap\.xml$/m, 'robots sitemap URL');
 assert.doesNotMatch(robots, /^Disallow: \/(?:\s|$)/m, 'robots must not block the whole site');
-for (const agent of ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'CCBot']) {
-  assert.ok(new RegExp(`^User-agent: ${agent}$[\\s\\S]*?^Allow: /$`, 'm').test(robots), `robots explicit policy for ${agent}`);
+// Crawlers obey only their own group, so evaluate each one separately (RFC 9309).
+const robotsGroups = [];
+for (const line of robots.split(/\r?\n/)) {
+  const [, key, value] = line.replace(/#.*/, '').match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/) || [];
+  if (/^user-agent$/i.test(key)) {
+    if (!robotsGroups.length || robotsGroups.at(-1).rules.length) robotsGroups.push({ agents: [], rules: [] });
+    robotsGroups.at(-1).agents.push(value.toLowerCase());
+  } else if (/^(?:allow|disallow)$/i.test(key)) {
+    assert.ok(robotsGroups.length, `robots rule outside a crawler group: ${line}`);
+    assert.doesNotMatch(value, /[*$]/, `robots check supports plain path prefixes only: ${line}`);
+    robotsGroups.at(-1).rules.push({ allow: /^allow$/i.test(key), path: value });
+  }
+}
+const robotsAllows = (rules, url) => {
+  const matches = rules.filter((rule) => rule.path && url.startsWith(rule.path));
+  // The longest matching path wins; Allow wins a tie.
+  matches.sort((a, b) => b.path.length - a.path.length || Number(b.allow) - Number(a.allow));
+  return matches[0]?.allow ?? true;
+};
+for (const agent of ['*', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-Web', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot']) {
+  assert.ok(robotsGroups.some((group) => group.agents.includes(agent.toLowerCase())), `robots explicit policy for ${agent}`);
+}
+for (const agent of new Set(robotsGroups.flatMap((group) => group.agents))) {
+  const rules = robotsGroups.filter((group) => group.agents.includes(agent)).flatMap((group) => group.rules);
+  for (const url of ['/api/', '/api/newsletter-status']) assert.ok(!robotsAllows(rules, url), `robots ${agent} must exclude ${url}`);
+  for (const url of ['/', '/privacy/', '/llms.txt', '/humans.txt']) assert.ok(robotsAllows(rules, url), `robots ${agent} must allow ${url}`);
+}
+
+// humans.txt: humanstxt.org sections, served as text/plain from the static root.
+const humans = fs.readFileSync(path.join(root, 'humans.txt'), 'utf8');
+const [, humansTeam, humansSite] = humans.match(/^\/\* TEAM \*\/\n([\s\S]+?)^\/\* SITE \*\/\n([\s\S]+)$/m) || [];
+assert.ok(humansTeam && humansSite, 'humans.txt TEAM and SITE sections');
+for (const text of ['Founder/Engineer: Nathaniel Houk', 'Epsilon Records', 'Amsterdam, Netherlands', 'hello@epsilonrecords.com']) {
+  assert.ok(humansTeam.includes(text), `humans.txt team: ${text}`);
+}
+const humansUpdated = humansSite.match(/^Last update: (\d{4})\/(\d{2})\/(\d{2})$/m);
+assert.ok(humansUpdated && !Number.isNaN(Date.parse(humansUpdated.slice(1).join('-'))), 'humans.txt last update date');
+for (const field of ['Language: English', 'Doctype: HTML5', 'Standards: ', 'Components: ', 'Software: ']) {
+  assert.ok(humansSite.includes(field), `humans.txt site: ${field}`);
+}
+
+// Emailed tokens are captured before the body, so the skip link's #main cannot replace them.
+for (const [page, script] of [
+  ['book/index.html', 'book/reader.js'],
+  ['book/confirm/index.html', 'book/confirm/confirm.js'],
+  ['newsletter/confirm/index.html', 'newsletter/confirm/confirm.js'],
+  ['newsletter/unsubscribe/index.html', 'newsletter/unsubscribe/unsubscribe.js'],
+]) {
+  const head = fs.readFileSync(path.join(root, page), 'utf8').split('</head>')[0];
+  assert.ok(head.includes('<script src="/fragment.js"></script>'), `${page}: blocking token capture in head`);
+  assert.ok(fs.readFileSync(path.join(root, script), 'utf8').includes('window.emailFragment'), `${script}: uses the captured token`);
 }
 
 // sitemap.xml: well-formed and accurate for real public pages.
