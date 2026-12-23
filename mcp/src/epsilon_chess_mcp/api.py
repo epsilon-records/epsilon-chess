@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import http.client
 import ipaddress
 import json
 import re
 import time
-from typing import Any, NoReturn
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
+from typing import Any, NoReturn
 
 from . import __version__
 
@@ -175,7 +175,7 @@ def _parse_url(url: str) -> tuple[str, str, bool]:
     try:
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname
-        parts.port  # Raises ValueError when out of range.
+        _ = parts.port  # Raises ValueError when out of range.
     except ValueError:
         raise ConfigError("EPSILON_API_URL is not a valid URL") from None
     if (

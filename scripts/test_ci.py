@@ -1,20 +1,19 @@
 """Offline matrix and artifact tests. No network, builds or release writes."""
 
-from contextlib import chdir
 import hashlib
 import io
 import json
-from pathlib import Path
-import tempfile
-import unittest
-from unittest.mock import patch
-import zipfile
-
-import yaml
-
 import os
 import subprocess
+import tempfile
+import unittest
+import zipfile
+from contextlib import chdir
+from pathlib import Path
+from unittest.mock import patch
+
 import release_artifacts as builds
+import yaml
 from release import REPO
 
 SHA = "a" * 40
@@ -117,6 +116,8 @@ class Routing(unittest.TestCase):
             allowed = {"workflow_dispatch", "workflow_call", "schedule"}
             if path.stem == "build":
                 allowed.add("push")
+            if path.stem == "lint":
+                allowed.update({"push", "pull_request"})
             self.assertFalse(triggers - allowed, path)
         for name in ("elo", "regression", "training", "nightly"):
             self.assertEqual(
@@ -150,6 +151,28 @@ class Routing(unittest.TestCase):
         ]
         self.assertIn("--first-parent", resolve)
         self.assertIn("$change^1", resolve)
+
+    def test_lint_workflow_is_path_filtered_and_cancels_stale_runs(self):
+        lint = workflow("lint")
+        self.assertEqual(lint["permissions"], {"contents": "read"})
+        self.assertEqual(set(lint["on"]), {"push", "pull_request", "workflow_dispatch"})
+        self.assertEqual(lint["on"]["push"]["branches"], ["main"])
+        self.assertEqual(
+            lint["on"]["push"]["paths"], lint["on"]["pull_request"]["paths"]
+        )
+        self.assertIn("**/*.rs", lint["on"]["push"]["paths"])
+        self.assertIn("**/*.mjs", lint["on"]["push"]["paths"])
+        self.assertEqual(lint["concurrency"]["cancel-in-progress"], "true")
+        steps = lint["jobs"]["lint"]["steps"]
+        self.assertTrue(
+            any(step.get("uses", "").startswith("actions/cache@") for step in steps)
+        )
+        self.assertTrue(
+            any(
+                step.get("uses", "").startswith("actions/setup-node@") for step in steps
+            )
+        )
+        self.assertTrue(any(step.get("run") == "npm run check" for step in steps))
 
 
 class Provenance(unittest.TestCase):

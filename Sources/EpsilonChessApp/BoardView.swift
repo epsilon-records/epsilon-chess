@@ -827,7 +827,7 @@ struct BoardView: View {
     }
 
     private func arrowOverlay(size: CGFloat) -> some View {
-        Canvas { context, canvasSize in
+        Canvas { context, _ in
             let cell = size / 8
             for arrow in displayArrows {
                 let start = center(of: arrow.from, cell: cell)

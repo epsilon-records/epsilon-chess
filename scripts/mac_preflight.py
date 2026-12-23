@@ -3,10 +3,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import plistlib
 import re
 import subprocess
+from pathlib import Path
 
 IDENTIFIER = "com.epsilonrecords.chess"
 HOST = "EpsilonChess"

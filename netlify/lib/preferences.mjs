@@ -32,7 +32,9 @@ export async function preferences(request, { fetch, log, timeout = 4000 }) {
     let language;
     try {
       language = JSON.parse(await request.text()).language;
-    } catch {}
+    } catch {
+      // Invalid JSON is rejected below.
+    }
     if (typeof language !== 'string' || language.length > 35) return error(400, 'INVALID_LANGUAGE');
     body = JSON.stringify({ language });
     headers['content-type'] = 'application/json';

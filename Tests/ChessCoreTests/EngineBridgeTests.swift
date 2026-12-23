@@ -85,9 +85,9 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertNil(Position(fen: "not a position"))
     }
 
-    func testFENRoundTripPreservesSideRightsEnPassantAndCounters() {
+    func testFENRoundTripPreservesSideRightsEnPassantAndCounters() throws {
         let fen = "r3k2r/8/8/8/3pP3/8/8/R3K2R b KQkq e3 17 42"
-        let position = try! XCTUnwrap(Position(fen: fen))
+        let position = try XCTUnwrap(Position(fen: fen))
         XCTAssertEqual(position.fen, fen)
         XCTAssertEqual(position.sideToMove, .black)
         XCTAssertEqual(position.halfmoveClock, 17)
@@ -195,12 +195,12 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertFalse(ProcedureEngine(limits: .fixed(depth: 3)).acceptsDraw(in: winning, as: .black))
     }
 
-    func testForkPreservesHistoryAndIsIndependent() {
+    func testForkPreservesHistoryAndIsIndependent() throws {
         var game = GameRecord()
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] {
             XCTAssertTrue(game.play(game.current.legalMoves().first { $0.uci == uci }!), uci)
         }
-        var fork = try! XCTUnwrap(game.fork(atPly: 5))
+        let fork = try XCTUnwrap(game.fork(atPly: 5))
         XCTAssertEqual(fork.moves.map(\.uci), game.moves.map(\.uci))
         XCTAssertEqual(fork.opening, game.opening)
         XCTAssertTrue(fork.play(fork.current.legalMoves().first { $0.uci == "g8f6" }!))
@@ -238,10 +238,10 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertFalse(pgn.contains("e2e5"), pgn)
     }
 
-    func testPGNVariationUsesCustomFENAndBlackToMove() {
+    func testPGNVariationUsesCustomFENAndBlackToMove() throws {
         let start = Position(fen: "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7")!
         let game = GameRecord(start: start)
-        let blackMove = try! XCTUnwrap(start.legalMoves().first)
+        let blackMove = try XCTUnwrap(start.legalMoves().first)
         let pgn = game.exportPGN(variations: [
             PGNVariation(startingPly: 0, moves: [blackMove.uci])
         ])

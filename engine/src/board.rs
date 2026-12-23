@@ -789,7 +789,7 @@ impl Board {
             if swap < i32::from(result) {
                 break;
             }
-            occ ^= found & found.wrapping_neg();
+            occ ^= found.isolate_lowest_one();
             // Uncover x-ray attackers behind the captured piece.
             attackers |= (attacks::bishop(to, occ) & bishops) | (attacks::rook(to, occ) & rooks);
         }

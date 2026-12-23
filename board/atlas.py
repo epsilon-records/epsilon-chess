@@ -1,6 +1,6 @@
 """Regenerate the checked-in Epsilon masks using Pillow and Debian DejaVu Sans."""
 
-from PIL import Image, ImageFont, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 with open("src/atlas.bin", "wb") as out:
     for i, char in enumerate("♟♞♝♜♛♚abcdefgh12345678"):

@@ -14,14 +14,14 @@ import hashlib
 import io
 import json
 import math
-import os
 import random
-import re
 import subprocess
 import sys
-import time
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    import chess
 
 
 def sigmoid(k: float, cp: int) -> float:

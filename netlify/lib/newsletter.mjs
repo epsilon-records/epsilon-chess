@@ -194,7 +194,7 @@ function kit(ctx) {
 function messageFor(ctx, kind, id, email, locale = 'en') {
   const stopPage =
     origin + localizePath('/newsletter/unsubscribe/', locale) + '#' + stopToken(ctx.env, id);
-  const oneClick = origin + '/api/newsletter-stop?token=' + stopToken(ctx.env, id);
+  const oneClick = origin + '/api/v1/newsletter-stop?token=' + stopToken(ctx.env, id);
   const headers = {
     'List-Unsubscribe': '<' + oneClick + '>',
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -223,7 +223,7 @@ async function blocked(ctx, hash) {
   return (await ctx.store.get('blocked/' + hash)) !== null;
 }
 
-async function memberRecord(ctx, id) {
+function memberRecord(ctx, id) {
   return ctx.store.getWithMetadata('member/' + id, json);
 }
 
@@ -624,7 +624,8 @@ async function handleStop(request, ctx) {
 }
 
 export async function handleNewsletter(request, ctx) {
-  const path = new URL(request.url).pathname;
+  // Legacy unversioned routes stay as aliases for existing clients and sent emails.
+  const path = new URL(request.url).pathname.replace(/^\/api\/v1(?=\/)/, '/api');
   const { env } = ctx;
   if (path === '/api/newsletter-stop') return handleStop(request, ctx);
   if (!sendsAllowed(env)) return say(503, 'signupUnavailable', requestLocale(request));

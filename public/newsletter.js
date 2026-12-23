@@ -1,6 +1,6 @@
-(async () => {
+void (async () => {
   try {
-    const response = await fetch('/api/newsletter-status', {
+    const response = await fetch('/api/v1/newsletter-status', {
       headers: { accept: 'application/json' },
       cache: 'no-store',
     });

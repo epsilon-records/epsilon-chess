@@ -72,7 +72,7 @@ func wait<T>(_ message: String, _ body: () -> T?) -> T {
     fail("Timed out: \(message)")
 }
 func menu(_ path: String...) {
-    guard var element = value(app, kAXMenuBarAttribute) as! AXUIElement? else { fail("No menu bar") }
+    guard var element = value(app, kAXMenuBarAttribute) as? AXUIElement else { fail("No menu bar") }
     for title in path {
         guard
             let next = all(element, { text($0) == title && role($0).hasPrefix("AXMenu") && role($0) != kAXMenuRole })
@@ -91,8 +91,11 @@ func board(_ prefix: String) -> AXUIElement? {
 }
 func center(_ element: AXUIElement) -> CGPoint {
     var origin = CGPoint.zero, size = CGSize.zero
-    AXValueGetValue(value(element, kAXPositionAttribute) as! AXValue, .cgPoint, &origin)
-    AXValueGetValue(value(element, kAXSizeAttribute) as! AXValue, .cgSize, &size)
+    guard let position = value(element, kAXPositionAttribute) as? AXValue,
+        let dimensions = value(element, kAXSizeAttribute) as? AXValue
+    else { fail("\(text(element)) has no usable frame") }
+    AXValueGetValue(position, .cgPoint, &origin)
+    AXValueGetValue(dimensions, .cgSize, &size)
     expect(size.width > 20 && size.height > 20, "\(text(element)) has no usable frame")
     return CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
 }

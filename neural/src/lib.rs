@@ -135,49 +135,14 @@ impl Model {
             .iter_mut()
             .flatten()
             .chain(&mut model.output)
-            .zip(data[MAGIC.len()..end].chunks_exact(4))
+            .zip(data[MAGIC.len()..end].as_chunks::<4>().0)
         {
-            *w = f32::from_le_bytes(chunk.try_into().ok()?);
+            *w = f32::from_le_bytes(*chunk);
             if !w.is_finite() || w.abs() > 8. {
                 return None;
             }
         }
         Some(model)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use epsilon_engine::START_FEN;
-
-    #[test]
-    fn fit_roundtrip_and_perspective() {
-        let mut b = Board::from_fen(START_FEN).unwrap();
-        let f = Features::extract(&b);
-        let mut m = Model::initial(17);
-        for _ in 0..50 {
-            m.update(&f, 1., 0.05);
-        }
-        assert!(m.predict(&f) > 0.5);
-        // Equal turn embeddings isolate negamax sign from the learned tempo.
-        m.rows[769] = m.rows[768];
-        let loaded = Model::load(&m.encode()).unwrap();
-        let score = m.score(&b);
-        assert!(score > 0);
-        b.side = 1;
-        assert_eq!(loaded.score(&b), -score);
-    }
-
-    #[test]
-    fn invalid_models() {
-        let mut m = Model::initial(1);
-        let mut bytes = m.encode();
-        assert!(Model::load(&bytes[1..]).is_none());
-        bytes[100] ^= 1;
-        assert!(Model::load(&bytes).is_none());
-        m.output[0] = f32::NAN;
-        assert!(Model::load(&m.encode()).is_none());
     }
 }
 
@@ -311,4 +276,39 @@ pub fn search(
         }
     }
     Some(best)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use epsilon_engine::START_FEN;
+
+    #[test]
+    fn fit_roundtrip_and_perspective() {
+        let mut b = Board::from_fen(START_FEN).unwrap();
+        let f = Features::extract(&b);
+        let mut m = Model::initial(17);
+        for _ in 0..50 {
+            m.update(&f, 1., 0.05);
+        }
+        assert!(m.predict(&f) > 0.5);
+        // Equal turn embeddings isolate negamax sign from the learned tempo.
+        m.rows[769] = m.rows[768];
+        let loaded = Model::load(&m.encode()).unwrap();
+        let score = m.score(&b);
+        assert!(score > 0);
+        b.side = 1;
+        assert_eq!(loaded.score(&b), -score);
+    }
+
+    #[test]
+    fn invalid_models() {
+        let mut m = Model::initial(1);
+        let mut bytes = m.encode();
+        assert!(Model::load(&bytes[1..]).is_none());
+        bytes[100] ^= 1;
+        assert!(Model::load(&bytes).is_none());
+        m.output[0] = f32::NAN;
+        assert!(Model::load(&m.encode()).is_none());
+    }
 }

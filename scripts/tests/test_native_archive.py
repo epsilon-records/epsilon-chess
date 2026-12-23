@@ -1,10 +1,10 @@
 """Regression checks for the native-only distribution."""
 
 import io
-from pathlib import Path
 import runpy
 import unittest
 import zipfile
+from pathlib import Path
 
 check_native_archive = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "verify-mac-zip.py")

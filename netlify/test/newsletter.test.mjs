@@ -202,10 +202,11 @@ function setup(overrides = {}) {
       c.ctx,
     );
   };
-  c.signup = (email, opts) => c.request('/api/newsletter-signup', { email_address: email }, opts);
+  c.signup = (email, opts) =>
+    c.request('/api/v1/newsletter-signup', { email_address: email }, opts);
   c.confirm = (token, opts) =>
-    c.request('/api/newsletter-confirm', { token, consent: 'yes' }, opts);
-  c.stop = (token, opts) => c.request('/api/newsletter-stop', { token }, opts);
+    c.request('/api/v1/newsletter-confirm', { token, consent: 'yes' }, opts);
+  c.stop = (token, opts) => c.request('/api/v1/newsletter-stop', { token }, opts);
   c.drain = async (ms = 0) => {
     time += ms;
     await drain(c.ctx);
@@ -275,15 +276,15 @@ test('one confirmation, deliberate same-origin confirmation, one tag and one wel
   const proof = c.confirmToken(ada);
   const before = JSON.stringify([...c.data]);
   for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-    await c.request('/api/newsletter-confirm', { token: proof, consent: 'yes' }, { method });
-    await c.request('/api/newsletter-signup', { email_address: ada }, { method });
+    await c.request('/api/v1/newsletter-confirm', { token: proof, consent: 'yes' }, { method });
+    await c.request('/api/v1/newsletter-signup', { email_address: ada }, { method });
   }
   assert.equal(JSON.stringify([...c.data]), before);
   assert.equal((await c.confirm(proof, { from: 'https://evil.example' })).status, 403);
   assert.equal((await c.confirm(proof, { from: 'null' })).status, 403);
   assert.equal((await c.confirm(proof, { type: 'application/json' })).status, 403);
   assert.equal(
-    (await c.request('/api/newsletter-confirm', { token: proof, consent: 'no' })).status,
+    (await c.request('/api/v1/newsletter-confirm', { token: proof, consent: 'no' })).status,
     400,
   );
   const flipped = proof.slice(0, -1) + (proof.endsWith('A') ? 'B' : 'A');
@@ -299,7 +300,7 @@ test('one confirmation, deliberate same-origin confirmation, one tag and one wel
     assert.equal(message.body.from, 'Epsilon Chess <newsletter@mail.epsilonchess.org>');
     assert.equal(message.body.reply_to, 'nate@epsilonchess.org');
     assert.equal(message.body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
-    assert.ok(message.body.headers['List-Unsubscribe'].includes('/api/newsletter-stop?token='));
+    assert.ok(message.body.headers['List-Unsubscribe'].includes('/api/v1/newsletter-stop?token='));
     assert.doesNotMatch(message.body.html, /<img|<script|undefined/);
   }
 });
@@ -491,13 +492,13 @@ test('opt-out blocks future signups, removes the dedicated tag and keeps other l
   await c.signup(ada);
   const stopProof = c.stopToken(ada, 'confirm');
   assert.equal(
-    (await c.request('/api/newsletter-stop', { token: stopProof }, { method: 'GET' })).status,
+    (await c.request('/api/v1/newsletter-stop', { token: stopProof }, { method: 'GET' })).status,
     405,
   );
   assert.equal(
     (
       await c.request(
-        '/api/newsletter-stop',
+        '/api/v1/newsletter-stop',
         { token: stopProof },
         { from: 'https://evil.example' },
       )
@@ -534,7 +535,7 @@ test('one-click unsubscribe POST works without Origin and does not reactivate', 
   await c.signup(ada);
   await c.confirm(c.confirmToken(ada));
   const token = c.stopToken(ada);
-  const target = origin + '/api/newsletter-stop?token=' + token;
+  const target = origin + '/api/v1/newsletter-stop?token=' + token;
   const response = await handleNewsletter(
     new Request(target, {
       method: 'POST',
@@ -578,6 +579,41 @@ test('controlled mode only accepts the test inbox and keeps the site closed', as
   assert.deepEqual(c.counts(ada), [1, 1]);
 });
 
+test('legacy unversioned newsletter routes remain compatible aliases', async () => {
+  const c = setup();
+  assert.equal((await c.request('/api/newsletter-signup', { email_address: ada })).status, 303);
+  const confirmation = c.mail(ada, 'confirm')[0].body;
+  assert.ok(
+    confirmation.headers['List-Unsubscribe'].startsWith(
+      '<' + origin + '/api/v1/newsletter-stop?token=',
+    ),
+    'new email links use the canonical route',
+  );
+  assert.equal(
+    (await c.request('/api/newsletter-confirm', { token: c.confirmToken(ada), consent: 'yes' }))
+      .status,
+    303,
+  );
+  assert.equal((await c.request('/api/newsletter-stop', { token: c.stopToken(ada) })).status, 303);
+});
+
+test('legacy one-click unsubscribe links keep working', async () => {
+  const c = setup();
+  await c.signup(ada);
+  await c.confirm(c.confirmToken(ada));
+  const token = c.stopToken(ada);
+  const response = await handleNewsletter(
+    new Request(origin + '/api/newsletter-stop?token=' + token, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'List-Unsubscribe=One-Click',
+    }),
+    c.ctx,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(c.people.get(ada).state, 'inactive');
+});
+
 test('newsletter flow stays in the visitor’s language, with English for older jobs', async () => {
   const c = setup();
   const post = (path, fields, headers = {}) =>
@@ -585,7 +621,7 @@ test('newsletter flow stays in the visitor’s language, with English for older 
       headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers },
     });
   const signup = await post(
-    '/api/newsletter-signup',
+    '/api/v1/newsletter-signup',
     { locale: 'nl', email_address: ada },
     { cookie: 'eps_lang=de' },
   );
@@ -599,11 +635,11 @@ test('newsletter flow stays in the visitor’s language, with English for older 
   assert.ok(confirmation.text.includes(origin + '/nl/newsletter/unsubscribe/#'));
   assert.ok(
     confirmation.headers['List-Unsubscribe'].startsWith(
-      '<' + origin + '/api/newsletter-stop?token=',
+      '<' + origin + '/api/v1/newsletter-stop?token=',
     ),
     'API paths have no locale',
   );
-  const confirmed = await post('/api/newsletter-confirm', {
+  const confirmed = await post('/api/v1/newsletter-confirm', {
     locale: 'de',
     token: c.confirmToken(ada),
     consent: 'yes',
@@ -613,9 +649,9 @@ test('newsletter flow stays in the visitor’s language, with English for older 
     c.mail(ada, 'welcome')[0].body.subject,
     'Willkommen beim Newsletter von Epsilon Chess',
   );
-  const stopped = await post('/api/newsletter-stop', { locale: 'de', token: c.stopToken(ada) });
+  const stopped = await post('/api/v1/newsletter-stop', { locale: 'de', token: c.stopToken(ada) });
   assert.equal(stopped.headers.get('location'), origin + '/de/newsletter/unsubscribed/');
-  const invalid = await post('/api/newsletter-confirm', {
+  const invalid = await post('/api/v1/newsletter-confirm', {
     locale: 'nl',
     token: 'x',
     consent: 'yes',
@@ -628,7 +664,7 @@ test('newsletter flow stays in the visitor’s language, with English for older 
 
   // A request without the form field uses the browser. A job saved before this release has no language.
   const cookie = await post(
-    '/api/newsletter-signup',
+    '/api/v1/newsletter-signup',
     { email_address: bob },
     { 'accept-language': 'de' },
   );

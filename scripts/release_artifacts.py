@@ -7,12 +7,12 @@ from the archive or execute a downloaded binary in the publisher.
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import shutil
 import stat
 import subprocess
 import zipfile
+from pathlib import Path
 
 WORKFLOW = ".github/workflows/build.yml"
 PLATFORMS = ("linux", "macos")

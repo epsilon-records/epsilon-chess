@@ -6,9 +6,10 @@ Usage: python3 scripts/make-icon.py LegacyAppIcon.png
 """
 
 import sys
+
 import cairocffi as cairo
-from fontTools.ttLib import TTFont
 from fontTools.pens.basePen import BasePen
+from fontTools.ttLib import TTFont
 
 FONT = "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf"
 INK = (0.04, 0.04, 0.04)

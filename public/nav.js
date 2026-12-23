@@ -36,7 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
         document.documentElement.dataset.theme = i.value;
         try {
           localStorage.setItem('epsilon-theme', i.value);
-        } catch {}
+        } catch {
+          // Storage may be blocked.
+        }
       });
     });
   }

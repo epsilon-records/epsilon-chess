@@ -2,7 +2,7 @@ const isToken = (value) => /^[\w-]{43}$/.test(value);
 window.addEventListener('hashchange', () => {
   if (isToken(location.hash.slice(1))) location.reload();
 });
-(async () => {
+void (async () => {
   const text = window.epsilonText;
   const id = (name) => document.getElementById(name);
   const fragment = window.emailFragment ?? location.hash.slice(1);
@@ -10,7 +10,9 @@ window.addEventListener('hashchange', () => {
   let token = isToken(fragment) ? fragment : '';
   try {
     token ||= sessionStorage.getItem('book-key');
-  } catch {}
+  } catch {
+    // Storage may be blocked.
+  }
   if (!token || !isToken(token)) return;
   const message = id('message');
   try {
@@ -46,7 +48,9 @@ window.addEventListener('hashchange', () => {
     id('read').href = html;
     try {
       sessionStorage.setItem('book-key', token);
-    } catch {}
+    } catch {
+      // Storage may be blocked.
+    }
     message.hidden = true;
     id('editions').hidden = false;
     const chapters = id('chapters');

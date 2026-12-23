@@ -212,7 +212,8 @@ export async function signup(request, ctx) {
     say(400, 'invalidLink', locale, {
       url: 'epsilonchess.org' + (locale === 'en' ? '' : '/' + locale + '/'),
     });
-  if (new URL(request.url).pathname === '/api/book-confirm') {
+  const path = new URL(request.url).pathname.replace(/^\/api\/v1(?=\/)/, '/api');
+  if (path === '/api/book-confirm') {
     const proof = fields.get('token') ?? '';
     if (!/^[\w-]{32}\.[\w-]{43}$/.test(proof) || fields.get('consent') !== 'yes') return invalid();
     const id = proof.slice(0, 32);

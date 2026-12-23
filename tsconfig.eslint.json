@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "netlify/**/*.js",
+    "netlify/**/*.mjs",
+    "scripts/**/*.mjs",
+    "public/**/*.js",
+    "board/**/*.mjs",
+    "sdk/typescript/src/**/*.ts",
+    "sdk/typescript/test/**/*.ts",
+    "sdk/typescript/examples/**/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules/**",
+    "public/messages.js",
+    "sdk/typescript/src/schema.ts",
+    "sdk/typescript/test/fixtures/**"
+  ]
+}

@@ -22,10 +22,7 @@ fn run(commands: &str) -> String {
 fn classical_is_default() {
     let output = run("uci\neval\n");
     assert!(output.contains("Classical side-to-move cp"));
-    assert_eq!(
-        output.contains("option name EpsilonEvaluator type combo default Classical"),
-        true
-    );
+    assert!(output.contains("option name EpsilonEvaluator type combo default Classical"));
     assert!(!output.contains("Neural v1"));
 }
 

@@ -603,9 +603,10 @@ fn errors_cors_and_not_found_are_json() {
         .headers
         .contains_key("access-control-allow-origin"));
 
-    let mut config = Config::default();
-    config.allowed_origins = AllowedOrigins::parse("https://example.test").unwrap();
-    let cors_server = Server::start(config);
+    let cors_server = Server::start(Config {
+        allowed_origins: AllowedOrigins::parse("https://example.test").unwrap(),
+        ..Default::default()
+    });
     let no_origin = send(&cors_server, "GET", "/v1/health", None, None);
     assert!(!no_origin
         .headers
@@ -641,16 +642,18 @@ fn errors_cors_and_not_found_are_json() {
 
 #[test]
 fn search_cap_and_timeout_return_structured_errors() {
-    let mut config = Config::default();
-    config.max_searches = 0;
-    let busy_server = Server::start(config);
+    let busy_server = Server::start(Config {
+        max_searches: 0,
+        ..Default::default()
+    });
     let busy = post_json(&busy_server, "/v1/analyze", json!({"depth": 1}));
     assert_eq!(busy.status, 429);
     assert_eq!(error_code(&busy), "busy");
 
-    let mut config = Config::default();
-    config.request_timeout_ms = 0;
-    let timeout_server = Server::start(config);
+    let timeout_server = Server::start(Config {
+        request_timeout_ms: 0,
+        ..Default::default()
+    });
     let timeout = post_json(
         &timeout_server,
         "/v1/bestmove",
@@ -693,9 +696,10 @@ fn config_flags_and_env_validation() {
 const KEY: &str = "test-only-key";
 
 fn keyed_server() -> Server {
-    let mut config = Config::default();
-    config.api_key = Some(ApiKey::new(KEY).unwrap());
-    Server::start(config)
+    Server::start(Config {
+        api_key: Some(ApiKey::new(KEY).unwrap()),
+        ..Default::default()
+    })
 }
 
 #[test]

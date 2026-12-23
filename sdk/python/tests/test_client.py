@@ -4,14 +4,12 @@ import json
 import socket
 from typing import Any
 
-import pytest
-
+import contract
 import epsilon_chess as ec
+import pytest
+from conftest import Reply, Stub, error
 from epsilon_chess import Client
 from epsilon_chess.errors import ERROR_TYPES
-
-import contract
-from conftest import Reply, Stub, error
 
 
 @pytest.mark.parametrize("code", ERROR_TYPES)

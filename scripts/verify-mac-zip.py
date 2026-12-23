@@ -1,14 +1,14 @@
 """Verify the shipped app after relocation, including two independent UCI players."""
 
-from contextlib import contextmanager
 import os
 import plistlib
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import zipfile
+from contextlib import contextmanager
+from pathlib import Path
 
 from mac_universal import verify as verify_universal
 

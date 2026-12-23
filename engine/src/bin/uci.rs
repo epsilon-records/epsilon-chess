@@ -97,13 +97,9 @@ impl Options {
 
 fn print_options() {
     let o = Options::default();
-    send(&format!(
-        "option name Debug Log File type string default <empty>"
-    ));
-    send(&format!("option name NumaPolicy type string default auto"));
-    send(&format!(
-        "option name Threads type spin default 1 min 1 max 256"
-    ));
+    send("option name Debug Log File type string default <empty>");
+    send("option name NumaPolicy type string default auto");
+    send("option name Threads type spin default 1 min 1 max 256");
     send(&format!(
         "option name Hash type spin default {} min 1 max 65536",
         o.hash_mb
@@ -376,7 +372,7 @@ fn bench(args: &[&str]) {
     let mut nodes = 0u64;
     for (i, fen) in BENCH.iter().enumerate() {
         let board = Board::from_fen(fen).expect("bench position");
-        let tt = Arc::new(TranspositionTable::new(hash as usize));
+        let tt = Arc::new(TranspositionTable::new(hash));
         let control = SearchControl::new(&Limits::depth(depth));
         search_threads(
             &board,
@@ -823,8 +819,10 @@ mod time_management_tests {
     #[test]
     fn fixed_movetime_reserves_move_overhead() {
         let mut board = Board::from_fen(START_FEN).unwrap();
-        let mut options = Options::default();
-        options.move_overhead = 50;
+        let options = Options {
+            move_overhead: 50,
+            ..Default::default()
+        };
         let g = parse_go(&["movetime", "1000"], &mut board, &options);
         assert_eq!(durations(&g), (950, 950));
     }
@@ -847,8 +845,10 @@ mod time_management_tests {
     #[test]
     fn low_clock_never_allocates_more_than_available_after_overhead() {
         let mut board = Board::from_fen(START_FEN).unwrap();
-        let mut options = Options::default();
-        options.move_overhead = 100;
+        let options = Options {
+            move_overhead: 100,
+            ..Default::default()
+        };
         let g = parse_go(
             &["wtime", "150", "winc", "0", "movestogo", "10"],
             &mut board,
@@ -878,8 +878,10 @@ mod time_management_tests {
     #[test]
     fn node_time_mode_uses_deterministic_node_budget() {
         let mut board = Board::from_fen(START_FEN).unwrap();
-        let mut options = Options::default();
-        options.nodestime = 100;
+        let options = Options {
+            nodestime: 100,
+            ..Default::default()
+        };
         let g = parse_go(
             &["wtime", "30000", "winc", "0", "movestogo", "30"],
             &mut board,

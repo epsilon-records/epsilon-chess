@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
 import http.client
 import ipaddress
 import json
 import random
 import time
-from typing import Any, TypeVar
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable, Mapping
+from typing import Any, TypeVar
 
 from ._version import __version__
 from .errors import (
@@ -295,7 +295,7 @@ def _check_base_url(url: str) -> tuple[str, bool]:
     try:
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname
-        parts.port  # Raises ValueError when out of range.
+        _ = parts.port  # Raises ValueError when out of range.
     except (ValueError, TypeError, AttributeError) as error:
         raise ValidationError(f"invalid base_url: {error}") from error
     if parts.scheme not in ("http", "https") or not host:

@@ -2,15 +2,14 @@
 
 import hashlib
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
-import yaml
 
 import bundle_calibration
 import release
+import yaml
 
 SHA = "a" * 40
 ENV = dict(

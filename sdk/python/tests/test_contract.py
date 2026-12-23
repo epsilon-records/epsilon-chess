@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import inspect
+from collections.abc import Callable
 from typing import Any, get_args
 
-import pytest
-
+import contract
 import epsilon_chess
+import pytest
+from conftest import Stub
 from epsilon_chess import Client, ResponseError, _client, models
 from epsilon_chess.errors import ERROR_TYPES
 from epsilon_chess.models import Model
-
-import contract
-from conftest import Stub
 
 MODELS: dict[str, type[Model]] = {
     "HealthResponse": models.Health,

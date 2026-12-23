@@ -16,13 +16,13 @@ how many named lines pass through the move.
 import collections
 import csv
 import glob
+import io
 import os
 import sys
 
 import chess
 import chess.engine
 import chess.pgn
-import io
 
 MAX_PLY = 12
 MARGIN = 30
