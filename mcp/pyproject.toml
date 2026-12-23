@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "epsilon-chess-mcp"
+version = "0.1.0"
+description = "MCP stdio server for the Epsilon Chess REST API (v1)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Epsilon Records" }]
+keywords = ["chess", "engine", "mcp"]
+classifiers = [
+  # Blocks accidental uploads to PyPI. Remove only with owner approval to publish.
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3",
+  "Topic :: Games/Entertainment :: Board Games",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.scripts]
+epsilon-chess-mcp = "epsilon_chess_mcp.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/epsilon-records/epsilon-chess"
+
+[project.optional-dependencies]
+dev = ["build", "mypy", "pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+epsilon_chess_mcp = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
