@@ -88,7 +88,7 @@ return `application/json`. Position fields use the same names as `epsilon-engine
 | `POST /v1/legal-moves` | `PositionRequest` | `{fen, side, inCheck, result, legal, drawClaims}` |
 | `POST /v1/move` | `PositionRequest` + `move` | `{move, state}` |
 | `POST /v1/analyze` | `SearchRequest` | `{state, decision}` (decision is `null` when the game is over) |
-| `POST /v1/bestmove` | `SearchRequest` | `{bestmove, san, state}`; `0000` when finished |
+| `POST /v1/bestmove` | `SearchRequest` | `{bestmove, san, state}`; `0000` when finished; `state` is the searched position before the move is applied |
 | `POST /v1/eval` | `PositionRequest` | Classical evaluation breakdown |
 | `POST /v1/pgn` | `PositionRequest` | `{pgn, result, startFen}` (PGN export only) |
 
@@ -97,6 +97,10 @@ return `application/json`. Position fields use the same names as `epsilon-engine
 `depth`, `movetimeMs`, `nodes` and `elo`. `depth` and `movetimeMs` are mutually exclusive.
 Moves may be SAN such as `Nf3`, `O-O`, `exd8=Q+` or UCI such as `g1f3`, `e7e8q`; check and
 mate markers are optional.
+
+`POST /v1/bestmove` does not apply the chosen move. Its `state` is the state of the position
+that was searched (the same state `POST /v1/position` returns for the same `fen` and `moves`);
+`bestmove` and `san` identify the chosen move separately. Call `POST /v1/move` to apply it.
 
 Errors use one shape:
 
