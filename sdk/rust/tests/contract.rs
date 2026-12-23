@@ -146,14 +146,22 @@ fn error_codes_and_limits_match_the_contract() {
 fn contract_still_has_no_cross_cutting_features() {
     // docs/sdk-rust.md says these do not apply. Revisit the SDK if the contract adds them.
     let spec = spec();
-    assert!(spec.get("security").is_none());
     assert!(spec.get("webhooks").is_none());
-    assert!(spec["components"].get("securitySchemes").is_none());
+    // An optional bearer key is the only authentication; callers send it with `header`.
+    assert_eq!(spec["security"], json!([{}, {"bearerAuth": []}]));
+    let schemes = spec["components"]["securitySchemes"].as_object().unwrap();
+    assert_eq!(schemes.len(), 1);
+    assert_eq!(schemes["bearerAuth"]["type"], "http");
+    assert_eq!(schemes["bearerAuth"]["scheme"], "bearer");
     for path in spec["paths"].as_object().unwrap().values() {
         for operation in path.as_object().unwrap().values() {
-            for key in ["parameters", "security", "callbacks"] {
+            for key in ["parameters", "callbacks"] {
                 assert!(operation.get(key).is_none(), "{key}");
             }
+            // Public routes opt out; no route asks for anything stricter.
+            assert!(operation
+                .get("security")
+                .is_none_or(|own| *own == json!([])));
         }
     }
 }

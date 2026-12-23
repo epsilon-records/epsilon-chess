@@ -19,6 +19,7 @@ from .errors import (
     ResponseError,
     SearchTimeoutError,
     TransportError,
+    UnauthorizedError,
     UnsupportedMediaTypeError,
     ValidationError,
 )
@@ -83,6 +84,7 @@ __all__ = [
     "SearchTimeoutError",
     "StepNote",
     "TransportError",
+    "UnauthorizedError",
     "UnsupportedMediaTypeError",
     "ValidationError",
     "__version__",

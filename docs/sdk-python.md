@@ -59,15 +59,23 @@ EpsilonChessError
     └── APIError     .code .message
 ```
 
-`APIError` has one subclass per documented code: `InvalidRequestError`, `InvalidFenError`,
-`IllegalMoveError`, `GameOverError`, `PayloadTooLargeError`, `UnsupportedMediaTypeError`,
-`NotFoundError`, `MethodNotAllowedError`, `BusyError`, `SearchTimeoutError` and
+`APIError` has one subclass per documented code: `InvalidRequestError`, `UnauthorizedError`,
+`InvalidFenError`, `IllegalMoveError`, `GameOverError`, `PayloadTooLargeError`,
+`UnsupportedMediaTypeError`, `NotFoundError`, `MethodNotAllowedError`, `BusyError`, `SearchTimeoutError` and
 `InternalServerError`. An unknown code raises plain `APIError`.
+
+## Authentication
+
+If the server sets `EPSILON_API_KEY`, pass the key in `headers`. Use HTTPS except on loopback.
+
+```python
+Client(headers={"Authorization": f"Bearer {os.environ['EPSILON_API_KEY']}"})
+```
+
+A missing or wrong key raises `UnauthorizedError`.
 
 ## Not applicable to this API
 
-- **Authentication:** the API has none. If a reverse proxy requires credentials, pass them in
-  `headers` and use HTTPS.
 - **Pagination:** every response is complete.
 - **Idempotency keys:** no call changes server state, so any call can be repeated.
 - **Webhooks:** the API sends no events.

@@ -282,29 +282,42 @@ fn field(value: &Json, key: &str) -> Json {
     value.get(key).cloned().unwrap_or(Json::Null)
 }
 
+/// Routes that stay readable without a key.
+fn is_public(path: &str) -> bool {
+    matches!(path, "/v1/health" | "/v1/openapi.json")
+}
+
+pub(crate) fn is_route(path: &str) -> bool {
+    is_public(path)
+        || matches!(
+            path,
+            "/v1/position"
+                | "/v1/legal-moves"
+                | "/v1/move"
+                | "/v1/analyze"
+                | "/v1/bestmove"
+                | "/v1/eval"
+                | "/v1/pgn"
+        )
+}
+
 pub(crate) fn route(state: &AppState, request: &HttpRequest) -> Result<Reply, ApiError> {
     let path = request.path.as_str();
-    let known = matches!(
-        path,
-        "/v1/health"
-            | "/v1/openapi.json"
-            | "/v1/position"
-            | "/v1/legal-moves"
-            | "/v1/move"
-            | "/v1/analyze"
-            | "/v1/bestmove"
-            | "/v1/eval"
-            | "/v1/pgn"
-    );
-    if !known {
+    if !is_route(path) {
         return Err(ApiError::new(404, "not_found", "route not found"));
     }
+    if let Some(key) = state.config.api_key.as_ref().filter(|_| !is_public(path)) {
+        let authorization = request.headers.get("authorization").map(String::as_str);
+        if !key.accepts(authorization) {
+            return Err(ApiError::new(
+                401,
+                "unauthorized",
+                "a valid API key is required; send Authorization: Bearer <key>",
+            ));
+        }
+    }
     let method = request.method.as_str();
-    let allowed = if matches!(path, "/v1/health" | "/v1/openapi.json") {
-        "GET"
-    } else {
-        "POST"
-    };
+    let allowed = if is_public(path) { "GET" } else { "POST" };
     if method != allowed {
         return Err(ApiError::new(
             405,

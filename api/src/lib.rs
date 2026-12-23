@@ -4,6 +4,7 @@
 //! JSON plumbing dependency-free, validates requests strictly, bounds resources, and serves
 //! the OpenAPI 3.1 contract in `api/openapi.json`.
 
+mod access;
 mod handlers;
 pub mod json;
 
@@ -13,6 +14,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+pub use access::{AllowedOrigins, ApiKey, DEFAULT_ALLOWED_ORIGINS};
 
 pub const API_VERSION: &str = "v1";
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
@@ -35,7 +38,9 @@ const MAX_HEADER_BYTES: usize = 16_384;
 pub struct Config {
     pub bind: String,
     pub max_searches: usize,
-    pub cors_origin: Option<String>,
+    pub allowed_origins: AllowedOrigins,
+    /// When set, every route except health and the contract requires this bearer key.
+    pub api_key: Option<ApiKey>,
     pub request_timeout_ms: u64,
 }
 
@@ -44,7 +49,8 @@ impl Default for Config {
         Config {
             bind: DEFAULT_BIND.to_string(),
             max_searches: DEFAULT_MAX_SEARCHES,
-            cors_origin: None,
+            allowed_origins: AllowedOrigins::default(),
+            api_key: None,
             request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
         }
     }
@@ -58,9 +64,16 @@ impl Config {
         let mut config = Config {
             bind: env("EPSILON_API_BIND").unwrap_or_else(|| DEFAULT_BIND.to_string()),
             max_searches: DEFAULT_MAX_SEARCHES,
-            cors_origin: env("EPSILON_API_CORS_ORIGIN"),
+            allowed_origins: AllowedOrigins::default(),
+            api_key: ApiKey::from_env(std::env::var_os("EPSILON_API_KEY"))?,
             request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
         };
+        // EPSILON_API_CORS_ORIGIN is the older, single-origin name for the same setting.
+        if let Some(value) =
+            env("EPSILON_API_ALLOWED_ORIGINS").or_else(|| env("EPSILON_API_CORS_ORIGIN"))
+        {
+            config.allowed_origins = AllowedOrigins::parse(&value)?;
+        }
         if let Some(value) = env("EPSILON_API_MAX_SEARCHES") {
             config.max_searches =
                 parse_bounded(&value, 1, 64, "EPSILON_API_MAX_SEARCHES")? as usize;
@@ -80,7 +93,9 @@ impl Config {
                 "--max-searches" => {
                     config.max_searches = parse_bounded(value, 1, 64, "--max-searches")? as usize;
                 }
-                "--cors-origin" => config.cors_origin = Some(value.clone()),
+                "--allowed-origins" | "--cors-origin" => {
+                    config.allowed_origins = AllowedOrigins::parse(value)?;
+                }
                 "--request-timeout-ms" => {
                     config.request_timeout_ms =
                         parse_bounded(value, 100, 600_000, "--request-timeout-ms")?;
@@ -88,6 +103,11 @@ impl Config {
                 other => return Err(format!("unknown option {other:?}")),
             }
             i += 2;
+        }
+        if config.api_key.is_some() && config.allowed_origins.allows_any() {
+            return Err("allowed origin * cannot be combined with EPSILON_API_KEY; \
+                        list exact origins"
+                .to_string());
         }
         Ok(config)
     }
@@ -201,11 +221,9 @@ fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Resul
     let (reply, cors) = match read_request(stream) {
         Ok(Some(request)) => {
             let origin = request.headers.get("origin").map(String::as_str);
-            let cors = state.config.cors_origin.as_deref().and_then(|configured| {
-                let allowed = configured == "*" || origin == Some(configured);
-                allowed.then_some(configured)
-            });
-            (handle_request(state, &request), cors)
+            let cors = state.config.allowed_origins.header_for(origin);
+            let reply = handle_request(state, &request, cors.is_some());
+            (reply, cors.map(str::to_string))
         }
         Ok(None) => return Ok(()),
         Err(ReadFailure::BadRequest(message)) => {
@@ -220,11 +238,12 @@ fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Resul
             None,
         ),
     };
-    write_response(stream, cors, &reply)
+    write_response(stream, cors.as_deref(), &reply)
 }
 
-fn handle_request(state: &AppState, request: &HttpRequest) -> Reply {
-    if request.method == "OPTIONS" && state.config.cors_origin.is_some() {
+fn handle_request(state: &AppState, request: &HttpRequest, cors: bool) -> Reply {
+    // Browsers send preflights without credentials, so they are answered before authentication.
+    if request.method == "OPTIONS" && cors && handlers::is_route(&request.path) {
         return Reply {
             status: 204,
             body: String::new(),
@@ -248,12 +267,14 @@ fn write_response(
         reply.body.len()
     );
     if let Some(origin_header) = cors {
-        if origin_header.bytes().all(|b| b.is_ascii_graphic()) {
-            head.push_str(&format!("Access-Control-Allow-Origin: {origin_header}\r\n"));
-            head.push_str("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
-            head.push_str("Access-Control-Allow-Headers: Content-Type\r\n");
-            head.push_str("Vary: Origin\r\n");
-        }
+        // Access-Control-Allow-Credentials is never sent: keys travel in Authorization, not cookies.
+        head.push_str(&format!("Access-Control-Allow-Origin: {origin_header}\r\n"));
+        head.push_str("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+        head.push_str("Access-Control-Allow-Headers: Authorization, Content-Type\r\n");
+    }
+    head.push_str("Vary: Origin\r\n");
+    if reply.status == 401 {
+        head.push_str("WWW-Authenticate: Bearer\r\n");
     }
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
@@ -372,6 +393,7 @@ fn reason(status: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",

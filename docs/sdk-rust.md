@@ -117,13 +117,18 @@ does not retry on its own; add a delay before you do.
 Unknown response fields are ignored and unknown error codes become `ErrorCode::Other`.
 An unknown value in another enum, such as `ResultKind`, is a `Decode` error.
 
+## Authentication
+
+If the server sets `EPSILON_API_KEY`, pass the key with
+`.header("Authorization", &format!("Bearer {key}"))`. A missing or wrong key returns an `Api` error
+with `ErrorCode::Unauthorized`. Send credentials over HTTPS except on loopback. The same method
+works for a reverse proxy that needs credentials.
+
 ## Not applicable to this API
 
 The v1 contract defines none of the following, so the SDK does not invent them. A test
-fails if the contract gains security schemes, parameters, callbacks or webhooks.
+fails if the contract gains other security schemes, parameters, callbacks or webhooks.
 
-- **Authentication:** the server has none and binds to loopback. A shared deployment must
-  sit behind an authenticating TLS proxy; pass that proxy's credentials with `header`.
 - **Pagination:** no route returns a collection split into pages. All lists are complete.
 - **Idempotency keys:** no route changes server state, so any request is safe to repeat.
 - **Webhooks:** the server makes no outbound calls and has no jobs. Searches finish within

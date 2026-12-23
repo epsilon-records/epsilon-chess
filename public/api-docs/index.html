@@ -1,0 +1,65 @@
+<!doctype html><html lang="en" data-product="epsilon-chess"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REST API documentation — Epsilon Chess</title>
+<meta name="description" content="Reference for the Epsilon Chess REST API v1, with requests you can send to your own local or self-hosted server.">
+<meta name="theme-color" content="#c6f432">
+<link rel="canonical" href="https://epsilonchess.org/api-docs/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Epsilon Chess"><meta property="og:locale" content="en_US"><meta property="og:title" content="REST API documentation — Epsilon Chess"><meta property="og:description" content="Reference for the Epsilon Chess REST API v1, with requests you can send to your own local or self-hosted server."><meta property="og:url" content="https://epsilonchess.org/api-docs/"><meta property="og:image" content="https://epsilonchess.org/images/macos-main.png"><meta property="og:image:width" content="1240"><meta property="og:image:height" content="820"><meta property="og:image:alt" content="Epsilon Chess for macOS showing a game, move history and engine reasoning.">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="REST API documentation — Epsilon Chess"><meta name="twitter:description" content="Reference for the Epsilon Chess REST API v1, with requests you can send to your own local or self-hosted server."><meta name="twitter:image" content="https://epsilonchess.org/images/macos-main.png"><meta name="twitter:image:alt" content="Epsilon Chess for macOS showing a game, move history and engine reasoning.">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="author" href="/humans.txt" type="text/plain">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/api-docs/api-docs.css"><script src="/theme.js"></script><script src="/api-docs/api-docs.js" defer></script>
+</head><body><a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap nav"><a class="brand" href="/" aria-label="Epsilon Chess home">Epsilon Chess</a><nav class="nav-links" aria-label="Main"><a href="/">Home</a><a href="https://github.com/epsilon-records/epsilon-chess/blob/main/docs/api.md">API guide</a></nav></div></header>
+<main id="main" class="wrap section api-docs">
+<p class="kicker">REST API v1</p>
+<h1>API documentation</h1>
+<p class="lede">Send positions to the Epsilon Chess engine over HTTP and get legal moves, analysis, evaluation and PGN back as JSON.</p>
+<p class="api-note"><strong>There is no hosted public API yet.</strong> Run the server on your own computer or host it yourself, then try requests from this page.</p>
+<pre><code>cargo run --locked --manifest-path api/Cargo.toml</code></pre>
+<p>Read the <a class="link" href="https://github.com/epsilon-records/epsilon-chess/blob/main/docs/api.md">setup guide</a> or download the <a class="link" href="/api-docs/openapi.json">OpenAPI 3.1 contract</a>.</p>
+<noscript><p class="api-note">The route reference and request sender need JavaScript. The setup guide and OpenAPI contract above contain the same information.</p></noscript>
+
+<section class="api-panel" aria-labelledby="connection">
+<h2 id="connection">Connection</h2>
+<div class="api-field">
+<label for="base-url">API base URL</label>
+<input id="base-url" type="url" value="http://127.0.0.1:8787" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="base-help base-status" disabled>
+<p id="base-help" class="small">Use https, or http for 127.0.0.1 and localhost. Your browser may ask for permission to reach your local network.</p>
+<p id="base-status" class="api-error" role="status"></p>
+</div>
+<div class="api-field">
+<label for="api-key">API key</label>
+<div class="api-row"><input id="api-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="key-help key-status" disabled><button id="key-save" class="btn" type="button" disabled>Use key</button><button id="key-clear" class="btn" type="button" disabled>Clear key</button></div>
+<p id="key-status" role="status">No key set.</p>
+<p id="key-help" class="small"><strong>Use a test or low-privilege key, never a production key.</strong> You only need one if your server sets <code>EPSILON_API_KEY</code>. The key is sent only to the API base URL above, never to this website. By default it stays in memory and is gone when you reload or close the page.</p>
+<div class="api-check"><input id="key-remember" type="checkbox" disabled><label for="key-remember">Keep the key in this tab’s session storage so it survives a reload</label></div>
+</div>
+</section>
+
+<section aria-labelledby="routes">
+<h2 id="routes">Routes</h2>
+<p id="contract-status" role="status"></p>
+<div id="operations"></div>
+</section>
+
+<section aria-labelledby="errors">
+<h2 id="errors">Access errors</h2>
+<p>Errors are JSON with a <code>code</code> and a <code>message</code>. The Epsilon Chess server returns 401 and 429 itself. A gateway in front of a self-hosted server may add 402 or 403.</p>
+<ul>
+<li><strong>401:</strong> the key is missing or wrong.</li>
+<li><strong>402:</strong> the gateway requires payment or more credit.</li>
+<li><strong>403:</strong> the key is not allowed to make this request.</li>
+<li><strong>429:</strong> all search slots are busy, or a rate limit was reached. Wait and try again.</li>
+</ul>
+</section>
+
+<section aria-labelledby="schemas">
+<h2 id="schemas">Schemas</h2>
+<div id="schema-list"></div>
+</section>
+</main>
+<footer class="site-footer"><div class="wrap footer"><div class="footer-brand"><a class="link" href="https://madebyepsilon.com/">Made with ❤️ by Epsilon</a><strong>Epsilon Chess</strong><span>By Epsilon Records.</span></div><nav aria-label="Footer"><a href="/">Home</a><a href="/privacy/">Privacy</a><a href="https://github.com/epsilon-records/epsilon-chess">GitHub</a></nav><span class="copyright">© 2026 Epsilon Records</span></div></footer></body></html>

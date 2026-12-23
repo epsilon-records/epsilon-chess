@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
-import { build, staleFiles } from './build-locales.mjs';
+import { build, staleFiles, ENGLISH_ONLY } from './build-locales.mjs';
 import { LOCALES, localizePath, t } from '../netlify/lib/i18n.mjs';
 
 const root = path.resolve('public');
@@ -60,6 +60,8 @@ for (const file of htmlFiles) {
   const locale = LOCALES.find((code) => rel.startsWith(`${code}/`)) ?? 'en';
   const source = locale === 'en' ? rel : rel.slice(locale.length + 1);
   const legal = source === 'privacy/index.html';
+  const englishOnly = ENGLISH_ONLY.has(source);
+  assert.ok(!englishOnly || locale === 'en', `${rel}: published in English only`);
   const s = fs.readFileSync(file, 'utf8');
   assert.match(s, new RegExp(`<html lang="${locale}"`), `${rel}: html lang`);
   const title = s.match(/<title>([^<]+)<\/title>/)?.[1]?.trim();
@@ -88,21 +90,23 @@ for (const file of htmlFiles) {
 
   const route = '/' + source.replace(/index\.html$/, '');
   const alternates = [...s.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(([, code, href]) => [code, href]);
-  assert.deepEqual(alternates, legal || source === '404.html' ? [] : [
+  assert.deepEqual(alternates, legal || englishOnly || source === '404.html' ? [] : [
     ...LOCALES.map((code) => [code, site + localizePath(route, code)]), ['x-default', site + route],
   ], `${rel}: hreflang alternates`);
   const ogLocale = { en: 'en_US', nl: 'nl_NL', de: 'de_DE' };
   assert.equal(s.match(/<meta property="og:locale" content="([^"]+)">/)?.[1], ogLocale[locale], `${rel}: og:locale`);
   assert.deepEqual([...s.matchAll(/<meta property="og:locale:alternate" content="([^"]+)">/g)].map((m) => m[1]),
-    LOCALES.filter((code) => code !== locale).map((code) => ogLocale[code]), `${rel}: og:locale:alternate`);
+    englishOnly ? [] : LOCALES.filter((code) => code !== locale).map((code) => ogLocale[code]), `${rel}: og:locale:alternate`);
 
-  // Language selector: real links, so it works without JavaScript.
-  const selector = s.match(/<nav class="language" aria-label="([^"]+)">([\s\S]*?)<\/nav>/);
-  assert.equal(selector?.[1], t(locale, 'site', 'common.language'), `${rel}: language selector label`);
-  const selectorRoute = source === '404.html' ? '/' : route;
-  const names = { en: 'English', nl: 'Nederlands', de: 'Deutsch' };
-  assert.equal(selector[2], LOCALES.map((code) => `<a href="${localizePath(selectorRoute, code)}" hreflang="${code}" lang="${code}"${code === locale ? ' aria-current="true"' : ''}>${names[code]}</a>`).join(''), `${rel}: language selector links`);
-  assert.ok(s.includes('<script src="/language.js"></script>'), `${rel}: language script`);
+  // Language selector: real links, so it works without JavaScript. English-only pages have none.
+  if (!englishOnly) {
+    const selector = s.match(/<nav class="language" aria-label="([^"]+)">([\s\S]*?)<\/nav>/);
+    assert.equal(selector?.[1], t(locale, 'site', 'common.language'), `${rel}: language selector label`);
+    const selectorRoute = source === '404.html' ? '/' : route;
+    const names = { en: 'English', nl: 'Nederlands', de: 'Deutsch' };
+    assert.equal(selector[2], LOCALES.map((code) => `<a href="${localizePath(selectorRoute, code)}" hreflang="${code}" lang="${code}"${code === locale ? ' aria-current="true"' : ''}>${names[code]}</a>`).join(''), `${rel}: language selector links`);
+    assert.ok(s.includes('<script src="/language.js"></script>'), `${rel}: language script`);
+  }
   assert.equal(/<html[^>]* data-negotiate/.test(s), ['index.html', 'newsletter/index.html'].includes(rel), `${rel}: only English entry pages move visitors`);
   if (legal && locale !== 'en') {
     assert.ok(s.includes(t(locale, 'legal', 'notice')), `${rel}: legal review notice`);
@@ -226,6 +230,16 @@ for (const locale of ['nl', 'de']) {
   assert.match(toml, new RegExp(`from = "/${locale}/\\*"\\s+to = "/${locale}/404\\.html"\\s+status = 404`), `${locale} 404 page`);
 }
 assert.match(headerRule('/downloads/*')?.['Cache-Control'] || '', /no-store/, 'download cache');
+// Only the API docs may reach other hosts, and that page gets a stricter policy for everything else.
+const docsHeaders = headerRule('/api-docs/*');
+assert.deepEqual(docsHeaders?.['Content-Security-Policy']?.split('; '), [
+  "default-src 'none'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'none'",
+  "img-src 'self'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "manifest-src 'self'",
+  "connect-src 'self' https: http://127.0.0.1:* http://localhost:*", "require-trusted-types-for 'script'", "trusted-types 'none'",
+], 'API docs CSP');
+assert.equal(docsHeaders['Referrer-Policy'], 'no-referrer', 'API docs Referrer-Policy');
+assert.match(csp, /connect-src 'self'(?:;|$)/, 'Other pages connect only to this site');
+assert.deepEqual(headerBlocks.filter((rule) => rule['Content-Security-Policy']).map((rule) => rule.for), ['/*', '/api-docs/*'], 'CSP rules');
 assert.match(toml, /^\s*publish\s*=\s*"\.\.\/public"/m, 'Netlify publishes public/');
 contextCheck();
 function contextCheck() {

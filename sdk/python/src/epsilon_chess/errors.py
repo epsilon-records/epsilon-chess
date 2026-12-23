@@ -62,6 +62,10 @@ class InvalidRequestError(APIError):
     """400 ``invalid_request``."""
 
 
+class UnauthorizedError(APIError):
+    """401 ``unauthorized``: the server requires an API key."""
+
+
 class InvalidFenError(APIError):
     """400 ``invalid_fen``."""
 
@@ -104,6 +108,7 @@ class InternalServerError(APIError):
 
 ERROR_TYPES: dict[str, type[APIError]] = {
     "invalid_request": InvalidRequestError,
+    "unauthorized": UnauthorizedError,
     "invalid_fen": InvalidFenError,
     "illegal_move": IllegalMoveError,
     "game_over": GameOverError,

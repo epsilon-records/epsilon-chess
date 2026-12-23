@@ -250,6 +250,8 @@ macro_rules! error_codes {
 error_codes! {
     /// Malformed request or a limit was exceeded (400).
     InvalidRequest = "invalid_request",
+    /// The server requires an API key and the request has none or a wrong one (401).
+    Unauthorized = "unauthorized",
     /// The FEN is malformed or inconsistent (400).
     InvalidFen = "invalid_fen",
     /// A move is not legal in its position (422).

@@ -11,6 +11,8 @@ import { LOCALES, DEFAULT_LOCALE, catalogs, format, localizePath, t } from '../n
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 export const SITE = 'https://epsilonchess.org';
 export const TRANSLATED = LOCALES.filter((locale) => locale !== DEFAULT_LOCALE);
+// Developer reference rendered from the English OpenAPI contract. It has no translated copies.
+export const ENGLISH_ONLY = new Set(['api-docs/index.html']);
 const OG_LOCALE = { en: 'en_US', nl: 'nl_NL', de: 'de_DE' };
 const VOID = new Set(['meta', 'link', 'img', 'input', 'br']);
 const VERSION = /\bv\d+\.\d+\.\d+\b/;
@@ -197,7 +199,7 @@ function sitemap(pages) {
   const entries = pages.flatMap(([file, html]) => {
     if (html.includes('<meta name="robots" content="noindex">')) return [];
     const route = routeOf(file);
-    if (html.includes(' data-legal>')) return [`  <url><loc>${SITE}${route}</loc></url>`];
+    if (ENGLISH_ONLY.has(file) || html.includes(' data-legal>')) return [`  <url><loc>${SITE}${route}</loc></url>`];
     return LOCALES.map((locale) => `  <url>\n    <loc>${SITE}${localizePath(route, locale)}</loc>${alternates(route)}\n  </url>`);
   });
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -218,10 +220,11 @@ window.epsilonText = (messages => key => (messages[document.documentElement.lang
 // Returns every generated file, plus catalog problems for the checks.
 export function build() {
   const pages = englishPages().map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')]);
-  const routes = new Set(pages.map(([file]) => routeOf(file)));
+  const localized = pages.filter(([file]) => !ENGLISH_ONLY.has(file));
+  const routes = new Set(localized.map(([file]) => routeOf(file)));
   const used = new Set(), missing = new Set(), files = new Map();
   for (const locale of TRANSLATED) {
-    for (const [file, html] of pages) files.set(`${locale}/${file}`, translatePage(file, html, locale, routes, used, missing));
+    for (const [file, html] of localized) files.set(`${locale}/${file}`, translatePage(file, html, locale, routes, used, missing));
   }
   files.set('messages.js', browserMessages());
   files.set('sitemap.xml', sitemap(pages));
