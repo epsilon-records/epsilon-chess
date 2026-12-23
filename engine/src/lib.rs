@@ -26,3 +26,8 @@ pub use types::Move;
 mod quality;
 mod setup;
 pub use setup::validate as validate_fen;
+
+// Compile the same renderer into the Mac static library only.
+#[cfg(target_os = "macos")]
+#[path = "../../board/src/lib.rs"]
+pub mod shared_board;

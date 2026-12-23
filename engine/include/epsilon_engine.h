@@ -32,6 +32,9 @@ char *ec_decide_with_elo(const char *position, uint32_t max_depth, uint32_t time
 bool ec_accepts_draw(const char *position, uint32_t color, uint32_t depth, uint32_t time_ms);
 bool ec_has_mating_material(const char *fen, uint32_t color);
 
+int32_t eb_render_v1(const uint8_t *input, uint8_t *out, int32_t size, int32_t flags, uint32_t light, uint32_t dark);
+int32_t eb_hit_v1(int32_t x, int32_t y, int32_t size, int32_t flipped);
+
 void ec_string_free(char *s);
 const char *ec_version(void);
 

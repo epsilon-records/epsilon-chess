@@ -77,6 +77,15 @@ struct AnnotationHighlight: View {
     }
 }
 
+private struct BoardClip: ViewModifier {
+    let shared: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if shared { content }
+        else { content.clipShape(RoundedRectangle(cornerRadius: 3)) }
+    }
+}
+
 struct BoardView: View {
     #if os(macOS)
     static let toolbarHeight: CGFloat = 28
@@ -304,36 +313,90 @@ struct BoardView: View {
     }
     #endif
 
+    @Environment(\.colorScheme) private var boardScheme
+    @Environment(\.displayScale) private var displayScale
+
+    private var sharedLiveBoard: Bool {
+        #if os(macOS)
+        ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1" &&
+            settings.pieceStyle == .classic && !settings.usesInk && !model.isReviewing
+        #else
+        false
+        #endif
+    }
+
+    #if os(macOS)
+    private var annotationInput: some View {
+        FlatAnnotationInput(target: annotationTarget)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+
+    private func sharedImage(size: CGFloat, marks: Marks) -> CGImage? {
+        #if os(macOS)
+        guard ProcessInfo.processInfo.environment["EPSILON_SHARED_BOARD"] == "1",
+              settings.pieceStyle == .classic, !settings.usesInk,
+              dragFrom == nil, moving == nil,
+              model.annotationSquares.isEmpty, model.hint == nil, marks.checkmateKing == nil
+        else { return nil }
+        func rgb(_ color: Color) -> UInt32? {
+            guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+            func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
+            return byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
+        }
+        guard let lightRGB = rgb(light), let darkRGB = rgb(dark) else { return nil }
+        let last = model.lastMove.map { [$0.from, $0.to] } ?? []
+        return SharedBoard.image(fen: model.position.fen, size: Int((size * displayScale).rounded()),
+                                 flipped: !model.whiteAtBottom, coordinates: settings.showCoordinates,
+                                 light: lightRGB, dark: darkRGB, selected: model.selected,
+                                 legal: settings.showLegalMoves ? marks.targets : [],
+                                 last: settings.highlightLastMove ? last : [], check: marks.checkedKing,
+                                 classicScale: model.isReviewing ? 0 : displayScale, darkMode: boardScheme == .dark)
+        #else
+        return nil
+        #endif
+    }
+
     private var artwork: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let cell = size / 8
             let marks = Marks(position: model.position, targets: model.legalTargets)
+            let raster = settings.boardPerspective == .flat ? sharedImage(size: size, marks: marks) : nil
             Group {
                 if settings.boardPerspective == .flat {
                     VStack(spacing: 0) {
                         ForEach(0..<8, id: \.self) { row in
                             HStack(spacing: 0) {
                                 ForEach(0..<8, id: \.self) { column in
-                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks)
+                                    squareView(square(row: row, column: column), row: row, column: column, cell: cell, marks: marks, shared: raster != nil)
                                 }
                             }
                         }
                     }
                     .frame(width: size, height: size)
-                    #if os(macOS)
-                    // Keep the coordinate view stable when input is disabled. Composite it
-                    // behind the opaque squares before antialiasing the rounded board edge.
                     .background {
-                        FlatAnnotationInput(target: annotationTarget)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                        if let raster {
+                            Image(decorative: raster, scale: displayScale)
+                                .resizable().interpolation(.none).allowsHitTesting(false)
+                        }
                     }
+                    #if os(macOS)
+                    // Review and the native fallback composite the AppKit view
+                    // behind opaque squares before antialiasing the outer edge.
+                    .background { if !sharedLiveBoard { annotationInput } }
                     .compositingGroup()
                     #endif
                     .overlay { movingPieces(cell: cell) }
                     .overlay(alignment: .topLeading) { dragOverlay(cell: cell) }
                     .overlay { arrowOverlay(size: size) }
+                    .modifier(BoardClip(shared: raster != nil && !model.isReviewing))
+                    #if os(macOS)
+                    // Keep the AppKit event monitor alive across artwork changes,
+                    // including a mid-drag transition to the fallback.
+                    .background { if sharedLiveBoard { annotationInput } }
+                    #endif
                     .coordinateSpace(name: "board")
                     .gesture(dragGesture(cell: cell))
                 } else {
@@ -368,9 +431,9 @@ struct BoardView: View {
                         }
                     )
                     .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
             .task(id: settings.liveQuality) { model.qualityPreferenceChanged() }
             .alert("Position note", isPresented: $showingNoteEditor) {
                 TextField("Add a note", text: $noteDraft)
@@ -378,12 +441,14 @@ struct BoardView: View {
                 Button("Cancel", role: .cancel) { }
             } message: { Text("Notes are saved with this position on this device.") }
             .overlay {
-                RoundedRectangle(cornerRadius: 5)
+                if raster == nil || model.isReviewing {
+                    RoundedRectangle(cornerRadius: 5)
                     .strokeBorder(settings.usesInk
                                   ? (model.isReviewing ? PlayInk.coral : PlayInk.black)
                                   : (model.isReviewing ? Color.orange : Color.primary.opacity(0.16)),
                                   lineWidth: model.isReviewing ? 4 : (settings.usesInk ? 3 : 1))
                     .allowsHitTesting(false)
+                }
             }
             .overlay {
                 if settings.boardPerspective == .flat {
@@ -895,8 +960,17 @@ struct BoardView: View {
         return "Double-tap to select this square or its piece."
     }
 
-    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks) -> some View {
-        squareArtwork(s, row: row, column: column, cell: cell, marks: marks)
+    private func squareView(_ s: Int, row: Int, column: Int, cell: CGFloat, marks: Marks, shared: Bool) -> some View {
+        Group {
+            if shared {
+                Color.clear.overlay {
+                    if boardFocused && keyboardSquare == s {
+                        RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3).padding(2)
+                    }
+                }
+            }
+            else { squareArtwork(s, row: row, column: column, cell: cell, marks: marks) }
+        }
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .onTapGesture { activateSquare(s) }
