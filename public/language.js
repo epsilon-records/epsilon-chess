@@ -3,7 +3,8 @@
 (() => {
   const LOCALES = ['en', 'nl', 'de'];
   const NAME = 'eps_lang';
-  const ACCOUNT = 'https://epsilonkit.id/api/me/preferences';
+  // Same-origin route to https://epsilonkit.id/api/me/preferences.
+  const ACCOUNT = '/api/me/preferences';
   const root = document.documentElement;
   const match = tag => {
     const base = String(tag ?? '').toLowerCase().split('-')[0];
@@ -39,39 +40,54 @@
     if (!language) return;
     chosen = true;
     save(language);
-    // The next page tells the account, so navigation never waits for the network.
-    write('sessionStorage', 'eps_lang_pending', language);
+    // The next page tells the account, so navigation never waits for the network. A signed-out
+    // choice stays in this browser and never replaces the preference of whoever signs in later.
+    if (read('localStorage', 'eps_lang_account') === '1') write('sessionStorage', 'eps_lang_pending', language);
     // Keep the current section, or the emailed token this page has already taken from its address.
     link.hash = window.emailFragment || location.hash;
   });
 
-  // Signed-out, blocked and offline requests all resolve to null and change nothing.
-  const account = async (method, language) => {
+  // Signed out: forget the account, keep the local choice.
+  const disconnect = () => {
+    write('localStorage', 'eps_lang_account', null);
+    write('sessionStorage', 'eps_lang_pending', null);
+    write('sessionStorage', 'eps_lang_read', null);
+  };
+  const account = async (token, language) => {
+    const response = await fetch(ACCOUNT, {
+      method: language ? 'PUT' : 'GET', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(5000),
+      headers: { authorization: 'Bearer ' + token, ...(language && { 'content-type': 'application/json' }) },
+      ...(language && { body: JSON.stringify({ language }) }),
+    });
+    if (response.status === 401) disconnect();
+    return { status: response.status, preference: response.ok ? await response.json() : null };
+  };
+  // Sign-in code calls this on every page once its session is known. getToken returns a
+  // Clerk session JWT, or null when signed out. Without a token nothing is requested.
+  // Never pass an API key here: it would be exposed to the page.
+  const connect = async getToken => {
     try {
-      const response = await fetch(ACCOUNT, {
-        method, credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(4000),
-        ...(language && { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language }) }),
-      });
-      return response.ok ? await response.json() : null;
-    } catch { return null; }
+      const token = await getToken();
+      if (!token) return disconnect();
+      write('localStorage', 'eps_lang_account', '1');
+      const pending = match(read('sessionStorage', 'eps_lang_pending'));
+      if (pending) {
+        const { status } = await account(token, pending);
+        // Keep the choice for the next page after an outage, unless a newer one replaced it.
+        if (status < 500 && status !== 429 && read('sessionStorage', 'eps_lang_pending') === pending) write('sessionStorage', 'eps_lang_pending', null);
+        return;
+      }
+      if (read('sessionStorage', 'eps_lang_read')) return;
+      const { preference } = await account(token);
+      if (!preference) return;
+      write('sessionStorage', 'eps_lang_read', '1');
+      const language = preference.isDefault ? null : match(preference.language);
+      if (!language || chosen) return;
+      save(language);
+      enter(language);
+    } catch {} // Offline, blocked or timed out: the local choice stands.
   };
-  const sync = async () => {
-    const pending = match(read('sessionStorage', 'eps_lang_pending'));
-    if (pending) {
-      write('sessionStorage', 'eps_lang_pending', null);
-      write('localStorage', 'eps_lang_account', await account('PUT', pending) ? '1' : null);
-      return;
-    }
-    // This site has no sign-in. Read the account only where saving to it has worked, once per tab.
-    if (read('localStorage', 'eps_lang_account') !== '1' || read('sessionStorage', 'eps_lang_read')) return;
-    write('sessionStorage', 'eps_lang_read', '1');
-    const preference = await account('GET');
-    const language = preference?.isDefault ? null : match(preference?.language);
-    if (!language || chosen) return;
-    save(language);
-    enter(language);
-  };
+  window.epsilonLanguage = { connect };
 
   enter(saved() ?? (navigator.languages ?? [navigator.language]).map(match).find(Boolean));
-  sync();
 })();

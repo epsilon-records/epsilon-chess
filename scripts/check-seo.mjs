@@ -200,7 +200,7 @@ for (const rel of ['', 'nl/', 'de/'].flatMap((prefix) => [`${prefix}index.html`,
   const hash = crypto.createHash('sha256').update(block, 'utf8').digest('base64');
   assert.ok(csp.includes(`'sha256-${hash}'`), `${rel}: add 'sha256-${hash}' to script-src in netlify.toml`);
 }
-for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "font-src 'self'", "connect-src 'self' https://epsilonkit.id", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "media-src 'self' blob:"]) {
+for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "media-src 'self' blob:"]) {
   assert.ok(csp.includes(directive), `CSP missing ${directive}`);
 }
 assert.match(csp, /form-action 'self'/, 'CSP form-action');

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { LOCALES, acceptLanguage, catalogs, format, localizePath, matchLocale, requestLocale, t } from '../lib/i18n.mjs';
 import { bookEmail, confirmationEmail } from '../lib/book-email.mjs';
 import * as newsletter from '../lib/newsletter-email.mjs';
+import { preferences, UPSTREAM } from '../lib/preferences.mjs';
 import { build, staleFiles } from '../../scripts/build-locales.mjs';
 
 const flat = (catalog) => Object.entries(catalog).flatMap(([section, messages]) =>
@@ -114,7 +115,7 @@ test('translated emails keep the design, sender and links, and match the pages t
 });
 
 // language.js runs unmodified against a small fake browser.
-async function visit(url, { languages = ['en-US'], cookie = '', local = {}, session = {}, account, blocked = false, emailFragment } = {}) {
+async function visit(url, { languages = ['en-US'], cookie = '', local = {}, session = {}, account, token, blocked = false, emailFragment } = {}) {
   const location = new URL(url);
   const page = { moved: null, cookies: [], requests: [], local, session };
   const locale = LOCALES.find((code) => location.pathname.startsWith(`/${code}/`)) ?? 'en';
@@ -135,7 +136,7 @@ async function visit(url, { languages = ['en-US'], cookie = '', local = {}, sess
       addEventListener: (_, listener) => { click = listener; },
     },
     fetch: async (target, options) => {
-      page.requests.push([options.method, target, options.credentials, options.body]);
+      page.requests.push([options.method, target, options.headers.authorization, options.body]);
       if (!account) throw new TypeError('Failed to fetch');
       return account(options);
     },
@@ -145,7 +146,8 @@ async function visit(url, { languages = ['en-US'], cookie = '', local = {}, sess
     click({ target: { closest: () => anchor } });
     return anchor;
   };
-  await new Promise((resolve) => setImmediate(resolve));
+  page.connect = (getToken) => window.epsilonLanguage.connect(getToken);
+  if (token !== undefined) await page.connect(async () => token);
   return page;
 }
 const home = 'https://epsilonchess.org/';
@@ -172,38 +174,93 @@ test('pages opened from an email never move, so their token is not lost', async 
   assert.equal(page.choose('nl').hash, 'secret');
 });
 
-test('choosing a language saves it and tells the account from the next page', async () => {
-  const page = await visit(home + '#book');
-  assert.deepEqual(page.requests, [], 'no account request without a choice');
-  assert.equal(page.choose('de').hash, '#book');
-  assert.deepEqual(page.cookies, ['eps_lang=de; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
-  assert.equal(page.local.eps_lang, 'de');
-  const { local, session } = page;
-  const ok = (body) => async () => ({ ok: true, json: async () => body });
-  const next = await visit(home + 'de/', { local, session, account: ok({ language: 'de', isDefault: false }) });
-  assert.deepEqual(next.requests, [['PUT', 'https://epsilonkit.id/api/me/preferences', 'include', '{"language":"de"}']]);
-  assert.equal(local.eps_lang_account, '1');
+const PATH = '/api/me/preferences';
+const answer = (body, status = 200) => async () => ({ ok: status < 400, status, json: async () => body });
 
-  // A later tab reads the account, whose newer choice beats the local one.
-  const later = await visit(home, { cookie: 'eps_lang=en', local, session: {}, account: ok({ language: 'nl-BE', isDefault: false }) });
-  assert.deepEqual(later.requests, [['GET', 'https://epsilonkit.id/api/me/preferences', 'include', undefined]]);
-  assert.equal(local.eps_lang, 'nl');
-  assert.equal(later.moved, '/nl/');
-  const unset = await visit(home, { local: { eps_lang: 'en', eps_lang_account: '1' }, account: ok({ language: 'en', isDefault: true }) });
-  assert.deepEqual([unset.moved, unset.cookies], [null, []]);
-});
-
-test('signed-out, offline and blocked browsers keep the local choice', async () => {
-  for (const account of [undefined, async () => ({ ok: false, status: 401 }), async () => ({ ok: true, json: async () => { throw new Error('bad'); } })]) {
-    const local = { eps_lang: 'nl' }, session = { eps_lang_pending: 'nl' };
-    const page = await visit(home + 'nl/', { local, session, account });
-    assert.equal(page.requests.length, 1);
-    assert.deepEqual([local, session], [{ eps_lang: 'nl' }, {}], 'not retried and not marked as linked');
+test('signed out: choices stay in the browser and nothing is requested', async () => {
+  for (const token of [undefined, null]) {
+    const page = await visit(home + '#book', { token });
+    assert.equal(page.choose('de').hash, '#book');
+    assert.deepEqual(page.cookies, ['eps_lang=de; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
+    assert.deepEqual([page.local, page.session, page.requests], [{ eps_lang: 'de' }, {}, []]);
   }
-  const blocked = await visit(home, { blocked: true, languages: ['nl'] });
+  const blocked = await visit(home, { blocked: true, languages: ['nl'], token: null });
   assert.equal(blocked.moved, '/nl/');
   blocked.choose('de');
   assert.equal(blocked.cookies.length, 1);
+});
+
+test('signed in: the account preference is read once per tab and beats the saved choice', async () => {
+  const local = { eps_lang: 'en' }, session = {};
+  const account = answer({ language: 'nl-BE', isDefault: false });
+  const page = await visit(home, { cookie: 'eps_lang=en', local, session, account, token: 'jwt' });
+  assert.deepEqual(page.requests, [['GET', PATH, 'Bearer jwt', undefined]]);
+  assert.deepEqual([page.moved, local.eps_lang], ['/nl/', 'nl']);
+  assert.match(page.cookies[0], /^eps_lang=nl;/);
+  assert.deepEqual((await visit(home + 'nl/', { local, session, account, token: 'jwt' })).requests, []);
+  const prefixed = await visit(home + 'de/', { account, token: 'jwt' });
+  assert.deepEqual([prefixed.moved, prefixed.local.eps_lang], [null, 'nl'], 'the URL prefix still wins');
+  const unset = await visit(home, { local: { eps_lang: 'en' }, account: answer({ language: 'en', isDefault: true }), token: 'jwt' });
+  assert.deepEqual([unset.moved, unset.cookies], [null, []], 'an unset preference changes nothing');
+});
+
+test('signed in: a new choice is saved at once and sent from the next page', async () => {
+  const local = {}, session = {};
+  const page = await visit(home, { local, session, account: answer({ language: 'en', isDefault: true }), token: 'jwt' });
+  page.choose('de');
+  assert.equal(local.eps_lang, 'de');
+  const down = await visit(home + 'de/', { local, session, account: answer({ error: 'PREFERENCES_UNAVAILABLE' }, 502), token: 'jwt' });
+  const offline = await visit(home + 'de/', { local, session, token: 'jwt' });
+  const sent = await visit(home + 'de/', { local, session, account: answer({ language: 'de', isDefault: false }), token: 'jwt' });
+  for (const { requests } of [down, offline, sent]) assert.deepEqual(requests, [['PUT', PATH, 'Bearer jwt', '{"language":"de"}']]);
+  assert.deepEqual([local.eps_lang, session.eps_lang_pending], ['de', undefined]);
+});
+
+test('a choice made while the account is being read wins', async () => {
+  const page = await visit(home, { local: { eps_lang_account: '1' }, account: answer({ language: 'nl', isDefault: false }) });
+  const reading = page.connect(async () => 'jwt');
+  page.choose('de');
+  await reading;
+  assert.deepEqual([page.local.eps_lang, page.moved], ['de', null]);
+});
+
+test('401 and failures keep the page and the local choice', async () => {
+  const expired = await visit(home + 'nl/', { local: { eps_lang: 'nl', eps_lang_account: '1' }, session: { eps_lang_pending: 'nl' }, account: answer({ error: 'x' }, 401), token: 'old' });
+  assert.deepEqual([expired.local, expired.session, expired.moved], [{ eps_lang: 'nl' }, {}, null]);
+  for (const account of [undefined, answer({}, 503)]) {
+    const page = await visit(home, { local: { eps_lang: 'en' }, account, token: 'jwt' });
+    assert.deepEqual([page.local.eps_lang, page.moved], ['en', null]);
+  }
+  const broken = await visit(home, { local: { eps_lang: 'en' } });
+  await broken.connect(() => { throw new Error('Clerk failed'); });
+  assert.deepEqual([broken.local.eps_lang, broken.requests], ['en', []]);
+});
+
+test('the preference route follows the central contract and forwards only what it needs', async () => {
+  const calls = [], logs = [];
+  let upstream = async () => Response.json({ language: 'nl', isDefault: false, createdAt: 'a', updatedAt: 'b' });
+  const call = (method, headers = {}, body) => preferences(new Request('https://epsilonchess.org' + PATH, { method, headers, body }), {
+    fetch: async (url, options) => { calls.push([url, options]); return upstream(); }, log: (...entry) => logs.push(entry),
+  });
+  const authorization = 'Bearer eyJ.a-b_c.d', type = { 'content-type': 'application/json; charset=utf-8' };
+  const read = await call('GET', { authorization, cookie: 'eps_lang=de' });
+  assert.deepEqual([read.status, await read.json()], [200, { language: 'nl', isDefault: false, createdAt: 'a', updatedAt: 'b' }]);
+  assert.deepEqual([read.headers.get('cache-control'), read.headers.get('vary')], ['no-store', 'Authorization']);
+  assert.equal(calls[0][0], UPSTREAM);
+  assert.deepEqual([calls[0][1].headers, calls[0][1].redirect], [{ authorization, accept: 'application/json' }, 'error']);
+  assert.equal((await call('PUT', { authorization, ...type }, '{"language":"nl","extra":1}')).status, 200);
+  assert.deepEqual([calls[1][1].method, calls[1][1].body, calls[1][1].headers['content-type']], ['PUT', '{"language":"nl"}', 'application/json']);
+
+  const refused = [await call('GET'), await call('GET', { authorization: 'Basic abc' }), await call('PUT', { authorization }, '{"language":"nl"}'),
+    await call('PUT', { authorization, ...type }, 'null'), await call('PUT', { authorization, ...type }, '{"language":1}'), await call('DELETE', { authorization })];
+  assert.deepEqual(refused.map(({ status }) => status), [401, 401, 415, 400, 400, 405]);
+  assert.equal(calls.length, 2, 'refused requests never reach epsilonkit.id');
+
+  upstream = async () => Response.json({ error: 'UNSUPPORTED_LANGUAGE' }, { status: 400 });
+  const rejected = await call('PUT', { authorization, ...type }, '{"language":"fr"}');
+  assert.deepEqual([rejected.status, await rejected.json()], [400, { error: 'UNSUPPORTED_LANGUAGE' }]);
+  for (upstream of [async () => { throw new Error(authorization); }, async () => new Response('<html>')]) assert.equal((await call('GET', { authorization })).status, 502);
+  assert.deepEqual(logs, [['warn', 'preferences_unavailable'], ['warn', 'preferences_unavailable']], 'logs hold no token');
 });
 
 test('browser strings load in each language', () => {
