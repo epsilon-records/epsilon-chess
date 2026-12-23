@@ -66,8 +66,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | epsilon-chess-mcp
 | `EPSILON_API_TIMEOUT` | `40` | Seconds allowed per API call, 1 to 610 |
 
 Empty variables count as unset. An invalid value stops the server at startup with exit
-status 2. The API itself has no authentication; the key is for a reverse proxy in front of
-it. Keep the timeout above the API's search limit (35 s by default), so that the API's own
+status 2. The key is needed when the API sets its own `EPSILON_API_KEY`, or when a reverse
+proxy in front of it requires one. Keep the timeout above the API's search limit (35 s by default), so that the API's own
 `timeout` error arrives first.
 
 ## Tools
@@ -113,7 +113,7 @@ The [API's codes](api.md#endpoints) are passed through. The server adds these:
 | `invalid_arguments` | An argument is unknown, missing or outside its limits; nothing was sent |
 | `api_unreachable` | No connection to `EPSILON_API_URL` |
 | `api_timeout` | No complete reply within `EPSILON_API_TIMEOUT` |
-| `unauthorized` | HTTP 401 or 403 from a proxy; check `EPSILON_API_KEY` |
+| `unauthorized` | HTTP 401 from the API, or 401 or 403 from a proxy; check `EPSILON_API_KEY` |
 | `http_error` | Another HTTP status without an API error body, including any redirect |
 | `invalid_response` | The reply is not a JSON object or exceeds 4 MiB |
 | `too_many_calls` | Eight calls are already running |

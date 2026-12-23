@@ -81,9 +81,9 @@ impl ClientBuilder {
 
     /// Send an extra header with every request, replacing any earlier value.
     ///
-    /// The v1 contract defines no authentication. This is for a reverse proxy that does,
-    /// for example `.header("Authorization", "Bearer ...")`. Values are hidden from
-    /// `Debug` output. Send credentials over `https://` only.
+    /// Use `.header("Authorization", "Bearer ...")` for a server that sets
+    /// `EPSILON_API_KEY`, or for a reverse proxy that needs credentials. Values are hidden
+    /// from `Debug` output. Send credentials over `https://` except on loopback.
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers = self.headers.and_then(|mut headers| {
             let valid = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
