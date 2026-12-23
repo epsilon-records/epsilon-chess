@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Newsletter · Epsilon Chess</title>
+<link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script defer src="/newsletter.js"></script>
+</head><body><main class="book-shelf">
+<a href="/">← Epsilon Chess</a>
+<p class="kicker">Epsilon Chess newsletter</p>
+<h1>Monthly newsletter</h1>
+<div data-newsletter-closed>
+<p>Newsletter signup is not available right now. <a href="/">Return to Epsilon Chess</a>.</p>
+</div>
+<div data-newsletter-only hidden>
+<p>Get Epsilon Chess news and releases by email. We send one confirmation email first. You can unsubscribe at any time. <a href="/privacy/">Privacy</a></p>
+<form class="book-form" action="/api/newsletter-signup" method="post">
+<input type="hidden" name="website" tabindex="-1" autocomplete="off">
+<label for="newsletter-email">Email address</label>
+<input id="newsletter-email" name="email_address" type="email" autocomplete="email" required>
+<button class="btn btn-primary" type="submit">Subscribe to the newsletter</button>
+<p class="small">We use Kit to manage the mailing list and Resend to send the confirmation and welcome emails. Unsubscribe at any time. <a href="/privacy/">Privacy</a></p>
+</form>
+</div>
+</main></body></html>

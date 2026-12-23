@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="same-origin">
+<title>Confirm subscription · Epsilon Chess</title>
+<link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+</head><body><main class="book-shelf">
+<a href="/">← Epsilon Chess</a>
+<p class="kicker">Epsilon Chess newsletter</p>
+<h1>Confirm subscription</h1>
+<p>Join the monthly Epsilon Chess newsletter by email. Unsubscribe at any time. <a href="/privacy/">Privacy</a></p>
+<form action="/api/newsletter-confirm" method="post">
+<input type="hidden" name="token">
+<button class="btn btn-primary" type="submit" name="consent" value="yes" disabled>Confirm subscription</button>
+</form>
+<p id="notice">Enable JavaScript and open the complete link in your email, or <a href="/newsletter/">request another link</a>.</p>
+<script src="/newsletter/confirm/confirm.js"></script>
+</main></body></html>
