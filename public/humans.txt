@@ -1,0 +1,18 @@
+/* TEAM */
+Founder/Engineer: Nathaniel Houk
+Company: Epsilon Records
+Contact: hello@epsilonrecords.com
+Location: Amsterdam, Netherlands
+
+Products: Epsilon Chess, Epsilon Engine and Chess Made Simple
+Made by: Epsilon Records
+Site: https://epsilonrecords.com/
+
+/* SITE */
+Last update: 2026/12/23
+Language: English
+Doctype: HTML5
+Standards: HTML5, CSS3, JavaScript
+Components: Space Grotesk, JetBrains Mono
+Software: Netlify, Node.js, Git, GitHub
+Source: https://github.com/epsilon-records/epsilon-chess

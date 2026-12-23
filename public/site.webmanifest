@@ -1,7 +1,11 @@
 {
+  "id": "/",
   "name": "Epsilon Chess",
   "short_name": "Epsilon Chess",
+  "description": "Epsilon Chess — Play. Understand. Evolve.",
+  "lang": "en",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#fff",
   "theme_color": "#c6f432",

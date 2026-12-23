@@ -1,11 +1,12 @@
-window.addEventListener("hashchange", () => { if (location.hash) location.reload(); });
+const isToken = value => /^[\w-]{43}$/.test(value);
+window.addEventListener("hashchange", () => { if (isToken(location.hash.slice(1))) location.reload(); });
 (async () => {
   const id = name => document.getElementById(name);
-  const fragment = location.hash.slice(1);
+  const fragment = window.emailFragment ?? location.hash.slice(1);
   if (fragment) history.replaceState(null, '', location.pathname);
-  let token = fragment;
+  let token = isToken(fragment) ? fragment : '';
   try { token ||= sessionStorage.getItem('book-key'); } catch {}
-  if (!token || !/^[\w-]{43}$/.test(token)) return;
+  if (!token || !isToken(token)) return;
   const message = id('message');
   try {
     const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0));

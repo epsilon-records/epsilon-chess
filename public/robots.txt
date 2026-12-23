@@ -1,3 +1,49 @@
+# Public pages may be crawled and cited by search engines and AI assistants.
+# Private book and newsletter pages are marked noindex; API routes are not content.
 User-agent: *
 Allow: /
+Disallow: /api/
+
+# Explicit AI crawler policy: public site content may be indexed and cited.
+# Named groups do not inherit the wildcard rules, so each repeats the API exclusion.
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: CCBot
+Allow: /
+Disallow: /api/
+
 Sitemap: https://epsilonchess.org/sitemap.xml
