@@ -53,7 +53,9 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           cargo build --locked --release --manifest-path api/Cargo.toml --bin epsilon-api
-      - run: python -m pip install -e './mcp[dev]'
+      - run: python -m pip install -e './mcp[dev]' 'mcp>=2.4,<3'
+      - name: Test with the official MCP client
+        run: python -m pytest mcp/tests/test_sdk.py
       - name: Test the tools against the real API on loopback
         env:
           EPSILON_API_URL: http://127.0.0.1:8787

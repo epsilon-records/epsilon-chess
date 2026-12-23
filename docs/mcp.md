@@ -160,4 +160,5 @@ python -m build
 
 The tests start the real server process against a loopback stub, and fail if a tool's schema
 differs from `api/openapi.json`. `EPSILON_API_URL` additionally runs `tests/test_live.py`
-against a real API. CI is [.github/workflows/mcp.yml](../.github/workflows/mcp.yml).
+against a real API, and `tests/test_sdk.py` runs when the official MCP SDK (`mcp`) is
+installed. CI is [.github/workflows/mcp.yml](../.github/workflows/mcp.yml).
