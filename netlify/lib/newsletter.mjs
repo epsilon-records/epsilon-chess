@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { localizePath, matchLocale, requestLocale, t } from './i18n.mjs';
 import { sendEmail } from './resend.mjs';
 import { confirmationEmail, welcomeEmail, DEFAULT_REPLY_TO } from './newsletter-email.mjs';
 
@@ -148,19 +149,19 @@ function kit(ctx) {
   };
 }
 
-function messageFor(ctx, kind, id, email) {
-  const stopPage = origin + '/newsletter/unsubscribe/#' + stopToken(ctx.env, id);
+function messageFor(ctx, kind, id, email, locale = 'en') {
+  const stopPage = origin + localizePath('/newsletter/unsubscribe/', locale) + '#' + stopToken(ctx.env, id);
   const oneClick = origin + '/api/newsletter-stop?token=' + stopToken(ctx.env, id);
   const headers = {
     'List-Unsubscribe': '<' + oneClick + '>',
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   };
   if (kind === 'confirm') {
-    const link = origin + '/newsletter/confirm/#' + confirmToken(ctx.env, id);
-    return { message: { ...confirmationEmail(link, stopPage, replyTo(ctx.env)), to: [email], headers },
+    const link = origin + localizePath('/newsletter/confirm/', locale) + '#' + confirmToken(ctx.env, id);
+    return { message: { ...confirmationEmail(link, stopPage, replyTo(ctx.env), locale), to: [email], headers },
       key: 'chess-newsletter/' + id + '/confirm', label: 'confirmation' };
   }
-  return { message: { ...welcomeEmail(stopPage, replyTo(ctx.env)), to: [email], headers },
+  return { message: { ...welcomeEmail(stopPage, replyTo(ctx.env), locale), to: [email], headers },
     key: 'chess-newsletter/' + id + '/welcome', label: 'welcome' };
 }
 
@@ -243,7 +244,7 @@ async function processJob(ctx, id) {
       return await finish();
     }
     if (job.phase === 'request') {
-      const { message, key: idempotencyKey } = messageFor(ctx, 'confirm', id, email);
+      const { message, key: idempotencyKey } = messageFor(ctx, 'confirm', id, email, job.locale);
       const deadline = now() + 8000;
       const result = await sendEmail(message, {
         ...ctx, deadline, apiKey: env.CHESS_NEWSLETTER_RESEND_API_KEY, idempotencyKey,
@@ -290,7 +291,7 @@ async function processJob(ctx, id) {
       await saveMember(ctx, id, { stopped: true });
       return await finish();
     }
-    const { message, key: idempotencyKey } = messageFor(ctx, 'welcome', id, email);
+    const { message, key: idempotencyKey } = messageFor(ctx, 'welcome', id, email, job.locale);
     const result = await sendEmail(message, {
       ...ctx, deadline, apiKey: env.CHESS_NEWSLETTER_RESEND_API_KEY, idempotencyKey,
       onRetry: () => log('warn', 'newsletter_welcome_retry'),
@@ -358,11 +359,10 @@ async function admit({ store, env, now, ip }, email) {
 const reply = (status, text = '') => new Response(text, {
   status, headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' },
 });
-const redirect = (path) => new Response(null, {
-  status: 303, headers: { location: origin + path, 'cache-control': 'no-store' },
+const redirect = (path, locale) => new Response(null, {
+  status: 303, headers: { location: origin + localizePath(path, locale), 'cache-control': 'no-store' },
 });
-const inbox = () => redirect('/newsletter/check-email/');
-const invalid = () => reply(400, 'This link is invalid, expired or already used. Request a new link at epsilonchess.org/newsletter/.');
+const say = (status, key, locale, params) => reply(status, t(locale, 'api', key, params));
 
 function validOriginAndType(request) {
   return request.headers.get('origin') === origin &&
@@ -380,14 +380,16 @@ async function handleSignup(request, ctx) {
   const { store, env, now } = ctx;
   const current = mode(env);
   if (!baseConfigured(env) || !['public', 'controlled'].includes(current)) {
-    return reply(503, 'Signup is temporarily unavailable.');
+    return say(503, 'signupUnavailable', requestLocale(request));
   }
   if (request.method !== 'POST' || !validOriginAndType(request)) return reply(403);
   const fields = await readFields(request);
   if (!fields) return reply(413);
+  const locale = requestLocale(request, fields);
+  const inbox = () => redirect('/newsletter/check-email/', locale);
   if (fields.get('website')) return inbox();
   const email = (fields.get('email_address') ?? '').trim().toLowerCase();
-  if (email.length > 254 || !EMAIL.test(email)) return reply(400, 'Enter a valid email address.');
+  if (email.length > 254 || !EMAIL.test(email)) return say(400, 'invalidEmail', locale);
   if (current === 'controlled' && !allowedRecipient(env, email)) return inbox();
   const hash = emailHash(env, email);
   if (await store.get('blocked/' + hash) !== null) return inbox();
@@ -399,11 +401,11 @@ async function handleSignup(request, ctx) {
     await store.delete(pendingKey);
   }
   const allowed = await admit(ctx, email);
-  if (allowed === 'limited') return reply(429, 'Too many requests. Try again in an hour.');
+  if (allowed === 'limited') return say(429, 'limited', locale);
   if (allowed === 'duplicate') return inbox();
   const id = randomBytes(16).toString('hex');
   const created = now();
-  const job = { created, expires: created + 12 * hour, next: created, phase: 'request', encrypted: seal(env, id, email), hash };
+  const job = { created, expires: created + 12 * hour, next: created, phase: 'request', encrypted: seal(env, id, email), hash, locale };
   await store.setJSON('signup/' + id, job, { onlyIfNew: true });
   if (!(await store.setJSON(pendingKey, id, { onlyIfNew: true })).modified) {
     await store.delete('signup/' + id);
@@ -415,10 +417,13 @@ async function handleSignup(request, ctx) {
 
 async function handleConfirm(request, ctx) {
   const { store, env, now } = ctx;
-  if (!sendsAllowed(env)) return reply(503, 'Signup is temporarily unavailable.');
+  if (!sendsAllowed(env)) return say(503, 'signupUnavailable', requestLocale(request));
   if (request.method !== 'POST' || !validOriginAndType(request)) return reply(403);
   const fields = await readFields(request);
   if (!fields) return reply(413);
+  const locale = requestLocale(request, fields);
+  const confirmed = () => redirect('/newsletter/confirmed/', locale);
+  const invalid = () => say(400, 'invalidLink', locale, { url: 'epsilonchess.org' + localizePath('/newsletter/', locale) });
   const id = verifyToken(env, fields.get('token') ?? '', 'confirm');
   if (!id || fields.get('consent') !== 'yes') return invalid();
   const key = 'signup/' + id;
@@ -427,25 +432,27 @@ async function handleConfirm(request, ctx) {
   if (record) {
     if (!['request', 'waiting'].includes(record.data.phase) || record.data.expires <= at) {
       const member = await memberRecord(ctx, id);
-      if (record.data.phase === 'confirmed' || member) return redirect('/newsletter/confirmed/');
+      if (record.data.phase === 'confirmed' || member) return confirmed();
       return invalid();
     }
-    const job = { ...record.data, phase: 'confirmed', confirmed: at, next: at, expires: at + 24 * hour, attempts: 0 };
+    const job = { ...record.data, phase: 'confirmed', confirmed: at, next: at, expires: at + 24 * hour, attempts: 0,
+      // The welcome email follows the page the reader confirmed on.
+      locale: matchLocale(fields.get('locale')) ?? record.data.locale };
     if (!(await store.setJSON(key, job, { onlyIfMatch: record.etag })).modified) {
       const latest = await store.getWithMetadata(key, json);
-      if (latest?.data?.phase === 'confirmed' || await memberRecord(ctx, id)) return redirect('/newsletter/confirmed/');
+      if (latest?.data?.phase === 'confirmed' || await memberRecord(ctx, id)) return confirmed();
       return invalid();
     }
     await processJob(ctx, id);
-    return redirect('/newsletter/confirmed/');
+    return confirmed();
   }
-  if (await memberRecord(ctx, id)) return redirect('/newsletter/confirmed/');
+  if (await memberRecord(ctx, id)) return confirmed();
   return invalid();
 }
 
 async function handleStop(request, ctx) {
   const { store, env, now } = ctx;
-  if (!stopConfigured(env)) return reply(503, 'Unsubscribe is temporarily unavailable.');
+  if (!stopConfigured(env)) return say(503, 'stopUnavailable', requestLocale(request));
   if (request.method !== 'POST') return reply(405);
   const url = new URL(request.url);
   let id;
@@ -461,12 +468,12 @@ async function handleStop(request, ctx) {
       id = verifyToken(env, url.searchParams.get('token') ?? '', 'stop');
     }
   }
-  if (!id) return reply(400, 'This unsubscribe link is invalid or expired.');
+  if (!id) return say(400, 'invalidStopLink', requestLocale(request, fields));
   const job = await store.getWithMetadata('signup/' + id, json);
   const member = await memberRecord(ctx, id);
   let hash = member?.data?.hash;
   if (!hash && job) hash = emailHash(env, open(env, id, job.data.encrypted));
-  if (!hash) return reply(400, 'This unsubscribe link is invalid or expired.');
+  if (!hash) return say(400, 'invalidStopLink', requestLocale(request, fields));
   await store.setJSON('blocked/' + hash, { at: now() }, { onlyIfNew: true });
   const existingStop = await store.getWithMetadata('stop/' + id, json);
   if (!existingStop) {
@@ -485,14 +492,14 @@ async function handleStop(request, ctx) {
     ctx.log('warn', 'newsletter_stop_retry');
   }
   if (fields?.get('List-Unsubscribe') === 'One-Click') return reply(200, 'Unsubscribed');
-  return redirect('/newsletter/unsubscribed/');
+  return redirect('/newsletter/unsubscribed/', requestLocale(request, fields));
 }
 
 export async function handleNewsletter(request, ctx) {
   const path = new URL(request.url).pathname;
   const { env } = ctx;
   if (path === '/api/newsletter-stop') return handleStop(request, ctx);
-  if (!sendsAllowed(env)) return reply(503, 'Signup is temporarily unavailable.');
+  if (!sendsAllowed(env)) return say(503, 'signupUnavailable', requestLocale(request));
   if (path === '/api/newsletter-confirm') return handleConfirm(request, ctx);
   if (path === '/api/newsletter-signup') return handleSignup(request, ctx);
   return reply(404);

@@ -8,6 +8,7 @@
 - [Epsilon Engine](https://epsilonchess.org/#engine): the Rust chess engine behind Epsilon Chess, with a UCI interface and a distinctive seven-step decision procedure.
 - [Play online](https://play.epsilonchess.org): play Epsilon Chess directly in the browser on the independent Epsilon Chess platform.
 - [Free chess book](https://epsilonchess.org/#book): Chess Made Simple, a free 15-chapter beginner's guide with HTML, EPUB, PDF and narrated audio editions, delivered by email confirmation through Epsilon Records.
+- [Dutch home](https://epsilonchess.org/nl/) and [German home](https://epsilonchess.org/de/): translations of the home page. The app, book and documentation are in English.
 - [Privacy](https://epsilonchess.org/privacy/): privacy information for the public website, book delivery and newsletter signup.
 
 ## Downloads and documentation

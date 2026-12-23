@@ -5,6 +5,7 @@ Epsilon Chess is a native macOS chess application by Epsilon Records, powered by
 ## Public pages
 
 - https://epsilonchess.org/ — main product page with sections for the free book, macOS features, Computer vs Computer, Ask the GM coaching, roadmap, Epsilon Engine, measured strength, the seven-step method, platforms and CLI downloads.
+- https://epsilonchess.org/nl/ and https://epsilonchess.org/de/ — Dutch and German translations of the main page. The app, book and documentation are in English. The privacy text is published in English only.
 - https://epsilonchess.org/privacy/ — privacy information for the website, book delivery, newsletter signup, hosting and contact.
 - https://epsilonchess.org/llms.txt — concise guide for language models.
 - https://epsilonchess.org/llms-full.txt — this detailed guide.

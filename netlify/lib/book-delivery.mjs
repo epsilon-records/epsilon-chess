@@ -1,4 +1,5 @@
 import { bookEmail } from './book-email.mjs';
+import { localizePath } from './i18n.mjs';
 import { validSignature } from './kit-signature.mjs';
 import { sendEmail } from './resend.mjs';
 
@@ -53,31 +54,33 @@ async function isConfirmedBookReader({ type, at, id, active, formId }, store) {
 }
 
 // Only one invocation at a time may send to a subscriber. Keep the initial timestamp through every retry.
-async function claim(key, store, now) {
+// It keeps the first language too, because Resend rejects a retry whose content changed.
+async function claim(key, store, now, locale) {
   const at = now();
-  const value = { status: 'sending', at, firstAt: at };
+  const value = { status: 'sending', at, firstAt: at, locale };
   const created = await store.setJSON(key, value, { onlyIfNew: true });
-  if (created.modified) return { etag: created.etag, firstAt: at };
+  if (created.modified) return { etag: created.etag, firstAt: at, locale };
   const current = await store.getWithMetadata(key, { type: 'json' });
   if (current?.data.status === 'sent') return 'sent';
   if (current?.data.status === 'rejected') return 'rejected';
   if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS)) return 'busy';
   value.firstAt = current.data.firstAt ?? current.data.at;
+  value.locale = current.data.locale ?? 'en';
   // Leave time for the complete invocation before Resend forgets the key.
   if (at + BUDGET_MS >= value.firstAt + 86_400_000) return 'expired';
   const taken = await store.setJSON(key, value, { onlyIfMatch: current.etag });
-  return taken.modified ? { etag: taken.etag, firstAt: value.firstAt } : 'busy';
+  return taken.modified ? { etag: taken.etag, firstAt: value.firstAt, locale: value.locale } : 'busy';
 }
 
 // Returns true when Kit should deliver the event again.
-export async function deliver({ id, email }, { store, env, deadline, log, now, fetch, sleep }) {
+export async function deliver({ id, email, locale = 'en' }, { store, env, deadline, log, now, fetch, sleep }) {
   const fields = { subscriberId: id };
   if (typeof email !== 'string' || email.length > 254 || !EMAIL.test(email)) {
     log('error', 'book_email_failed_permanently', { ...fields, error: 'invalid_address' });
     return false;
   }
   const key = `delivery/${id}`;
-  const claimed = await claim(key, store, now);
+  const claimed = await claim(key, store, now, locale);
   if (claimed === 'rejected') return false;
   if (claimed === 'sent') {
     log('info', 'book_email_already_sent', fields);
@@ -92,7 +95,7 @@ export async function deliver({ id, email }, { store, env, deadline, log, now, f
     return true;
   }
   // The key covers a crash between Resend accepting the email and the 'sent' record below.
-  const { outcome, ...detail } = await sendEmail({ ...bookEmail(env.BOOK_DELIVERY_URL), to: [email] }, {
+  const { outcome, ...detail } = await sendEmail({ ...bookEmail(env.BOOK_DELIVERY_URL.replace('/book/', localizePath('/book/', claimed.locale)), claimed.locale), to: [email] }, {
     apiKey: env.RESEND_API_KEY, idempotencyKey: `chess-made-simple/${id}`, deadline, now, fetch, sleep,
     onRetry: (failure) => log('warn', 'book_email_retrying', { ...fields, ...failure }),
   });
@@ -104,7 +107,7 @@ export async function deliver({ id, email }, { store, env, deadline, log, now, f
   }
   log('error', outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
     { ...fields, ...detail, reason: outcome });
-  await store.setJSON(key, { status: outcome === 'rejected' ? 'rejected' : 'failed', firstAt: claimed.firstAt, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
+  await store.setJSON(key, { status: outcome === 'rejected' ? 'rejected' : 'failed', firstAt: claimed.firstAt, locale: claimed.locale, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
   return outcome !== 'rejected';
 }
 

@@ -10,7 +10,7 @@ Site: https://epsilonrecords.com/
 
 /* SITE */
 Last update: 2026/12/23
-Language: English
+Language: English, Nederlands, Deutsch
 Doctype: HTML5
 Standards: HTML5, CSS3, JavaScript
 Components: Space Grotesk, JetBrains Mono

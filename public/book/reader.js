@@ -1,6 +1,7 @@
 const isToken = value => /^[\w-]{43}$/.test(value);
 window.addEventListener("hashchange", () => { if (isToken(location.hash.slice(1))) location.reload(); });
 (async () => {
+  const text = window.epsilonText;
   const id = name => document.getElementById(name);
   const fragment = window.emailFragment ?? location.hash.slice(1);
   if (fragment) history.replaceState(null, '', location.pathname);
@@ -12,7 +13,7 @@ window.addEventListener("hashchange", () => { if (isToken(location.hash.slice(1)
     const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0));
     const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
     async function edition(ext, type) {
-      const response = await fetch(ext + '.bin?v=3', {cache: 'no-cache'});
+      const response = await fetch('/book/' + ext + '.bin?v=3', {cache: 'no-cache'});
       if (!response.ok) throw new Error('Edition unavailable');
       const data = new Uint8Array(await response.arrayBuffer());
       const file = await crypto.subtle.decrypt({
@@ -32,20 +33,20 @@ window.addEventListener("hashchange", () => { if (isToken(location.hash.slice(1)
     const chapters = id('chapters');
     chapters.onclick = async () => {
       chapters.disabled = true;
-      chapters.textContent = 'Loading chapters…';
+      chapters.textContent = text('loadingChapters');
       try {
         await edition('zip', 'application/zip');
         chapters.hidden = true;
         id('zip').focus();
       } catch {
         chapters.disabled = false;
-        chapters.textContent = 'Retry chapter download';
+        chapters.textContent = text('retryChapters');
       }
     };
     const listen = id('listen');
     listen.onclick = async () => {
       listen.disabled = true;
-      listen.textContent = 'Loading…';
+      listen.textContent = text('loading');
       try {
         const audio = document.querySelector('audio');
         audio.src = await edition('mp3', 'audio/mpeg');
@@ -53,10 +54,10 @@ window.addEventListener("hashchange", () => { if (isToken(location.hash.slice(1)
         listen.hidden = true;
       } catch {
         listen.disabled = false;
-        listen.textContent = 'Retry audio download';
+        listen.textContent = text('retryAudio');
       }
     };
   } catch {
-    message.prepend('Unable to unlock this copy. ');
+    message.prepend(text('unlockFailed'));
   }
 })();

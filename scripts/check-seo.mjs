@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
+import { build, staleFiles } from './build-locales.mjs';
+import { LOCALES, localizePath, t } from '../netlify/lib/i18n.mjs';
 
 const root = path.resolve('public');
 const site = 'https://epsilonchess.org';
@@ -30,6 +32,12 @@ const localFor = (url) => {
   return [candidate, path.join(candidate, 'index.html'), `${candidate}.html`].find((p) => fs.existsSync(p));
 };
 
+// Pages and text generated from the catalogs must be complete and committed.
+const generated = build();
+assert.deepEqual(generated.missing, [], 'English text without a catalog entry');
+assert.deepEqual(generated.unused, [], 'catalog entries no page uses');
+assert.deepEqual(staleFiles(generated.files), [], 'run node scripts/build-locales.mjs');
+
 const titles = new Map();
 const descriptions = new Map();
 const indexableUrls = new Set();
@@ -49,28 +57,58 @@ const privatePages = new Set([
 
 for (const file of htmlFiles) {
   const rel = relOf(file);
+  const locale = LOCALES.find((code) => rel.startsWith(`${code}/`)) ?? 'en';
+  const source = locale === 'en' ? rel : rel.slice(locale.length + 1);
+  const legal = source === 'privacy/index.html';
   const s = fs.readFileSync(file, 'utf8');
+  assert.match(s, new RegExp(`<html lang="${locale}"`), `${rel}: html lang`);
   const title = s.match(/<title>([^<]+)<\/title>/)?.[1]?.trim();
   const description = s.match(/<meta name="description" content="([^"]+)">/)?.[1]?.trim();
   assert.ok(title, `${rel}: missing title`);
   assert.ok(description, `${rel}: missing meta description`);
-  assert.ok(!titles.has(title), `${rel}: duplicate title also used by ${titles.get(title)}`);
-  assert.ok(!descriptions.has(description), `${rel}: duplicate description also used by ${descriptions.get(description)}`);
-  titles.set(title, rel);
-  descriptions.set(description, rel);
+  assert.ok(!titles.has(`${locale} ${title}`), `${rel}: duplicate title also used by ${titles.get(`${locale} ${title}`)}`);
+  assert.ok(!descriptions.has(`${locale} ${description}`), `${rel}: duplicate description also used by ${descriptions.get(`${locale} ${description}`)}`);
+  titles.set(`${locale} ${title}`, rel);
+  descriptions.set(`${locale} ${description}`, rel);
 
   const expectedUrl = urlFor(rel);
-  if (rel === '404.html') {
+  if (source === '404.html') {
     assert.doesNotMatch(s, /<link rel="canonical"/, '404 page should not declare a canonical URL');
   } else {
     assert.equal(s.match(/<link rel="canonical" href="([^"]+)">/)?.[1], expectedUrl, `${rel}: self-referencing canonical`);
   }
 
-  if (privatePages.has(rel)) {
+  // A Dutch or German privacy URL shows the English text, so only the English page is indexed.
+  if (privatePages.has(source) || (legal && locale !== 'en')) {
     assert.match(s, /<meta name="robots" content="noindex">/, `${rel}: expected noindex`);
   } else {
     assert.doesNotMatch(s, /noindex/i, `${rel}: public page should be indexable`);
     indexableUrls.add(expectedUrl);
+  }
+
+  const route = '/' + source.replace(/index\.html$/, '');
+  const alternates = [...s.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(([, code, href]) => [code, href]);
+  assert.deepEqual(alternates, legal || source === '404.html' ? [] : [
+    ...LOCALES.map((code) => [code, site + localizePath(route, code)]), ['x-default', site + route],
+  ], `${rel}: hreflang alternates`);
+  const ogLocale = { en: 'en_US', nl: 'nl_NL', de: 'de_DE' };
+  assert.equal(s.match(/<meta property="og:locale" content="([^"]+)">/)?.[1], ogLocale[locale], `${rel}: og:locale`);
+  assert.deepEqual([...s.matchAll(/<meta property="og:locale:alternate" content="([^"]+)">/g)].map((m) => m[1]),
+    LOCALES.filter((code) => code !== locale).map((code) => ogLocale[code]), `${rel}: og:locale:alternate`);
+
+  // Language selector: real links, so it works without JavaScript.
+  const selector = s.match(/<nav class="language" aria-label="([^"]+)">([\s\S]*?)<\/nav>/);
+  assert.equal(selector?.[1], t(locale, 'site', 'common.language'), `${rel}: language selector label`);
+  const selectorRoute = source === '404.html' ? '/' : route;
+  const names = { en: 'English', nl: 'Nederlands', de: 'Deutsch' };
+  assert.equal(selector[2], LOCALES.map((code) => `<a href="${localizePath(selectorRoute, code)}" hreflang="${code}" lang="${code}"${code === locale ? ' aria-current="true"' : ''}>${names[code]}</a>`).join(''), `${rel}: language selector links`);
+  assert.ok(s.includes('<script src="/language.js"></script>'), `${rel}: language script`);
+  assert.equal(/<html[^>]* data-negotiate/.test(s), ['index.html', 'newsletter/index.html'].includes(rel), `${rel}: only English entry pages move visitors`);
+  if (legal && locale !== 'en') {
+    assert.ok(s.includes(t(locale, 'legal', 'notice')), `${rel}: legal review notice`);
+    const body = (html) => html.match(/<div class="privacy-copy"[^>]*>([\s\S]*?)<\/main>/)[1];
+    assert.match(s, /<div class="privacy-copy" data-legal lang="en">/, `${rel}: legal text is marked as English`);
+    assert.equal(body(s), body(fs.readFileSync(path.join(root, source), 'utf8')), `${rel}: legal text must stay the reviewed English`);
   }
 
   assert.match(s, /<meta name="theme-color" content="#c6f432">/, `${rel}: theme-color`);
@@ -95,7 +133,7 @@ for (const file of htmlFiles) {
   assert.ok(twitterImage && twitterImage.startsWith('https://') && localFor(twitterImage), `${rel}: absolute twitter:image`);
   assert.ok(s.match(/<meta name="twitter:image:alt" content="[^"]+">/), `${rel}: twitter:image:alt`);
 
-  assert.match(s, /<a class="skip" href="#main">Skip to content<\/a>/, `${rel}: skip link`);
+  assert.ok(s.includes(`<a class="skip" href="#main">${t(locale, 'site', 'common.skip')}</a>`), `${rel}: skip link`);
   assert.match(s, /<main id="main"/, `${rel}: main landmark target`);
   assert.equal((s.match(/<h1\b/g) || []).length, 1, `${rel}: exactly one h1`);
   let previous = 0;
@@ -120,6 +158,7 @@ for (const file of htmlFiles) {
   for (const tag of s.matchAll(/<form\b[^>]*>/g)) {
     assert.match(tag[0], /\baction="[^"]+"/, `${rel}: form action`);
     assert.match(tag[0], /\bmethod="post"/i, `${rel}: form method`);
+    assert.ok(s.includes(`${tag[0]}<input type="hidden" name="locale" value="${locale}">`), `${rel}: form language`);
   }
   for (const tag of s.matchAll(/<input\b[^>]*>/g)) {
     const input = tag[0];
@@ -138,12 +177,14 @@ for (const file of htmlFiles) {
     assert.equal(data['@context'], 'https://schema.org', `${rel}: JSON-LD context`);
     assert.doesNotMatch(block, /aggregateRating|"review"\s*:/i, `${rel}: no invented ratings or reviews`);
   }
-  if (rel === 'index.html') {
+  if (source === 'index.html') {
+    assert.equal(JSON.parse(jsonLdBlocks[0])['@graph'].find((node) => node['@type'] === 'WebSite').inLanguage, locale, `${rel}: JSON-LD inLanguage`);
     assert.ok(jsonLdBlocks.length >= 1, 'homepage structured data');
     const all = jsonLdBlocks.join('');
     for (const type of ['WebSite', 'Organization', 'SoftwareApplication']) assert.ok(all.includes(`"@type":"${type}"`), `homepage JSON-LD ${type}`);
   }
-  if (rel === 'privacy/index.html') {
+  if (legal) {
+    assert.equal(JSON.parse(jsonLdBlocks[0])['@graph'].find((node) => node['@type'] === 'WebPage').inLanguage, 'en', `${rel}: legal text is English`);
     assert.ok(jsonLdBlocks.length >= 1, 'privacy structured data');
     assert.ok(jsonLdBlocks.join('').includes('"@type":"BreadcrumbList"'), 'privacy BreadcrumbList JSON-LD');
   }
@@ -152,12 +193,12 @@ for (const file of htmlFiles) {
 // CSP hashes cover the inline JSON-LD blocks; CSS and scripts stay same-origin.
 const csp = toml.match(/^\s*Content-Security-Policy\s*=\s*"([^"]+)"/m)?.[1];
 assert.ok(csp, 'Missing Content-Security-Policy');
-for (const rel of ['index.html', 'privacy/index.html']) {
+for (const rel of ['', 'nl/', 'de/'].flatMap((prefix) => [`${prefix}index.html`, `${prefix}privacy/index.html`])) {
   const s = fs.readFileSync(path.join(root, rel), 'utf8');
   const block = s.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(block, `${rel}: JSON-LD block for CSP hash`);
   const hash = crypto.createHash('sha256').update(block, 'utf8').digest('base64');
-  assert.ok(csp.includes(`'sha256-${hash}'`), `${rel}: CSP hash for JSON-LD`);
+  assert.ok(csp.includes(`'sha256-${hash}'`), `${rel}: add 'sha256-${hash}' to script-src in netlify.toml`);
 }
 for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "media-src 'self' blob:"]) {
   assert.ok(csp.includes(directive), `CSP missing ${directive}`);
@@ -180,6 +221,10 @@ assert.match(rootHeaders['Cache-Control'] || '', /max-age=0/, 'HTML default cach
 assert.match(headerRule('/fonts/*')?.['Cache-Control'] || '', /immutable/, 'font cache');
 assert.match(headerRule('/images/*')?.['Cache-Control'] || '', /max-age=\d+/, 'image cache');
 assert.match(headerRule('/book/*')?.['Cache-Control'] || '', /no-cache/, 'book cache');
+for (const locale of ['nl', 'de']) {
+  assert.equal(headerRule(`/${locale}/book/*`)?.['Cache-Control'], headerRule('/book/*')['Cache-Control'], `${locale} book cache`);
+  assert.match(toml, new RegExp(`from = "/${locale}/\\*"\\s+to = "/${locale}/404\\.html"\\s+status = 404`), `${locale} 404 page`);
+}
 assert.match(headerRule('/downloads/*')?.['Cache-Control'] || '', /no-store/, 'download cache');
 assert.match(toml, /^\s*publish\s*=\s*"\.\.\/public"/m, 'Netlify publishes public/');
 contextCheck();
@@ -220,7 +265,7 @@ for (const agent of ['*', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot'
 for (const agent of new Set(robotsGroups.flatMap((group) => group.agents))) {
   const rules = robotsGroups.filter((group) => group.agents.includes(agent)).flatMap((group) => group.rules);
   for (const url of ['/api/', '/api/newsletter-status']) assert.ok(!robotsAllows(rules, url), `robots ${agent} must exclude ${url}`);
-  for (const url of ['/', '/privacy/', '/llms.txt', '/humans.txt']) assert.ok(robotsAllows(rules, url), `robots ${agent} must allow ${url}`);
+  for (const url of ['/', '/nl/', '/de/', '/privacy/', '/llms.txt', '/humans.txt']) assert.ok(robotsAllows(rules, url), `robots ${agent} must allow ${url}`);
 }
 
 // humans.txt: humanstxt.org sections, served as text/plain from the static root.
@@ -238,11 +283,12 @@ for (const field of ['Language: English', 'Doctype: HTML5', 'Standards: ', 'Comp
 
 // Emailed tokens are captured before the body, so the skip link's #main cannot replace them.
 for (const [page, script] of [
-  ['book/index.html', 'book/reader.js'],
-  ['book/confirm/index.html', 'book/confirm/confirm.js'],
-  ['newsletter/confirm/index.html', 'newsletter/confirm/confirm.js'],
-  ['newsletter/unsubscribe/index.html', 'newsletter/unsubscribe/unsubscribe.js'],
-]) {
+  ...['', 'nl/', 'de/'].flatMap((prefix) => [
+  [`${prefix}book/index.html`, 'book/reader.js'],
+  [`${prefix}book/confirm/index.html`, 'book/confirm/confirm.js'],
+  [`${prefix}newsletter/confirm/index.html`, 'newsletter/confirm/confirm.js'],
+  [`${prefix}newsletter/unsubscribe/index.html`, 'newsletter/unsubscribe/unsubscribe.js'],
+  ])]) {
   const head = fs.readFileSync(path.join(root, page), 'utf8').split('</head>')[0];
   assert.ok(head.includes('<script src="/fragment.js"></script>'), `${page}: blocking token capture in head`);
   assert.ok(fs.readFileSync(path.join(root, script), 'utf8').includes('window.emailFragment'), `${script}: uses the captured token`);
@@ -251,12 +297,18 @@ for (const [page, script] of [
 // sitemap.xml: well-formed and accurate for real public pages.
 const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
 assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/, 'sitemap XML declaration');
-assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/, 'sitemap namespace');
+assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml">/, 'sitemap namespace');
 const sitemapLocs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 assert.equal((sitemap.match(/<url>/g) || []).length, sitemapLocs.length, 'sitemap opening url tags');
 assert.equal((sitemap.match(/<\/url>/g) || []).length, sitemapLocs.length, 'sitemap closing url tags');
 assert.equal(new Set(sitemapLocs).size, sitemapLocs.length, 'sitemap duplicates');
 assert.deepEqual(new Set(sitemapLocs), indexableUrls, 'sitemap matches indexable pages');
+// Every localized home page lists the same reciprocal alternates.
+for (const locale of LOCALES) {
+  const entry = sitemap.split('</url>').find((part) => part.includes(`<loc>${site}${localizePath('/', locale)}</loc>`));
+  assert.deepEqual([...(entry ?? '').matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)].map(([, code, href]) => [code, href]),
+    [...LOCALES.map((code) => [code, site + localizePath('/', code)]), ['x-default', `${site}/`]], `sitemap alternates for ${locale}`);
+}
 for (const loc of sitemapLocs) {
   assert.ok(loc.startsWith(`${site}/`), `sitemap canonical host ${loc}`);
   assert.ok(localFor(loc), `sitemap local target ${loc}`);
@@ -311,6 +363,7 @@ for (const text of [llms, llmsFull]) {
   }
 }
 assert.ok(llms.includes(`${site}/privacy/`), 'llms privacy page');
+for (const locale of ['nl', 'de']) for (const text of [llms, llmsFull]) assert.ok(text.includes(`${site}/${locale}/`), `llms ${locale} home`);
 assert.ok(llms.includes('https://play.epsilonchess.org'), 'llms online play');
 assert.ok(llmsFull.includes('2,615–2,686'), 'llms-full strength uncertainty');
 assert.ok(llmsFull.includes('Roadmap'), 'llms-full roadmap');

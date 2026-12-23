@@ -1,4 +1,5 @@
 # Public pages may be crawled and cited by search engines and AI assistants.
+# Dutch and German pages live under /nl/ and /de/ and follow the same rules.
 # Private book and newsletter pages are marked noindex; API routes are not content.
 User-agent: *
 Allow: /
