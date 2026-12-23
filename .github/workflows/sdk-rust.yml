@@ -1,0 +1,40 @@
+name: Rust SDK
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate OpenAPI contract
+        run: python3 scripts/check_openapi.py
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt && cargo --version
+      - name: Check formatting
+        run: cargo fmt --manifest-path sdk/rust/Cargo.toml -- --check
+      - name: Check without TLS
+        run: cargo check --locked --all-targets --no-default-features --manifest-path sdk/rust/Cargo.toml
+        env:
+          RUSTFLAGS: -D warnings
+      - name: Test SDK offline against a stub server and the contract
+        run: cargo test --locked --manifest-path sdk/rust/Cargo.toml
+      - name: Test SDK and examples against the real API server
+        env:
+          EPSILON_API_URL: http://127.0.0.1:8787
+        run: |
+          cargo build --locked --release --manifest-path api/Cargo.toml --bin epsilon-api
+          api/target/release/epsilon-api &
+          trap 'kill %1' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "$EPSILON_API_URL/v1/health"
+          cargo test --locked --manifest-path sdk/rust/Cargo.toml --test live -- --ignored
+          cargo run --locked --manifest-path sdk/rust/Cargo.toml --example analyze -- e4 e5
+          cargo run --locked --manifest-path sdk/rust/Cargo.toml --example self_play

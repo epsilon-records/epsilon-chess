@@ -1,0 +1,22 @@
+[package]
+name = "epsilon-chess-sdk"
+version = "0.1.0"
+edition = "2021"
+description = "Typed blocking Rust client for the Epsilon Chess REST API v1"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/epsilon-records/epsilon-chess"
+readme = "../../docs/sdk-rust.md"
+publish = false
+
+[features]
+default = ["rustls"]
+# HTTPS support. Without it the client accepts http:// base URLs only.
+rustls = ["ureq/rustls"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3.5", default-features = false }
+
+# Standalone crate: never join a parent workspace.
+[workspace]
