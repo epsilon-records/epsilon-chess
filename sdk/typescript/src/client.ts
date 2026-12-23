@@ -38,7 +38,12 @@ export interface ClientOptions {
   timeoutMs?: number | null;
   /** Replacement for the global `fetch`. */
   fetch?: typeof globalThis.fetch;
-  /** Extra headers for every request, for example a proxy's `Authorization`. */
+  /**
+   * The server's `EPSILON_API_KEY`, sent as a bearer token on the routes that can
+   * require it. Not sent to `health` and `openapi`, which are always public.
+   */
+  apiKey?: string;
+  /** Extra headers for every request, for example those a proxy needs. */
   headers?: HeaderValues;
 }
 
@@ -91,6 +96,17 @@ function mergeHeaders(base: HeaderValues | undefined, extra: HeaderValues | unde
   }
 }
 
+/** Applies the server's own rule for keys. The error never contains the key. */
+function bearer(apiKey: string): string {
+  if (typeof apiKey !== "string" || !/^[!-~]{1,512}$/.test(apiKey)) {
+    throw new EpsilonValidationError(
+      "apiKey",
+      "must be 1 to 512 printable ASCII characters without spaces",
+    );
+  }
+  return `Bearer ${apiKey}`;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -105,6 +121,7 @@ export class EpsilonClient {
   readonly timeoutMs: number | null;
   // Private fields keep credentials out of console.log and JSON.stringify.
   readonly #headers: Headers;
+  readonly #authorization: string | undefined;
   readonly #fetch: typeof globalThis.fetch;
 
   constructor(options: ClientOptions = {}) {
@@ -113,6 +130,12 @@ export class EpsilonClient {
       options.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : options.timeoutMs,
     );
     this.#headers = mergeHeaders(undefined, options.headers);
+    if (options.apiKey !== undefined) {
+      this.#authorization = bearer(options.apiKey);
+      if (this.#headers.has("authorization")) {
+        throw new EpsilonValidationError("apiKey", "conflicts with the Authorization header");
+      }
+    }
     // Browsers require fetch to be called without a foreign `this`.
     const fetch = options.fetch ?? globalThis.fetch;
     if (typeof fetch !== "function") {
@@ -180,7 +203,13 @@ export class EpsilonClient {
     checkTimeout(timeoutMs);
     const headers = mergeHeaders(this.#headers, extra);
     headers.set("accept", "application/json");
-    if (body !== undefined) headers.set("content-type", "application/json");
+    if (body !== undefined) {
+      headers.set("content-type", "application/json");
+      // The public routes are exactly the ones without a body. A per-call header wins.
+      if (this.#authorization && !headers.has("authorization")) {
+        headers.set("authorization", this.#authorization);
+      }
+    }
     if (signal?.aborted) throw new EpsilonAbortError(signal.reason);
 
     const controller = new AbortController();

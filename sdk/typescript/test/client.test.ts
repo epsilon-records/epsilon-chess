@@ -202,7 +202,31 @@ test("merges headers and keeps the JSON headers", async () => {
   assert.equal(sent.get("authorization"), "Bearer a");
 });
 
-test("does not reveal header values", async () => {
+test("authenticates with an API key, which a per-call header overrides", async () => {
+  let sent = new Headers();
+  const fetch = async (_: unknown, init?: RequestInit) => {
+    sent = init!.headers as Headers;
+    return new Response("{}");
+  };
+  const client = new EpsilonClient({ apiKey: "k3y", fetch });
+  await client.evaluate();
+  assert.equal(sent.get("authorization"), "Bearer k3y");
+  await client.evaluate({}, { headers: { authorization: "Basic x" } });
+  assert.equal(sent.get("authorization"), "Basic x");
+  assert.throws(
+    () => new EpsilonClient({ apiKey: "k3y", headers: { Authorization: "Basic x" } }),
+    EpsilonValidationError,
+  );
+});
+
+test("does not reveal credentials", async () => {
+  assert.doesNotMatch(inspect(new EpsilonClient({ apiKey: "s3cret" }), { showHidden: true }), /s3cret/);
+  for (const apiKey of ["", "s3cret key", "s3cret\n", "s3cret\u00e9", "s3cret".repeat(100)]) {
+    assert.throws(
+      () => new EpsilonClient({ apiKey }),
+      (e) => e instanceof EpsilonValidationError && e.field === "apiKey" && !/s3cret/.test(inspect(e)),
+    );
+  }
   const client = new EpsilonClient({ headers: { authorization: "Bearer s3cret" } });
   assert.doesNotMatch(inspect(client, { showHidden: true }) + JSON.stringify(client), /s3cret/);
   const headers = { authorization: "s3cret\nx: y" };

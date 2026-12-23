@@ -6,13 +6,15 @@ import { fixtures, operations, schemaRef, spec, violations } from "./contract.ts
 
 /** A client whose fetch records requests and answers `{}`. */
 function recorder() {
-  const sent: { method: string; path: string; body: unknown }[] = [];
+  const sent: { method: string; path: string; body: unknown; authorization: string | null }[] = [];
   const client = new EpsilonClient({
+    apiKey: "test-key",
     fetch: async (url, init) => {
       sent.push({
         method: init!.method!.toLowerCase(),
         path: new URL(String(url)).pathname,
         body: init!.body === undefined ? undefined : JSON.parse(String(init!.body)),
+        authorization: (init!.headers as Headers).get("authorization"),
       });
       return new Response("{}");
     },
@@ -23,7 +25,7 @@ function recorder() {
 const contractOperations = Object.entries<Record<string, any>>(spec.paths).flatMap(
   ([path, methods]) =>
     Object.entries(methods).map(([method, operation]) => ({ path, method, ...operation })),
-) as { path: string; method: string; operationId: string; requestBody?: { $ref: string } }[];
+) as { path: string; method: string; operationId: string; requestBody?: { $ref: string }; security?: unknown[] }[];
 
 test("every contract operation has a method that calls its route", async () => {
   assert.deepEqual(
@@ -111,13 +113,24 @@ test("recorded server replies satisfy the contract", () => {
   }
 });
 
-test("the contract still has no auth, pagination, idempotency or webhooks", () => {
+test("sends the API key to exactly the routes the contract secures", async () => {
+  const { type, scheme } = spec.components.securitySchemes.bearerAuth;
+  assert.deepEqual(Object.keys(spec.components.securitySchemes), ["bearerAuth"]);
+  assert.deepEqual([type, scheme], ["http", "bearer"]);
+  assert.deepEqual(spec.security, [{}, { bearerAuth: [] }]);
+  for (const { operationId, security = spec.security } of contractOperations) {
+    const { client, sent } = recorder();
+    await operations[operationId]!(client);
+    const expected = security.length ? "Bearer test-key" : null;
+    assert.equal(sent[0]!.authorization, expected, operationId);
+  }
+});
+
+test("the contract still has no pagination, idempotency or webhooks", () => {
   // The docs call these not applicable. If this fails, the SDK needs new features.
-  assert.equal(spec.security, undefined);
   assert.equal(spec.webhooks, undefined);
-  assert.equal(spec.components.securitySchemes, undefined);
   for (const operation of contractOperations as Record<string, unknown>[]) {
-    for (const key of ["security", "callbacks", "parameters"]) {
+    for (const key of ["callbacks", "parameters"]) {
       assert.equal(operation[key], undefined, `${operation.operationId} ${key}`);
     }
   }
@@ -128,7 +141,8 @@ test("types reject what the contract forbids", () => {
   const ok: SearchRequest[] = [{}, { depth: 3, nodes: 10 }, { movetimeMs: 5, elo: 1500 }];
   // @ts-expect-error depth and movetimeMs are mutually exclusive
   const both: SearchRequest = { depth: 3, movetimeMs: 5 };
+  const unauthorized: ApiErrorCode = "unauthorized";
   // @ts-expect-error not a v1 error code
   const code: ApiErrorCode = "nope";
-  assert.ok(ok && both && code);
+  assert.ok(ok && both && code && unauthorized);
 });

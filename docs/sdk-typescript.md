@@ -31,7 +31,7 @@ console.log(decision?.san, decision?.summary);
 
 Runnable examples are in [sdk/typescript/examples](../sdk/typescript/examples). After a build, run
 `node examples/analyze.ts` or `node examples/self-play.ts` from `sdk/typescript` (Node.js 22.18 or
-later). Set `EPSILON_API_URL` to use another server.
+later). Set `EPSILON_API_URL` to use another server, and `EPSILON_API_KEY` if it requires a key.
 
 ## Methods
 
@@ -59,7 +59,8 @@ Requests take an optional `fen` (default: the start position) and optional `move
 const client = new EpsilonClient({
   baseUrl: "https://chess.example.com/api", // without /v1; a path prefix is kept
   timeoutMs: 10_000,
-  headers: { Authorization: `Bearer ${token}` },
+  apiKey: process.env.EPSILON_API_KEY,
+  headers: { "X-Client": "my-app" },
   fetch: customFetch,
 });
 ```
@@ -68,8 +69,13 @@ const client = new EpsilonClient({
 | --- | --- | --- |
 | `baseUrl` | `http://127.0.0.1:8787` | Server root |
 | `timeoutMs` | `40000` | Limit for the whole exchange, or `null` for none. The default is longer than the server's own 35 s search limit. |
+| `apiKey` | none | The server's [`EPSILON_API_KEY`](api.md#authentication), sent as `Authorization: Bearer` |
 | `headers` | none | Extra headers for every request |
 | `fetch` | global `fetch` | Replacement for tests, proxies or instrumentation |
+
+The key is not sent to `health` and `openapi`, which the server never protects. A server without a key
+ignores it. A missing or wrong key gives an `EpsilonApiError` with code `unauthorized`. If a gateway
+needs credentials on every route, set `Authorization` in `headers` instead; setting both is an error.
 
 Every method takes a final options argument with `signal`, `timeoutMs` and `headers` for that call:
 
@@ -81,8 +87,9 @@ controller.abort();
 
 Aborting or timing out stops the client from waiting. The server may still finish the search.
 
-In a browser, the API must be started with a matching `--cors-origin`. It allows only the
-`Content-Type` request header across origins, so custom headers need a proxy that permits them.
+In a browser, the page's origin must be one the [server allows](api.md#browser-access). The API accepts
+only the `Authorization` and `Content-Type` headers across origins, so other custom headers need a
+proxy that permits them. A key used in a page is visible to that page's users.
 
 ## Errors
 
@@ -123,12 +130,11 @@ The SDK never retries or follows redirects. All routes are safe to repeat, so ca
 
 API v1 is stateless, so the SDK has no features for:
 
-- **Authentication.** The API has none. Use `headers` for a reverse proxy that requires it.
 - **Pagination.** Every reply is complete and bounded.
 - **Idempotency keys.** Requests change nothing on the server.
 - **Webhooks.** The API never calls out.
 
-A contract test fails if a later contract adds security schemes, parameters, callbacks or webhooks.
+A contract test fails if a later contract adds other security schemes, parameters, callbacks or webhooks.
 
 ## Development
 

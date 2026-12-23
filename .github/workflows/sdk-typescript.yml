@@ -52,8 +52,6 @@ jobs:
   live:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      EPSILON_API_URL: http://127.0.0.1:8787
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,9 +69,14 @@ jobs:
       - name: Test SDK and examples against the real API server
         working-directory: sdk/typescript
         run: |
-          ../../api/target/release/epsilon-api &
-          trap 'kill %1' EXIT
-          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "$EPSILON_API_URL/v1/health"
+          ../../api/target/release/epsilon-api --bind 127.0.0.1:8787 &
+          EPSILON_API_KEY=test-key ../../api/target/release/epsilon-api --bind 127.0.0.1:8788 &
+          trap 'kill %1 %2' EXIT
+          for port in 8787 8788; do
+            curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/v1/health"
+          done
+          EPSILON_API_URL=http://127.0.0.1:8787 npm run test:live
+          export EPSILON_API_URL=http://127.0.0.1:8788 EPSILON_API_KEY=test-key
           npm run test:live
           node examples/analyze.ts
           node examples/self-play.ts

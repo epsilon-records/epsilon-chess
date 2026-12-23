@@ -6,7 +6,9 @@ import { fixtures, operations, spec, violations } from "./contract.ts";
 
 const baseUrl = process.env.EPSILON_API_URL;
 if (!baseUrl) throw new Error("set EPSILON_API_URL to a running epsilon-api");
-const client = new EpsilonClient({ baseUrl });
+// Set EPSILON_API_KEY too when the server requires one.
+const apiKey = process.env.EPSILON_API_KEY;
+const client = new EpsilonClient({ baseUrl, ...(apiKey && { apiKey }) });
 
 for (const [name, { path, request }] of Object.entries(fixtures)) {
   test(`${name} satisfies the contract`, async () => {
@@ -26,6 +28,17 @@ test("bestmove returns the searched position, without applying the move", async 
   const { bestmove, state } = await client.bestmove({ moves, depth: 2 });
   assert.notEqual(bestmove, "0000");
   assert.deepEqual(state, await client.position({ moves }));
+});
+
+test("a server with a key rejects other callers", { skip: !apiKey }, async () => {
+  for (const options of [{}, { apiKey: "wrong" }]) {
+    const other: EpsilonClient = new EpsilonClient({ baseUrl, ...options });
+    assert.equal((await other.health()).status, "ok");
+    await assert.rejects(
+      other.position(),
+      (e) => e instanceof EpsilonApiError && e.code === "unauthorized" && e.status === 401,
+    );
+  }
 });
 
 test("reports real API errors", async () => {

@@ -1,8 +1,8 @@
 // Explain the engine's choice: node examples/analyze.ts ["<FEN>"]
 import { EpsilonApiError, EpsilonClient } from "@epsilon-records/chess-sdk";
 
-const { EPSILON_API_URL } = process.env;
-const client = new EpsilonClient(EPSILON_API_URL ? { baseUrl: EPSILON_API_URL } : {});
+const { EPSILON_API_URL: baseUrl, EPSILON_API_KEY: apiKey } = process.env;
+const client = new EpsilonClient({ ...(baseUrl && { baseUrl }), ...(apiKey && { apiKey }) });
 const fen = process.argv[2] ?? "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1";
 
 try {
