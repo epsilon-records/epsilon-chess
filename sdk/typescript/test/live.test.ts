@@ -1,0 +1,36 @@
+// Runs against a real server: EPSILON_API_URL=http://127.0.0.1:8787 npm run test:live
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { EpsilonApiError, EpsilonClient } from "@epsilon-records/chess-sdk";
+import { fixtures, operations, spec, violations } from "./contract.ts";
+
+const baseUrl = process.env.EPSILON_API_URL;
+if (!baseUrl) throw new Error("set EPSILON_API_URL to a running epsilon-api");
+const client = new EpsilonClient({ baseUrl });
+
+for (const [name, { path, request }] of Object.entries(fixtures)) {
+  test(`${name} satisfies the contract`, async () => {
+    const response = await operations[name.replace("Finished", "")]!(client, request ?? undefined);
+    const operation = spec.paths[path][request ? "post" : "get"];
+    const { $ref } = operation.responses["200"].content["application/json"].schema;
+    assert.deepEqual(violations($ref, response), []);
+  });
+}
+
+test("serves the committed contract", async () => {
+  assert.deepEqual(await client.openapi(), spec);
+});
+
+test("reports real API errors", async () => {
+  const cases = [
+    [{ moves: ["Ke3"] }, "illegal_move", 422],
+    [{ fen: "x" }, "invalid_fen", 400],
+    [{ moves: ["f3", "e5", "g4", "Qh4#", "e4"] }, "game_over", 422],
+  ] as const;
+  for (const [request, code, status] of cases) {
+    await assert.rejects(
+      client.position(request),
+      (e) => e instanceof EpsilonApiError && e.code === code && e.status === status,
+    );
+  }
+});

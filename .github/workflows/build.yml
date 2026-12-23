@@ -88,3 +88,7 @@ jobs:
     needs: version
     if: needs.version.outputs.site == 'true'
     uses: ./.github/workflows/site.yml
+
+  sdk-typescript:
+    needs: version
+    uses: ./.github/workflows/sdk-typescript.yml
