@@ -320,13 +320,13 @@
         ],
         "operationId": "bestmove",
         "summary": "Choose one move for the side to move",
-        "description": "Returns UCI `0000` when no legal move exists. Uses the same bounded search as analyze.",
+        "description": "Returns the chosen move and the state of the position that was searched, before\napplying that move. `bestmove` and `san` identify the chosen move separately;\n`state` is unchanged by the choice and matches POST /v1/position for the same\nrequest position. Returns UCI `0000` when no legal move exists. Uses the same\nbounded search as analyze.\n",
         "requestBody": {
           "$ref": "#/components/requestBodies/Search"
         },
         "responses": {
           "200": {
-            "description": "Best move and resulting state",
+            "description": "Best move and searched position state before applying the move",
             "content": {
               "application/json": {
                 "schema": {
@@ -1255,6 +1255,7 @@
       },
       "BestMoveResponse": {
         "type": "object",
+        "description": "The chosen move and the searched position state; the move is not applied to state.",
         "additionalProperties": false,
         "required": [
           "bestmove",
@@ -1264,16 +1265,23 @@
         "properties": {
           "bestmove": {
             "type": "string",
-            "pattern": "^(0000|[a-h][1-8][a-h][1-8][qrbn]?)$"
+            "pattern": "^(0000|[a-h][1-8][a-h][1-8][qrbn]?)$",
+            "description": "Chosen UCI move, or 0000 when no legal move exists."
           },
           "san": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "SAN of the chosen move, or null when bestmove is 0000."
           },
           "state": {
-            "$ref": "#/components/schemas/PositionState"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositionState"
+              }
+            ],
+            "description": "State of the searched position before bestmove is applied; identical to POST /v1/position for the same fen and moves."
           }
         }
       },

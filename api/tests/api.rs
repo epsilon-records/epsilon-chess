@@ -499,14 +499,29 @@ fn analyze_bestmove_and_pgn_routes() {
     );
     assert_eq!(best_json["bestmove"], "a1a8");
     assert_eq!(best_json["san"], "Ra8#");
+    let searched = post_json(&server, "/v1/position", json!({"fen": fen}));
+    assert_eq!(searched.status, 200);
+    let searched_json = searched.json();
+    assert_eq!(best_json["state"], searched_json);
+    assert_eq!(best_json["state"]["fen"], fen);
+    assert_eq!(best_json["state"]["side"], "white");
+    assert_eq!(best_json["state"]["history"].as_array().unwrap().len(), 0);
+    assert_eq!(best_json["state"]["result"], Value::Null);
     let finished = post_json(
         &server,
         "/v1/bestmove",
         json!({"moves": ["f3", "e5", "g4", "Qh4#"], "depth": 2}),
     );
     assert_eq!(finished.status, 200);
-    assert_eq!(finished.json()["bestmove"], "0000");
-    assert_eq!(finished.json()["san"], Value::Null);
+    let finished_json = finished.json();
+    assert_eq!(finished_json["bestmove"], "0000");
+    assert_eq!(finished_json["san"], Value::Null);
+    let finished_position = post_json(
+        &server,
+        "/v1/position",
+        json!({"moves": ["f3", "e5", "g4", "Qh4#"]}),
+    );
+    assert_eq!(finished_json["state"], finished_position.json());
 
     for body in [
         json!({"depth": 0}),
