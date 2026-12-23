@@ -437,5 +437,6 @@
   }
 
   connect();
-  renderContract();
+  // renderContract handles its own failures and reports them in the status area.
+  void renderContract();
 })();

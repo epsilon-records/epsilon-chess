@@ -121,7 +121,8 @@ test('generated pages are complete and committed', () => {
     );
     assert.ok(home.includes(`href="/${locale}/privacy/"`));
     assert.ok(
-      home.includes('action="/api/book-signup"') && home.includes('src="/images/macos-main.png"'),
+      home.includes('action="/api/v1/book-signup"') &&
+        home.includes('src="/images/macos-main.png"'),
     );
     assert.ok(
       home.includes('<code>chmod +x epsilon-engine\n./epsilon-engine play</code>'),
@@ -310,7 +311,7 @@ test('pages opened from an email never move, so their token is not lost', async 
   assert.equal(page.choose('nl').hash, 'secret');
 });
 
-const PATH = '/api/me/preferences';
+const PATH = '/api/v1/me/preferences';
 const answer =
   (body, status = 200) =>
   async () => ({ ok: status < 400, status, json: async () => body });

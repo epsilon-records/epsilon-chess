@@ -22,9 +22,10 @@ function recorder() {
   return { client, sent };
 }
 
-const contractOperations = Object.entries<Record<string, any>>(spec.paths).flatMap(
-  ([path, methods]) =>
-    Object.entries(methods).map(([method, operation]) => ({ path, method, ...operation })),
+const contractOperations = Object.entries(
+  spec.paths as Record<string, Record<string, Record<string, unknown>>>,
+).flatMap(([path, methods]) =>
+  Object.entries(methods).map(([method, operation]) => ({ path, method, ...operation })),
 ) as {
   path: string;
   method: string;
@@ -116,7 +117,9 @@ test("local validation agrees with the contract's request schemas", async () => 
       const { client, sent } = recorder();
       const label = `${operationId} ${JSON.stringify(request)?.slice(0, 80)}`;
       // `applyMove(null)` must reach the client, so bypass the table's default.
-      const call = (client as any)[operationId](request) as Promise<unknown>;
+      const call = (client as unknown as Record<string, (request?: unknown) => Promise<unknown>>)[
+        operationId
+      ]!(request);
       if (violations(schemaRef(schema), request).length === 0) {
         await call;
         assert.deepEqual(sent[0]!.body, request, label);

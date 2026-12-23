@@ -1,0 +1,28 @@
+{
+  "name": "epsilon-chess-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "format": "prettier --write .",
+    "lint:js": "eslint .",
+    "lint:css": "stylelint \"public/**/*.css\"",
+    "typecheck": "tsc -p sdk/typescript/tsconfig.json"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@netlify/blobs": "11.1.15",
+    "@types/node": "22.20.8",
+    "ajv": "8.20.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
+    "stylelint-config-standard": "41.1.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

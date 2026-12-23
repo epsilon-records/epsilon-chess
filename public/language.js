@@ -4,7 +4,7 @@
   const LOCALES = ['en', 'nl', 'de'];
   const NAME = 'eps_lang';
   // Same-origin route to https://epsilonkit.id/api/me/preferences.
-  const ACCOUNT = '/api/me/preferences';
+  const ACCOUNT = '/api/v1/me/preferences';
   const root = document.documentElement;
   const match = (tag) => {
     const base = String(tag ?? '')
@@ -22,8 +22,11 @@
   };
   const write = (store, key, value) => {
     try {
-      value === null ? window[store].removeItem(key) : window[store].setItem(key, value);
-    } catch {}
+      if (value === null) window[store].removeItem(key);
+      else window[store].setItem(key, value);
+    } catch {
+      // Storage may be blocked.
+    }
   };
   const saved = () => {
     let cookie;
@@ -32,7 +35,9 @@
         .split('; ')
         .find((part) => part.startsWith(NAME + '='))
         ?.slice(NAME.length + 1);
-    } catch {}
+    } catch {
+      // Storage may be blocked.
+    }
     return match(cookie) ?? match(read('localStorage', NAME));
   };
   const save = (language) => {
@@ -41,7 +46,9 @@
       document.cookie =
         `${NAME}=${language}; Path=/; Max-Age=31536000; SameSite=Lax` +
         (location.protocol === 'https:' ? '; Secure' : '');
-    } catch {}
+    } catch {
+      // Storage may be blocked.
+    }
   };
   // Only the English entry pages move visitors. A prefixed URL is already an explicit choice,
   // and pages opened from an email stay put.
@@ -114,7 +121,9 @@
       if (!language || chosen) return;
       save(language);
       enter(language);
-    } catch {} // Offline, blocked or timed out: the local choice stands.
+    } catch {
+      // Offline, blocked or timed out: the local choice stands.
+    }
   };
   window.epsilonLanguage = { connect };
 

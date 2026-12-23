@@ -2,11 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import plistlib
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 BUILD = Path("build").resolve()
 DOMAIN = "com.epsilonrecords.chess"

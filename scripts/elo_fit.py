@@ -2,11 +2,11 @@
 """Screen nominal Stockfish settings. Usage: elo_fit.py games/*.pgn"""
 
 import json
-from pathlib import Path
 import math
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 HERO = "Epsilon"
 
@@ -93,7 +93,9 @@ def main(paths):
             else min(middle - 100, min(table) + 100)
         )
         return next_levels(center, 200, limits["min"], limits["max"])
-    if len(table) < 2 or all(w == l == 0 for w, _, l, _ in results.values()):
+    if len(table) < 2 or all(
+        wins == losses == 0 for wins, _, losses, _ in results.values()
+    ):
         print("No fit. Need multiple settings and decisive results.")
         return
 
@@ -112,7 +114,7 @@ def main(paths):
     best_i = max(range(len(grid)), key=values.__getitem__)
     best = grid[best_i]
     cut = values[best_i] - 1.92  # chi-square(1) 95% / 2
-    inside = [r for r, v in zip(grid, values) if v >= cut]
+    inside = [r for r, v in zip(grid, values, strict=True) if v >= cut]
     low, high = inside[0], inside[-1]
 
     if low <= min(table) or high >= max(table):

@@ -4,9 +4,9 @@ import argparse
 import http.client
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 REFERENCE = "56864186c8ee4e10920b4a102c27830b"
 LINES = {

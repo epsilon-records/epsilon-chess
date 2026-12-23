@@ -3,11 +3,14 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { loadBoard } from './web/board.mjs';
 
-globalThis.ImageData = class {
+class BoardImageData {
+  /** @param {Uint8ClampedArray} data */
   constructor(data) {
+    /** @type {Uint8ClampedArray} */
     this.data = data;
   }
-};
+}
+Object.defineProperty(globalThis, 'ImageData', { value: BoardImageData, configurable: true });
 const bytes = readFileSync(new URL('./web/epsilon_board.wasm', import.meta.url));
 const { render, hit } = await loadBoard('data:application/wasm;base64,' + bytes.toString('base64'));
 assert.throws(() => render({ fen: '8/8/8/8/8/8/8/7', size: 256 }));

@@ -67,7 +67,9 @@ function serialize(request: unknown, allowed: readonly string[]): string {
   for (const [field, value] of Object.entries(request)) {
     if (value === undefined) continue;
     if (!allowed.includes(field)) throw new EpsilonValidationError(field, "is not a known field");
-    CHECKS[field]!(value);
+    const check = CHECKS[field];
+    if (!check) throw new EpsilonValidationError(field, "is not a known field");
+    check(value);
     body[field] = value;
   }
   if (allowed.includes("move") && !("move" in body)) {

@@ -1,9 +1,9 @@
 """Unit tests for command construction without launching chess engines."""
 
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 SCRIPT = Path(__file__).with_name("engine_match.py")
@@ -35,7 +35,7 @@ class EngineMatchTests(unittest.TestCase):
 
     def test_positive_validation(self):
         self.assertEqual(module.positive("3"), 3)
-        with self.assertRaises(Exception):
+        with self.assertRaises(module.argparse.ArgumentTypeError):
             module.positive("0")
 
     def test_sha256(self):

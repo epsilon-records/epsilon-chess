@@ -1415,7 +1415,7 @@ impl Searcher {
         let mut prev_score = 0;
         for depth in 1..=max_depth.max(1) {
             // Helper threads spread over depths so they do not repeat the main thread's work.
-            if opts.thread > 0 && depth > 2 && (depth as usize + opts.thread) % 3 == 0 {
+            if opts.thread > 0 && depth > 2 && (depth as usize + opts.thread).is_multiple_of(3) {
                 continue;
             }
             self.seldepth = 0;
@@ -1800,6 +1800,8 @@ fn b_see_good(score: i32) -> bool {
 
 /// Searches with `threads` threads sharing one transposition table (lazy SMP). Thread 0
 /// reports and decides; the others fill the table. Returns thread 0's lines.
+// The public lazy-SMP entry point keeps its flat, caller-oriented arguments.
+#[allow(clippy::too_many_arguments)]
 pub fn search_threads(
     b: &Board,
     tt: &Arc<TranspositionTable>,

@@ -107,7 +107,7 @@ fn main() {
     let mut outcomes = [0; 3];
     for id in 0..attempts {
         let group = id % starts.len();
-        let held = group % 5 == 0;
+        let held = group.is_multiple_of(5);
         let mut game = Game::new(START_FEN).unwrap();
         assert!(game.play(starts[group]));
         for _ in 1..4 {

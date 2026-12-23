@@ -20,26 +20,27 @@ final class EngineMatchTests: XCTestCase {
         for (fen, best, score, expected) in [
             ("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", "g6g7", "mate 1", "mate in 1"),
             ("5rk1/6pp/7N/3Q4/8/8/8/6K1 b - - 0 1", "g8h8", "mate -2", "mated in 2"),
-            (Position.startFEN, "e2e4", "cp -37", "-0.37")
+            (Position.startFEN, "e2e4", "cp -37", "-0.37"),
         ] {
             let position = try XCTUnwrap(Position(fen: fen))
             let script = """
-            #!/bin/sh
-            while read -r line; do
-              case "$line" in
-                uci) echo uciok ;;
-                "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
-                isready) echo readyok ;;
-                go*) echo info depth 4 score \(score) pv \(best); echo bestmove \(best) ;;
-                quit) exit ;;
-              esac
-            done
-            """
+                #!/bin/sh
+                while read -r line; do
+                  case "$line" in
+                    uci) echo uciok ;;
+                    "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
+                    isready) echo readyok ;;
+                    go*) echo info depth 4 score \(score) pv \(best); echo bestmove \(best) ;;
+                    quit) exit ;;
+                  esac
+                done
+                """
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             for choice in [EngineChoice.external, .neural] {
-                let engine = AppChessEngine(limits: .fixed(depth: 4), choice: choice,
-                                            executablePath: file.path, multiPV: 1, fallbackOnExternalFailure: false)
+                let engine = AppChessEngine(
+                    limits: .fixed(depth: 4), choice: choice,
+                    executablePath: file.path, multiPV: 1, fallbackOnExternalFailure: false)
                 let decision = try XCTUnwrap(engine.decide(position))
                 XCTAssertEqual(decision.evaluation, expected)
                 XCTAssertEqual(decision.variations.first?.evaluation, expected)
@@ -64,26 +65,27 @@ final class EngineMatchTests: XCTestCase {
             ("info score cp 61 pv e2e4\necho info score cp 42 lowerbound pv e2e4 c7c5", "e4 c5", nil),
             ("info score cp 42 pv e2e4 e7e5", "e4 e5", "0.42"),
             (other + "\necho info multipv 2 score cp -15 pv e2e4 c7c5", "e4 c5", "-0.15"),
-            ("info pv e2e4 e7e5", "e4 e5", nil)
+            ("info pv e2e4 e7e5", "e4 e5", nil),
         ]
         for (info, line, score) in cases {
             let script = """
-            #!/bin/sh
-            while read -r line; do
-              case "$line" in
-                uci) echo uciok ;;
-                "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
-                isready) echo readyok ;;
-                go*) echo \(info); echo bestmove e2e4 ;;
-                quit) exit ;;
-              esac
-            done
-            """
+                #!/bin/sh
+                while read -r line; do
+                  case "$line" in
+                    uci) echo uciok ;;
+                    "setoption name EpsilonEvaluator value Neural") echo info string EpsilonEvaluator Neural v1 ;;
+                    isready) echo readyok ;;
+                    go*) echo \(info); echo bestmove e2e4 ;;
+                    quit) exit ;;
+                  esac
+                done
+                """
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             for choice in [EngineChoice.external, .neural] {
-                let engine = AppChessEngine(limits: .fixed(depth: 2), choice: choice,
-                                            executablePath: file.path, multiPV: 2, fallbackOnExternalFailure: false)
+                let engine = AppChessEngine(
+                    limits: .fixed(depth: 2), choice: choice,
+                    executablePath: file.path, multiPV: 2, fallbackOnExternalFailure: false)
                 let decision = try XCTUnwrap(engine.decide(.start))
                 XCTAssertEqual(decision.san, "e4")
                 XCTAssertEqual(decision.line, line, info)
@@ -97,8 +99,10 @@ final class EngineMatchTests: XCTestCase {
                 let actor: MoveSpeaker = choice == .neural ? .epsilon(decision) : .external
                 XCTAssertNil(CommentaryScript(before: .start, move: decision.move, speaker: actor, quality: nil))
                 // Simulate a noteworthy classification to exercise the provider text boundary.
-                let script = try XCTUnwrap(CommentaryScript(before: .start, move: decision.move, speaker: actor,
-                                                           quality: MoveQuality(label: "Blunder", loss: 250)))
+                let script = try XCTUnwrap(
+                    CommentaryScript(
+                        before: .start, move: decision.move, speaker: actor,
+                        quality: MoveQuality(label: "Blunder", loss: 250)))
                 for call in script.choices {
                     XCTAssertTrue(call.contains("e4"))
                     XCTAssertFalse(call.contains("d2") || call.contains("9.99") || call.contains("quiet move"))
@@ -114,17 +118,17 @@ final class EngineMatchTests: XCTestCase {
         let engine = AppChessEngine(limits: .fixed(depth: 1), choice: .neural, executablePath: file.path, multiPV: 1)
         for confirmed in [false, true] {
             let script = """
-            #!/bin/sh
-            while read -r line; do
-              case "$line" in
-                uci) echo uciok ;;
-                "setoption name EpsilonEvaluator value Neural") \(confirmed ? "echo info string EpsilonEvaluator Neural v1" : ":") ;;
-                isready) echo readyok ;;
-                go*) echo bestmove e2e4 ;;
-                quit) exit ;;
-              esac
-            done
-            """
+                #!/bin/sh
+                while read -r line; do
+                  case "$line" in
+                    uci) echo uciok ;;
+                    "setoption name EpsilonEvaluator value Neural") \(confirmed ? "echo info string EpsilonEvaluator Neural v1" : ":") ;;
+                    isready) echo readyok ;;
+                    go*) echo bestmove e2e4 ;;
+                    quit) exit ;;
+                  esac
+                done
+                """
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             let decision = try XCTUnwrap(engine.decide(.start))
@@ -158,8 +162,11 @@ final class EngineMatchTests: XCTestCase {
     }
 
     @MainActor
-    private func withMatch(pause: Bool = false, samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false, priorGame: Bool = false,
-                           library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel, UserDefaults) async throws -> Void) async throws {
+    private func withMatch(
+        pause: Bool = false, samePath: Bool = false, illegal: Bool = false, stubborn: Bool = false,
+        priorGame: Bool = false,
+        library: [ArchivedGame] = [], recoveryURL: URL? = nil, check: (GameModel, UserDefaults) async throws -> Void
+    ) async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -175,27 +182,27 @@ final class EngineMatchTests: XCTestCase {
         defaults.set(try JSONEncoder().encode(library), forKey: "archivedGames.v1")
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let script = """
-        #!/bin/sh
-        if [ "\(stubborn ? "yes" : "no")" = yes ]; then
-          trap '' TERM
-          echo "$$" > "$0.pid"
-          case "$0" in
-            *.second) while read -r line; do :; done; exit ;;
-          esac
-        fi
-        while read -r line; do
-          case "$line" in
-            uci) echo uciok ;;
-            isready) echo readyok ;;
-            position*g2g4) move=d8h4 ;;
-            position*e7e5) move=g2g4 ;;
-            position*f2f3) move=e7e5 ;;
-            position*) move=\(illegal ? "e2e5" : "f2f3") ;;
-            go*) echo "bestmove $move" ;;
-            quit) [ -f "$0.pid" ] || exit ;;
-          esac
-        done
-        """
+            #!/bin/sh
+            if [ "\(stubborn ? "yes" : "no")" = yes ]; then
+              trap '' TERM
+              echo "$$" > "$0.pid"
+              case "$0" in
+                *.second) while read -r line; do :; done; exit ;;
+              esac
+            fi
+            while read -r line; do
+              case "$line" in
+                uci) echo uciok ;;
+                isready) echo readyok ;;
+                position*g2g4) move=d8h4 ;;
+                position*e7e5) move=g2g4 ;;
+                position*f2f3) move=e7e5 ;;
+                position*) move=\(illegal ? "e2e5" : "f2f3") ;;
+                go*) echo "bestmove $move" ;;
+                quit) [ -f "$0.pid" ] || exit ;;
+              esac
+            done
+            """
         try script.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
@@ -370,8 +377,10 @@ final class EngineMatchTests: XCTestCase {
                 for uci in moves {
                     let move = try XCTUnwrap(target.position.legalMoves().first { $0.uci == uci })
                     let reply = try XCTUnwrap(replies.popLast())
-                    reply(Decision(move: move, san: target.position.san(move), source: .quiet,
-                                   summary: "", notes: [], line: "", evaluation: nil))
+                    reply(
+                        Decision(
+                            move: move, san: target.position.san(move), source: .quiet,
+                            summary: "", notes: [], line: "", evaluation: nil))
                 }
             }
             XCTAssertFalse(target.isEngineMatchRunning)
@@ -411,8 +420,9 @@ final class EngineMatchTests: XCTestCase {
         game.flagFell(.white)
         restored.record(id: "timeout", game: game)
         XCTAssertEqual(restored.games.count, 2)
-        let book = Decision(move: candidate, san: Position.start.san(candidate), source: .book,
-                            summary: "", notes: [], line: "", evaluation: nil)
+        let book = Decision(
+            move: candidate, san: Position.start.san(candidate), source: .book,
+            summary: "", notes: [], line: "", evaluation: nil)
         var engine = AppChessEngine(limits: limits, choice: .epsilon, executablePath: "", multiPV: 1)
         XCTAssertEqual(engine.checked(book, in: .start)?.move, candidate)
         // Supply only the opening suggestion. Use the engine configured by the
@@ -451,8 +461,10 @@ final class EngineMatchTests: XCTestCase {
     @MainActor
     private func useNativeMatchPreferences() -> () -> Void {
         let defaults = UserDefaults.standard
-        let keys = ["playingStyle", "soundsEnabled", "liveQuality", "learnOpeningMoves",
-                    "engineChoice", "useOpeningBook"]
+        let keys = [
+            "playingStyle", "soundsEnabled", "liveQuality", "learnOpeningMoves",
+            "engineChoice", "useOpeningBook",
+        ]
         let stored = keys.map { defaults.object(forKey: $0) }
         let settings = AppSettings.shared
         let savedSettings = (
@@ -472,14 +484,12 @@ final class EngineMatchTests: XCTestCase {
         settings.useOpeningBook = true
 
         return {
-            (
-                settings.playingStyle,
-                settings.soundsEnabled,
-                settings.liveQuality,
-                settings.learnOpeningMoves,
-                settings.engineChoice,
-                settings.useOpeningBook
-            ) = savedSettings
+            settings.playingStyle = savedSettings.0
+            settings.soundsEnabled = savedSettings.1
+            settings.liveQuality = savedSettings.2
+            settings.learnOpeningMoves = savedSettings.3
+            settings.engineChoice = savedSettings.4
+            settings.useOpeningBook = savedSettings.5
             // The setters write through, even for previously absent keys.
             for (key, value) in zip(keys, stored) {
                 defaults.set(value, forKey: key)
@@ -562,7 +572,9 @@ final class EngineMatchTests: XCTestCase {
             return report
         }
 
-        func verifyLegalCompletedBoardGames(in report: EngineMatchReport, archived: [ArchivedGame], lessons: SelfPlayLessons) throws {
+        func verifyLegalCompletedBoardGames(
+            in report: EngineMatchReport, archived: [ArchivedGame], lessons: SelfPlayLessons
+        ) throws {
             let archivedIDs = Set(archived.filter(\.isMatch).map(\.id))
             let lessonByID = Dictionary(uniqueKeysWithValues: lessons.games.map { ($0.id, $0) })
             for gameReport in report.games {
@@ -602,8 +614,9 @@ final class EngineMatchTests: XCTestCase {
             for sample in lessons.games {
                 var afterWhite = GameRecord()
                 guard let white = afterWhite.current.legalMoves().first(where: { $0.uci == sample.white }),
-                      afterWhite.play(white),
-                      let blackFlagged = lessons.reconsider(in: afterWhite) else { continue }
+                    afterWhite.play(white),
+                    let blackFlagged = lessons.reconsider(in: afterWhite)
+                else { continue }
                 return (afterWhite, blackFlagged)
             }
             return nil
@@ -714,7 +727,10 @@ final class EngineMatchTests: XCTestCase {
             let restored = GameModel(competitive: false, defaults: defaults)
             XCTAssertTrue(restored.isCurrentGameSaved)
             XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
-            XCTAssertTrue(restored.permitsMatchStart { XCTFail("The saved game should survive"); return false })
+            XCTAssertTrue(
+                restored.permitsMatchStart {
+                    XCTFail("The saved game should survive"); return false
+                })
             XCTAssertTrue(restored.startEngineMatch(match.preferredEngineMatchSettings))
             XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), bytes)
             XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["f2f3"])
@@ -742,7 +758,8 @@ final class EngineMatchTests: XCTestCase {
                 let restored = GameModel(competitive: false, defaults: defaults)
                 XCTAssertFalse(restored.startEngineMatch(match.preferredEngineMatchSettings))
                 XCTAssertNotNil(restored.engineMatchError)
-                XCTAssertFalse(restored.startEngineMatch(match.preferredEngineMatchSettings), "Retry requires reopening")
+                XCTAssertFalse(
+                    restored.startEngineMatch(match.preferredEngineMatchSettings), "Retry requires reopening")
                 XCTAssertFalse(restored.isEngineMatchRunning)
                 XCTAssertEqual(restored.record.moves.map(\.uci), ["f2f3"])
                 XCTAssertEqual(defaults.data(forKey: "interruptedMatch.v1"), bytes)
@@ -758,7 +775,8 @@ final class EngineMatchTests: XCTestCase {
             original.stopEngineMatch()
             settings.secondEngine = EngineMatchSide(choice: .epsilon, executablePath: "")
             var replies: [GameModel.ReplyHandler] = []
-            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { _, reply in
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) {
+                _, reply in
                 replies.append(reply)
             }
             XCTAssertTrue(model.startEngineMatch(settings))
@@ -768,8 +786,10 @@ final class EngineMatchTests: XCTestCase {
                 for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
                     let reply = try XCTUnwrap(replies.popLast())
                     let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
-                    reply(Decision(move: move, san: model.position.san(move), source: .quiet,
-                                   summary: "", notes: [], line: "", evaluation: nil))
+                    reply(
+                        Decision(
+                            move: move, san: model.position.san(move), source: .quiet,
+                            summary: "", notes: [], line: "", evaluation: nil))
                 }
             }
             XCTAssertFalse(model.isEngineMatchRunning)
@@ -787,7 +807,8 @@ final class EngineMatchTests: XCTestCase {
         try await withMatch(priorGame: true) { original, defaults in
             original.stopEngineMatch()
             var replies: [GameModel.ReplyHandler] = []
-            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) { _, reply in
+            let model = GameModel(competitive: false, record: GameRecord(), human: .white, defaults: defaults) {
+                _, reply in
                 replies.append(reply)
             }
             XCTAssertTrue(model.startEngineMatch(.defaults()))
@@ -796,12 +817,15 @@ final class EngineMatchTests: XCTestCase {
                 // Deliver checkmate while the modal event loop is still running.
                 for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
                     guard let reply = replies.popLast(),
-                          let move = model.position.legalMoves().first(where: { $0.uci == uci }) else {
+                        let move = model.position.legalMoves().first(where: { $0.uci == uci })
+                    else {
                         XCTFail("Missing scripted reply for \(uci)")
                         return false
                     }
-                    reply(Decision(move: move, san: model.position.san(move), source: .quiet,
-                                   summary: "", notes: [], line: "", evaluation: nil))
+                    reply(
+                        Decision(
+                            move: move, san: model.position.san(move), source: .quiet,
+                            summary: "", notes: [], line: "", evaluation: nil))
                 }
                 return true
             }
@@ -835,12 +859,16 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertNotNil(model.latestEngineMatchReport)
             XCTAssertNotNil(model.result)
             var prompts = 0
-            NewGameChoice.local.start(on: model) { prompts += 1; return false }
+            NewGameChoice.local.start(on: model) {
+                prompts += 1; return false
+            }
             XCTAssertEqual(prompts, 1)
             XCTAssertNotNil(model.result)
             XCTAssertEqual(defaults.data(forKey: "savedCurrentGame"), saved)
             XCTAssertEqual(GameModel(competitive: false, defaults: defaults).record.moves.map(\.uci), ["e2e4"])
-            NewGameChoice.local.start(on: model) { prompts += 1; return true }
+            NewGameChoice.local.start(on: model) {
+                prompts += 1; return true
+            }
             XCTAssertEqual(prompts, 2)
             XCTAssertTrue(model.isLocalTwoPlayer)
             XCTAssertTrue(model.record.moves.isEmpty)
@@ -871,7 +899,8 @@ final class EngineMatchTests: XCTestCase {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let path = folder.path
             @Sendable func setWritable(_ writable: Bool) {
-                try? FileManager.default.setAttributes([.posixPermissions: writable ? 0o700 : 0o500], ofItemAtPath: path)
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: writable ? 0o700 : 0o500], ofItemAtPath: path)
             }
             defer {
                 setWritable(true)
@@ -883,7 +912,11 @@ final class EngineMatchTests: XCTestCase {
                 let saved = try XCTUnwrap(defaults.data(forKey: "savedCurrentGame"))
                 if !failsAtStart {
                     // Runs as soon as the first match game is in the library.
-                    withObservationTracking { _ = model.archivedGames } onChange: { setWritable(false) }
+                    withObservationTracking {
+                        _ = model.archivedGames
+                    } onChange: {
+                        setWritable(false)
+                    }
                 }
                 for _ in 0..<200 where model.isEngineMatchRunning { try await Task.sleep(for: .milliseconds(50)) }
                 XCTAssertFalse(model.isEngineMatchRunning)
@@ -904,13 +937,20 @@ final class EngineMatchTests: XCTestCase {
     func testStopRejectsStaleMoveAndKeepsLocalClockTicking() async throws {
         try await withMatch { model, _ in
             XCTAssertFalse(model.canImportGame)
-            try model.importPGN(read: { XCTFail("Read during match"); return "1. d4 *" },
-                                confirm: { XCTFail("Prompt during match"); return true })
+            try model.importPGN(
+                read: {
+                    XCTFail("Read during match"); return "1. d4 *"
+                },
+                confirm: {
+                    XCTFail("Prompt during match"); return true
+                })
             XCTAssertTrue(model.isEngineMatchRunning)
             let move = try XCTUnwrap(model.position.legalMoves().first)
             model.play(move)
             XCTAssertTrue(model.record.moves.isEmpty)
-            model.requestMatchStop { XCTFail("No earlier game"); return false }
+            model.requestMatchStop {
+                XCTFail("No earlier game"); return false
+            }
             XCTAssertTrue(model.isLocalTwoPlayer)
             model.play(move)
             let reply = try XCTUnwrap(model.position.legalMoves().first)
@@ -954,8 +994,9 @@ final class EngineMatchTests: XCTestCase {
             ArchivedGame(id: "ordinary-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil, pgn: "")
         }
         let matchesBefore = (0..<201).map {
-            ArchivedGame(id: "engine-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil,
-                         pgn: "", engineMatch: true)
+            ArchivedGame(
+                id: "engine-\($0)", playedAt: .distantPast, result: "draw", timeControl: nil,
+                pgn: "", engineMatch: true)
         }
         let library = ordinary + matchesBefore
         try await withMatch(library: library) { model, defaults in
@@ -989,7 +1030,8 @@ final class EngineMatchTests: XCTestCase {
                 reopened.loadArchivedGame(entry)
                 XCTAssertEqual(reopened.result?.kind, "checkmate")
                 let original = try PGNImporter.importGame(entry.pgn)
-                XCTAssertEqual(try PGNImporter.importGame(reopened.annotatedPGN).headers["White"], original.headers["White"])
+                XCTAssertEqual(
+                    try PGNImporter.importGame(reopened.annotatedPGN).headers["White"], original.headers["White"])
                 XCTAssertEqual(Set(reopened.archivedGames.map(\.id)), Set(ids))
                 XCTAssertEqual(defaults.data(forKey: "archivedGames.v2"), stored)
             }
@@ -1008,9 +1050,13 @@ final class EngineMatchTests: XCTestCase {
             XCTAssertFalse(model.isCurrentGameSaved)
             XCTAssertNotNil(model.engineMatchError)
             XCTAssertEqual(model.record.moves.map(\.uci), ["f2f3", "e7e5", "g2g4", "d8h4"])
-            XCTAssertEqual(try PGNImporter.importGame(model.annotatedPGN).headers["Event"], "Epsilon Chess Engine Match")
+            XCTAssertEqual(
+                try PGNImporter.importGame(model.annotatedPGN).headers["Event"], "Epsilon Chess Engine Match")
             var asked = false
-            XCTAssertFalse(model.permitsReplacement { asked = true; return false })
+            XCTAssertFalse(
+                model.permitsReplacement {
+                    asked = true; return false
+                })
             XCTAssertTrue(asked)
         }
     }
@@ -1020,8 +1066,9 @@ final class EngineMatchTests: XCTestCase {
         try await withMatch { model, _ in
             var game = GameRecord()
             game.flagFell(.white)
-            let entry = ArchivedGame(id: UUID().uuidString, playedAt: Date(), result: "Timeout",
-                                     timeControl: nil, pgn: game.exportPGN())
+            let entry = ArchivedGame(
+                id: UUID().uuidString, playedAt: Date(), result: "Timeout",
+                timeControl: nil, pgn: game.exportPGN())
             model.loadArchivedGame(entry)
             XCTAssertEqual(model.result, game.result)
             XCTAssertFalse(model.isHumanTurn)

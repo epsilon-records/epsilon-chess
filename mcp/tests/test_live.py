@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import os
+from collections.abc import Callable
 
 import pytest
-
 from conftest import Mcp
 from test_contract import SPEC
 

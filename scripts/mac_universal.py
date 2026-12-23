@@ -1,11 +1,11 @@
 """Check both Mac slices in the staged app without executing its contents."""
 
-from pathlib import Path
 import plistlib
 import re
 import stat
 import subprocess
 import sys
+from pathlib import Path
 
 ARCHS = ("arm64", "x86_64")
 REQUIRED = ["MacOS/EpsilonChess", "MacOS/epsilon-engine"]

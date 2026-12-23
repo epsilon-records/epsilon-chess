@@ -1,8 +1,8 @@
 import json
-from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 script = runpy.run_path(str(Path(__file__).resolve().parents[1] / "levy_commentary.py"))

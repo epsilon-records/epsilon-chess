@@ -32,7 +32,7 @@ const replying = (status: number, body: string, headers = {}) =>
 
 async function failure<T extends EpsilonError>(
   promise: Promise<unknown>,
-  type: new (...args: any[]) => T,
+  type: new (...args: never[]) => T,
 ): Promise<T> {
   const error = await promise.then(
     () => assert.fail("expected a rejection"),
@@ -173,8 +173,11 @@ test("removes its abort listener after each request", async () => {
   let listeners = 0;
   const add = signal.addEventListener.bind(signal);
   const remove = signal.removeEventListener.bind(signal);
-  signal.addEventListener = (...args: any[]) => (listeners++, (add as any)(...args));
-  signal.removeEventListener = (...args: any[]) => (listeners--, (remove as any)(...args));
+  signal.addEventListener = (...args: Parameters<typeof add>) => (listeners++, add(...args));
+  signal.removeEventListener = (...args: Parameters<typeof remove>) => (
+    listeners--,
+    remove(...args)
+  );
   await replying(200, "{}").health({ signal });
   assert.equal(listeners, 0);
 });

@@ -4,9 +4,9 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 from mac_preflight import HELPER, accepted, inspect_bundle, require
 from mac_universal import ARCHS, verify

@@ -535,13 +535,14 @@ function flow(initial, options = {}) {
   return {
     ctx,
     calls,
+    request,
     setState: (state) => {
       row.state = state;
     },
     start: (fields = {}, from) =>
-      request('/api/book-signup', { email_address: safe, ...fields }, from),
+      request('/api/v1/book-signup', { email_address: safe, ...fields }, from),
     proof: () => sends.at(-1).body.text.match(/confirm\/#([\w.-]+)/)[1],
-    confirm: (token, consent = 'yes') => request('/api/book-confirm', { token, consent }),
+    confirm: (token, consent = 'yes') => request('/api/v1/book-confirm', { token, consent }),
   };
 }
 
@@ -636,6 +637,17 @@ test('scheduled retries recover confirmation and Kit outages without replaying c
   await drain(f.ctx);
   assert.equal(sends.length, 5);
   assert.equal((await store.list({ prefix: 'signup/' })).blobs.length, 0);
+});
+
+test('legacy unversioned book routes remain compatible aliases', async () => {
+  const f = flow(null);
+  assert.equal((await f.request('/api/book-signup', { email_address: safe })).status, 303);
+  const proof = f.proof();
+  assert.equal(
+    (await f.request('/api/book-confirm', { token: proof, consent: 'yes' })).status,
+    303,
+  );
+  assert.ok(await store.get('consent/8'));
 });
 
 test('book flow stays in the reader’s language, including retries', async () => {

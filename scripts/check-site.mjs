@@ -111,7 +111,7 @@ assert.ok(
 
 // The signup and confirmation destinations have different jobs.
 const signup = home.match(/<form class="book-form"[\s\S]*?<\/form>/)?.[0] ?? '';
-assert.match(signup, /action="\/api\/book-signup"/);
+assert.match(signup, /action="\/api\/v1\/book-signup"/);
 assert.match(signup, /method="post"/i);
 assert.match(signup, /name="email_address"/);
 assert.doesNotMatch(
@@ -127,7 +127,7 @@ assert.match(
   /name="referrer" content="same-origin"/,
   'A no-referrer form POST has a null Origin',
 );
-assert.match(confirm, /action="\/api\/book-confirm" method="post"/);
+assert.match(confirm, /action="\/api\/v1\/book-confirm" method="post"/);
 assert.match(confirm, /name="consent" value="yes" disabled/);
 assert.ok(fs.existsSync(path.join(root, 'book/confirmed/index.html')));
 assert.doesNotMatch(inbox + home + llms, /\/book\/#/);
@@ -163,11 +163,11 @@ assert.match(signup, /id="book-signup"/);
 
 assert.doesNotMatch(home + llms, /github[^"\s]+EpsilonChess-[^"\s]+\.(zip|pkg)/i);
 
-// The newsletter signup is default-off and revealed only after /api/newsletter-status opens it.
+// The newsletter signup is default-off and revealed only after /api/v1/newsletter-status opens it.
 assert.match(home, /id="newsletter"[^>]*data-newsletter-only[^>]*hidden/);
 const newsletter =
   home.match(
-    /<form class="book-form"[^>]*action="\/api\/newsletter-signup"[\s\S]*?<\/form>/,
+    /<form class="book-form"[^>]*action="\/api\/v1\/newsletter-signup"[\s\S]*?<\/form>/,
   )?.[0] ?? '';
 assert.match(newsletter, /method="post"/i);
 assert.match(newsletter, /name="email_address"/);
@@ -179,7 +179,7 @@ assert.doesNotMatch(
 );
 assert.match(home, /<script src="\/newsletter\.js" defer><\/script>/);
 const newsletterScript = fs.readFileSync(path.join(root, 'newsletter.js'), 'utf8');
-assert.match(newsletterScript, /\/api\/newsletter-status/);
+assert.match(newsletterScript, /\/api\/v1\/newsletter-status/);
 assert.match(newsletterScript, /data-newsletter-only/);
 const newsletterInbox = fs.readFileSync(
   path.join(root, 'newsletter/check-email/index.html'),
@@ -194,7 +194,7 @@ assert.match(
   /name="referrer" content="same-origin"/,
   'A no-referrer form POST has a null Origin',
 );
-assert.match(newsletterConfirm, /action="\/api\/newsletter-confirm" method="post"/);
+assert.match(newsletterConfirm, /action="\/api\/v1\/newsletter-confirm" method="post"/);
 assert.match(newsletterConfirm, /name="consent" value="yes" disabled/);
 assert.ok(fs.existsSync(path.join(root, 'newsletter/confirmed/index.html')));
 const newsletterStop = fs.readFileSync(
@@ -203,7 +203,7 @@ const newsletterStop = fs.readFileSync(
 );
 assert.match(newsletterStop, /<meta name="robots" content="noindex">/);
 assert.match(newsletterStop, /name="referrer" content="same-origin"/);
-assert.match(newsletterStop, /action="\/api\/newsletter-stop" method="post"/);
+assert.match(newsletterStop, /action="\/api\/v1\/newsletter-stop" method="post"/);
 assert.match(newsletterStop, /<button[^>]*disabled/);
 assert.ok(fs.existsSync(path.join(root, 'newsletter/unsubscribed/index.html')));
 const privacy = fs.readFileSync(path.join(root, 'privacy/index.html'), 'utf8');

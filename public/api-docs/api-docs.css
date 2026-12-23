@@ -153,7 +153,7 @@
   background: var(--surface-2);
   overflow-wrap: anywhere;
 }
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .api-row {
     grid-template-columns: 1fr 1fr;
   }

@@ -25,15 +25,18 @@ OUT="$9"
 command -v "$FASTCHESS" >/dev/null 2>&1 || {
   echo "fastchess not found: $FASTCHESS" >&2; exit 2
 }
-[[ "$GAMES" =~ ^[0-9]+$ ]] && ((GAMES >= 2 && GAMES % 2 == 0)) || {
-  echo "GAMES must be a positive even integer" >&2; exit 2
-}
-[[ "$CONCURRENCY" =~ ^[0-9]+$ ]] && ((CONCURRENCY >= 1)) || {
-  echo "CONCURRENCY must be a positive integer" >&2; exit 2
-}
-[[ "$HASH" =~ ^[0-9]+$ ]] && ((HASH >= 1)) || {
-  echo "HASH must be a positive integer" >&2; exit 2
-}
+if ! [[ "$GAMES" =~ ^[0-9]+$ ]] || ! ((GAMES >= 2 && GAMES % 2 == 0)); then
+  echo "GAMES must be a positive even integer" >&2
+  exit 2
+fi
+if ! [[ "$CONCURRENCY" =~ ^[0-9]+$ ]] || ! ((CONCURRENCY >= 1)); then
+  echo "CONCURRENCY must be a positive integer" >&2
+  exit 2
+fi
+if ! [[ "$HASH" =~ ^[0-9]+$ ]] || ! ((HASH >= 1)); then
+  echo "HASH must be a positive integer" >&2
+  exit 2
+fi
 mkdir -p "$OUT"
 ROUNDS=$((GAMES / 2))
 FASTCHESS_VERSION="$("$FASTCHESS" --version 2>&1 | head -n 1 || true)"

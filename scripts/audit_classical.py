@@ -293,7 +293,9 @@ def verify_eval_json_invariants(payload: dict) -> None:
         )
 
     for name, term in terms.items():
-        if term["net"] != [w - b for w, b in zip(term["white"], term["black"])]:
+        if term["net"] != [
+            w - b for w, b in zip(term["white"], term["black"], strict=True)
+        ]:
             raise ValueError(f"Incorrect net for {name}")
     if payload["sideToMove"] not in ("white", "black") or payload["tempo"] != (
         14 if payload["sideToMove"] == "white" else -14

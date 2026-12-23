@@ -26,7 +26,7 @@
 <div><p class="kicker">Kostenloses Einsteigerbuch auf Englisch · 15 Kapitel</p><h2>Chess Made Simple</h2>
 <p>Du kannst einen Turm gewinnen. Kann dein Gegner dich vorher matt setzen? Lerne, die Pläne beider Seiten zu prüfen, bevor du eine Figur berührst.</p>
 <ul><li>Lerne die Regeln und wähle deine Züge dann mit einer Checkliste in sieben Schritten.</li><li>Löse 13 Stellungen und spiele eine kurze Partie nach.</li><li>Bereite dich mit einer Übungswoche auf dein erstes Turnier vor.</li></ul></div>
-<form class="book-form" id="book-signup" action="/api/book-signup" method="post"><input type="hidden" name="locale" value="de">
+<form class="book-form" id="book-signup" action="/api/v1/book-signup" method="post"><input type="hidden" name="locale" value="de">
 <h3><em>Chess Made Simple</em> kostenlos erhalten</h3><p>Lies das englischsprachige Buch offline als HTML, EPUB oder PDF oder höre das Hörbuch mit 15 Kapiteln. Du bekommst einen Link von Epsilon Chess per E-Mail. Bestätige dort deine Anmeldung, um das Buch zu erhalten.</p>
 <input type="hidden" name="website" tabindex="-1" autocomplete="off">
 <label for="book-email">E-Mail-Adresse</label>
@@ -37,7 +37,7 @@
 <section class="wrap section rule" id="newsletter" data-newsletter-only hidden><div class="split">
 <div><p class="kicker">Monatlicher Newsletter</p><h2>Neues von Epsilon Chess</h2>
 <p>Erhalte Neuigkeiten und Releases von Epsilon Chess per E-Mail. Wir schicken dir zuerst eine Bestätigungs-E-Mail. Du kannst dich jederzeit abmelden.</p></div>
-<form class="book-form" action="/api/newsletter-signup" method="post"><input type="hidden" name="locale" value="de">
+<form class="book-form" action="/api/v1/newsletter-signup" method="post"><input type="hidden" name="locale" value="de">
 <h3>Newsletter von <em>Epsilon Chess</em> abonnieren</h3><p>Du bekommst einen Bestätigungslink von Epsilon Chess per E-Mail. Bestätige dort deine Anmeldung, um in die Liste aufgenommen zu werden.</p>
 <input type="hidden" name="website" tabindex="-1" autocomplete="off">
 <label for="newsletter-email">E-Mail-Adresse</label>

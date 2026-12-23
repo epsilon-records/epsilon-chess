@@ -211,6 +211,9 @@ fn limits_with_style(
 }
 
 /// A new game from a FEN, or the standard start when `fen` is null or empty. Null if the FEN is invalid.
+///
+/// # Safety
+/// `fen` must be null or point to a valid NUL-terminated UTF-8 C string. Free the returned pointer with `ec_game_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_new(fen: *const c_char) -> *mut Game {
     let fen = read(fen)
@@ -222,6 +225,9 @@ pub unsafe extern "C" fn ec_game_new(fen: *const c_char) -> *mut Game {
     }
 }
 
+///
+/// # Safety
+/// `game` must be null or a live pointer returned by `ec_game_new` that has not already been freed.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_free(game: *mut Game) {
     if !game.is_null() {
@@ -230,6 +236,9 @@ pub unsafe extern "C" fn ec_game_free(game: *mut Game) {
 }
 
 /// The game's state as JSON: board, legal moves with SAN, history, result, position command.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`. Free the returned string with `ec_string_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_state(game: *const Game) -> *mut c_char {
     match game.as_ref() {
@@ -239,6 +248,9 @@ pub unsafe extern "C" fn ec_game_state(game: *const Game) -> *mut c_char {
 }
 
 /// Record a final PGN score only on a live board.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`; `score` must be null or a valid NUL-terminated UTF-8 C string.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_record_score(game: *mut Game, score: *const c_char) -> bool {
     match (game.as_mut(), read(score)) {
@@ -248,6 +260,9 @@ pub unsafe extern "C" fn ec_game_record_score(game: *mut Game, score: *const c_c
 }
 
 /// Plays a move given in UCI notation. Returns whether it was legal and played.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`; `uci` must be null or a valid NUL-terminated UTF-8 C string.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_play(game: *mut Game, uci: *const c_char) -> bool {
     match (game.as_mut(), read(uci)) {
@@ -256,6 +271,9 @@ pub unsafe extern "C" fn ec_game_play(game: *mut Game, uci: *const c_char) -> bo
     }
 }
 
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_undo(game: *mut Game) {
     if let Some(g) = game.as_mut() {
@@ -264,6 +282,9 @@ pub unsafe extern "C" fn ec_game_undo(game: *mut Game) {
 }
 
 /// `color`: 0 white, 1 black.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_resign(game: *mut Game, color: u32) {
     if let Some(g) = game.as_mut() {
@@ -271,6 +292,9 @@ pub unsafe extern "C" fn ec_game_resign(game: *mut Game, color: u32) {
     }
 }
 
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_agree_draw(game: *mut Game) {
     if let Some(g) = game.as_mut() {
@@ -279,6 +303,9 @@ pub unsafe extern "C" fn ec_game_agree_draw(game: *mut Game) {
 }
 
 /// A null move claims the current position. Invalid UTF-8 is never a current claim.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`; `intended` must be null or a valid NUL-terminated UTF-8 C string.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_claim_draw(game: *mut Game, intended: *const c_char) -> bool {
     let Some(g) = game.as_mut() else { return false };
@@ -290,6 +317,9 @@ pub unsafe extern "C" fn ec_game_claim_draw(game: *mut Game, intended: *const c_
 }
 
 /// `color` ran out of time.
+///
+/// # Safety
+/// `game` must be null or point to a live `Game`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_flag(game: *mut Game, color: u32) {
     if let Some(g) = game.as_mut() {
@@ -300,6 +330,9 @@ pub unsafe extern "C" fn ec_game_flag(game: *mut Game, color: u32) {
 /// Runs the procedure on a position command ("startpos moves …" or "fen … moves …") and
 /// returns the decision as JSON, or null when there is no legal move. `time_ms` 0 means no
 /// time limit; `use_book` plays book moves in the opening. Safe to call from any thread.
+///
+/// # Safety
+/// `position` must be null or a valid NUL-terminated UTF-8 C string. Free the returned string with `ec_string_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_decide(
     position: *const c_char,
@@ -318,6 +351,9 @@ pub unsafe extern "C" fn ec_decide(
 }
 
 /// Qualitative playing style: 0 balanced, 1 tactical, 2 positional, 3 beginner-friendly.
+///
+/// # Safety
+/// `position` must be null or a valid NUL-terminated UTF-8 C string. Free the returned string with `ec_string_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_decide_with_style(
     position: *const c_char,
@@ -331,6 +367,9 @@ pub unsafe extern "C" fn ec_decide_with_style(
 }
 
 /// Zero keeps the playing style's default strength.
+///
+/// # Safety
+/// `position` must be null or a valid NUL-terminated UTF-8 C string. Free the returned string with `ec_string_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_decide_with_elo(
     position: *const c_char,
@@ -357,6 +396,9 @@ pub unsafe extern "C" fn ec_decide_with_elo(
 }
 
 /// Whether the engine, playing `color` (0 white, 1 black), accepts a draw in this position.
+///
+/// # Safety
+/// `position` must be null or a valid NUL-terminated UTF-8 C string.
 #[no_mangle]
 pub unsafe extern "C" fn ec_accepts_draw(
     position: *const c_char,
@@ -375,6 +417,9 @@ pub unsafe extern "C" fn ec_accepts_draw(
 }
 
 /// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN.
+///
+/// # Safety
+/// `fen` must be null or a valid NUL-terminated UTF-8 C string.
 #[no_mangle]
 pub unsafe extern "C" fn ec_has_mating_material(fen: *const c_char, color: u32) -> bool {
     read(fen)
@@ -382,6 +427,9 @@ pub unsafe extern "C" fn ec_has_mating_material(fen: *const c_char, color: u32) 
         .is_some_and(|b| b.has_mating_material((color & 1) as usize))
 }
 
+///
+/// # Safety
+/// `s` must be null or a pointer returned by this library that has not already been freed.
 #[no_mangle]
 pub unsafe extern "C" fn ec_string_free(s: *mut c_char) {
     if !s.is_null() {
@@ -395,6 +443,9 @@ pub extern "C" fn ec_version() -> *const c_char {
 }
 
 /// Independent, fixed-budget feedback for one legal move at the given root.
+///
+/// # Safety
+/// `position` and `uci` must be null or valid NUL-terminated UTF-8 C strings. Free the returned string with `ec_string_free`.
 #[no_mangle]
 pub unsafe extern "C" fn ec_move_quality(
     position: *const c_char,
@@ -411,6 +462,18 @@ pub unsafe extern "C" fn ec_move_quality(
             loss.map_or_else(|| "null".to_owned(), |v| v.to_string())
         )),
         None => std::ptr::null_mut(),
+    }
+}
+
+/// Returns an owned diagnostic, or null for a consistent editor position.
+///
+/// # Safety
+/// `fen` must be null or a valid NUL-terminated UTF-8 C string. Free the returned string with `ec_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn ec_setup_error(fen: *const c_char) -> *mut c_char {
+    match crate::setup::validate(&read(fen).unwrap_or_default()) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(reason) => give(reason),
     }
 }
 
@@ -456,14 +519,5 @@ mod position_tests {
         );
         game.agree_draw();
         assert!(state_json(&game).contains(r#""positionExplanation":null"#));
-    }
-}
-
-/// Returns an owned diagnostic, or null for a consistent editor position.
-#[no_mangle]
-pub unsafe extern "C" fn ec_setup_error(fen: *const c_char) -> *mut c_char {
-    match crate::setup::validate(&read(fen).unwrap_or_default()) {
-        Ok(()) => std::ptr::null_mut(),
-        Err(reason) => give(reason),
     }
 }

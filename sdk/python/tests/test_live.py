@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import os
 
-import pytest
-
-import epsilon_chess as ec
-
 import contract
+import epsilon_chess as ec
+import pytest
 
 URL = os.environ.get("EPSILON_API_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="EPSILON_API_URL is not set")

@@ -1,8 +1,8 @@
 """Keep a matching accuracy model intact and suppress stale coefficients in the app."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def prepare(path, revision):

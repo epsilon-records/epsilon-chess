@@ -475,7 +475,7 @@ for (const agent of new Set(robotsGroups.flatMap((group) => group.agents))) {
   const rules = robotsGroups
     .filter((group) => group.agents.includes(agent))
     .flatMap((group) => group.rules);
-  for (const url of ['/api/', '/api/newsletter-status'])
+  for (const url of ['/api/', '/api/newsletter-status', '/api/v1/newsletter-status'])
     assert.ok(!robotsAllows(rules, url), `robots ${agent} must exclude ${url}`);
   for (const url of ['/', '/nl/', '/de/', '/privacy/', '/llms.txt', '/humans.txt'])
     assert.ok(robotsAllows(rules, url), `robots ${agent} must allow ${url}`);

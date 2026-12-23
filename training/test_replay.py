@@ -1,12 +1,11 @@
-from io import StringIO
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from io import StringIO
 from pathlib import Path
 
 import chess
-
 from replay import add, import_pgn, initialize, next_card, review
 
 

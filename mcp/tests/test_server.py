@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import json
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import pytest
-
 from conftest import MODERN, Mcp, Reply, Stub, api_error, modern_meta, server_env
 
 KEY = "s3cret-Token.value"

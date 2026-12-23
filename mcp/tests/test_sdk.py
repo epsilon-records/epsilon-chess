@@ -6,7 +6,6 @@ import asyncio
 import sys
 
 import pytest
-
 from conftest import LEGACY, MODERN, Stub, api_error, server_env
 
 # Not plain "mcp", which could match this repository's own mcp/ directory.

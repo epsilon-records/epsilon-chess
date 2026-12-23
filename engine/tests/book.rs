@@ -15,7 +15,7 @@ fn start_position_has_book_moves_and_they_are_legal() {
     let mut b = Board::start();
     for seed in 1..50u64 {
         let m = book::book_move(&mut b, seed).expect("start position is in the book");
-        assert!(b.legal_moves().iter().any(|&l| l == m));
+        assert!(b.legal_moves().contains(&m));
     }
 }
 

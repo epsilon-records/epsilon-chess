@@ -182,7 +182,9 @@ export async function handleKitWebhook(
   let events;
   try {
     ({ events } = JSON.parse(rawBody.toString('utf8')));
-  } catch {}
+  } catch {
+    // Invalid JSON is rejected below.
+  }
   if (!Array.isArray(events)) {
     log('error', 'kit_payload_invalid');
     return reply(400, 'Invalid payload');

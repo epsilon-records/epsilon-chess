@@ -5,11 +5,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 
 def executable(value: str) -> str:
@@ -40,12 +40,12 @@ def command(args, pgn: Path):
     return [
         args.cutechess,
         "-engine",
-        f"name=Epsilon",
+        "name=Epsilon",
         f"cmd={args.engine}",
         "proto=uci",
         "option.OwnBook=false",
         "-engine",
-        f"name=Opponent",
+        "name=Opponent",
         f"cmd={args.opponent}",
         "proto=uci",
         "-each",

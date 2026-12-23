@@ -479,7 +479,7 @@ h2 {
 .privacy-copy a {
   text-decoration: underline;
 }
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .hero {
     grid-template-columns: 1fr;
     gap: 40px;
@@ -506,7 +506,7 @@ h2 {
     grid-column: 1/-1;
   }
 }
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .nav {
     flex-wrap: wrap;
   }
@@ -538,7 +538,7 @@ h2 {
     margin-top: 8px;
   }
 }
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .wrap {
     padding-inline: 20px;
   }
@@ -623,14 +623,14 @@ h2 {
 #coaching .card {
   min-height: 0;
 }
-@media (max-width: 800px) {
+@media (width <= 800px) {
   #coaching .split {
     grid-template-columns: 1fr;
   }
 }
 
 .book-form {
-  border: 2px solid currentColor;
+  border: 2px solid currentcolor;
   padding: clamp(18px, 3vw, 40px);
   border-radius: 16px;
   display: grid;
@@ -640,7 +640,7 @@ h2 {
 .book-form input {
   font: inherit;
   padding: 12px;
-  border: 1px solid currentColor;
+  border: 1px solid currentcolor;
   border-radius: 6px;
   min-width: 0;
   width: 100%;
@@ -689,7 +689,7 @@ h2 {
 .hero-book span:last-child {
   font-size: 24px;
 }
-@media (max-width: 480px) {
+@media (width <= 480px) {
   .hero-book {
     padding: 10px;
     gap: 8px;
@@ -722,7 +722,7 @@ h2 {
   min-height: 48px;
   cursor: pointer;
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .book-shelf {
     padding: 32px 6vw;
   }
@@ -762,13 +762,13 @@ h2 {
   border: 2px solid var(--line);
   background: var(--surface);
 }
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .language {
     padding-inline: 20px;
   }
 }
 /* German labels are longer than English ones. */
-@media (min-width: 901px) and (max-width: 1000px) {
+@media (width >= 901px) and (width <= 1000px) {
   .nav-links:lang(de) {
     gap: 14px;
   }

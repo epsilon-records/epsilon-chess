@@ -1,12 +1,12 @@
 """Carry validated nominal settings between gauntlets without writing to git."""
 
-from contextlib import redirect_stdout
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
 
 import check_elo_anchors
 import elo_fit
