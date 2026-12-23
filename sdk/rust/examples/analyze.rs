@@ -23,9 +23,14 @@ fn main() -> Result<(), Error> {
             }
             None => println!("The game is over."),
         },
-        Err(Error::Api(error)) => println!("Rejected ({}): {}", error.code, error.message),
-        Err(error) if error.is_retryable() => println!("Try again shortly: {error}"),
-        Err(error) => return Err(error),
+        Err(error) => {
+            if error.is_retryable() {
+                eprintln!("Try again shortly.");
+            } else if let Error::Api(rejection) = &error {
+                eprintln!("Rejected ({}): {}", rejection.code, rejection.message);
+            }
+            return Err(error);
+        }
     }
     Ok(())
 }

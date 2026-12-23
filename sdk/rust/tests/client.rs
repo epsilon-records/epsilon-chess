@@ -35,6 +35,7 @@ fn api_errors_are_structured() {
         (400, ErrorCode::InvalidFen, false),
         (422, ErrorCode::IllegalMove, false),
         (429, ErrorCode::Busy, true),
+        (503, ErrorCode::Other("unavailable".into()), true),
         (504, ErrorCode::Timeout, false),
         (418, ErrorCode::Other("teapot".into()), false),
     ] {

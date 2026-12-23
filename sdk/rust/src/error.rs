@@ -35,9 +35,10 @@ impl Error {
     /// changes server state. Timeouts are excluded, as an identical search tends to time
     /// out again; reduce its limits instead.
     pub fn is_retryable(&self) -> bool {
+        let transient = |status: u16| matches!(status, 429 | 502 | 503);
         match self {
-            Error::Api(error) => error.code == ErrorCode::Busy,
-            Error::Http { status, .. } => matches!(status, 429 | 502 | 503),
+            Error::Api(error) => error.code == ErrorCode::Busy || transient(error.status),
+            Error::Http { status, .. } => transient(*status),
             Error::Transport(error) => error.kind == TransportErrorKind::Connect,
             _ => false,
         }
