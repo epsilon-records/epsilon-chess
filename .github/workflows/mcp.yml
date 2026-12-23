@@ -1,0 +1,64 @@
+name: MCP server
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '42 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.14']
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pytest
+      - run: python -m mypy
+      - name: Build the wheel and run it in a clean environment
+        run: |
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install --no-index "$RUNNER_TEMP"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          clean/bin/epsilon-chess-mcp --version
+          echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | clean/bin/epsilon-chess-mcp | grep -F '"result":{}'
+
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the API server
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo build --locked --release --manifest-path api/Cargo.toml --bin epsilon-api
+      - run: python -m pip install -e './mcp[dev]'
+      - name: Test the tools against the real API on loopback
+        env:
+          EPSILON_API_URL: http://127.0.0.1:8787
+        run: |
+          api/target/release/epsilon-api &
+          trap 'kill %1' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-delay 1 --retry-connrefused "$EPSILON_API_URL/v1/health"
+          python -m pytest mcp/tests/test_live.py
