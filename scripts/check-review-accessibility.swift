@@ -7,13 +7,15 @@ import Foundation
 typealias CoachingLabel = (identifier: String, text: String)
 
 func completedSubmission(_ labels: [CoachingLabel], excluding prior: Set<String>) -> String? {
-    let reviews = Set(labels.compactMap { label -> String? in
-        let prefix = "gm.review."
-        guard label.identifier.hasPrefix(prefix), !label.text.isEmpty,
-              UUID(uuidString: String(label.identifier.dropFirst(prefix.count))) != nil,
-              !prior.contains(label.identifier) else { return nil }
-        return label.identifier
-    })
+    let reviews = Set(
+        labels.compactMap { label -> String? in
+            let prefix = "gm.review."
+            guard label.identifier.hasPrefix(prefix), !label.text.isEmpty,
+                UUID(uuidString: String(label.identifier.dropFirst(prefix.count))) != nil,
+                !prior.contains(label.identifier)
+            else { return nil }
+            return label.identifier
+        })
     return reviews.count == 1 ? reviews.first : nil
 }
 
@@ -72,7 +74,10 @@ func wait<T>(_ message: String, _ body: () -> T?) -> T {
 func menu(_ path: String...) {
     guard var element = value(app, kAXMenuBarAttribute) as! AXUIElement? else { fail("No menu bar") }
     for title in path {
-        guard let next = all(element, { text($0) == title && role($0).hasPrefix("AXMenu") && role($0) != kAXMenuRole }).first else {
+        guard
+            let next = all(element, { text($0) == title && role($0).hasPrefix("AXMenu") && role($0) != kAXMenuRole })
+                .first
+        else {
             fail("No menu item \(title)")
         }
         element = next
@@ -113,7 +118,8 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
 
 // Reuse the same AX client in both window sizes on the disposable Mac runner.
 if let capture = ProcessInfo.processInfo.environment["EPSILON_MATCH_CAPTURE"],
-   let region = ProcessInfo.processInfo.environment["EPSILON_MATCH_REGION"] {
+    let region = ProcessInfo.processInfo.environment["EPSILON_MATCH_REGION"]
+{
     func snapshot(_ name: String) throws {
         usleep(400_000)
         let tool = Process()
@@ -135,7 +141,9 @@ if let capture = ProcessInfo.processInfo.environment["EPSILON_MATCH_CAPTURE"],
     _ = wait("Black assignment") { board("Use for Black") }
     try snapshot("downloads")
     key(53)
-    _ = wait("Escape closes downloads") { board("Use for White") == nil && board("Download Engines") != nil ? true : nil }
+    _ = wait("Escape closes downloads") {
+        board("Use for White") == nil && board("Download Engines") != nil ? true : nil
+    }
     key(53)
     _ = wait("Escape closes match") { board("Download Engines") == nil ? true : nil }
     print("Match and downloads accessibility and Escape passed at \(region)")
@@ -168,7 +176,8 @@ func checkAnnotations(flat: Bool) {
     }
     func marks(_ arrow: Bool, _ highlight: Bool, _ step: String) {
         _ = wait(step) {
-            liveSquare("d2").hasSuffix(", arrow to d4") == arrow && liveSquare("f7").hasSuffix(", highlighted") == highlight ? true : nil
+            liveSquare("d2").hasSuffix(", arrow to d4") == arrow
+                && liveSquare("f7").hasSuffix(", highlighted") == highlight ? true : nil
         }
     }
     marks(true, true, "initial marks")
@@ -181,7 +190,8 @@ func checkAnnotations(flat: Bool) {
 
     // Control-click opens the board menu without selecting or marking the square.
     func choose(_ title: String, at square: String) {
-        guard let element = board("Chess board, ").flatMap({ all($0) { text($0).hasPrefix(square + ", ") }.first }) else { fail("No \(square)") }
+        guard let element = board("Chess board, ").flatMap({ all($0) { text($0).hasPrefix(square + ", ") }.first })
+        else { fail("No \(square)") }
         click(center(element), flags: .maskControl)
         let item = wait("menu item \(title)") {
             contextMenus().flatMap { all($0) { role($0) == kAXMenuItemRole && text($0) == title } }.first
@@ -236,7 +246,8 @@ for perspective in ["Classic 2D", "3D"] {
         AXUIElementCopyActionNames(e4(), &actions)
         let listed = actions as? [String] ?? []
         guard let previous = listed.first(where: { $0.contains("Previous ply") }),
-              let next = listed.first(where: { $0.contains("Next ply") }) else { fail("Missing seek actions: \(listed)") }
+            let next = listed.first(where: { $0.contains("Next ply") })
+        else { fail("Missing seek actions: \(listed)") }
         AXUIElementPerformAction(e4(), previous as CFString)
         let earlier = wait("previous ply") { ply() != start ? ply() : nil }
         AXUIElementPerformAction(e4(), next as CFString)
@@ -252,7 +263,7 @@ for perspective in ["Classic 2D", "3D"] {
         key(36)
         key(30)
         _ = wait("] to seek forward") { ply() == start ? true : nil }
-        key(53) // Escape closes the sheet, as it does elsewhere on the Mac.
+        key(53)  // Escape closes the sheet, as it does elsewhere on the Mac.
         _ = wait("review to close") { board(readOnly) == nil ? true : nil }
         let after = all(wait("live board") { board("Chess board, \(perspective) perspective") }, isSquare).map(text)
         expect(after == before, "Review changed the live board")
@@ -273,9 +284,14 @@ func coachingLabels(_ root: AXUIElement) -> [CoachingLabel] {
 }
 
 func reviewWithKeyboard(_ root: AXUIElement) -> String {
-    expect(all(root) { ["Reasoning perspective", "Voice settings", "Speak", "Stay silent",
-                        "Enable AI Coaching", "Use engine only"].contains(text($0)) }.isEmpty,
-           "Unexpected setup or perspective control")
+    expect(
+        all(root) {
+            [
+                "Reasoning perspective", "Voice settings", "Speak", "Stay silent",
+                "Enable AI Coaching", "Use engine only",
+            ].contains(text($0))
+        }.isEmpty,
+        "Unexpected setup or perspective control")
     _ = wait("Review Position action") {
         all(root) { role($0) == kAXButtonRole && text($0) == "Review Position" }.first
     }
@@ -304,8 +320,9 @@ _ = wait("highlighted origin and destination") {
 }
 expect(AXUIElementPerformAction(closePreview, kAXPressAction as CFString) == .success, "Cannot close preview")
 _ = wait("preview to close") { board("Close preview") == nil ? true : nil }
-expect(all(wait("live board") { board("Chess board, ") }, isSquare).map(text) == liveBefore,
-       "Coaching changed the live board")
+expect(
+    all(wait("live board") { board("Chess board, ") }, isSquare).map(text) == liveBefore,
+    "Coaching changed the live board")
 
 menu("Analysis", "Analyze Game…")
 let sheet = wait("analysis sheet") {

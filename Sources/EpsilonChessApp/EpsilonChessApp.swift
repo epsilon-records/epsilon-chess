@@ -20,8 +20,10 @@ enum DesktopLauncher {
 struct EpsilonChessApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(DesktopLifecycle.self) private var lifecycle
-    @State private var model = GameModel(competitive: false, recoveryURL:
-        URL.applicationSupportDirectory.appending(path: "Epsilon Chess/library-recovery.json"))
+    @State private var model = GameModel(
+        competitive: false,
+        recoveryURL:
+            URL.applicationSupportDirectory.appending(path: "Epsilon Chess/library-recovery.json"))
     #else
     @State private var model = GameModel(competitive: false)
     #endif
@@ -59,14 +61,14 @@ struct EpsilonChessApp: App {
         ContentView(model: model)
             .preferredColorScheme(settings.appearanceMode.colorScheme)
             #if os(macOS)
-            .frame(minWidth: 880, minHeight: 620)
-            .onAppear {
-                lifecycle.model = model
-                NSApplication.shared.activate(ignoringOtherApps: true)
-                #if DEBUG
-                prepareWindowCapture(model: model)
-                #endif
-            }
+        .frame(minWidth: 880, minHeight: 620)
+        .onAppear {
+            lifecycle.model = model
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            #if DEBUG
+            prepareWindowCapture(model: model)
+            #endif
+        }
             #endif
     }
 }

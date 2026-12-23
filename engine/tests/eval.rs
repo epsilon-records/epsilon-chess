@@ -311,7 +311,11 @@ fn knight_against_bishop_values_king_support_on_a_single_file() {
         "8/8/2n2k2/5p2/5p2/8/P1B2K2/8 w - - 0 1",
         "8/8/2n2k2/5p2/5p2/8/2B2K2/r7 w - - 0 1",
     ] {
-        assert_eq!(passer(&Board::from_fen(fen).unwrap()), passer(&board) + 40, "{fen}");
+        assert_eq!(
+            passer(&Board::from_fen(fen).unwrap()),
+            passer(&board) + 40,
+            "{fen}"
+        );
     }
 }
 
@@ -322,7 +326,10 @@ fn attacking_the_defending_bishop_gains_one_tempo_for_the_passer() {
     let escaped = Board::from_fen("8/8/5k2/5p2/1n3p2/8/8/1B5K b - - 2 2").unwrap();
     let passer = |b: &Board| detailed_breakdown(b).passed_pawns[BLACK].1;
     assert_eq!(passer(&attacked) - passer(&escaped), TEMPO);
-    assert_flipped_terms_match(&detailed_breakdown(&attacked), &detailed_breakdown(&attacked.flipped()));
+    assert_flipped_terms_match(
+        &detailed_breakdown(&attacked),
+        &detailed_breakdown(&attacked.flipped()),
+    );
 
     // Without the rear pawn, attacking the bishop gets no extra credit.
     let lone = Board::from_fen("8/8/5k2/8/1n3p2/8/2B5/7K w - - 1 2").unwrap();

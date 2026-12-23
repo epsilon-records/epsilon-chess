@@ -46,7 +46,9 @@ class Stub:
         class Handler(BaseHTTPRequestHandler):
             def _serve(self) -> None:
                 # Port scanners on shared machines must not consume queued replies.
-                if not self.headers.get("User-Agent", "").startswith("epsilon-chess-python/"):
+                if not self.headers.get("User-Agent", "").startswith(
+                    "epsilon-chess-python/"
+                ):
                     self.send_error(404)
                     return
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))

@@ -40,10 +40,12 @@ final class PlayHeaderTests: XCTestCase {
             model.reviewMove(ply)
             XCTAssertEqual(model.status, expected)
         }
-        XCTAssertEqual(HistoryRows.progressLabel(ply: 0, count: 1),
-                       "Starting position, 0 of 1 ply. A ply is one move by one player.")
-        XCTAssertEqual(HistoryRows.progressLabel(ply: 47, count: 48),
-                       "Historical position, 47 of 48 plies. A ply is one move by one player.")
+        XCTAssertEqual(
+            HistoryRows.progressLabel(ply: 0, count: 1),
+            "Starting position, 0 of 1 ply. A ply is one move by one player.")
+        XCTAssertEqual(
+            HistoryRows.progressLabel(ply: 47, count: 48),
+            "Historical position, 47 of 48 plies. A ply is one move by one player.")
     }
 
     func testReviewUsesTheScoresheetNumberEvenWhenBlackStarts() {
@@ -53,10 +55,12 @@ final class PlayHeaderTests: XCTestCase {
     }
 
     func testSameNotationIsDistinguishableWhenNavigatingByVoiceOver() {
-        XCTAssertEqual(HistoryRows.spokenMove(number: 3, side: .white, san: "Nxe5", quality: nil),
-                       "Move 3, White, Nxe5")
-        XCTAssertEqual(HistoryRows.spokenMove(number: 3, side: .black, san: "Nxe5", quality: nil),
-                       "Move 3, Black, Nxe5")
+        XCTAssertEqual(
+            HistoryRows.spokenMove(number: 3, side: .white, san: "Nxe5", quality: nil),
+            "Move 3, White, Nxe5")
+        XCTAssertEqual(
+            HistoryRows.spokenMove(number: 3, side: .black, san: "Nxe5", quality: nil),
+            "Move 3, Black, Nxe5")
     }
 
     func testLeftColumnUsesEveryCompleteRowBeforeOverflow() {
@@ -104,8 +108,10 @@ final class PlayHeaderTests: XCTestCase {
     @MainActor
     func testClockAnnouncesLowTimeEvenWhileStopped() async {
         @MainActor func status(_ seconds: Double, running: Bool) -> String {
-            TournamentFace(color: .white, title: "White", seconds: seconds,
-                           running: running, expired: seconds == 0).status
+            TournamentFace(
+                color: .white, title: "White", seconds: seconds,
+                running: running, expired: seconds == 0
+            ).status
         }
         XCTAssertEqual(status(10, running: true), "Running")
         XCTAssertEqual(status(9, running: true), "Running, low time")

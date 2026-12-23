@@ -6,12 +6,16 @@ import XCTest
 final class CaptureFanTests: XCTestCase {
     @MainActor
     func testFansKeepAllCopiesAndSeparateTypesAtBothWindowSizes() async {
-        let full: [PieceKind] = [.queen, .rook, .bishop, .knight, .pawn, .rook, .knight, .bishop]
+        let full: [PieceKind] =
+            [.queen, .rook, .bishop, .knight, .pawn, .rook, .knight, .bishop]
             + Array(repeating: .pawn, count: 7)
-        let samples: [[PieceKind]] = [[], [.pawn], [.rook, .pawn, .rook], [.queen, .queen, .knight],
-                                      full, Array(repeating: .queen, count: 9) + [.rook, .rook, .bishop, .bishop, .knight, .knight]]
+        let samples: [[PieceKind]] = [
+            [], [.pawn], [.rook, .pawn, .rook], [.queen, .queen, .knight],
+            full, Array(repeating: .queen, count: 9) + [.rook, .rook, .bishop, .bishop, .knight, .knight],
+        ]
         for size in [CGSize(width: 960, height: 700), CGSize(width: 1240, height: 820)] {
-            let columns = GameColumns(size: CGSize(width: size.width, height: size.height - 54 - GameColumns.headerHeight))
+            let columns = GameColumns(
+                size: CGSize(width: size.width, height: size.height - 54 - GameColumns.headerHeight))
             let width = (columns.board - 8) / 2
             for side in PieceColor.allCases {
                 for sample in samples {
@@ -84,8 +88,9 @@ final class CaptureFanTests: XCTestCase {
                 XCTAssertEqual(white.count, 15)
                 XCTAssertEqual(black.count, 14)
                 XCTAssertEqual(summary.lead(for: .white), 5)
-                XCTAssertEqual(CaptureFan(white).label(for: .white),
-                               "Captured by White: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen")
+                XCTAssertEqual(
+                    CaptureFan(white).label(for: .white),
+                    "Captured by White: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen")
             }
         }
     }

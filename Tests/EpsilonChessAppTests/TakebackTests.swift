@@ -13,14 +13,20 @@ final class TakebackTests: XCTestCase {
     private func withSettings(_ control: TimeControl?, _ test: @MainActor () async throws -> Void) async rethrows {
         let settings = AppSettings.shared
         let defaults = UserDefaults.standard
-        let keys = ["allowTakebacks", "timeControl", "soundsEnabled", "liveQuality", "learnOpeningMoves",
-                    "confirmMove", "automaticCommentary", "boardAnnotations.v1"]
+        let keys = [
+            "allowTakebacks", "timeControl", "soundsEnabled", "liveQuality", "learnOpeningMoves",
+            "confirmMove", "automaticCommentary", "boardAnnotations.v1",
+        ]
         let raw = keys.map { defaults.object(forKey: $0) }
-        let saved = (settings.allowTakebacks, settings.timeControlCode, settings.soundsEnabled,
-                     settings.liveQuality, settings.learnOpeningMoves, settings.confirmMove)
+        let saved = (
+            settings.allowTakebacks, settings.timeControlCode, settings.soundsEnabled,
+            settings.liveQuality, settings.learnOpeningMoves, settings.confirmMove
+        )
         defer {
-            (settings.allowTakebacks, settings.timeControlCode, settings.soundsEnabled,
-             settings.liveQuality, settings.learnOpeningMoves, settings.confirmMove) = saved
+            (
+                settings.allowTakebacks, settings.timeControlCode, settings.soundsEnabled,
+                settings.liveQuality, settings.learnOpeningMoves, settings.confirmMove
+            ) = saved
             for (key, value) in zip(keys, raw) { defaults.set(value, forKey: key) }
         }
         settings.allowTakebacks = true
@@ -50,8 +56,10 @@ final class TakebackTests: XCTestCase {
     private func reply(_ uci: String, on model: GameModel, _ replies: Replies) throws {
         let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci }, uci)
         let finish = try XCTUnwrap(replies.pending.last)
-        finish(Decision(move: move, san: model.position.san(move), source: .quiet,
-                        summary: "", notes: [], line: "", evaluation: nil))
+        finish(
+            Decision(
+                move: move, san: model.position.san(move), source: .quiet,
+                summary: "", notes: [], line: "", evaluation: nil))
     }
 
     @MainActor
@@ -133,7 +141,8 @@ final class TakebackTests: XCTestCase {
                 XCTAssertTrue(model.isThinking)
                 let late = try XCTUnwrap(replies.pending.last)
                 let knight = try XCTUnwrap(model.position.legalMoves().first { $0.uci == "g1f3" })
-                let decision = Decision(move: knight, san: "Nf3", source: .quiet, summary: "", notes: [], line: "", evaluation: nil)
+                let decision = Decision(
+                    move: knight, san: "Nf3", source: .quiet, summary: "", notes: [], line: "", evaluation: nil)
 
                 model.undo()
                 XCTAssertFalse(model.isThinking)
@@ -344,8 +353,9 @@ final class TakebackTests: XCTestCase {
             final class GameWindow: NSWindow {
                 override var isKeyWindow: Bool { true }
             }
-            let window = GameWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
-                                    styleMask: .titled, backing: .buffered, defer: true)
+            let window = GameWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                styleMask: .titled, backing: .buffered, defer: true)
             let target = MoveMenuTarget()
             window.contentView = target
             let replies = Replies()
@@ -367,10 +377,12 @@ final class TakebackTests: XCTestCase {
             XCTAssertTrue(undo.isEnabled && !redo.isEnabled)
             XCTAssertEqual(undo.keyEquivalent, "z")
             XCTAssertEqual(undo.keyEquivalentModifierMask, [.command])
-            let undoEvent = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-                modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "z",
-                charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
+            let undoEvent = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero,
+                    modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: "z",
+                    charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
             XCTAssertTrue(edit.performKeyEquivalent(with: undoEvent))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
             XCTAssertEqual(model.position.fen, before)
@@ -380,10 +392,12 @@ final class TakebackTests: XCTestCase {
             XCTAssertTrue(!undo.isEnabled && redo.isEnabled)
             XCTAssertEqual(redo.keyEquivalent, "Z")
             XCTAssertEqual(redo.keyEquivalentModifierMask, [.command, .shift])
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-                modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "z",
-                charactersIgnoringModifiers: "Z", isARepeat: false, keyCode: 6))
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero,
+                    modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: "z",
+                    charactersIgnoringModifiers: "Z", isARepeat: false, keyCode: 6))
             XCTAssertTrue(edit.performKeyEquivalent(with: event))
             XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4", "e7e5", "g1f3"])
             XCTAssertEqual(model.position.fen, after)
@@ -449,8 +463,9 @@ final class TakebackTests: XCTestCase {
             _ = NSApplication.shared
             let model = GameModel(competitive: false, record: try PGNImporter.importGame("1. e4 e5 *").game)
             model.toggleAnnotationSquare(28)
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
-                                  styleMask: .titled, backing: .buffered, defer: true)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+                styleMask: .titled, backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
             editor.allowsUndo = true

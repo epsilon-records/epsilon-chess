@@ -27,7 +27,9 @@ fn json_string(s: &str) -> String {
 }
 
 fn give(s: String) -> *mut c_char {
-    CString::new(s).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+    CString::new(s)
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
 }
 
 unsafe fn read(s: *const c_char) -> Option<String> {
@@ -38,7 +40,11 @@ unsafe fn read(s: *const c_char) -> Option<String> {
 }
 
 fn color_key(c: usize) -> &'static str {
-    if c == WHITE { "white" } else { "black" }
+    if c == WHITE {
+        "white"
+    } else {
+        "black"
+    }
 }
 
 fn move_json(b: &mut Board, m: Move) -> String {
@@ -58,7 +64,11 @@ pub fn state_json(g: &Game) -> String {
     let mut b = g.current().clone();
     let board: Vec<String> = (0..64)
         .map(|s| match b.piece_at(s) {
-            Some((c, k)) => format!("{{\"color\":\"{}\",\"kind\":\"{}\"}}", color_key(c), PIECE_NAMES[k]),
+            Some((c, k)) => format!(
+                "{{\"color\":\"{}\",\"kind\":\"{}\"}}",
+                color_key(c),
+                PIECE_NAMES[k]
+            ),
             None => "null".into(),
         })
         .collect();
@@ -69,25 +79,46 @@ pub fn state_json(g: &Game) -> String {
         b.legal_moves()
     };
     let claims = if result.is_none() {
-        g.draw_claims(&moves).into_iter().map(|(mv, reason)| {
-            let uci = mv.map_or_else(|| "null".into(), |m| json_string(&m.uci()));
-            format!(r#"{{"uci":{},"reason":{}}}"#, uci, json_string(&reason.description()))
-        }).collect::<Vec<_>>().join(",")
+        g.draw_claims(&moves)
+            .into_iter()
+            .map(|(mv, reason)| {
+                let uci = mv.map_or_else(|| "null".into(), |m| json_string(&m.uci()));
+                format!(
+                    r#"{{"uci":{},"reason":{}}}"#,
+                    uci,
+                    json_string(&reason.description())
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",")
     } else {
         String::new()
     };
-    let legal: Vec<String> = moves.into_iter().map(|m| move_json(&mut b.clone(), m)).collect();
+    let legal: Vec<String> = moves
+        .into_iter()
+        .map(|m| move_json(&mut b.clone(), m))
+        .collect();
     let history: Vec<String> = g
         .moves
         .iter()
         .zip(&g.sans)
-        .map(|(m, san)| format!("{{\"uci\":{},\"san\":{},\"from\":{},\"to\":{}}}", json_string(&m.uci()), json_string(san), m.from(), m.to()))
+        .map(|(m, san)| {
+            format!(
+                "{{\"uci\":{},\"san\":{},\"from\":{},\"to\":{}}}",
+                json_string(&m.uci()),
+                json_string(san),
+                m.from(),
+                m.to()
+            )
+        })
         .collect();
     let result_json = match result {
         Some(r) => format!(
             "{{\"kind\":\"{}\",\"winner\":{},\"text\":{}}}",
             r.key(),
-            r.winner().map(|w| format!("\"{}\"", color_key(w))).unwrap_or_else(|| "null".into()),
+            r.winner()
+                .map(|w| format!("\"{}\"", color_key(w)))
+                .unwrap_or_else(|| "null".into()),
             json_string(&r.description())
         ),
         None => "null".into(),
@@ -102,7 +133,11 @@ pub fn state_json(g: &Game) -> String {
     });
     let in_check = b.in_check();
     let opening = match g.opening() {
-        Some((eco, name)) => format!("{{\"eco\":{},\"name\":{}}}", json_string(eco), json_string(name)),
+        Some((eco, name)) => format!(
+            "{{\"eco\":{},\"name\":{}}}",
+            json_string(eco),
+            json_string(name)
+        ),
         None => "null".into(),
     };
     format!(
@@ -158,19 +193,29 @@ pub fn decision_json(d: &Decision) -> String {
 fn limits(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool) -> ProcedureLimits {
     limits_with_style(max_depth, time_ms, mate_moves, use_book, 0)
 }
-fn limits_with_style(max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32) -> ProcedureLimits {
+fn limits_with_style(
+    max_depth: u32,
+    time_ms: u32,
+    mate_moves: u32,
+    use_book: bool,
+    style: u32,
+) -> ProcedureLimits {
     ProcedureLimits {
-        use_book, max_depth: max_depth.max(1),
+        use_book,
+        max_depth: max_depth.max(1),
         time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
         node_limit: None,
-        mate_moves, style: PlayingStyle::from_code(style),
+        mate_moves,
+        style: PlayingStyle::from_code(style),
     }
 }
 
 /// A new game from a FEN, or the standard start when `fen` is null or empty. Null if the FEN is invalid.
 #[no_mangle]
 pub unsafe extern "C" fn ec_game_new(fen: *const c_char) -> *mut Game {
-    let fen = read(fen).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| START_FEN.to_string());
+    let fen = read(fen)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| START_FEN.to_string());
     match Game::new(&fen) {
         Some(g) => Box::into_raw(Box::new(g)),
         None => std::ptr::null_mut(),
@@ -263,18 +308,24 @@ pub unsafe extern "C" fn ec_decide(
     mate_moves: u32,
     use_book: bool,
 ) -> *mut c_char {
-    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else {
+        return std::ptr::null_mut();
+    };
     match ProcedureEngine::new(limits(max_depth, time_ms, mate_moves, use_book)).decide(&board) {
         Some(d) => give(decision_json(&d)),
         None => std::ptr::null_mut(),
     }
 }
 
-
 /// Qualitative playing style: 0 balanced, 1 tactical, 2 positional, 3 beginner-friendly.
 #[no_mangle]
 pub unsafe extern "C" fn ec_decide_with_style(
-    position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32,
+    position: *const c_char,
+    max_depth: u32,
+    time_ms: u32,
+    mate_moves: u32,
+    use_book: bool,
+    style: u32,
 ) -> *mut c_char {
     ec_decide_with_elo(position, max_depth, time_ms, mate_moves, use_book, style, 0)
 }
@@ -282,11 +333,23 @@ pub unsafe extern "C" fn ec_decide_with_style(
 /// Zero keeps the playing style's default strength.
 #[no_mangle]
 pub unsafe extern "C" fn ec_decide_with_elo(
-    position: *const c_char, max_depth: u32, time_ms: u32, mate_moves: u32, use_book: bool, style: u32, elo: u32,
+    position: *const c_char,
+    max_depth: u32,
+    time_ms: u32,
+    mate_moves: u32,
+    use_book: bool,
+    style: u32,
+    elo: u32,
 ) -> *mut c_char {
-    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return std::ptr::null_mut() };
-    let mut engine = ProcedureEngine::new(limits_with_style(max_depth, time_ms, mate_moves, use_book, style));
-    if elo != 0 { engine = engine.with_elo(elo); }
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else {
+        return std::ptr::null_mut();
+    };
+    let mut engine = ProcedureEngine::new(limits_with_style(
+        max_depth, time_ms, mate_moves, use_book, style,
+    ));
+    if elo != 0 {
+        engine = engine.with_elo(elo);
+    }
     match engine.decide(&board) {
         Some(d) => give(decision_json(&d)),
         None => std::ptr::null_mut(),
@@ -295,15 +358,28 @@ pub unsafe extern "C" fn ec_decide_with_elo(
 
 /// Whether the engine, playing `color` (0 white, 1 black), accepts a draw in this position.
 #[no_mangle]
-pub unsafe extern "C" fn ec_accepts_draw(position: *const c_char, color: u32, depth: u32, time_ms: u32) -> bool {
-    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else { return false };
-    ProcedureEngine::new(limits(depth, time_ms, 0, false)).accepts_draw(&board, (color & 1) as usize, depth)
+pub unsafe extern "C" fn ec_accepts_draw(
+    position: *const c_char,
+    color: u32,
+    depth: u32,
+    time_ms: u32,
+) -> bool {
+    let Some(board) = read(position).and_then(|p| Board::from_position_command(&p)) else {
+        return false;
+    };
+    ProcedureEngine::new(limits(depth, time_ms, 0, false)).accepts_draw(
+        &board,
+        (color & 1) as usize,
+        depth,
+    )
 }
 
 /// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN.
 #[no_mangle]
 pub unsafe extern "C" fn ec_has_mating_material(fen: *const c_char, color: u32) -> bool {
-    read(fen).and_then(|f| Board::from_fen(&f).ok()).is_some_and(|b| b.has_mating_material((color & 1) as usize))
+    read(fen)
+        .and_then(|f| Board::from_fen(&f).ok())
+        .is_some_and(|b| b.has_mating_material((color & 1) as usize))
 }
 
 #[no_mangle]
@@ -320,13 +396,20 @@ pub extern "C" fn ec_version() -> *const c_char {
 
 /// Independent, fixed-budget feedback for one legal move at the given root.
 #[no_mangle]
-pub unsafe extern "C" fn ec_move_quality(position: *const c_char, uci: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ec_move_quality(
+    position: *const c_char,
+    uci: *const c_char,
+) -> *mut c_char {
     let result = read(position)
         .and_then(|p| Board::from_position_command(&p))
         .and_then(|mut b| crate::quality::assess(&mut b, &read(uci)?));
     match result {
-        Some((label, loss, moment)) => give(format!(r#"{{"label":"{}","moment":"{}","loss":{}}}"#, label, moment,
-            loss.map_or_else(|| "null".to_owned(), |v| v.to_string()))),
+        Some((label, loss, moment)) => give(format!(
+            r#"{{"label":"{}","moment":"{}","loss":{}}}"#,
+            label,
+            moment,
+            loss.map_or_else(|| "null".to_owned(), |v| v.to_string())
+        )),
         None => std::ptr::null_mut(),
     }
 }
@@ -358,7 +441,8 @@ mod position_tests {
     fn state_reports_minor_plans_separately() {
         let game = Game::new("6k1/p7/8/4N1N1/8/8/8/4K3 w - - 0 1").unwrap();
         let state = state_json(&game);
-        assert!(state.contains(r#""whiteMinorPlan":"White should try to keep the knights on e5 and g5"#));
+        assert!(state
+            .contains(r#""whiteMinorPlan":"White should try to keep the knights on e5 and g5"#));
         assert!(state.contains(r#""blackMinorPlan":null"#));
     }
 
@@ -367,7 +451,9 @@ mod position_tests {
         let mut game = Game::new(START_FEN).unwrap();
         assert!(state_json(&game).contains(r#""positionExplanation":"Neither side"#));
         assert!(game.play_uci("g1f3"));
-        assert!(state_json(&game).contains(r#""positionExplanation":"White has the positional edge"#));
+        assert!(
+            state_json(&game).contains(r#""positionExplanation":"White has the positional edge"#)
+        );
         game.agree_draw();
         assert!(state_json(&game).contains(r#""positionExplanation":null"#));
     }

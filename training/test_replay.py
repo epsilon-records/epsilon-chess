@@ -24,10 +24,14 @@ class ReplayTests(unittest.TestCase):
             self.assertEqual(review(self.db, card, "e2e4", now), (True, days * 86400))
             now += days * 86400
             self.assertIsNone(next_card(self.db, now - 1))
-        self.assertEqual(review(self.db, next_card(self.db, now), "f2f3", now), (False, 600))
+        self.assertEqual(
+            review(self.db, next_card(self.db, now), "f2f3", now), (False, 600)
+        )
         self.assertIsNone(next_card(self.db, now + 599))
         now += 600
-        self.assertEqual(review(self.db, next_card(self.db, now), "e2e4", now), (True, 86400))
+        self.assertEqual(
+            review(self.db, next_card(self.db, now), "e2e4", now), (True, 86400)
+        )
 
     def test_invalid_moves_and_stale_reviews_preserve_progress(self):
         card = next_card(self.db, 100)
@@ -37,7 +41,9 @@ class ReplayTests(unittest.TestCase):
         review(self.db, card, "e2e4", 100)
         with self.assertRaises(ValueError):
             review(self.db, card, "f2f3", 101)
-        self.assertFalse(add(self.db, chess.STARTING_FEN[:-1] + "5", "f2f3", "e2e4", 101))
+        self.assertFalse(
+            add(self.db, chess.STARTING_FEN[:-1] + "5", "f2f3", "e2e4", 101)
+        )
         for answer in ("d2d4", "f2f3", "e2e5"):
             with self.assertRaises(ValueError):
                 add(self.db, chess.STARTING_FEN, "f2f3", answer, 101)
@@ -92,12 +98,23 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(card[1:3], ("b8c6", "d8h4"))
         review(self.db, card, "d8h4", 100)
         for move, counts in [("d8h4", (0, 1, 0, 0)), ("d7d5", (0, 0, 1, 0))]:
-            self.assertEqual(import_pgn(self.db, StringIO(game.replace("d8h4", move)), 101), counts)
+            self.assertEqual(
+                import_pgn(self.db, StringIO(game.replace("d8h4", move)), 101), counts
+            )
             self.assertIsNone(next_card(self.db, 101))
             self.assertEqual(next_card(self.db, 86500), (*card[:3], 1, 86500))
 
     def test_missing_ambiguous_malformed_or_illegal(self):
-        for value in ("", "e4", "e2e5", "f2f3", "0000", "e2e2", "e7e5", "e2e4] [%correct d2d4"):
+        for value in (
+            "",
+            "e4",
+            "e2e5",
+            "f2f3",
+            "0000",
+            "e2e2",
+            "e7e5",
+            "e2e4] [%correct d2d4",
+        ):
             with self.subTest(value=value):
                 game = "1. f3? {[%correct " + value + "]} *"
                 self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 1, 0))
@@ -120,7 +137,9 @@ class ImportTests(unittest.TestCase):
         cycle = "Nf3 Nf6 Ng1 Ng8 "
         game = cycle * 4 + "e4? {[%correct d2d4]} *"
         self.assertEqual(import_pgn(self.db, StringIO(game), 0), (0, 0, 0, 1))
-        self.assertEqual(import_pgn(self.db, StringIO(cycle * 4 + "1/2-1/2"), 0), (0, 0, 0, 0))
+        self.assertEqual(
+            import_pgn(self.db, StringIO(cycle * 4 + "1/2-1/2"), 0), (0, 0, 0, 0)
+        )
 
     def test_missing_king_and_null_move_reject_game(self):
         for game in [
@@ -139,7 +158,9 @@ class ImportTests(unittest.TestCase):
             ("1. Re3? {[%correct e2e8]} *", (1, 0, 0, 0)),
         ]:
             with self.subTest(moves=moves):
-                self.assertEqual(import_pgn(self.db, StringIO(header + moves), 0), expected)
+                self.assertEqual(
+                    import_pgn(self.db, StringIO(header + moves), 0), expected
+                )
         self.assertEqual(next_card(self.db, 0)[1:3], ("e2e3", "e2e8"))
 
     def test_conflicting_games(self):

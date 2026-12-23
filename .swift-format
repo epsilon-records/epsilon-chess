@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "lineLength": 120,
+  "indentation": {
+    "spaces": 4
+  },
+  "indentConditionalCompilationBlocks": false,
+  "rules": {
+    "DoNotUseSemicolons": false,
+    "FileScopedDeclarationPrivacy": false,
+    "FullyIndirectEnum": false,
+    "GroupNumericLiterals": false,
+    "NoAccessLevelOnExtensionDeclaration": false,
+    "NoAssignmentInExpressions": false,
+    "NoCasesWithOnlyFallthrough": false,
+    "NoEmptyTrailingClosureParentheses": false,
+    "NoLabelsInCasePatterns": false,
+    "NoParensAroundConditions": false,
+    "NoVoidReturnOnFunctionSignature": false,
+    "OneCasePerLine": false,
+    "OneVariableDeclarationPerLine": false,
+    "OrderedImports": false,
+    "ReturnVoidInsteadOfEmptyTuple": false,
+    "UseExplicitNilCheckInConditions": false,
+    "UseShorthandTypeNames": false,
+    "UseSingleLinePropertyGetter": false,
+    "UseTripleSlashForDocumentationComments": false
+  }
+}

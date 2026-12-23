@@ -191,7 +191,11 @@ impl Bughouse {
                 .ok_or("illegal move")?;
             let captured = b.captured(m);
             let captured_square = if m.is_en_passant() {
-                if color == BLACK { m.to() + 8 } else { m.to() - 8 }
+                if color == BLACK {
+                    m.to() + 8
+                } else {
+                    m.to() - 8
+                }
             } else {
                 m.to()
             };

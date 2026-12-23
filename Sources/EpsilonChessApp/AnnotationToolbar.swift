@@ -38,7 +38,9 @@ struct AnnotationToolbar: View {
     }
 
     private func button(_ command: AnnotationCommand, _ symbol: String, count: Int? = nil) -> some View {
-        Button { perform(command) } label: {
+        Button {
+            perform(command)
+        } label: {
             if let count {
                 HStack(spacing: 3) {
                     Image(systemName: symbol)
@@ -70,7 +72,8 @@ private struct AnnotationButtonStyle: ButtonStyle {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.primary.opacity(isEnabled ? 1 : 0.35))
             .contentShape(Rectangle())
-            .background(Color.primary.opacity(configuration.isPressed ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 5))
+            .background(
+                Color.primary.opacity(configuration.isPressed ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 5))
     }
 }
 #endif

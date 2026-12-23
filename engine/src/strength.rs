@@ -21,8 +21,11 @@ impl Skill {
     /// calibrated against Stockfish's UCI_Elo levels with the Elo gauntlet (docs/BENCHMARKING.md).
     pub fn from_elo(elo: u32) -> Skill {
         let e = elo.clamp(MIN_ELO, MAX_ELO);
-        let level = ((e - MIN_ELO) as f64 / (MAX_ELO - MIN_ELO) as f64 * (MAX_SKILL - 1) as f64).round() as u32;
-        Skill { level: level.min(MAX_SKILL - 1) }
+        let level = ((e - MIN_ELO) as f64 / (MAX_ELO - MIN_ELO) as f64 * (MAX_SKILL - 1) as f64)
+            .round() as u32;
+        Skill {
+            level: level.min(MAX_SKILL - 1),
+        }
     }
 
     pub fn is_full(self) -> bool {
@@ -31,17 +34,29 @@ impl Skill {
 
     /// Lines to search so there is something to choose from.
     pub fn multipv(self) -> usize {
-        if self.is_full() { 1 } else { 4 }
+        if self.is_full() {
+            1
+        } else {
+            4
+        }
     }
 
     /// Search depth cap: weaker levels look less far ahead.
     pub fn max_depth(self) -> u32 {
-        if self.is_full() { 64 } else { 1 + self.level }
+        if self.is_full() {
+            64
+        } else {
+            1 + self.level
+        }
     }
 
     /// Node cap, so a weak level stays weak on a fast machine.
     pub fn max_nodes(self) -> Option<u64> {
-        if self.is_full() { None } else { Some(400 * 2u64.pow(self.level.min(14) / 2 + 3)) }
+        if self.is_full() {
+            None
+        } else {
+            Some(400 * 2u64.pow(self.level.min(14) / 2 + 3))
+        }
     }
 
     /// Picks among the best lines, sometimes not the best, more often at low levels.

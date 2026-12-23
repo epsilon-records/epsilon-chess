@@ -1,4 +1,5 @@
 """Offline unit tests for scripts/audit_classical.py."""
+
 from __future__ import annotations
 
 import json
@@ -28,15 +29,21 @@ class ClassicalAuditTests(unittest.TestCase):
     def test_current_repo_passes_source_and_manifest_audit(self):
         report = audit_classical.run_audit(REPO_ROOT)
         self.assertEqual(report["status"], "passed")
-        self.assertEqual(report["source_audit"]["manifest"]["package"], "epsilon-engine")
+        self.assertEqual(
+            report["source_audit"]["manifest"]["package"], "epsilon-engine"
+        )
         self.assertEqual(report["source_audit"]["manifest"]["features"], [])
-        self.assertEqual(report["source_audit"]["assets"]["data_files"], ["book.txt", "openings.tsv"])
+        self.assertEqual(
+            report["source_audit"]["assets"]["data_files"], ["book.txt", "openings.tsv"]
+        )
 
     def test_rejects_external_or_neural_dependency_in_cargo_toml(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = self._copy_engine(tmp)
             cargo = root / "engine" / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + '\n[dependencies]\nort = "2.0"\n', encoding="utf-8")
+            cargo.write_text(
+                cargo.read_text() + '\n[dependencies]\nort = "2.0"\n', encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "dependencies"):
                 audit_classical.audit_manifest(root / "engine")
 
@@ -44,7 +51,9 @@ class ClassicalAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = self._copy_engine(tmp)
             cargo = root / "engine" / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + '\n[features]\nnnue = []\n', encoding="utf-8")
+            cargo.write_text(
+                cargo.read_text() + "\n[features]\nnnue = []\n", encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "features"):
                 audit_classical.audit_manifest(root / "engine")
 
@@ -61,19 +70,30 @@ class ClassicalAuditTests(unittest.TestCase):
             eval_rs = root / "engine" / "src" / "eval.rs"
             original = eval_rs.read_text(encoding="utf-8")
 
-            eval_rs.write_text(original + '\nstatic W: &[u8] = include_bytes!("../data/book.txt");\n', encoding="utf-8")
+            eval_rs.write_text(
+                original + '\nstatic W: &[u8] = include_bytes!("../data/book.txt");\n',
+                encoding="utf-8",
+            )
             with self.assertRaisesRegex(ValueError, "include_bytes!"):
                 audit_classical.audit_sources(root / "engine")
 
-            eval_rs.write_text(original + '\nuse std::net::TcpStream;\n', encoding="utf-8")
+            eval_rs.write_text(
+                original + "\nuse std::net::TcpStream;\n", encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "network_io"):
                 audit_classical.audit_sources(root / "engine")
 
-            eval_rs.write_text(original + '\nfn f() { let _ = std::process::Command::new("stockfish"); }\n', encoding="utf-8")
+            eval_rs.write_text(
+                original
+                + '\nfn f() { let _ = std::process::Command::new("stockfish"); }\n',
+                encoding="utf-8",
+            )
             with self.assertRaisesRegex(ValueError, "subprocess_delegation"):
                 audit_classical.audit_sources(root / "engine")
 
-            eval_rs.write_text(original + '\nfn f() -> i32 { nnue_eval() }\n', encoding="utf-8")
+            eval_rs.write_text(
+                original + "\nfn f() -> i32 { nnue_eval() }\n", encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "neural_loader"):
                 audit_classical.audit_sources(root / "engine")
 
@@ -81,8 +101,10 @@ class ClassicalAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             engine = self._copy_engine(tmp) / "engine"
             probe = engine / "src" / "probe.rs"
-            for expr, rule in [('std::fs::read("weights")', "runtime_asset_loading"),
-                               ('include_str!(concat!("a", "b"))', "include_str!")]:
+            for expr, rule in [
+                ('std::fs::read("weights")', "runtime_asset_loading"),
+                ('include_str!(concat!("a", "b"))', "include_str!"),
+            ]:
                 probe.write_text(expr, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, rule):
                     audit_classical.audit_sources(engine)
@@ -91,7 +113,9 @@ class ClassicalAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = self._copy_engine(tmp)
             search_rs = root / "engine" / "src" / "search.rs"
-            text = search_rs.read_text(encoding="utf-8").replace("tb_probe: None,", "tb_probe: Some(dummy_tb),", 1)
+            text = search_rs.read_text(encoding="utf-8").replace(
+                "tb_probe: None,", "tb_probe: Some(dummy_tb),", 1
+            )
             search_rs.write_text(text, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "tablebase_hook_assigned"):
                 audit_classical.audit_sources(root / "engine")
@@ -107,20 +131,39 @@ class ClassicalAuditTests(unittest.TestCase):
             ):
                 with self.subTest(assignment=assignment):
                     probe.write_text("// tb_probe: Some(ignored)\n" + assignment)
-                    with self.assertRaisesRegex(ValueError, r"probe.rs:2: .*tablebase_hook_assigned"):
+                    with self.assertRaisesRegex(
+                        ValueError, r"probe.rs:2: .*tablebase_hook_assigned"
+                    ):
                         audit_classical.audit_sources(engine)
 
     def test_mirror_checks_full_fen_and_each_contribution(self):
         fen = "4k2r/8/8/3pP3/8/8/8/R3K3 w Qk d6 0 17"
         other = "r3k3/8/8/8/3Pp3/8/8/4K2R b Kq d3 0 17"
-        orig = dict(fen=fen, sideToMove="white", phase=4, scale=64, eg=1,
-                    terms={"passedPawns": {"white": [1, 2], "black": [0, 1]}})
-        flip = dict(orig, fen=other, sideToMove="black",
-                    terms={"passedPawns": {"white": [0, 1], "black": [1, 2]}})
+        orig = dict(
+            fen=fen,
+            sideToMove="white",
+            phase=4,
+            scale=64,
+            eg=1,
+            terms={"passedPawns": {"white": [1, 2], "black": [0, 1]}},
+        )
+        flip = dict(
+            orig,
+            fen=other,
+            sideToMove="black",
+            terms={"passedPawns": {"white": [0, 1], "black": [1, 2]}},
+        )
         audit_classical.verify_mirror(fen, orig, flip)
-        for bad in (fen.replace(" w ", " b "), other.replace("Kq", "Qk"),
-                    other.replace("d3", "d6"), other.replace("17", "18")):
-            with self.subTest(fen=bad), self.assertRaisesRegex(ValueError, "mirrored FEN"):
+        for bad in (
+            fen.replace(" w ", " b "),
+            other.replace("Kq", "Qk"),
+            other.replace("d3", "d6"),
+            other.replace("17", "18"),
+        ):
+            with (
+                self.subTest(fen=bad),
+                self.assertRaisesRegex(ValueError, "mirrored FEN"),
+            ):
                 audit_classical.verify_mirror(fen, orig, dict(flip, fen=bad))
         with self.assertRaisesRegex(ValueError, "Side to move"):
             audit_classical.verify_mirror(fen, orig, dict(flip, sideToMove="white"))
@@ -175,7 +218,11 @@ class ClassicalAuditTests(unittest.TestCase):
         neg["whiteTotal"] = -17
         neg["tempo"] = -14
         neg["sideToMoveEval"] = 31
-        neg["terms"]["material"] = {"white": [0, 0], "black": [25, 31], "net": [-25, -31]}
+        neg["terms"]["material"] = {
+            "white": [0, 0],
+            "black": [25, 31],
+            "net": [-25, -31],
+        }
         audit_classical.verify_eval_json_invariants(neg)
 
         broken = json.loads(json.dumps(sample))

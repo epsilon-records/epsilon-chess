@@ -12,6 +12,7 @@ python-chess's epd() and the engine's repetition_key). Book moves are the databa
 continuations that Stockfish rates within 30 centipawns of the best of them; the weight is
 how many named lines pass through the move.
 """
+
 import collections
 import csv
 import glob
@@ -31,7 +32,9 @@ src = sys.argv[1]
 sf_path = sys.argv[2] if len(sys.argv) > 2 else "stockfish"
 
 names = {}
-children = collections.defaultdict(collections.Counter)  # key -> uci -> lines through it
+children = collections.defaultdict(
+    collections.Counter
+)  # key -> uci -> lines through it
 boards = {}
 for path in sorted(glob.glob(os.path.join(src, "[a-e].tsv"))):
     with open(path, encoding="utf-8") as f:
@@ -68,12 +71,21 @@ engine.quit()
 
 out = os.path.join(os.path.dirname(__file__), "..", "engine", "data")
 with open(os.path.join(out, "openings.tsv"), "w", encoding="utf-8") as f:
-    f.write("# Opening names from lichess-org/chess-openings (CC0 1.0, public domain).\n")
+    f.write(
+        "# Opening names from lichess-org/chess-openings (CC0 1.0, public domain).\n"
+    )
     for key in sorted(names):
         eco, name = names[key]
         f.write(f"{key}\t{eco}\t{name}\n")
 with open(os.path.join(out, "book.txt"), "w", encoding="utf-8") as f:
-    f.write(f"# Book moves from lichess-org/chess-openings (CC0 1.0), pruned with Stockfish depth {DEPTH} to within {MARGIN} cp.\n")
+    f.write(
+        f"# Book moves from lichess-org/chess-openings (CC0 1.0), pruned with Stockfish depth {DEPTH} to within {MARGIN} cp.\n"
+    )
     for key in sorted(book):
-        f.write(key + "\t" + " ".join(f"{u}:{w}" for u, w in sorted(book[key].items())) + "\n")
+        f.write(
+            key
+            + "\t"
+            + " ".join(f"{u}:{w}" for u, w in sorted(book[key].items()))
+            + "\n"
+        )
 print(f"{len(names)} names, {len(book)} book positions", file=sys.stderr)

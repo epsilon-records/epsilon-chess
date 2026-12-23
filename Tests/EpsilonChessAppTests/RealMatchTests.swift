@@ -90,7 +90,8 @@ final class RealMatchTests: XCTestCase {
             if let dir = ProcessInfo.processInfo.environment["MATCH_PGN_DIR"] {
                 let folder = URL(fileURLWithPath: dir)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try game.pgn.write(to: folder.appending(path: "game-\(game.gameNumber).pgn"), atomically: true, encoding: .utf8)
+                try game.pgn.write(
+                    to: folder.appending(path: "game-\(game.gameNumber).pgn"), atomically: true, encoding: .utf8)
             }
         }
     }

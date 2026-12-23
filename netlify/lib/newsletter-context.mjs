@@ -8,7 +8,10 @@ export function production(context) {
 export function newsletterContext(context) {
   return {
     store: getStore({ name: STORE_NAME, consistency: 'strong' }),
-    ip: context.ip, env: process.env, fetch, now: Date.now,
+    ip: context.ip,
+    env: process.env,
+    fetch,
+    now: Date.now,
     log: (level, event) => console[level](event),
   };
 }

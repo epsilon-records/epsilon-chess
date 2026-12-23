@@ -113,7 +113,7 @@ final class QualityBoardTests: XCTestCase {
         for cell: CGFloat in [40, 88] {
             for flipped in [false, true] {
                 model.flipped = flipped
-                let side = 8 * cell + 4 // BoardView adds two points on each edge.
+                let side = 8 * cell + 4  // BoardView adds two points on each edge.
                 let grid = try XCTUnwrap(BoardCoordinates.displayPosition(for: 28, whiteAtBottom: !flipped))
                 let x = 2 + CGFloat(grid.column) * cell
                 let y = 40 + 2 + CGFloat(grid.row) * cell
@@ -140,7 +140,8 @@ final class QualityBoardTests: XCTestCase {
     }
 
     private func png(_ image: CGImage, _ rect: CGRect?) throws -> Data {
-        let crop = try XCTUnwrap(image.cropping(to: rect ?? CGRect(x: 0, y: 0, width: CGFloat(image.width), height: CGFloat(image.height))))
+        let crop = try XCTUnwrap(
+            image.cropping(to: rect ?? CGRect(x: 0, y: 0, width: CGFloat(image.width), height: CGFloat(image.height))))
         return try XCTUnwrap(NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]))
     }
 }

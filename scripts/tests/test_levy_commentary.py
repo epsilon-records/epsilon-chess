@@ -22,13 +22,21 @@ class ClipTests(unittest.TestCase):
         probe.return_value.stdout = b"mp3\n"
         with tempfile.TemporaryDirectory() as folder:
             script["render"]("sacrifice-rook", Path(folder))
-            self.assertEqual((Path(folder) / "levy-sacrifice-rook.mp3").read_bytes(), b"fixture")
+            self.assertEqual(
+                (Path(folder) / "levy-sacrifice-rook.mp3").read_bytes(), b"fixture"
+            )
             with self.assertRaises(FileExistsError):
                 script["render"]("sacrifice-rook", Path(folder))
             client.request.assert_called_once()
             payload = json.loads(client.request.call_args.args[2])
-            self.assertEqual(payload, {"reference_id": script["REFERENCE"], "format": "mp3",
-                                       "text": script["LINES"]["sacrifice-rook"]})
+            self.assertEqual(
+                payload,
+                {
+                    "reference_id": script["REFERENCE"],
+                    "format": "mp3",
+                    "text": script["LINES"]["sacrifice-rook"],
+                },
+            )
             probe.return_value.returncode = 1
             with self.assertRaises(ValueError):
                 script["render"]("mate", Path(folder))

@@ -26,15 +26,17 @@ struct SelfPlayLessons: Codable, Sendable {
         var game = GameRecord()
         let white = reconsider(in: game)?.uci ?? "none"
         guard let latest = games.first,
-              let move = game.current.legalMoves().first(where: { $0.uci == latest.white }),
-              game.play(move) else { return "White to recheck: \(white)" }
+            let move = game.current.legalMoves().first(where: { $0.uci == latest.white }),
+            game.play(move)
+        else { return "White to recheck: \(white)" }
         let black = reconsider(in: game)?.uci ?? "none"
         return "Recheck White: \(white) · Black after \(latest.white): \(black)"
     }
 
     static func load(from defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: key),
-              let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+            let value = try? JSONDecoder().decode(Self.self, from: data)
+        else { return Self() }
         return value
     }
 
@@ -44,9 +46,12 @@ struct SelfPlayLessons: Codable, Sendable {
 
     mutating func record(id: String, game: GameRecord) {
         guard enabled, game.start == .start, let result = game.result, game.adjudication == nil,
-              game.moves.count >= 2, !games.contains(where: { $0.id == id }) else { return }
-        games.insert(Game(id: id, white: game.moves[0].uci, black: game.moves[1].uci,
-                          winner: result.winner?.name), at: 0)
+            game.moves.count >= 2, !games.contains(where: { $0.id == id })
+        else { return }
+        games.insert(
+            Game(
+                id: id, white: game.moves[0].uci, black: game.moves[1].uci,
+                winner: result.winner?.name), at: 0)
         games = Array(games.prefix(200))
     }
 

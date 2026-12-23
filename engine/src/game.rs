@@ -6,21 +6,29 @@ use crate::types::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GameResult {
-    Checkmate { winner: usize },
+    Checkmate {
+        winner: usize,
+    },
     Stalemate,
     FiftyMoveRule,
     ThreefoldRepetition,
     FivefoldRepetition,
     SeventyFiveMoveRule,
     InsufficientMaterial,
-    Resignation { winner: usize },
+    Resignation {
+        winner: usize,
+    },
     ResignationWithInsufficientMaterial,
     DrawAgreed,
-    TimeForfeit { winner: usize },
+    TimeForfeit {
+        winner: usize,
+    },
     /// A flag fell, but the other side cannot checkmate.
     TimeoutWithInsufficientMaterial,
     /// Imported score with no known cause. None means a draw.
-    Recorded { winner: Option<usize> },
+    Recorded {
+        winner: Option<usize>,
+    },
 }
 
 impl GameResult {
@@ -34,7 +42,9 @@ impl GameResult {
             GameResult::SeventyFiveMoveRule => "seventyFiveMoveRule",
             GameResult::InsufficientMaterial => "insufficientMaterial",
             GameResult::Resignation { .. } => "resignation",
-            GameResult::ResignationWithInsufficientMaterial => "resignationWithInsufficientMaterial",
+            GameResult::ResignationWithInsufficientMaterial => {
+                "resignationWithInsufficientMaterial"
+            }
             GameResult::DrawAgreed => "drawAgreed",
             GameResult::TimeForfeit { .. } => "timeForfeit",
             GameResult::TimeoutWithInsufficientMaterial => "timeoutWithInsufficientMaterial",
@@ -44,7 +54,9 @@ impl GameResult {
 
     pub fn winner(self) -> Option<usize> {
         match self {
-            GameResult::Checkmate { winner } | GameResult::Resignation { winner } | GameResult::TimeForfeit { winner } => Some(winner),
+            GameResult::Checkmate { winner }
+            | GameResult::Resignation { winner }
+            | GameResult::TimeForfeit { winner } => Some(winner),
             GameResult::Recorded { winner } => winner,
             _ => None,
         }
@@ -60,16 +72,28 @@ impl GameResult {
             GameResult::SeventyFiveMoveRule => "Draw by the seventy-five-move rule.".into(),
             GameResult::InsufficientMaterial => "Draw by insufficient material.".into(),
             GameResult::Resignation { winner } => {
-                format!("{} resigns. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
+                format!(
+                    "{} resigns. {} wins.",
+                    COLOR_NAMES[1 - winner],
+                    COLOR_NAMES[winner]
+                )
             }
-            GameResult::ResignationWithInsufficientMaterial => "Draw after resignation. The opponent cannot checkmate.".into(),
+            GameResult::ResignationWithInsufficientMaterial => {
+                "Draw after resignation. The opponent cannot checkmate.".into()
+            }
             GameResult::DrawAgreed => "Draw by agreement.".into(),
             GameResult::Recorded { winner: Some(side) } => format!("{} wins.", COLOR_NAMES[side]),
             GameResult::Recorded { winner: None } => "Draw.".into(),
             GameResult::TimeForfeit { winner } => {
-                format!("{} lost on time. {} wins.", COLOR_NAMES[1 - winner], COLOR_NAMES[winner])
+                format!(
+                    "{} lost on time. {} wins.",
+                    COLOR_NAMES[1 - winner],
+                    COLOR_NAMES[winner]
+                )
             }
-            GameResult::TimeoutWithInsufficientMaterial => "Draw: time ran out, but the opponent cannot checkmate.".into(),
+            GameResult::TimeoutWithInsufficientMaterial => {
+                "Draw: time ran out, but the opponent cannot checkmate.".into()
+            }
         }
     }
 }
@@ -90,7 +114,14 @@ impl Game {
     pub fn new(fen: &str) -> Option<Game> {
         let mut b = Board::from_fen(fen).ok()?;
         let key = b.repetition_key();
-        Some(Game { start_fen: fen.to_string(), positions: vec![b], keys: vec![key], moves: vec![], sans: vec![], adjudication: None })
+        Some(Game {
+            start_fen: fen.to_string(),
+            positions: vec![b],
+            keys: vec![key],
+            moves: vec![],
+            sans: vec![],
+            adjudication: None,
+        })
     }
 
     pub fn current(&self) -> &Board {
@@ -160,7 +191,10 @@ impl Game {
             next.play(m);
             (next.halfmove, self.occurrences(&next.repetition_key()) + 1)
         } else {
-            (self.current().halfmove, self.occurrences(self.keys.last().unwrap()))
+            (
+                self.current().halfmove,
+                self.occurrences(self.keys.last().unwrap()),
+            )
         };
         if halfmove >= 100 {
             Some(GameResult::FiftyMoveRule)
@@ -179,7 +213,8 @@ impl Game {
         }
         // Two returns take at least eight plies, and no pawn move or capture
         // can occur between identical positions.
-        if self.current().halfmove >= 99 || (self.moves.len() >= 7 && self.current().halfmove >= 7) {
+        if self.current().halfmove >= 99 || (self.moves.len() >= 7 && self.current().halfmove >= 7)
+        {
             for &m in legal {
                 if let Some(reason) = self.claim_reason(Some(m)) {
                     claims.push((Some(m), reason));
@@ -240,7 +275,11 @@ impl Game {
         }
         let mut b = self.current().clone();
         if !b.has_legal_move() {
-            return Some(if b.in_check() { GameResult::Checkmate { winner: 1 - b.side } } else { GameResult::Stalemate });
+            return Some(if b.in_check() {
+                GameResult::Checkmate { winner: 1 - b.side }
+            } else {
+                GameResult::Stalemate
+            });
         }
         if b.halfmove >= 150 {
             return Some(GameResult::SeventyFiveMoveRule);
@@ -257,7 +296,10 @@ impl Game {
 
     /// The most specific named opening the game has passed through (ECO code, name).
     pub fn opening(&self) -> Option<(&'static str, &'static str)> {
-        self.keys.iter().rev().find_map(|k| crate::book::opening_name(k))
+        self.keys
+            .iter()
+            .rev()
+            .find_map(|k| crate::book::opening_name(k))
     }
 
     /// The game as a UCI position command body: "fen <start> moves e2e4 …".
@@ -335,25 +377,40 @@ mod tests {
 
     #[test]
     fn resignation_cannot_award_a_bare_king_a_win() {
-        for fen in ["k7/8/8/8/8/8/8/4K2R w - - 0 1", "4k2r/8/8/8/8/8/8/K7 b - - 0 1"] {
+        for fen in [
+            "k7/8/8/8/8/8/8/4K2R w - - 0 1",
+            "4k2r/8/8/8/8/8/8/K7 b - - 0 1",
+        ] {
             let mut game = Game::new(fen).unwrap();
             let side = game.current().side;
             game.resign(side);
             assert_eq!(game.result().unwrap().winner(), None);
             game.undo();
             game.flag_fell(side);
-            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            assert_eq!(
+                game.result(),
+                Some(GameResult::TimeoutWithInsufficientMaterial)
+            );
             game.undo();
             game.resign(1 - side);
-            assert_eq!(game.result(), Some(GameResult::Resignation { winner: side }));
+            assert_eq!(
+                game.result(),
+                Some(GameResult::Resignation { winner: side })
+            );
         }
     }
 
     #[test]
     fn minor_piece_needs_a_compatible_blocker() {
         for (rank, possible) in [
-            ("4K2N", false), ("Q3K2N", true), ("q3K2N", false), ("r3K2N", true),
-            ("4K2B", false), ("r3K2B", false), ("1b2K2B", false), ("b3K2B", true),
+            ("4K2N", false),
+            ("Q3K2N", true),
+            ("q3K2N", false),
+            ("r3K2N", true),
+            ("4K2B", false),
+            ("r3K2B", false),
+            ("1b2K2B", false),
+            ("b3K2B", true),
         ] {
             let board = Board::from_fen(&format!("4k3/8/8/8/8/8/8/{rank} w - - 0 1")).unwrap();
             assert_eq!(board.has_mating_material(WHITE), possible, "{rank}");
@@ -378,10 +435,16 @@ mod mate_possibility_tests {
             assert!(witness.play_uci(capture));
             assert_eq!(witness.result(), Some(GameResult::InsufficientMaterial));
             game.flag_fell(side);
-            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            assert_eq!(
+                game.result(),
+                Some(GameResult::TimeoutWithInsufficientMaterial)
+            );
             game.undo();
             game.resign(side);
-            assert_eq!(game.result(), Some(GameResult::ResignationWithInsufficientMaterial));
+            assert_eq!(
+                game.result(),
+                Some(GameResult::ResignationWithInsufficientMaterial)
+            );
         }
         // Move White's king away and Ka7 keeps the rook on the board.
         let escape = Board::from_fen("kR6/8/3K4/8/8/8/8/8 b - - 0 1").unwrap();
@@ -391,15 +454,23 @@ mod mate_possibility_tests {
     #[test]
     fn sealed_pawn_wall_and_open_file_control() {
         for turn in ["w", "b"] {
-            let mut game = Game::new(&format!("4k3/8/8/p1p1p1p1/P1P1P1P1/8/8/4K3 {turn} - - 0 1")).unwrap();
+            let mut game =
+                Game::new(&format!("4k3/8/8/p1p1p1p1/P1P1P1P1/8/8/4K3 {turn} - - 0 1")).unwrap();
             let side = game.current().side;
             assert!(game.current().clone().has_legal_move());
             game.flag_fell(side);
-            assert_eq!(game.result(), Some(GameResult::TimeoutWithInsufficientMaterial));
+            assert_eq!(
+                game.result(),
+                Some(GameResult::TimeoutWithInsufficientMaterial)
+            );
             game.undo();
             game.resign(side);
-            assert_eq!(game.result(), Some(GameResult::ResignationWithInsufficientMaterial));
-            let open = Board::from_fen(&format!("4k3/8/8/p1p1p3/P1P1P3/8/8/4K3 {turn} - - 0 1")).unwrap();
+            assert_eq!(
+                game.result(),
+                Some(GameResult::ResignationWithInsufficientMaterial)
+            );
+            let open =
+                Board::from_fen(&format!("4k3/8/8/p1p1p3/P1P1P3/8/8/4K3 {turn} - - 0 1")).unwrap();
             assert!(open.has_mating_material(side));
         }
     }

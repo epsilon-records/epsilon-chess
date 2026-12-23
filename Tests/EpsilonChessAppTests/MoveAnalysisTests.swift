@@ -6,24 +6,32 @@ import XCTest
 final class MoveAnalysisTests: XCTestCase {
     private func decision(_ position: Position, _ uci: String, _ score: String?) throws -> Decision {
         let move = try XCTUnwrap(position.legalMoves().first { $0.uci == uci })
-        return Decision(move: move, san: position.san(move), source: .quiet,
-                        summary: "", notes: [], line: "", evaluation: score)
+        return Decision(
+            move: move, san: position.san(move), source: .quiet,
+            summary: "", notes: [], line: "", evaluation: score)
     }
 
-    private func review(_ before: String?, _ after: String?, best: String = "d2d4",
-                        sensitivity: AnalysisSensitivity = .standard) throws -> MoveAnalysis {
+    private func review(
+        _ before: String?, _ after: String?, best: String = "d2d4",
+        sensitivity: AnalysisSensitivity = .standard
+    ) throws -> MoveAnalysis {
         var game = GameRecord()
         let choice = try decision(game.current, best, before)
         let played = try decision(game.current, "e2e4", nil)
         XCTAssertTrue(game.play(played.move))
         let reply = try decision(game.current, "e7e5", after)
-        return try XCTUnwrap(MoveAnalysis.rows(game: game, decisions: [choice, reply],
-                                               sensitivity: sensitivity).first)
+        return try XCTUnwrap(
+            MoveAnalysis.rows(
+                game: game, decisions: [choice, reply],
+                sensitivity: sensitivity
+            ).first)
     }
 
     func testStandardBoundariesIncludeExactCentipawnLoss() throws {
-        for (score, label) in [("0.24", "Best"), ("0.25", "Inaccuracy"), ("0.59", "Inaccuracy"),
-                               ("0.60", "Mistake"), ("1.49", "Mistake"), ("1.50", "Blunder")] {
+        for (score, label) in [
+            ("0.24", "Best"), ("0.25", "Inaccuracy"), ("0.59", "Inaccuracy"),
+            ("0.60", "Mistake"), ("1.49", "Mistake"), ("1.50", "Blunder"),
+        ] {
             XCTAssertEqual(try review("0", score).classification, label)
         }
         XCTAssertEqual(try review("+0.7", "-0.1").classification, "Mistake")
@@ -31,9 +39,11 @@ final class MoveAnalysisTests: XCTestCase {
     }
 
     func testSensitivityChangesThresholds() throws {
-        for (score, lenient, strict) in [("0.15", "Best", "Inaccuracy"), ("0.40", "Inaccuracy", "Mistake"),
-                                         ("0.80", "Mistake", "Mistake"), ("1.00", "Mistake", "Blunder"),
-                                         ("2.00", "Blunder", "Blunder")] {
+        for (score, lenient, strict) in [
+            ("0.15", "Best", "Inaccuracy"), ("0.40", "Inaccuracy", "Mistake"),
+            ("0.80", "Mistake", "Mistake"), ("1.00", "Mistake", "Blunder"),
+            ("2.00", "Blunder", "Blunder"),
+        ] {
             XCTAssertEqual(try review("0", score, sensitivity: .lenient).classification, lenient)
             XCTAssertEqual(try review("0", score, sensitivity: .strict).classification, strict)
         }

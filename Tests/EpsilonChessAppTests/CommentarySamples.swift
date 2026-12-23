@@ -19,13 +19,16 @@ final class CommentarySamples: XCTestCase {
     func testRenderOfflineSamples() throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["GITHUB_EVENT_NAME"] == "pull_request",
-              let temp = environment["RUNNER_TEMP"] else { return }
+            let temp = environment["RUNNER_TEMP"]
+        else { return }
         let directory = URL(fileURLWithPath: temp).appendingPathComponent("game-window")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let synth = AVSpeechSynthesizer()
-        for (priority, line) in [(1, "En passant! White takes the pawn in passing."),
-                                 (4, "Wait… White sacrifices the rook!"),
-                                 (5, "Checkmate! Black wins it on h4!")] {
+        for (priority, line) in [
+            (1, "En passant! White takes the pawn in passing."),
+            (4, "Wait… White sacrifices the rook!"),
+            (5, "Checkmate! Black wins it on h4!"),
+        ] {
             let url = directory.appendingPathComponent("commentary-\(priority).wav")
             let finished = XCTestExpectation(description: "Offline audio rendered")
             var file: AVAudioFile?
@@ -41,7 +44,8 @@ final class CommentarySamples: XCTestCase {
                 try? file?.write(from: pcm)
             }
             guard XCTWaiter.wait(for: [finished], timeout: 10) == .completed,
-                  let sample = try? AVAudioFile(forReading: url), sample.length > 0 else {
+                let sample = try? AVAudioFile(forReading: url), sample.length > 0
+            else {
                 throw XCTSkip("No working offline synthesizer on this runner")
             }
         }

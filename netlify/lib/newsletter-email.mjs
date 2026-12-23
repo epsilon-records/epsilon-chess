@@ -20,7 +20,9 @@ ${paragraphs.map((text) => `<p>${escape(text)}</p>`).join('\n')}
 <p><a href="${href}" style="display:inline-block;background:#174d3a;color:#fff;padding:12px 18px;text-decoration:none">${escape(button)}</a></p>
 <p style="color:#555;font-size:13px">${escape(note)}</p>
 </div></body></html>`,
-    text: [kicker, heading, ...paragraphs, `${button}: ${link}`, note, 'Epsilon Chess'].join('\n\n') + '\n',
+    text:
+      [kicker, heading, ...paragraphs, `${button}: ${link}`, note, 'Epsilon Chess'].join('\n\n') +
+      '\n',
   };
 }
 
@@ -30,8 +32,13 @@ export function confirmationEmail(link, stopLink, replyTo, locale = 'en') {
     from: FROM,
     reply_to: replyTo,
     ...layout({
-      locale, subject: say('newsConfirmSubject'), kicker: say('newsConfirmKicker'), heading: say('newsConfirmHeading'),
-      paragraphs: [say('newsConfirmIntro'), say('confirmHow')], link, button: say('newsConfirmHeading'),
+      locale,
+      subject: say('newsConfirmSubject'),
+      kicker: say('newsConfirmKicker'),
+      heading: say('newsConfirmHeading'),
+      paragraphs: [say('newsConfirmIntro'), say('confirmHow')],
+      link,
+      button: say('newsConfirmHeading'),
       note: say('newsConfirmCopy', { link }) + '\n\n' + say('newsConfirmStop', { link: stopLink }),
     }),
   };
@@ -43,8 +50,14 @@ export function welcomeEmail(stopLink, replyTo, locale = 'en') {
     from: FROM,
     reply_to: replyTo,
     ...layout({
-      locale, subject: say('welcomeSubject'), kicker: 'Epsilon Chess', heading: say('welcomeHeading'),
-      paragraphs: [say('welcomeIntro'), say('welcomeExpect')], link: stopLink, button: say('welcomeButton'), note: say('welcomeWhy'),
+      locale,
+      subject: say('welcomeSubject'),
+      kicker: 'Epsilon Chess',
+      heading: say('welcomeHeading'),
+      paragraphs: [say('welcomeIntro'), say('welcomeExpect')],
+      link: stopLink,
+      button: say('welcomeButton'),
+      note: say('welcomeWhy'),
     }),
   };
 }

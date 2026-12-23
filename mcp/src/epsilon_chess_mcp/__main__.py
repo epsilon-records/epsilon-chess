@@ -36,7 +36,11 @@ def main() -> int:
     except ConfigError as error:
         print(f"epsilon-chess-mcp: {error}", file=sys.stderr)
         return 2
-    print(f"epsilon-chess-mcp {__version__}: using {api.describe()}", file=sys.stderr, flush=True)
+    print(
+        f"epsilon-chess-mcp {__version__}: using {api.describe()}",
+        file=sys.stderr,
+        flush=True,
+    )
     try:
         Server(api, sys.stdin.buffer, sys.stdout.buffer).run()
     except KeyboardInterrupt:

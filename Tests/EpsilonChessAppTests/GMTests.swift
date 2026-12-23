@@ -8,8 +8,10 @@ final class GMTests: XCTestCase {
         let suite = "GMTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        return GameModel(competitive: competitive, record: record, human: record.current.sideToMove,
-                         defaults: defaults) { _, _ in }
+        return GameModel(
+            competitive: competitive, record: record, human: record.current.sideToMove,
+            defaults: defaults
+        ) { _, _ in }
     }
 
     @MainActor func testCompetitiveLockout() async throws {

@@ -61,8 +61,10 @@ pub fn size() -> usize {
 pub fn book_move(board: &mut Board, seed: u64) -> Option<Move> {
     let key = board.repetition_key();
     let entries = book().get(key.as_str())?;
-    let legal: Vec<(Move, u32)> =
-        entries.iter().filter_map(|&(uci, w)| board.parse_uci(uci).map(|m| (m, w.max(1)))).collect();
+    let legal: Vec<(Move, u32)> = entries
+        .iter()
+        .filter_map(|&(uci, w)| board.parse_uci(uci).map(|m| (m, w.max(1))))
+        .collect();
     let total: u32 = legal.iter().map(|e| e.1).sum();
     if total == 0 {
         return None;
@@ -70,7 +72,11 @@ pub fn book_move(board: &mut Board, seed: u64) -> Option<Move> {
     let mut x = if seed != 0 {
         seed
     } else {
-        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1)
+            | 1
     };
     // xorshift64*
     x ^= x >> 12;
@@ -88,6 +94,7 @@ pub fn book_move(board: &mut Board, seed: u64) -> Option<Move> {
 
 /// Caller validates legality. Match the exact move, never a random book pick.
 pub(crate) fn contains(board: &mut Board, uci: &str) -> bool {
-    book().get(board.repetition_key().as_str())
+    book()
+        .get(board.repetition_key().as_str())
         .is_some_and(|entries| entries.iter().any(|&(candidate, _)| candidate == uci))
 }

@@ -18,7 +18,8 @@ func capturePerspective(in environment: [String: String]) -> BoardPerspective {
 func prepareWindowCapture(model: GameModel) {
     let environment = ProcessInfo.processInfo.environment
     guard environment["GITHUB_ACTIONS"] == "true",
-          let marker = environment["EPSILON_CAPTURE_MARKER"] else { return }
+        let marker = environment["EPSILON_CAPTURE_MARKER"]
+    else { return }
     // A temporary display mode is owned by the process that sets it.
     // Keep it active through both captures, then let macOS restore it on exit.
     let display = CGMainDisplayID()
@@ -80,7 +81,8 @@ func prepareWindowCapture(model: GameModel) {
                 try await Task.sleep(for: .milliseconds(100))
             }
             guard let choice = model.lastChoice, choice.mover == model.reasoningSide, choice.decision.source != .book,
-                  choice.decision.evaluation != nil, choice.decision.move == model.lastMove else {
+                choice.decision.evaluation != nil, choice.decision.move == model.lastMove
+            else {
                 fatalError("Expected a recorded, searched engine move for the reasoning screenshot")
             }
             if compact { try await verifyTakebackShortcuts(model) }
@@ -98,11 +100,13 @@ func prepareWindowCapture(model: GameModel) {
         let tall = environment["EPSILON_CAPTURE_TALL"] == "1"
         let size = NSSize(width: compact ? 960 : 1240, height: compact && !tall ? 700 : 820)
         guard let desktop = window.screen?.visibleFrame,
-              desktop.width >= size.width, desktop.height >= size.height else {
+            desktop.width >= size.width, desktop.height >= size.height
+        else {
             fatalError("Capture desktop is too small: \(CGDisplayBounds(display))")
         }
-        let origin = NSPoint(x: floor(desktop.midX - size.width / 2),
-                             y: floor(desktop.midY - size.height / 2))
+        let origin = NSPoint(
+            x: floor(desktop.midX - size.width / 2),
+            y: floor(desktop.midY - size.height / 2))
         window.setFrame(NSRect(origin: origin, size: size), display: true)
         if HistoryCapture.enabled {
             try await Task.sleep(for: .milliseconds(300))
@@ -163,9 +167,12 @@ private func menuOutline(_ menu: NSMenu?, path: String = "") -> String {
         let flags = item.keyEquivalentModifierMask
         // AppKit also writes Shift as an uppercase key.
         let shifted = flags.contains(.shift) || item.keyEquivalent != item.keyEquivalent.lowercased()
-        let modifiers = (flags.contains(.control) ? "^" : "") + (flags.contains(.option) ? "~" : "")
+        let modifiers =
+            (flags.contains(.control) ? "^" : "") + (flags.contains(.option) ? "~" : "")
             + (shifted ? "$" : "") + (flags.contains(.command) ? "@" : "")
-        let key = item.keyEquivalent.lowercased().unicodeScalars.map { $0.isASCII ? String($0) : String($0.value, radix: 16) }.joined()
+        let key = item.keyEquivalent.lowercased().unicodeScalars.map {
+            $0.isASCII ? String($0) : String($0.value, radix: 16)
+        }.joined()
         let line = path + item.title + (key.isEmpty ? "" : " [\(modifiers)\(key)]") + "\n"
         return line + menuOutline(item.submenu, path: path + item.title + " > ")
     }.joined()

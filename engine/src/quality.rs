@@ -38,8 +38,10 @@ fn classify(best: i32, played: i32, depth: u32) -> Option<(&'static str, i32)> {
 // and each resulting position has a legal checkmate in one.
 fn forced_sacrifice(board: &Board, played: crate::Move) -> bool {
     use crate::types::{BISHOP, KNIGHT, NO_PIECE, QUEEN, ROOK};
-    if !matches!(board.mailbox[played.from()] as usize % 6, KNIGHT | BISHOP | ROOK | QUEEN)
-        || board.captured(played) != NO_PIECE
+    if !matches!(
+        board.mailbox[played.from()] as usize % 6,
+        KNIGHT | BISHOP | ROOK | QUEEN
+    ) || board.captured(played) != NO_PIECE
     {
         return false;
     }
@@ -65,11 +67,18 @@ fn forced_sacrifice(board: &Board, played: crate::Move) -> bool {
 // The best line must actually give up material on the destination square.
 // SEE rules out swaps and immediate recaptures. The legal reply check
 // distinguishes a forced sacrifice from an offer the opponent can decline.
-fn compensated_offer(board: &Board, played: crate::Move, pv: &[crate::Move]) -> Option<&'static str> {
+fn compensated_offer(
+    board: &Board,
+    played: crate::Move,
+    pv: &[crate::Move],
+) -> Option<&'static str> {
     use crate::types::{BISHOP, KNIGHT, QUEEN, ROOK};
     let reply = *pv.get(1)?;
     if reply.to() != played.to()
-        || !matches!(board.mailbox[played.from()] as usize % 6, KNIGHT | BISHOP | ROOK | QUEEN)
+        || !matches!(
+            board.mailbox[played.from()] as usize % 6,
+            KNIGHT | BISHOP | ROOK | QUEEN
+        )
         || board.see_ge(played, -149)
     {
         return None;
@@ -134,7 +143,11 @@ pub(crate) fn assess(board: &mut Board, uci: &str) -> Option<Assessment> {
     // A speculative hang or a losing move is never a sacrifice call.
     if score >= 0 && score >= alternative {
         if let Some(moment) = compensated_offer(board, played, &pv) {
-            let label = if only_save(score, alternative) { "Great" } else { "Best" };
+            let label = if only_save(score, alternative) {
+                "Great"
+            } else {
+                "Best"
+            };
             return Some((label, Some(0), moment));
         }
     }
@@ -195,7 +208,10 @@ mod tests {
     #[test]
     fn smothered_mate() {
         let mut b = Board::from_position_command("fen 5r1k/6pp/7N/3Q4/8/8/8/K7 w - - 0 1").unwrap();
-        assert_eq!(assess(&mut b, "d5g8"), Some(("Brilliant", Some(0), "sacrifice")));
+        assert_eq!(
+            assess(&mut b, "d5g8"),
+            Some(("Brilliant", Some(0), "sacrifice"))
+        );
     }
 
     #[test]
@@ -218,15 +234,18 @@ mod tests {
             let fen = format!("fen 1k{piece}5/5q2/1K6/8/4N3/8/8/2R5 w - - 0 1");
             let mut board = Board::from_position_command(&fen).unwrap();
             let played = board.parse_uci("c1c8").unwrap();
-            let (score, _) = Searcher::new(&Limits::depth(DEPTH)).score_of(&mut board, played, DEPTH);
+            let (score, _) =
+                Searcher::new(&Limits::depth(DEPTH)).score_of(&mut board, played, DEPTH);
             assert_eq!(mate_in(score), None);
             let result = assess(&mut board, "c1c8").unwrap();
             assert_eq!(result.2, expected, "{result:?} {score}");
         }
-        let mut optional = Board::from_position_command("fen 1kb4R/5q2/2K5/8/4N3/8/8/8 w - - 0 1").unwrap();
+        let mut optional =
+            Board::from_position_command("fen 1kb4R/5q2/2K5/8/4N3/8/8/8 w - - 0 1").unwrap();
         let offer = assess(&mut optional, "h8c8").unwrap();
         assert_eq!(offer.2, "offer", "{offer:?}");
-        let mut hang = Board::from_position_command("fen 1kb5/8/1K6/8/8/8/8/2R5 w - - 0 1").unwrap();
+        let mut hang =
+            Board::from_position_command("fen 1kb5/8/1K6/8/8/8/8/2R5 w - - 0 1").unwrap();
         assert_ne!(assess(&mut hang, "c1c8").unwrap().2, "sacrifice");
     }
 

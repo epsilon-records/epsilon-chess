@@ -43,7 +43,9 @@ def add(db, fen, played, answer, now):
             (position, played, answer, now),
         ).rowcount
         if not inserted:
-            saved = db.execute("SELECT answer FROM cards WHERE position = ?", (position,)).fetchone()
+            saved = db.execute(
+                "SELECT answer FROM cards WHERE position = ?", (position,)
+            ).fetchone()
             if saved[0] != answer:
                 raise ValueError("Position already has a different correction")
     return bool(inserted)
@@ -64,7 +66,9 @@ class ReplayBuilder(chess.pgn.GameBuilder):
         if self.finished:
             self.handle_error(ValueError("Move after game result"))
         # Check before pushing, while the parser still has repetition history.
-        if len(self.variation_stack) == 1 and (not board.is_legal(move) or board.is_game_over()):
+        if len(self.variation_stack) == 1 and (
+            not board.is_legal(move) or board.is_game_over()
+        ):
             self.handle_error(ValueError("Illegal mainline move or game already over"))
         super().visit_move(board, move)
 
@@ -116,7 +120,9 @@ def import_pgn(db, source, now):
                     skipped += 1
                 else:
                     position = board.epd()
-                    previous = candidates.setdefault(position, (board.fen(), node.move.uci(), answer))
+                    previous = candidates.setdefault(
+                        position, (board.fen(), node.move.uci(), answer)
+                    )
                     if previous[2] != answer:
                         ambiguous.add(position)
             board.push(node.move)
@@ -139,7 +145,8 @@ def import_pgn(db, source, now):
 def next_card(db, now):
     return db.execute(
         "SELECT position, played, answer, streak, due FROM cards "
-        "WHERE due <= ? ORDER BY due, position LIMIT 1", (now,)
+        "WHERE due <= ? ORDER BY due, position LIMIT 1",
+        (now,),
     ).fetchone()
 
 
@@ -181,7 +188,9 @@ def practice(db):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", type=Path, default=Path.home() / ".epsilon-replay.sqlite3")
+    parser.add_argument(
+        "--db", type=Path, default=Path.home() / ".epsilon-replay.sqlite3"
+    )
     commands = parser.add_subparsers(required=True, dest="command")
     create = commands.add_parser("add")
     for field in ("fen", "played", "answer"):
@@ -195,11 +204,17 @@ def main():
         initialize(db)
         if args.command == "add":
             added = add(db, args.fen, args.played, args.answer, int(time.time()))
-            print("Added for review." if added else "Already saved. Schedule unchanged.")
+            print(
+                "Added for review." if added else "Already saved. Schedule unchanged."
+            )
         elif args.command == "import-pgn":
             with args.path.open(encoding="utf-8-sig") as source:
-                added, unchanged, skipped, rejected = import_pgn(db, source, int(time.time()))
-            print(f"Added {added}, unchanged {unchanged}, skipped {skipped}, rejected games {rejected}.")
+                added, unchanged, skipped, rejected = import_pgn(
+                    db, source, int(time.time())
+                )
+            print(
+                f"Added {added}, unchanged {unchanged}, skipped {skipped}, rejected games {rejected}."
+            )
         else:
             practice(db)
     except (OSError, ValueError, sqlite3.Error) as error:

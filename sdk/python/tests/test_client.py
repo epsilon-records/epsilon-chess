@@ -20,7 +20,11 @@ def test_api_errors(code: str, stub: Stub) -> None:
     with pytest.raises(ec.APIError) as caught:
         Client(stub.url).position()
     assert type(caught.value) is ERROR_TYPES[code]
-    assert (caught.value.status, caught.value.code, caught.value.message) == (418, code, "why")
+    assert (caught.value.status, caught.value.code, caught.value.message) == (
+        418,
+        code,
+        "why",
+    )
     assert "why" in str(caught.value) and len(stub.requests) == 1
 
 
@@ -30,7 +34,13 @@ def test_unknown_code_and_non_contract_errors(stub: Stub) -> None:
     with pytest.raises(ec.APIError) as unknown:
         client.health()
     assert type(unknown.value) is ec.APIError
-    for body in (b"<html>bad gateway</html>", b"[]", b'{"error":"x"}', b'{"error":{}}', b"\xff"):
+    for body in (
+        b"<html>bad gateway</html>",
+        b"[]",
+        b'{"error":"x"}',
+        b'{"error":{}}',
+        b"\xff",
+    ):
         stub.replies = [Reply(502, body)]
         with pytest.raises(ec.HTTPStatusError) as caught:
             client.health()
@@ -45,10 +55,18 @@ def test_bad_success_body(body: bytes, stub: Stub) -> None:
         Client(stub.url).health()
 
 
-@pytest.mark.parametrize("change", [
-    {"side": "red"}, {"inCheck": 1}, {"fullmove": True}, {"legal": {}}, {"board": [{}]},
-    {"reading": []}, {"fen": None},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"side": "red"},
+        {"inCheck": 1},
+        {"fullmove": True},
+        {"legal": {}},
+        {"board": [{}]},
+        {"reading": []},
+        {"fen": None},
+    ],
+)
 def test_mistyped_field(change: dict[str, Any]) -> None:
     data = contract.sample(contract.SCHEMAS["PositionState"])
     with pytest.raises(ec.ResponseError, match=next(iter(change))):
@@ -71,10 +89,15 @@ def test_retries_run_out(stub: Stub, sleeps: list[float]) -> None:
     assert (len(stub.requests), len(sleeps)) == (3, 2)
 
 
-@pytest.mark.parametrize("header,low,high", [
-    ("3", 3, 3), ("9999", 8, 8), ("-1", 0.125, 0.25),
-    ("Wed, 21 Oct 2026 07:28:00 GMT", 0.125, 0.25),
-])
+@pytest.mark.parametrize(
+    "header,low,high",
+    [
+        ("3", 3, 3),
+        ("9999", 8, 8),
+        ("-1", 0.125, 0.25),
+        ("Wed, 21 Oct 2026 07:28:00 GMT", 0.125, 0.25),
+    ],
+)
 def test_retry_after(
     header: str, low: float, high: float, stub: Stub, sleeps: list[float]
 ) -> None:
@@ -117,13 +140,17 @@ def test_redirect_is_not_followed(stub: Stub) -> None:
     assert caught.value.status == 302 and len(stub.requests) == 1
 
 
-def test_headers_prefix_and_proxy_bypass(stub: Stub, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_headers_prefix_and_proxy_bypass(
+    stub: Stub, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
     monkeypatch.delenv("no_proxy", raising=False)
     stub.replies = [Reply(body=json.dumps({"openapi": "3.1.0"}).encode())]
-    client = Client(stub.url + "/chess/", headers={"Authorization": "Bearer x"}, max_retries=0)
+    client = Client(
+        stub.url + "/chess/", headers={"Authorization": "Bearer x"}, max_retries=0
+    )
     assert client.openapi() == {"openapi": "3.1.0"}
-    request, = stub.requests
+    (request,) = stub.requests
     assert request.path == "/chess/v1/openapi.json"
     assert request.headers["authorization"] == "Bearer x"
     assert request.headers["user-agent"] == f"epsilon-chess-python/{ec.__version__}"
@@ -136,13 +163,31 @@ def test_close(stub: Stub) -> None:
         client.health()
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"depth": 0}, {"depth": 17}, {"depth": True}, {"depth": 2.0}, {"movetime_ms": 30_001},
-    {"nodes": 2_000_001}, {"elo": 999}, {"depth": 1, "movetime_ms": 1}, {"fen": ""},
-    {"fen": "x" * 129}, {"fen": 1}, {"moves": "e4"}, {"moves": None}, {"moves": [1]},
-    {"moves": [""]}, {"moves": ["e 4"]}, {"moves": ["e4\x00"]}, {"moves": ["x" * 17]},
-    {"moves": ["é" * 9]}, {"moves": ["e4"] * 257},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"depth": 0},
+        {"depth": 17},
+        {"depth": True},
+        {"depth": 2.0},
+        {"movetime_ms": 30_001},
+        {"nodes": 2_000_001},
+        {"elo": 999},
+        {"depth": 1, "movetime_ms": 1},
+        {"fen": ""},
+        {"fen": "x" * 129},
+        {"fen": 1},
+        {"moves": "e4"},
+        {"moves": None},
+        {"moves": [1]},
+        {"moves": [""]},
+        {"moves": ["e 4"]},
+        {"moves": ["e4\x00"]},
+        {"moves": ["x" * 17]},
+        {"moves": ["é" * 9]},
+        {"moves": ["e4"] * 257},
+    ],
+)
 def test_invalid_arguments_send_nothing(kwargs: dict[str, Any], stub: Stub) -> None:
     client = Client(stub.url)
     for call in (client.analyze, client.bestmove):
@@ -152,19 +197,33 @@ def test_invalid_arguments_send_nothing(kwargs: dict[str, Any], stub: Stub) -> N
     assert stub.requests == []
 
 
-@pytest.mark.parametrize("url", [
-    "", "127.0.0.1:8787", "ftp://host", "http://", "http://u:p@host", "http://h?x=1",
-    "http://h:99999",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "127.0.0.1:8787",
+        "ftp://host",
+        "http://",
+        "http://u:p@host",
+        "http://h?x=1",
+        "http://h:99999",
+    ],
+)
 def test_invalid_base_url(url: str) -> None:
     with pytest.raises(ec.ValidationError):
         Client(url)
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"timeout": 0}, {"timeout": float("nan")}, {"timeout": float("inf")},
-    {"max_retries": -1}, {"max_retries": 1.5},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"timeout": 0},
+        {"timeout": float("nan")},
+        {"timeout": float("inf")},
+        {"max_retries": -1},
+        {"max_retries": 1.5},
+    ],
+)
 def test_invalid_options(kwargs: dict[str, Any]) -> None:
     with pytest.raises(ec.ValidationError):
         Client(**kwargs)

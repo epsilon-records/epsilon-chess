@@ -35,6 +35,7 @@ final class PremoveResolverTests: XCTestCase {
         let p = try XCTUnwrap(Position(fen: "4k3/1P6/8/8/8/8/8/R3K2R w KQ - 0 1"))
         XCTAssertEqual(PremoveResolver.resolve(move("e1", "g1"), in: p, for: .white)?.isCastle, true)
         XCTAssertEqual(PremoveResolver.resolve(move("b7", "b8"), in: p, for: .white)?.promotion, .queen)
-        XCTAssertEqual(PremoveResolver.resolve(move("b7", "b8", promotion: .knight), in: p, for: .white)?.promotion, .knight)
+        XCTAssertEqual(
+            PremoveResolver.resolve(move("b7", "b8", promotion: .knight), in: p, for: .white)?.promotion, .knight)
     }
 }

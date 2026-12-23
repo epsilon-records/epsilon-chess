@@ -16,8 +16,9 @@ final class HistoryViewportTests: XCTestCase {
                     Color.clear.frame(height: viewport.height + 900)
                 }
                 let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
-                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
-                                      styleMask: .borderless, backing: .buffered, defer: true)
+                let window = NSWindow(
+                    contentRect: CGRect(origin: .zero, size: size),
+                    styleMask: .borderless, backing: .buffered, defer: true)
                 window.contentView = host
                 host.layoutSubtreeIfNeeded()
                 let scrolls = scrollViews(in: host)
@@ -64,8 +65,10 @@ final class HistoryViewportTests: XCTestCase {
         let reveal: () -> Void
 
         var body: some View {
-            Color.clear.modifier(HistoryScrollSelection(ply: 79, size: size, columns: columns,
-                                                         legendExpanded: legend.expanded, reveal: reveal))
+            Color.clear.modifier(
+                HistoryScrollSelection(
+                    ply: 79, size: size, columns: columns,
+                    legendExpanded: legend.expanded, reveal: reveal))
         }
     }
 

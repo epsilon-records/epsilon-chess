@@ -14,8 +14,10 @@ import gauntlet_anchors as anchors
 class Screening(unittest.TestCase):
     @patch("check_elo_anchors.subprocess.run")
     def test_advertised_range(self, run):
-        run.return_value.stdout = ("option name UCI_LimitStrength type check default false\n"
-                                   "option name UCI_Elo type spin default 1500 min 1500 max 3000\n")
+        run.return_value.stdout = (
+            "option name UCI_LimitStrength type check default false\n"
+            "option name UCI_Elo type spin default 1500 min 1500 max 3000\n"
+        )
         limits = check_elo_anchors.validate("sf", "1500 3000")
         self.assertEqual(limits, dict(min=1500, max=3000, settings=[1500, 3000]))
         for levels in ("1500 3700", "1500 1500", "1499"):
@@ -25,17 +27,24 @@ class Screening(unittest.TestCase):
     def report(self, outcomes, settings=(2000, 2800)):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "games.pgn"
-            path.with_name("metadata.json").write_text(json.dumps({
-                "uci_elo": dict(min=1500, max=3000, settings=settings),
-                "games_per_level": 4,
-            }))
+            path.with_name("metadata.json").write_text(
+                json.dumps(
+                    {
+                        "uci_elo": dict(min=1500, max=3000, settings=settings),
+                        "games_per_level": 4,
+                    }
+                )
+            )
             with path.open("w") as f:
                 for i, outcome in enumerate(outcomes):
                     white, black = "Epsilon", f"SF{settings[i // 4]}"
                     if i % 2:
                         white, black = black, white
                     result = {"W": "1-0", "L": "0-1", "D": "1/2-1/2"}[outcome]
-                    print(f'[White "{white}"]\n[Black "{black}"]\n[Result "{result}"]\n\n1. e4 {result}', file=f)
+                    print(
+                        f'[White "{white}"]\n[Black "{black}"]\n[Result "{result}"]\n\n1. e4 {result}',
+                        file=f,
+                    )
             output = io.StringIO()
             with redirect_stdout(output):
                 self.next_pool = elo_fit.main([path])
@@ -85,9 +94,14 @@ class Screening(unittest.TestCase):
     def test_handoff_requires_matching_revision_and_time_control(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            (path / "metadata.json").write_text(json.dumps(dict(engine_commit="abc", time_control="10+0.1")))
+            (path / "metadata.json").write_text(
+                json.dumps(dict(engine_commit="abc", time_control="10+0.1"))
+            )
             saved = path / "next-anchors.json"
-            with patch("elo_fit.main", return_value=anchors.DEFAULT), redirect_stdout(io.StringIO()):
+            with (
+                patch("elo_fit.main", return_value=anchors.DEFAULT),
+                redirect_stdout(io.StringIO()),
+            ):
                 (path / "sf2550.pgn").touch()
                 anchors.report(path)
             self.assertEqual(anchors.previous(path, "abc", "10+0.1"), anchors.DEFAULT)
@@ -100,11 +114,19 @@ class Screening(unittest.TestCase):
     @patch("gauntlet_anchors.subprocess.run")
     @patch("gauntlet_anchors.subprocess.check_output")
     def test_history_skips_branch_and_unusable_run(self, listing, download):
-        listing.return_value = json.dumps([
-            dict(headBranch=branch, event=event, databaseId=i, headSha="abc")
-            for i, (branch, event) in enumerate([
-                ("dev", "workflow_dispatch"), ("main", "pull_request"),
-                ("main", "schedule"), ("main", "workflow_dispatch")])])
+        listing.return_value = json.dumps(
+            [
+                dict(headBranch=branch, event=event, databaseId=i, headSha="abc")
+                for i, (branch, event) in enumerate(
+                    [
+                        ("dev", "workflow_dispatch"),
+                        ("main", "pull_request"),
+                        ("main", "schedule"),
+                        ("main", "workflow_dispatch"),
+                    ]
+                )
+            ]
+        )
         with patch("gauntlet_anchors.previous", side_effect=[None, anchors.DEFAULT]):
             self.assertEqual(anchors.history("10+0.1"), (anchors.DEFAULT, "3"))
         self.assertEqual(download.call_count, 2)

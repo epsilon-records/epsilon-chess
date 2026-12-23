@@ -16,15 +16,28 @@ class Chain(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dest = Path(tmp.name) / "previous"
         self.repo = "owner/chess"
-        self.run = dict(id=11, repository=dict(full_name=self.repo),
-                        head_repository=dict(full_name=self.repo), path=c.WORKFLOW,
-                        head_branch="main", event="schedule", run_attempt=1,
-                        conclusion="success", head_sha="abc")
+        self.run = dict(
+            id=11,
+            repository=dict(full_name=self.repo),
+            head_repository=dict(full_name=self.repo),
+            path=c.WORKFLOW,
+            head_branch="main",
+            event="schedule",
+            run_attempt=1,
+            conclusion="success",
+            head_sha="abc",
+        )
         self.runs = dict(total_count=1, workflow_runs=[self.run])
         self.weights = b"fixture"
-        self.state = dict(commit="abc", run=11, total=9, seed=52, sha256=c.digest(self.weights))
-        self.artifact = dict(id=22, expired=False, name="policy-candidate",
-                             workflow_run=dict(id=11, head_sha="abc"))
+        self.state = dict(
+            commit="abc", run=11, total=9, seed=52, sha256=c.digest(self.weights)
+        )
+        self.artifact = dict(
+            id=22,
+            expired=False,
+            name="policy-candidate",
+            workflow_run=dict(id=11, head_sha="abc"),
+        )
         self.pack()
 
     def pack(self):
@@ -33,7 +46,9 @@ class Chain(unittest.TestCase):
             z.writestr("policy.bin", self.weights)
             z.writestr("state.json", json.dumps(self.state))
         self.archive = data.getvalue()
-        self.artifact.update(size_in_bytes=len(self.archive), digest="sha256:" + c.digest(self.archive))
+        self.artifact.update(
+            size_in_bytes=len(self.archive), digest="sha256:" + c.digest(self.archive)
+        )
 
     def fetch(self, path):
         if path.startswith("/actions/workflows/"):
@@ -61,9 +76,13 @@ class Chain(unittest.TestCase):
         self.assertIsNone(json.loads((self.dest / "state.json").read_text())["run"])
 
     def test_wrong_source(self):
-        for key, value in [("event", "pull_request"), ("head_branch", "other"),
-                           ("run_attempt", 2), ("conclusion", "failure"),
-                           ("head_repository", dict(full_name="other/repo"))]:
+        for key, value in [
+            ("event", "pull_request"),
+            ("head_branch", "other"),
+            ("run_attempt", 2),
+            ("conclusion", "failure"),
+            ("head_repository", dict(full_name="other/repo")),
+        ]:
             with patch.dict(self.run, {key: value}), self.assertRaises(ValueError):
                 self.restore()
 

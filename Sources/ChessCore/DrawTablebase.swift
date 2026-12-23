@@ -12,17 +12,18 @@ public enum DrawTablebase {
     private static let nonDraws: Set<Int> = [
         17416, 17429, 17440, 17448, 17458, 17462,
         131204, 131222, 131235, 131254, 131264, 131268,
-        5243153, 5244048, 5244945
+        5243153, 5244048, 5244945,
     ]
 
     public static func local(_ position: Position) -> Bool? {
         guard eligible(position), position.board.compactMap({ $0 }).count == 4,
-              PositionDraft(position).target == "-",
-              let bishop = position.board.firstIndex(where: { $0?.kind == .bishop }),
-              let color = position.board[bishop]?.color,
-              let knight = position.board.firstIndex(of: Piece(.knight, color.opposite)),
-              let own = position.kingSquare(of: color),
-              let other = position.kingSquare(of: color.opposite) else { return nil }
+            PositionDraft(position).target == "-",
+            let bishop = position.board.firstIndex(where: { $0?.kind == .bishop }),
+            let color = position.board[bishop]?.color,
+            let knight = position.board.firstIndex(of: Piece(.knight, color.opposite)),
+            let own = position.kingSquare(of: color),
+            let other = position.kingSquare(of: color.opposite)
+        else { return nil }
 
         // Reflect every piece together so the bishop's king lies in a1-d1-d4.
         let mask = (Sq.file(own) > 3 ? 7 : 0) | (Sq.rank(own) > 3 ? 56 : 0)

@@ -45,8 +45,10 @@ struct TournamentFace: View {
                 Color.clear.inkCard(inkFill)
             } else {
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(expired || (urgent && running) ? Color(red: 0.69, green: 0.16, blue: 0.13)
-                          : running ? Color(red: 0.07, green: 0.39, blue: 0.31) : Color.primary.opacity(0.06))
+                    .fill(
+                        expired || (urgent && running)
+                            ? Color(red: 0.69, green: 0.16, blue: 0.13)
+                            : running ? Color(red: 0.07, green: 0.39, blue: 0.31) : Color.primary.opacity(0.06))
             }
         }
         .overlay(alignment: .bottom) {

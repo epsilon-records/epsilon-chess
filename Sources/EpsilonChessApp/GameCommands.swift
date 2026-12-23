@@ -113,9 +113,10 @@ struct GameDialogs {
     @MainActor
     func context(for model: GameModel, sheetOpen: Bool, present: @escaping (GameAction) -> Void) -> GameContext? {
         guard !sheetOpen, !positionNote else { return nil }
-        return GameContext(model: model, present: present,
-                           canUndo: MoveHistoryCommand.undo.isAvailable(on: model),
-                           canRedo: MoveHistoryCommand.redo.isAvailable(on: model))
+        return GameContext(
+            model: model, present: present,
+            canUndo: MoveHistoryCommand.undo.isAvailable(on: model),
+            canRedo: MoveHistoryCommand.redo.isAvailable(on: model))
     }
 }
 
@@ -264,7 +265,7 @@ struct GameCommands: Commands {
             Divider()
             Menu("Commentary") {
                 Toggle("Automatic Speech", isOn: $automaticCommentary)
-                .disabled(model?.permitsCommentary != true)
+                    .disabled(model?.permitsCommentary != true)
                 Button("Start GM Commentary") { model?.commentary.start() }
                     .disabled(model?.permitsCommentary != true)
                 Button("Captions Only") { model?.commentary.start(speak: false) }
@@ -289,8 +290,10 @@ struct GameCommands: Commands {
                     .keyboardShortcut(step.shortcut.keys)
                     .disabled(model.flatMap { step.target(in: $0) } == nil)
             }
-            Button(model?.isBetweenMatchGames == true ? "Final Position" : "Resume Live Game") { model?.reviewMove(nil) }
-                .disabled(model?.isReviewing != true)
+            Button(model?.isBetweenMatchGames == true ? "Final Position" : "Resume Live Game") {
+                model?.reviewMove(nil)
+            }
+            .disabled(model?.isReviewing != true)
             Menu("Annotate") {
                 let groups = boardActions ?? []
                 ForEach(groups.indices, id: \.self) { index in

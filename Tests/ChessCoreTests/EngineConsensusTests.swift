@@ -8,11 +8,13 @@ final class EngineConsensusTests: XCTestCase {
 
     func testAgreementAndSpread() {
         let p = Position.start
-        let result = EngineConsensus(position: p, opinions: [
-            opinion("a", "e2e4", "0.5", p),
-            opinion("b", "e2e4", "0.25", p),
-            opinion("c", "d2d4", "-0.25", p)
-        ])
+        let result = EngineConsensus(
+            position: p,
+            opinions: [
+                opinion("a", "e2e4", "0.5", p),
+                opinion("b", "e2e4", "0.25", p),
+                opinion("c", "d2d4", "-0.25", p),
+            ])
         XCTAssertEqual(result.moveVotes, ["e2e4": 2, "d2d4": 1])
         XCTAssertEqual(result.agreement, 2.0 / 3.0)
         XCTAssertEqual(result.whiteScoreSpread, 0.75)
@@ -20,10 +22,12 @@ final class EngineConsensusTests: XCTestCase {
 
     func testBlackPerspectiveAndMateExclusion() throws {
         let p = try XCTUnwrap(Position(fen: "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"))
-        let result = EngineConsensus(position: p, opinions: [
-            opinion("a", "e8d8", "1.5", p),
-            opinion("b", "e8d8", "mate in 3", p)
-        ])
+        let result = EngineConsensus(
+            position: p,
+            opinions: [
+                opinion("a", "e8d8", "1.5", p),
+                opinion("b", "e8d8", "mate in 3", p),
+            ])
         XCTAssertEqual(result.whiteScores, ["a": -1.5])
         XCTAssertNil(result.whiteScoreSpread)
         XCTAssertEqual(result.agreement, 1)

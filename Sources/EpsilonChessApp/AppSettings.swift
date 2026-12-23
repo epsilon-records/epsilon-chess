@@ -127,7 +127,6 @@ enum AnalysisSensitivity: String, CaseIterable, Identifiable {
     }
 }
 
-
 @MainActor
 @Observable
 final class AppSettings {
@@ -146,7 +145,9 @@ final class AppSettings {
 
     var pieceStyle: PieceStyle { didSet { defaults.set(pieceStyle.rawValue, forKey: "pieceStyle") } }
     var boardTheme: BoardTheme { didSet { defaults.set(boardTheme.rawValue, forKey: "boardTheme") } }
-    var boardPerspective: BoardPerspective { didSet { defaults.set(boardPerspective.rawValue, forKey: "boardPerspective") } }
+    var boardPerspective: BoardPerspective {
+        didSet { defaults.set(boardPerspective.rawValue, forKey: "boardPerspective") }
+    }
     var appearanceMode: AppearanceMode { didSet { defaults.set(appearanceMode.rawValue, forKey: "appearanceMode") } }
     var showCoordinates: Bool { didSet { defaults.set(showCoordinates, forKey: "showCoordinates") } }
     var liveQuality: Bool { didSet { defaults.set(liveQuality, forKey: "liveQuality") } }
@@ -159,7 +160,9 @@ final class AppSettings {
     var allowTakebacks: Bool { didSet { defaults.set(allowTakebacks, forKey: "allowTakebacks") } }
     var enablePremoves: Bool { didSet { defaults.set(enablePremoves, forKey: "enablePremoves") } }
     var showExplanations: Bool { didSet { defaults.set(showExplanations, forKey: "showExplanations") } }
-    var analysisSensitivity: AnalysisSensitivity { didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") } }
+    var analysisSensitivity: AnalysisSensitivity {
+        didSet { defaults.set(analysisSensitivity.rawValue, forKey: "analysisSensitivity") }
+    }
     /// The computer plays known opening theory from its built-in book.
     var useOpeningBook: Bool { didSet { defaults.set(useOpeningBook, forKey: "useOpeningBook") } }
     /// Learn and reuse opening moves from games played locally on this device.
@@ -224,7 +227,9 @@ final class AppSettings {
 
     /// Search limits for untimed games: deeper caps for longer thinking times.
     var untimedLimits: SearchLimits {
-        SearchLimits(maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook, playingStyle: playingStyle, eloLimit: eloLimit)
+        SearchLimits(
+            maxDepth: thinkingTime >= 3 ? 12 : 8, timeLimit: thinkingTime, useBook: useOpeningBook,
+            playingStyle: playingStyle, eloLimit: eloLimit)
     }
 
     func restoreDefaults() {
@@ -234,8 +239,13 @@ final class AppSettings {
         defaults.removeObject(forKey: "gameAudio.v1")
         if defaults === UserDefaults.standard { GameAudio.shared.preferences = GameAudioPreferences() }
         #endif
-        for key in ["appTheme", "liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode", "showCoordinates", "showLegalMoves", "highlightLastMove",
-                    "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations", "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle", "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled"] {
+        for key in [
+            "appTheme", "liveQuality", "pieceStyle", "boardTheme", "boardPerspective", "appearanceMode",
+            "showCoordinates", "showLegalMoves", "highlightLastMove",
+            "autoQueen", "confirmResign", "confirmMove", "allowTakebacks", "enablePremoves", "showExplanations",
+            "analysisSensitivity", "useOpeningBook", "learnOpeningMoves", "thinkingTime", "playingStyle",
+            "engineChoice", "externalEnginePath", "multiPVLines", "timeControl", "soundsEnabled",
+        ] {
             defaults.removeObject(forKey: key)
         }
         pieceStyle = .classic
@@ -277,7 +287,8 @@ final class LearnedOpeningBookStore {
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: "learnedOpeningBook.v1"),
-           let decoded = try? JSONDecoder().decode(LearnedOpeningBook.self, from: data) {
+            let decoded = try? JSONDecoder().decode(LearnedOpeningBook.self, from: data)
+        {
             book = decoded
         } else {
             book = LearnedOpeningBook()

@@ -14,13 +14,19 @@ sdk = pytest.importorskip("mcp.client.client")
 stdio = pytest.importorskip("mcp.client.stdio")
 
 
-@pytest.mark.parametrize(("mode", "version"), [
-    ("legacy", LEGACY), ("auto", MODERN), (MODERN, MODERN),
-])
+@pytest.mark.parametrize(
+    ("mode", "version"),
+    [
+        ("legacy", LEGACY),
+        ("auto", MODERN),
+        (MODERN, MODERN),
+    ],
+)
 def test_official_client(stub: Stub, mode: str, version: str) -> None:
     async def run() -> None:
         command = stdio.StdioServerParameters(
-            command=sys.executable, args=["-m", "epsilon_chess_mcp"],
+            command=sys.executable,
+            args=["-m", "epsilon_chess_mcp"],
             env=server_env(EPSILON_API_URL=stub.url),
         )
         async with sdk.Client(command, mode=mode) as client:

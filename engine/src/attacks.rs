@@ -2,10 +2,37 @@
 
 use crate::types::*;
 
-const KNIGHT_DELTAS: [(i32, i32); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
-const KING_DELTAS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+const KNIGHT_DELTAS: [(i32, i32); 8] = [
+    (1, 2),
+    (2, 1),
+    (2, -1),
+    (1, -2),
+    (-1, -2),
+    (-2, -1),
+    (-2, 1),
+    (-1, 2),
+];
+const KING_DELTAS: [(i32, i32); 8] = [
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (-1, 1),
+    (-1, 0),
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+];
 /// N, E, NE, NW (square index increases along the ray), then S, W, SE, SW (decreases).
-const DIRECTIONS: [(i32, i32); 8] = [(0, 1), (1, 0), (1, 1), (-1, 1), (0, -1), (-1, 0), (1, -1), (-1, -1)];
+const DIRECTIONS: [(i32, i32); 8] = [
+    (0, 1),
+    (1, 0),
+    (1, 1),
+    (-1, 1),
+    (0, -1),
+    (-1, 0),
+    (1, -1),
+    (-1, -1),
+];
 
 const fn leaper(s: usize, deltas: &[(i32, i32)]) -> Bitboard {
     let mut b = 0u64;
@@ -34,7 +61,10 @@ const fn leaper_table(deltas: &[(i32, i32)]) -> [Bitboard; 64] {
 pub static KNIGHT: [Bitboard; 64] = leaper_table(&KNIGHT_DELTAS);
 pub static KING_ATTACKS: [Bitboard; 64] = leaper_table(&KING_DELTAS);
 /// PAWN_ATTACKS[color][square]: squares a pawn of that color on that square attacks.
-pub static PAWN_ATTACKS: [[Bitboard; 64]; 2] = [leaper_table(&[(-1, 1), (1, 1)]), leaper_table(&[(-1, -1), (1, -1)])];
+pub static PAWN_ATTACKS: [[Bitboard; 64]; 2] = [
+    leaper_table(&[(-1, 1), (1, 1)]),
+    leaper_table(&[(-1, -1), (1, -1)]),
+];
 
 const fn ray_table() -> [[Bitboard; 64]; 8] {
     let mut t = [[0u64; 64]; 8];
@@ -67,7 +97,11 @@ fn ray(d: usize, s: usize, occupied: Bitboard) -> Bitboard {
     if blockers == 0 {
         return r;
     }
-    let first = if d < 4 { blockers.trailing_zeros() } else { 63 - blockers.leading_zeros() } as usize;
+    let first = if d < 4 {
+        blockers.trailing_zeros()
+    } else {
+        63 - blockers.leading_zeros()
+    } as usize;
     r ^ RAYS[d][first]
 }
 

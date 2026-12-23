@@ -47,7 +47,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class Api:
     def __init__(
-        self, url: str = DEFAULT_URL, key: str | None = None, timeout: float = DEFAULT_TIMEOUT
+        self,
+        url: str = DEFAULT_URL,
+        key: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT,
     ) -> None:
         self._base, self._origin, loopback = _parse_url(url)
         if key is not None and not re.fullmatch(r"[\x21-\x7e]+", key):
@@ -56,7 +59,9 @@ class Api:
             raise ConfigError(f"EPSILON_API_TIMEOUT must be 1..{MAX_TIMEOUT:g} seconds")
         self._key = key
         self._timeout = timeout
-        self._cleartext_key = bool(key) and not loopback and url.lower().startswith("http:")
+        self._cleartext_key = (
+            bool(key) and not loopback and url.lower().startswith("http:")
+        )
         handlers: list[urllib.request.BaseHandler] = [_NoRedirect()]
         if loopback:  # HTTP_PROXY must not capture requests to this machine.
             handlers.append(urllib.request.ProxyHandler({}))
@@ -68,7 +73,9 @@ class Api:
         try:
             timeout = float(env.get("EPSILON_API_TIMEOUT") or DEFAULT_TIMEOUT)
         except ValueError:
-            raise ConfigError("EPSILON_API_TIMEOUT must be a number of seconds") from None
+            raise ConfigError(
+                "EPSILON_API_TIMEOUT must be a number of seconds"
+            ) from None
         url = env.get("EPSILON_API_URL") or DEFAULT_URL
         return cls(url, env.get("EPSILON_API_KEY") or None, timeout)
 
@@ -81,7 +88,10 @@ class Api:
 
     def call(self, path: str, body: Mapping[str, Any] | None) -> dict[str, Any]:
         """GET ``path``, or POST ``body`` to it, and return the JSON object in the reply."""
-        headers = {"Accept": "application/json", "User-Agent": f"epsilon-chess-mcp/{__version__}"}
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": f"epsilon-chess-mcp/{__version__}",
+        }
         data = None
         if body is not None:
             # Arguments within the tool limits always fit the API's 32,768-byte body limit.
@@ -103,7 +113,8 @@ class Api:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
             if isinstance(reason, TimeoutError):
                 raise ApiError(
-                    "api_timeout", f"no complete response from the API within {self._timeout:g} s"
+                    "api_timeout",
+                    f"no complete response from the API within {self._timeout:g} s",
                 ) from None
             detail = getattr(reason, "strerror", None) or type(reason).__name__
             raise ApiError(
@@ -129,13 +140,18 @@ class Api:
             if self._key:  # In case a proxy echoes the request's credentials.
                 code = code.replace(self._key, "[redacted]")
                 message = message.replace(self._key, "[redacted]")
-            raise ApiError(code[:MAX_MESSAGE_LENGTH], message[:MAX_MESSAGE_LENGTH], status)
+            raise ApiError(
+                code[:MAX_MESSAGE_LENGTH], message[:MAX_MESSAGE_LENGTH], status
+            )
         # Not the API's error format, so a proxy or another service replied.
         if status in (401, 403):
-            raise ApiError("unauthorized", "access denied; check EPSILON_API_KEY", status)
+            raise ApiError(
+                "unauthorized", "access denied; check EPSILON_API_KEY", status
+            )
         if 300 <= status < 400:
             raise ApiError(
-                "http_error", "redirects are not followed; point EPSILON_API_URL at the target",
+                "http_error",
+                "redirects are not followed; point EPSILON_API_URL at the target",
                 status,
             )
         raise ApiError("http_error", "unexpected reply; check EPSILON_API_URL", status)
@@ -147,7 +163,9 @@ def _read(response: Any, deadline: float) -> bytes:
     while chunk := response.read1(65_536):
         raw += chunk
         if len(raw) > MAX_RESPONSE_BYTES:
-            raise ApiError("invalid_response", f"the reply exceeds {MAX_RESPONSE_BYTES} bytes")
+            raise ApiError(
+                "invalid_response", f"the reply exceeds {MAX_RESPONSE_BYTES} bytes"
+            )
         if time.monotonic() > deadline:
             raise TimeoutError
     return raw
@@ -160,7 +178,11 @@ def _parse_url(url: str) -> tuple[str, str, bool]:
         parts.port  # Raises ValueError when out of range.
     except ValueError:
         raise ConfigError("EPSILON_API_URL is not a valid URL") from None
-    if parts.scheme not in ("http", "https") or not host or not re.fullmatch(r"[\x21-\x7e]+", url):
+    if (
+        parts.scheme not in ("http", "https")
+        or not host
+        or not re.fullmatch(r"[\x21-\x7e]+", url)
+    ):
         raise ConfigError("EPSILON_API_URL must be an absolute http:// or https:// URL")
     if "@" in parts.netloc or parts.query or parts.fragment:
         raise ConfigError(

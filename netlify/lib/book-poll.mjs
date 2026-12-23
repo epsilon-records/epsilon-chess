@@ -4,13 +4,27 @@ const checkpoint = 'poll/v1';
 const day = 86_400_000;
 const consoleLog = (level, event, fields) => console[level](JSON.stringify({ event, ...fields }));
 
-export async function poll({ env, open, fetch = globalThis.fetch, now = Date.now, log = consoleLog, sleep }) {
+export async function poll({
+  env,
+  open,
+  fetch = globalThis.fetch,
+  now = Date.now,
+  log = consoleLog,
+  sleep,
+}) {
   const check = env.BOOK_DELIVERY_MODE === 'check';
   if (!check && env.BOOK_DELIVERY_MODE !== 'poll') return;
   const start = env.BOOK_POLL_START;
   const cutoff = Date.parse(start);
-  if (!env.KIT_API_KEY || (!check && (!env.RESEND_API_KEY || !DELIVERY_URL.test(env.BOOK_DELIVERY_URL)
-    || !Number.isFinite(cutoff) || new Date(cutoff).toISOString() !== start || cutoff < day))) {
+  if (
+    !env.KIT_API_KEY ||
+    (!check &&
+      (!env.RESEND_API_KEY ||
+        !DELIVERY_URL.test(env.BOOK_DELIVERY_URL) ||
+        !Number.isFinite(cutoff) ||
+        new Date(cutoff).toISOString() !== start ||
+        cutoff < day))
+  ) {
     return log('error', 'book_poll_misconfigured');
   }
   if (!check && now() < cutoff) return;
@@ -31,10 +45,12 @@ export async function poll({ env, open, fetch = globalThis.fetch, now = Date.now
       url.searchParams.set('status', 'active');
       url.searchParams.set('per_page', check ? '1' : '2');
       // Kit accepts calendar dates only. Enforce the exact instant locally.
-      if (!check) url.searchParams.set('added_after', new Date(cutoff - 2 * day).toISOString().slice(0, 10));
+      if (!check)
+        url.searchParams.set('added_after', new Date(cutoff - 2 * day).toISOString().slice(0, 10));
       if (cursor) url.searchParams.set('after', cursor);
       const response = await fetch(url, {
-        headers: { 'X-Kit-Api-Key': env.KIT_API_KEY }, redirect: 'error',
+        headers: { 'X-Kit-Api-Key': env.KIT_API_KEY },
+        redirect: 'error',
         signal: AbortSignal.timeout(4000),
       });
       if (!response.ok) {
@@ -46,22 +62,32 @@ export async function poll({ env, open, fetch = globalThis.fetch, now = Date.now
       }
       const { subscribers, pagination } = await response.json();
       const after = pagination?.has_next_page ? pagination.end_cursor : null;
-      if (!Array.isArray(subscribers) || typeof pagination?.has_next_page !== 'boolean'
-        || (pagination.has_next_page && (typeof after !== 'string' || !after || after === cursor))) {
+      if (
+        !Array.isArray(subscribers) ||
+        typeof pagination?.has_next_page !== 'boolean' ||
+        (pagination.has_next_page && (typeof after !== 'string' || !after || after === cursor))
+      ) {
         return log('error', 'book_poll_invalid_page');
       }
       if (check) return log('info', 'book_poll_access_ok');
       for (const reader of subscribers) {
         if (now() >= deadline) return; // Replay unfinished pages using the same delivery ledger.
         const added = Date.parse(reader?.added_at);
-        if (!Number.isSafeInteger(reader?.id) || reader.id <= 0 || typeof reader.added_at !== 'string'
-          || !Number.isFinite(added) || added > now()) {
+        if (
+          !Number.isSafeInteger(reader?.id) ||
+          reader.id <= 0 ||
+          typeof reader.added_at !== 'string' ||
+          !Number.isFinite(added) ||
+          added > now()
+        ) {
           log('error', 'book_poll_invalid_record');
           continue;
         }
         if (reader.state !== 'active' || added < cutoff) continue;
-        await deliver({ id: reader.id, email: reader.email_address },
-          { store, env, deadline: Math.min(deadline, now() + 8000), now, fetch, log, sleep });
+        await deliver(
+          { id: reader.id, email: reader.email_address },
+          { store, env, deadline: Math.min(deadline, now() + 8000), now, fetch, log, sleep },
+        );
       }
       // A losing concurrent invocation must never overwrite a newer checkpoint.
       const data = { start, after };

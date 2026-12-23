@@ -1,7 +1,7 @@
 name: Mistake Replay
 on:
   schedule:
-    - cron: '13 0 * * *'
+    - cron: "13 0 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,6 @@ jobs:
           cargo test --manifest-path neural/Cargo.toml --locked -j1 -- --test-threads=1
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: "3.10"
       - run: python -m pip install -r training/requirements.txt
       - run: python -m unittest discover -s training -v

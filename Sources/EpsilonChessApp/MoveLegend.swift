@@ -12,7 +12,7 @@ enum MoveLegend {
         ("Good", "11–30 adjusted cp lost."),
         ("Inaccuracy", "31–79 adjusted cp lost."),
         ("Mistake", "80–199 adjusted cp lost."),
-        ("Blunder", "At least 200 adjusted cp lost.")
+        ("Blunder", "At least 200 adjusted cp lost."),
     ]
 
     static func color(_ label: String) -> Color {
@@ -60,7 +60,9 @@ struct MoveLegendView: View {
     var body: some View {
         DisclosureGroup("Move quality legend", isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Live badges compare moves at depth 3. One pawn is 100 centipawns (cp). Numeric scores are capped at ±1,000 cp and mates count as ±1,300 cp.")
+                Text(
+                    "Live badges compare moves at depth 3. One pawn is 100 centipawns (cp). Numeric scores are capped at ±1,000 cp and mates count as ±1,300 cp."
+                )
                 ForEach(MoveLegend.entries, id: \.label) { entry in
                     HStack(alignment: .top) {
                         QualityBadge(label: entry.label).accessibilityHidden(true)

@@ -29,7 +29,8 @@ final class AnnotationToolbarTests: XCTestCase {
                 model.reviewMove(ply)
                 let name = "\(Int(side))-\(ply.map(String.init) ?? "live")"
                 @MainActor func render(_ state: String) async throws -> NSBitmapImageRep {
-                    let host = BoardHost(BoardView(model: model), size: CGSize(width: side, height: side + BoardView.toolbarHeight))
+                    let host = BoardHost(
+                        BoardView(model: model), size: CGSize(width: side, height: side + BoardView.toolbarHeight))
                     defer { host.close() }
                     try await host.settle()
                     XCTAssertNil(model.displayedQuality, "Unexpected move badge in \(name)-\(state)")
@@ -46,7 +47,8 @@ final class AnnotationToolbarTests: XCTestCase {
                 let square = Sq.parse("d5")!
                 model.toggleAnnotationSquare(square)
                 let marked = try await render("marked")
-                XCTAssertEqual(BoardHost.changedSquares(plain, marked, whiteAtBottom: model.whiteAtBottom), ["d5"], name)
+                XCTAssertEqual(
+                    BoardHost.changedSquares(plain, marked, whiteAtBottom: model.whiteAtBottom), ["d5"], name)
                 AnnotationCommand.clearMarks.perform(on: model)
                 let cleared = try await render("cleared")
                 XCTAssertEqual(BoardHost.changedSquares(plain, cleared, whiteAtBottom: model.whiteAtBottom), [], name)
@@ -60,7 +62,8 @@ final class AnnotationToolbarTests: XCTestCase {
 
     func testSquareLabelsDescribeMarks() {
         let arrows = [(from: 12, to: 28), (from: 12, to: 20), (from: 1, to: 18)]
-        XCTAssertEqual(BoardAnnotationLabel.suffix(for: 12, squares: [12], arrows: arrows), ", highlighted, arrow to e3 and e4")
+        XCTAssertEqual(
+            BoardAnnotationLabel.suffix(for: 12, squares: [12], arrows: arrows), ", highlighted, arrow to e3 and e4")
         XCTAssertEqual(BoardAnnotationLabel.suffix(for: 28, squares: [12], arrows: arrows), "")
     }
 }

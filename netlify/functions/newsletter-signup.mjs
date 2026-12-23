@@ -14,7 +14,8 @@ export default async function handler(request, context) {
   } catch {
     console.error('newsletter_unavailable');
     return new Response(t(requestLocale(request), 'api', 'unavailable'), {
-      status: 503, headers: { 'cache-control': 'no-store' },
+      status: 503,
+      headers: { 'cache-control': 'no-store' },
     });
   }
 }

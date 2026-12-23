@@ -12,8 +12,10 @@ final class DesktopSessionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var pending: [GameModel.ReplyHandler] = []
-        let model = GameModel(competitive: false, record: GameRecord(), human: .white,
-                              defaults: defaults) { _, reply in pending.append(reply) }
+        let model = GameModel(
+            competitive: false, record: GameRecord(), human: .white,
+            defaults: defaults
+        ) { _, reply in pending.append(reply) }
         let lifecycle = DesktopLifecycle()
         lifecycle.model = model
         XCTAssertNil(model.matchMenuStatus)
@@ -25,8 +27,10 @@ final class DesktopSessionTests: XCTestCase {
         func reply(_ uci: String) throws {
             let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
             let finish = try XCTUnwrap(pending.popLast())
-            finish(Decision(move: move, san: model.position.san(move), source: .quiet,
-                            summary: "", notes: [], line: "", evaluation: nil))
+            finish(
+                Decision(
+                    move: move, san: model.position.san(move), source: .quiet,
+                    summary: "", notes: [], line: "", evaluation: nil))
         }
         try reply("e2e4")
         XCTAssertEqual(model.record.moves.map(\.uci), ["e2e4"])
@@ -87,7 +91,9 @@ final class DesktopSessionTests: XCTestCase {
     @MainActor
     func testRestoresLocalGameDespiteLegacyInterfacePreference() async throws {
         let defaults = UserDefaults.standard
-        let keys = ["desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1", "archivedGames.v2"]
+        let keys = [
+            "desktopInterface", "savedCurrentGame", "interruptedMatch.v1", "archivedGames.v1", "archivedGames.v2",
+        ]
         let original = keys.map { defaults.object(forKey: $0) }
         let settings = AppSettings.shared
         let saved = (settings.confirmMove, settings.timeControlCode, settings.soundsEnabled, settings.learnOpeningMoves)

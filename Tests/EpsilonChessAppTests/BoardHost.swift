@@ -16,8 +16,9 @@ final class BoardHost {
     init(_ content: some View, size: CGSize) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled],
-                          backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled],
+            backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
         window.contentView = view
@@ -37,9 +38,11 @@ final class BoardHost {
     func click(_ point: CGPoint) {
         let location = CGPoint(x: point.x, y: view.bounds.height - point.y)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            guard let event = NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            guard
+                let event = NSEvent.mouseEvent(
+                    with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            else { continue }
             window.sendEvent(event)
         }
     }
@@ -47,10 +50,12 @@ final class BoardHost {
     /// Arrow keys carry the same numeric-pad and function flags as a real keyboard.
     func press(_ characters: String, keyCode: UInt16, flags: NSEvent.ModifierFlags = []) {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            guard let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: characters,
-                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { continue }
+            guard
+                let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)
+            else { continue }
             window.sendEvent(event)
         }
     }
@@ -74,15 +79,16 @@ final class BoardHost {
             let px = Int((2 + x) * scale), py = Int((2 + BoardView.toolbarHeight + y) * scale)
             return a.colorAt(x: px, y: py) != b.colorAt(x: px, y: py)
         }
-        return Set((0..<64).filter { square in
-            let row = CGFloat(whiteAtBottom ? 7 - Sq.rank(square) : Sq.rank(square)) * cell
-            let column = CGFloat(whiteAtBottom ? Sq.file(square) : 7 - Sq.file(square)) * cell
-            // The cursor ring covers half a point to 3.5 points inside each edge.
-            return stride(from: CGFloat(6), to: cell - 6, by: 1).contains { step in
-                differs(column + step, row + 2) || differs(column + step, row + cell - 2)
-                    || differs(column + 2, row + step) || differs(column + cell - 2, row + step)
-            }
-        }.map(Sq.name))
+        return Set(
+            (0..<64).filter { square in
+                let row = CGFloat(whiteAtBottom ? 7 - Sq.rank(square) : Sq.rank(square)) * cell
+                let column = CGFloat(whiteAtBottom ? Sq.file(square) : 7 - Sq.file(square)) * cell
+                // The cursor ring covers half a point to 3.5 points inside each edge.
+                return stride(from: CGFloat(6), to: cell - 6, by: 1).contains { step in
+                    differs(column + step, row + 2) || differs(column + step, row + cell - 2)
+                        || differs(column + 2, row + step) || differs(column + cell - 2, row + step)
+                }
+            }.map(Sq.name))
     }
 }
 #endif

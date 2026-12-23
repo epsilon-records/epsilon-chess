@@ -137,8 +137,9 @@ public enum Sq {
     public static func parse(_ text: String) -> Int? {
         let chars = Array(text.lowercased())
         guard chars.count == 2,
-              let f = chars[0].asciiValue, let r = chars[1].wholeNumberValue,
-              f >= 97, f <= 104, (1...8).contains(r) else { return nil }
+            let f = chars[0].asciiValue, let r = chars[1].wholeNumberValue,
+            f >= 97, f <= 104, (1...8).contains(r)
+        else { return nil }
         return make(Int(f) - 97, r - 1)
     }
 }

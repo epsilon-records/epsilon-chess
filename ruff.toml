@@ -1,0 +1,2 @@
+# Markdown is prose, not Python source.
+extend-exclude = ["*.md"]

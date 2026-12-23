@@ -1,6 +1,8 @@
 //! The Swift procedure tests, ported. Fixed depth so results do not depend on machine speed.
 
-use epsilon_engine::procedure::{format_evaluation, ProcedureEngine, ProcedureLimits, Source, Step};
+use epsilon_engine::procedure::{
+    format_evaluation, ProcedureEngine, ProcedureLimits, Source, Step,
+};
 use epsilon_engine::search::MATE;
 use epsilon_engine::types::{parse_square, Move};
 use epsilon_engine::{Board, START_FEN};
@@ -10,15 +12,22 @@ fn engine() -> ProcedureEngine {
 }
 
 fn decide(fen: &str) -> epsilon_engine::procedure::Decision {
-    engine().decide(&Board::from_fen(fen).unwrap()).expect("a decision")
+    engine()
+        .decide(&Board::from_fen(fen).unwrap())
+        .expect("a decision")
 }
 
 fn mv(b: &mut Board, uci: &str) -> Move {
-    b.parse_uci(uci).unwrap_or_else(|| panic!("{uci} not legal"))
+    b.parse_uci(uci)
+        .unwrap_or_else(|| panic!("{uci} not legal"))
 }
 
 fn notes(d: &epsilon_engine::procedure::Decision) -> String {
-    d.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>().join(" ")
+    d.notes
+        .iter()
+        .map(|n| n.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[test]
@@ -62,7 +71,12 @@ fn procedure_uses_least_valuable_unit() {
     // also wins the knight); then the explanation still names the procedure's choice.
     let d = decide("4k3/8/8/3n4/4P3/8/8/3QK3 w - - 0 1");
     if d.san != "exd5" {
-        let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+        let v = &d
+            .notes
+            .iter()
+            .find(|n| n.step == Step::Verification)
+            .unwrap()
+            .text;
         assert!(v.contains("first choice was exd5"), "{v}");
     }
 }
@@ -73,25 +87,44 @@ fn search_overrules_the_procedure_and_says_so() {
     // Step 7 names the procedure's choice and compares both evaluations.
     let d = decide("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1");
     assert_eq!(d.san, "Qg8+");
-    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
-    let compare = v.split("The procedure's first choice was ").nth(1).expect(v);
+    let v = &d
+        .notes
+        .iter()
+        .find(|n| n.step == Step::Verification)
+        .unwrap()
+        .text;
+    let compare = v
+        .split("The procedure's first choice was ")
+        .nth(1)
+        .expect(v);
     let (first, rest) = compare.split_once(" (").expect(v);
     assert_ne!(first, "Qg8+", "{v}");
-    assert!(rest.contains("); the search prefers Qg8+ (mate in 2)."), "{v}");
+    assert!(
+        rest.contains("); the search prefers Qg8+ (mate in 2)."),
+        "{v}"
+    );
 }
 
 #[test]
 fn verification_avoids_hanging_the_queen() {
     let b = Board::from_fen("4k3/8/8/2p5/8/8/8/3QK3 w - - 0 1").unwrap();
     let d = engine().decide(&b).unwrap();
-    assert!(b.after(d.mv).threats_against(0).is_empty(), "{} leaves material en prise", d.san);
+    assert!(
+        b.after(d.mv).threats_against(0).is_empty(),
+        "{} leaves material en prise",
+        d.san
+    );
 }
 
 #[test]
 fn defends_attacked_piece() {
     let b = Board::from_fen("4k3/8/8/4p3/3N4/8/8/4K3 w - - 0 1").unwrap();
     let d = engine().decide(&b).unwrap();
-    assert!(b.after(d.mv).threats_against(0).is_empty(), "{} leaves the knight en prise", d.san);
+    assert!(
+        b.after(d.mv).threats_against(0).is_empty(),
+        "{} leaves the knight en prise",
+        d.san
+    );
 }
 
 #[test]
@@ -129,10 +162,23 @@ fn does_not_walk_a_second_piece_into_a_pawn_fork() {
     let b = Board::from_fen(BE6_FEN).unwrap();
     let d = engine().decide(&b).unwrap();
     assert_ne!(d.san, "Be6");
-    assert_ne!(d.mv.from(), parse_square("c6").unwrap(), "{} runs into Qa4+", d.san);
+    assert_ne!(
+        d.mv.from(),
+        parse_square("c6").unwrap(),
+        "{} runs into Qa4+",
+        d.san
+    );
     assert!(engine().risk_of(&b, d.mv).unwrap() <= 200, "{}", d.san);
-    let defense = &d.notes.iter().find(|n| n.step == Step::Defense).unwrap().text;
-    assert!(defense.contains("Moving the knight from c6 fails"), "{defense}");
+    let defense = &d
+        .notes
+        .iter()
+        .find(|n| n.step == Step::Defense)
+        .unwrap()
+        .text;
+    assert!(
+        defense.contains("Moving the knight from c6 fails"),
+        "{defense}"
+    );
 }
 
 #[test]
@@ -153,7 +199,12 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     assert_eq!(d.line, "Qg8+ Rxg8 Nf7#");
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
     // The procedure would not sacrifice the queen; step 7 says so.
-    let v = &d.notes.iter().find(|n| n.step == Step::Verification).unwrap().text;
+    let v = &d
+        .notes
+        .iter()
+        .find(|n| n.step == Step::Verification)
+        .unwrap()
+        .text;
     assert!(v.contains("The procedure's first choice was"), "{v}");
 }
 
@@ -203,16 +254,23 @@ fn explains_all_seven_steps() {
 fn draw_offers() {
     let e = ProcedureEngine::new(ProcedureLimits::fixed(3));
     // Black (the engine) has a bare king against king and queen: accepts.
-    assert!(e.accepts_draw(&Board::from_fen("4k3/8/8/8/8/8/8/3QK3 w - - 0 40").unwrap(), 1, 5));
+    assert!(e.accepts_draw(
+        &Board::from_fen("4k3/8/8/8/8/8/8/3QK3 w - - 0 40").unwrap(),
+        1,
+        5
+    ));
     // Black is a queen up: declines.
-    assert!(!e.accepts_draw(&Board::from_fen("3qk3/8/8/8/8/8/8/4K3 w - - 0 40").unwrap(), 1, 5));
+    assert!(!e.accepts_draw(
+        &Board::from_fen("3qk3/8/8/8/8/8/8/4K3 w - - 0 40").unwrap(),
+        1,
+        5
+    ));
     // Level on move 1: declines.
     let mut b = Board::start();
     let m = b.parse_uci("e2e4").unwrap();
     b.make(m);
     assert!(!e.accepts_draw(&b, 0, 5));
 }
-
 
 #[test]
 fn playing_style_profiles_are_bounded_and_repeatable() {
@@ -228,10 +286,20 @@ fn playing_style_profiles_are_bounded_and_repeatable() {
     for style in PlayingStyle::ALL {
         let mut limits = ProcedureLimits::fixed(4);
         limits.style = style;
-        let first = ProcedureEngine::new(limits).decide(&board).expect("first decision");
-        let second = ProcedureEngine::new(limits).decide(&board).expect("repeat decision");
-        assert!(board.legal_moves().contains(&first.mv), "{style:?} returned an illegal move");
-        assert_eq!(first.mv, second.mv, "{style:?} must be deterministic for the same position");
+        let first = ProcedureEngine::new(limits)
+            .decide(&board)
+            .expect("first decision");
+        let second = ProcedureEngine::new(limits)
+            .decide(&board)
+            .expect("repeat decision");
+        assert!(
+            board.legal_moves().contains(&first.mv),
+            "{style:?} returned an illegal move"
+        );
+        assert_eq!(
+            first.mv, second.mv,
+            "{style:?} must be deterministic for the same position"
+        );
     }
 }
 
@@ -239,8 +307,18 @@ fn playing_style_profiles_are_bounded_and_repeatable() {
 fn lower_elo_chooses_weaker_moves_across_openings() {
     use epsilon_engine::search::{Limits, Searcher};
     let mut totals = [0; 2];
-    for moves in ["e2e4", "d2d4", "c2c4", "g1f3", "e2e4 e7e5", "e2e4 c7c5",
-                  "d2d4 d7d5", "e2e4 e7e6", "d2d4 g8f6", "c2c4 e7e5"] {
+    for moves in [
+        "e2e4",
+        "d2d4",
+        "c2c4",
+        "g1f3",
+        "e2e4 e7e5",
+        "e2e4 c7c5",
+        "d2d4 d7d5",
+        "e2e4 e7e6",
+        "d2d4 g8f6",
+        "c2c4 e7e5",
+    ] {
         let mut board = Board::from_position_command(&format!("startpos moves {moves}")).unwrap();
         for (i, elo) in [1000, 2400].into_iter().enumerate() {
             let choice = engine().with_elo(elo).decide(&board).unwrap();

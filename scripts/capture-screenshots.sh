@@ -34,7 +34,6 @@ screencapture -x "$OUT/macos-main.png"
 killall EpsilonChess 2>/dev/null || true
 echo "::endgroup::"
 
-
 echo "Captured screenshot:"
 test -s "$OUT/macos-main.png"
 ls -lh "$OUT/macos-main.png"

@@ -47,20 +47,27 @@ struct EngineMatchView: View {
                         Text("Increment: \(draft.increment, specifier: "%.0f") sec")
                     }
                     Toggle("Use opening book", isOn: $draft.useOpeningBook)
-                    Toggle("Pause after each game", isOn: Binding(
-                        get: { draft.pauseAfterGame == true },
-                        set: { draft.pauseAfterGame = $0 }
-                    ))
+                    Toggle(
+                        "Pause after each game",
+                        isOn: Binding(
+                            get: { draft.pauseAfterGame == true },
+                            set: { draft.pauseAfterGame = $0 }
+                        ))
                     Text("Review the final position and moves, then choose Next Game to continue.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Local Epsilon self-play") {
-                    Toggle("Learn from completed games", isOn: Binding(
-                        get: { model.lessons.enabled }, set: { model.enableLessons($0) }
-                    ))
+                    Toggle(
+                        "Learn from completed games",
+                        isOn: Binding(
+                            get: { model.lessons.enabled }, set: { model.enableLessons($0) }
+                        )
+                    )
                     .disabled(model.isEngineMatchRunning)
-                    Text("Only Epsilon vs Epsilon. For each side’s first move, the largest excess of draws and losses over wins triggers a fresh search if the opening book suggests that move. Results don’t prove a mistake.")
-                        .font(.caption)
+                    Text(
+                        "Only Epsilon vs Epsilon. For each side’s first move, the largest excess of draws and losses over wins triggers a fresh search if the opening book suggests that move. Results don’t prove a mistake."
+                    )
+                    .font(.caption)
                     Text("Stored games: \(model.lessons.games.count) of 200")
                     if let latest = model.lessons.games.first {
                         Text("Latest: \(latest.summary)").font(.caption)
@@ -80,9 +87,11 @@ struct EngineMatchView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(report.settings.firstEngine.name) vs \(report.settings.secondEngine.name)")
                                     .font(.subheadline.weight(.semibold))
-                                Text("\(report.firstEngineWins)–\(report.secondEngineWins)–\(report.draws) · \(report.firstEnginePoints, specifier: "%.1f")–\(report.secondEnginePoints, specifier: "%.1f") points")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Text(
+                                    "\(report.firstEngineWins)–\(report.secondEngineWins)–\(report.draws) · \(report.firstEnginePoints, specifier: "%.1f")–\(report.secondEnginePoints, specifier: "%.1f") points"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                                 if let limit = report.settings.effectiveEloLimit {
                                     Text("Epsilon ≈ \(String(limit)) Elo (uncalibrated)").font(.caption)
                                 }
@@ -161,9 +170,11 @@ struct EngineMatchView: View {
         }
         #if os(macOS)
         if side.wrappedValue.choice == .external {
-            EngineFileRow(title: "\(title) engine", path: Binding(
-                get: { side.wrappedValue.executablePath }, set: { side.wrappedValue.use($0) }
-            ))
+            EngineFileRow(
+                title: "\(title) engine",
+                path: Binding(
+                    get: { side.wrappedValue.executablePath }, set: { side.wrappedValue.use($0) }
+                ))
         }
         #endif
     }

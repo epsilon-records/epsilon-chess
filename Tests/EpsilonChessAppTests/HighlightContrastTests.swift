@@ -9,8 +9,10 @@ import XCTest
 final class HighlightContrastTests: XCTestCase {
     // Compare the rendered mark with the same pixels on the original tile.
     // Require at least one tile width of high-contrast pixels, not one lucky sample.
-    private func check(_ plain: NSBitmapImageRep, _ marked: NSBitmapImageRep,
-                       width: Int, label: String) throws {
+    private func check(
+        _ plain: NSBitmapImageRep, _ marked: NSBitmapImageRep,
+        width: Int, label: String
+    ) throws {
         func luminance(_ color: NSColor) -> Double {
             func linear(_ value: CGFloat) -> Double {
                 value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
@@ -31,7 +33,9 @@ final class HighlightContrastTests: XCTestCase {
                 if ratio >= 3 { ratios.append(ratio) }
             }
         }
-        print("MEASURE \(label) pixels >= 3:1 = \(ratios.count), required \(width), median \(ratios.isEmpty ? 0 : ratios.sorted()[ratios.count / 2])")
+        print(
+            "MEASURE \(label) pixels >= 3:1 = \(ratios.count), required \(width), median \(ratios.isEmpty ? 0 : ratios.sorted()[ratios.count / 2])"
+        )
         XCTAssertGreaterThanOrEqual(ratios.count, width, label)
     }
 
@@ -70,14 +74,17 @@ final class HighlightContrastTests: XCTestCase {
                         showLegalMoves: false, lastMoveSquares: [], checkedKing: nil, checkmateKing: nil,
                         hintSquares: [], arrows: [], annotationSquares: squares, annotationTarget: nil,
                         motion: nil, reduceMotion: true)
-                    SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
-                                                              overlays: overlays, whiteAtBottom: true)
+                    SceneKitBoardRepresentable.updateOverlays(
+                        root: root, coordinator: coordinator,
+                        overlays: overlays, whiteAtBottom: true)
                     let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .none)
-                    return NSBitmapImageRep(cgImage: try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+                    return NSBitmapImageRep(
+                        cgImage: try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
                 }
                 let plain = try render([])
                 for name in ["d5", "e5"] {
-                    try check(plain, render([Sq.parse(name)!]), width: side / 8, label: "\(perspective) \(side) \(name)")
+                    try check(
+                        plain, render([Sq.parse(name)!]), width: side / 8, label: "\(perspective) \(side) \(name)")
                 }
             }
         }

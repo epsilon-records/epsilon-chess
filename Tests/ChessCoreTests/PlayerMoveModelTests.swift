@@ -11,6 +11,6 @@ final class PlayerMoveModelTests: XCTestCase {
         model.observe(position: p, move: e4)
         model.observe(position: p, move: d4)
         model.observe(position: p, move: Move(from: 0, to: 63))
-        XCTAssertEqual(model.distribution(in: p), ["e2e4": 2.0/3.0, "d2d4": 1.0/3.0])
+        XCTAssertEqual(model.distribution(in: p), ["e2e4": 2.0 / 3.0, "d2d4": 1.0 / 3.0])
     }
 }

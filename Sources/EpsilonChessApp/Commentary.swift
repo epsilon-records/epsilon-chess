@@ -43,8 +43,10 @@ final class Commentary {
     private let defaults: UserDefaults
     private let speak: (CommentaryVoice, CommentaryScript) -> Void
 
-    init(defaults: UserDefaults = .standard,
-         speak: @escaping (CommentaryVoice, CommentaryScript) -> Void = { $0.speak($1) }) {
+    init(
+        defaults: UserDefaults = .standard,
+        speak: @escaping (CommentaryVoice, CommentaryScript) -> Void = { $0.speak($1) }
+    ) {
         self.defaults = defaults
         self.speak = speak
     }
@@ -121,9 +123,12 @@ final class Commentary {
 
     func call(before: Position, move: Move, speaker: MoveSpeaker, quality: MoveQuality?, ply: Int) {
         guard enabled, ply > last, (0...2).contains(latest - ply),
-              let script = CommentaryScript(before: before, move: move, speaker: speaker,
-                                            quality: quality, variant: variant) else { return }
-        let frequency = defaults.string(forKey: "commentaryFrequency").flatMap(CommentaryFrequency.init)
+            let script = CommentaryScript(
+                before: before, move: move, speaker: speaker,
+                quality: quality, variant: variant)
+        else { return }
+        let frequency =
+            defaults.string(forKey: "commentaryFrequency").flatMap(CommentaryFrequency.init)
             ?? .balanced
         guard frequency != .highlights || script.priority >= 3 else { return }
         guard last == 0 || ply - last >= frequency.spacing || script.priority >= 4 else { return }

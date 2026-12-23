@@ -72,11 +72,13 @@ final class GameAudioTests: XCTestCase {
     }
 
     func testLegendAndCalibration() {
-        XCTAssertEqual(MoveLegend.entries.map { MoveQuality.symbol(for: $0.label) },
-                       ["▤", "!!", "!", "★", "✓✓", "✓", "?!", "?", "??"])
+        XCTAssertEqual(
+            MoveLegend.entries.map { MoveQuality.symbol(for: $0.label) },
+            ["▤", "!!", "!", "★", "✓✓", "✓", "?!", "?", "??"])
         XCTAssertTrue(MoveLegend.accuracyNote(nil).contains("unavailable"))
-        let stale = AccuracyCalibration(status: "calibrated", expectedScoreSlopePerCP: 0.004,
-                                        engineSourceRevision: "wrong-revision")
+        let stale = AccuracyCalibration(
+            status: "calibrated", expectedScoreSlopePerCP: 0.004,
+            engineSourceRevision: "wrong-revision")
         XCTAssertTrue(MoveLegend.accuracyNote(stale).contains("unavailable"))
         for entry in MoveLegend.entries where !["Brilliant", "Blunder"].contains(entry.label) {
             XCTAssertNil(GameTrack(classification: entry.label))
@@ -92,8 +94,10 @@ final class GameAudioTests: XCTestCase {
             let ticket = try XCTUnwrap(history.commit(position: position.fen, move: uci))
             let result = await MoveQualityAnalyzer.shared.evaluate(position, move: move)
             let label = try XCTUnwrap(result?.label)
-            XCTAssertEqual(history.consume(ticket: ticket, classification: label,
-                                           competitive: false, reviewing: false), expected)
+            XCTAssertEqual(
+                history.consume(
+                    ticket: ticket, classification: label,
+                    competitive: false, reviewing: false), expected)
         }
     }
 
@@ -106,15 +110,17 @@ final class GameAudioTests: XCTestCase {
         settings.soundsEnabled = false
         settings.learnOpeningMoves = false
 
-        let fixture = try PGNImporter.importGame("""
+        let fixture = try PGNImporter.importGame(
+            """
             [SetUp "1"]
             [FEN "5r1k/6pp/7N/3Q4/8/8/8/K7 w - - 0 1"]
 
             *
             """)
         let move = try XCTUnwrap(fixture.game.current.legalMoves().first { $0.uci == "d5g8" })
-        let model = GameModel(competitive: false, record: GameRecord(start: fixture.game.start), human: .white,
-                              requestReply: { finish in finish(nil) })
+        let model = GameModel(
+            competitive: false, record: GameRecord(start: fixture.game.start), human: .white,
+            requestReply: { finish in finish(nil) })
         var cues: [GameTrack] = []
         model.reactionAudio = playbackSpy { cues.append($0) }
         model.commentary.start(speak: false)
@@ -138,8 +144,9 @@ final class GameAudioTests: XCTestCase {
         XCTAssertTrue(model.commentary.caption.contains("sacrifices the queen"))
         XCTAssertEqual(cues, [.applause])
 
-        let competitive = GameModel(competitive: true, record: GameRecord(start: fixture.game.start), human: .white,
-                                    requestReply: { finish in finish(nil) })
+        let competitive = GameModel(
+            competitive: true, record: GameRecord(start: fixture.game.start), human: .white,
+            requestReply: { finish in finish(nil) })
         competitive.reactionAudio = playbackSpy { _ in XCTFail("Competitive reaction") }
         competitive.commentary.start()
         competitive.play(move)
@@ -170,10 +177,12 @@ final class GameAudioTests: XCTestCase {
         var game = GameRecord(start: start)
         XCTAssertTrue(game.play(move))
         let reply = try XCTUnwrap(game.current.legalMoves().first)
-        let decision = Decision(move: reply, san: game.current.san(reply), source: .defense,
-                                summary: "", notes: [], line: "", evaluation: nil)
-        let model = GameModel(competitive: false, record: GameRecord(start: start), human: .white,
-                              requestReply: { finish in finish(decision) })
+        let decision = Decision(
+            move: reply, san: game.current.san(reply), source: .defense,
+            summary: "", notes: [], line: "", evaluation: nil)
+        let model = GameModel(
+            competitive: false, record: GameRecord(start: start), human: .white,
+            requestReply: { finish in finish(decision) })
         model.commentary.stop()
         var cues: [GameTrack] = []
         let audio = playbackSpy { cues.append($0) }
@@ -224,8 +233,9 @@ final class GameAudioTests: XCTestCase {
         // Qb7 mates, but Qb6 leaves Black with no legal move and no check.
         let start = try XCTUnwrap(Position(fen: "k7/8/2K5/1Q6/8/8/8/8 w - - 0 1"))
         let move = try XCTUnwrap(start.legalMoves().first { $0.uci == "b5b6" })
-        let model = GameModel(competitive: false, record: GameRecord(start: start), human: .white,
-                              requestReply: { _ in XCTFail("No reply to stalemate") })
+        let model = GameModel(
+            competitive: false, record: GameRecord(start: start), human: .white,
+            requestReply: { _ in XCTFail("No reply to stalemate") })
         model.commentary.stop()
         var cues: [GameTrack] = []
         let audio = playbackSpy { cues.append($0) }
@@ -247,15 +257,17 @@ final class GameAudioTests: XCTestCase {
         for label in ["Blunder", "Brilliant"] {
             var history = ReactionHistory()
             let delayed = try XCTUnwrap(history.commit(position: "start", move: "a"))
-            history.cancel() // Undo before the classifier returns.
+            history.cancel()  // Undo before the classifier returns.
             XCTAssertNil(history.commit(position: "start", move: "a"))
             XCTAssertNil(history.consume(ticket: delayed, classification: label, competitive: false, reviewing: false))
 
             let alternative = try XCTUnwrap(history.commit(position: "start", move: "b"))
             XCTAssertNil(history.consume(ticket: delayed, classification: label, competitive: false, reviewing: false))
-            XCTAssertEqual(history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false),
-                           label == "Brilliant" ? .applause : .laugh)
-            XCTAssertNil(history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false))
+            XCTAssertEqual(
+                history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false),
+                label == "Brilliant" ? .applause : .laugh)
+            XCTAssertNil(
+                history.consume(ticket: alternative, classification: label, competitive: false, reviewing: false))
             XCTAssertNil(history.commit(position: "start", move: "b"))
         }
     }
@@ -265,21 +277,26 @@ final class GameAudioTests: XCTestCase {
         let first = try XCTUnwrap(history.commit(position: "start", move: "a"))
         let later = try XCTUnwrap(history.commit(position: "other", move: "a"))
         XCTAssertNil(history.commit(position: "start", move: "a"))
-        XCTAssertEqual(history.consume(ticket: later, classification: "Blunder", competitive: false, reviewing: false), .laugh)
-        XCTAssertEqual(history.consume(ticket: first, classification: "Brilliant", competitive: false, reviewing: false), .applause)
+        XCTAssertEqual(
+            history.consume(ticket: later, classification: "Blunder", competitive: false, reviewing: false), .laugh)
+        XCTAssertEqual(
+            history.consume(ticket: first, classification: "Brilliant", competitive: false, reviewing: false), .applause
+        )
 
         history = ReactionHistory()
         let fresh = try XCTUnwrap(history.commit(position: "start", move: "a"))
         XCTAssertNil(history.consume(ticket: first, classification: "Brilliant", competitive: false, reviewing: false))
-        XCTAssertEqual(history.consume(ticket: fresh, classification: "Brilliant", competitive: false, reviewing: false),
-                       .applause)
+        XCTAssertEqual(
+            history.consume(ticket: fresh, classification: "Brilliant", competitive: false, reviewing: false),
+            .applause)
     }
 
     func testCancelledOrUnratedFirstAttemptCannotReactLater() throws {
         var history = ReactionHistory()
         let cancelled = try XCTUnwrap(history.commit(position: "start", move: "a"))
         history.cancel()
-        XCTAssertNil(history.consume(ticket: cancelled, classification: "Blunder", competitive: false, reviewing: false))
+        XCTAssertNil(
+            history.consume(ticket: cancelled, classification: "Blunder", competitive: false, reviewing: false))
         XCTAssertNil(history.commit(position: "start", move: "a"))
 
         let unrated = try XCTUnwrap(history.commit(position: "start", move: "b"))
@@ -293,9 +310,12 @@ final class GameAudioTests: XCTestCase {
         for (competitive, reviewing) in [(true, false), (false, true)] {
             history = ReactionHistory()
             let ticket = try XCTUnwrap(history.commit(position: "start", move: "a"))
-            XCTAssertNil(history.consume(ticket: ticket, classification: "Blunder",
-                                         competitive: competitive, reviewing: reviewing))
-            XCTAssertNil(history.consume(ticket: ticket, classification: "Blunder", competitive: false, reviewing: false))
+            XCTAssertNil(
+                history.consume(
+                    ticket: ticket, classification: "Blunder",
+                    competitive: competitive, reviewing: reviewing))
+            XCTAssertNil(
+                history.consume(ticket: ticket, classification: "Blunder", competitive: false, reviewing: false))
             XCTAssertNil(history.commit(position: "start", move: "a"))
         }
     }

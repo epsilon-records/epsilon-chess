@@ -195,7 +195,6 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertFalse(ProcedureEngine(limits: .fixed(depth: 3)).acceptsDraw(in: winning, as: .black))
     }
 
-
     func testForkPreservesHistoryAndIsIndependent() {
         var game = GameRecord()
         for uci in ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] {
@@ -232,7 +231,7 @@ final class EngineBridgeTests: XCTestCase {
             PGNVariation(startingPly: 0, moves: ["d2d4", "d7d5"]),
             PGNVariation(startingPly: 1, moves: ["c7c5"]),
             PGNVariation(startingPly: 2, moves: ["g1f3", "b8c6"]),
-            PGNVariation(startingPly: 0, moves: ["e2e5"])
+            PGNVariation(startingPly: 0, moves: ["e2e5"]),
         ])
         XCTAssertTrue(pgn.contains("1. e4 (1. d4 d5) e5 (1... c5)"), pgn)
         XCTAssertTrue(pgn.contains("(2. Nf3 Nc6)"), pgn)
