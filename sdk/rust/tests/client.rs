@@ -186,12 +186,18 @@ fn invalid_configuration_is_rejected() {
         "localhost:8787",
         "ftp://localhost",
         "http://",
+        "http://localhost:",
+        "http://localhost:65536",
+        "http://[::1]:65536",
         "http://user:hunter2@localhost",
         "http://localhost?key=hunter2",
         "http://localhost/#hunter2",
     ] {
         let message = config_error(Client::builder().base_url(url));
         assert!(!message.contains("hunter2"), "{message}");
+    }
+    for url in ["http://localhost", "http://[::1]", "http://[::1]:8787"] {
+        assert!(Client::new(url).is_ok(), "{url}");
     }
     let https = Client::new("https://chess.example");
     assert_eq!(https.is_ok(), cfg!(feature = "rustls"));

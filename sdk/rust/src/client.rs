@@ -146,8 +146,13 @@ fn check_base_url(text: &str) -> Result<String, String> {
     if authority.contains('@') {
         return Err("base URL must not contain credentials; use a header".into());
     }
-    if uri.host().unwrap_or("").is_empty() {
+    let host = uri.host().unwrap_or("");
+    if host.is_empty() {
         return Err("base URL needs a host".into());
+    }
+    // `Uri` accepts an out-of-range port, and the HTTP layer would then use the default one.
+    if authority != host && uri.port_u16().is_none() {
+        return Err("base URL has an invalid port".into());
     }
     if text.contains(['?', '#']) {
         return Err("base URL must not contain a query or fragment".into());
