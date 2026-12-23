@@ -154,7 +154,10 @@ export class EpsilonClient {
     return this.#send("/v1/analyze", searchBody(request), options);
   }
 
-  /** `POST /v1/bestmove`: choose one move. `bestmove` is `0000` when none is legal. */
+  /**
+   * `POST /v1/bestmove`: choose one move. `bestmove` is `0000` when none is legal.
+   * The move is not applied: `state` is the searched position.
+   */
   async bestmove(request: SearchRequest = {}, options?: RequestOptions): Promise<BestMoveResponse> {
     return this.#send("/v1/bestmove", searchBody(request), options);
   }

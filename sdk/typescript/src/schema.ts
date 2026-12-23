@@ -159,7 +159,11 @@ export interface paths {
         put?: never;
         /**
          * Choose one move for the side to move
-         * @description Returns UCI `0000` when no legal move exists. Uses the same bounded search as analyze.
+         * @description Returns the chosen move and the state of the position that was searched, before
+         *     applying that move. `bestmove` and `san` identify the chosen move separately;
+         *     `state` is unchanged by the choice and matches POST /v1/position for the same
+         *     request position. Returns UCI `0000` when no legal move exists. Uses the same
+         *     bounded search as analyze.
          */
         post: operations["bestmove"];
         delete?: never;
@@ -322,9 +326,13 @@ export interface components {
             state: components["schemas"]["PositionState"];
             decision: components["schemas"]["NullableDecision"];
         };
+        /** @description The chosen move and the searched position state; the move is not applied to state. */
         BestMoveResponse: {
+            /** @description Chosen UCI move, or 0000 when no legal move exists. */
             bestmove: string;
+            /** @description SAN of the chosen move, or null when bestmove is 0000. */
             san: string | null;
+            /** @description State of the searched position before bestmove is applied; identical to POST /v1/position for the same fen and moves. */
             state: components["schemas"]["PositionState"];
         };
         PgnResponse: {
@@ -696,7 +704,7 @@ export interface operations {
         };
         requestBody: components["requestBodies"]["Search"];
         responses: {
-            /** @description Best move and resulting state */
+            /** @description Best move and searched position state before applying the move */
             200: {
                 headers: {
                     [name: string]: unknown;

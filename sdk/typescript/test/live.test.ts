@@ -21,6 +21,13 @@ test("serves the committed contract", async () => {
   assert.deepEqual(await client.openapi(), spec);
 });
 
+test("bestmove returns the searched position, without applying the move", async () => {
+  const moves = ["e4"];
+  const { bestmove, state } = await client.bestmove({ moves, depth: 2 });
+  assert.notEqual(bestmove, "0000");
+  assert.deepEqual(state, await client.position({ moves }));
+});
+
 test("reports real API errors", async () => {
   const cases = [
     [{ moves: ["Ke3"] }, "illegal_move", 422],
