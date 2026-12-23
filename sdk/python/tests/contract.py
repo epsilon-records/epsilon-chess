@@ -21,7 +21,11 @@ PATTERNS = {
 
 
 def resolve(schema: dict[str, Any]) -> dict[str, Any]:
-    while "$ref" in schema:
+    """Follow references, including one wrapped in ``allOf`` to give it a description."""
+    while "$ref" in schema or len(schema.get("allOf", [])) == 1:
+        if "$ref" not in schema:
+            schema = schema["allOf"][0]
+            continue
         node: Any = SPEC
         for part in schema["$ref"].removeprefix("#/").split("/"):
             node = node[part]
