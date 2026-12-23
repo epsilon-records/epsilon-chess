@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "epsilon-chess"
+version = "0.1.0"
+description = "Typed Python client for the Epsilon Chess REST API (v1)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Epsilon Records" }]
+keywords = ["chess", "engine", "api", "client"]
+classifiers = [
+  # Blocks accidental uploads to PyPI. Remove only with owner approval to publish.
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3",
+  "Topic :: Games/Entertainment :: Board Games",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/epsilon-records/epsilon-chess"
+
+[project.optional-dependencies]
+dev = ["build", "jsonschema>=4.18", "mypy", "pytest>=8", "PyYAML", "types-jsonschema", "types-PyYAML"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+epsilon_chess = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "examples"]
