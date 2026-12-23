@@ -87,4 +87,21 @@ const privacy = fs.readFileSync(path.join(root, 'privacy/index.html'), 'utf8');
 assert.match(privacy, /data-newsletter-only hidden/);
 assert.match(privacy, /<script src="\/newsletter\.js" defer><\/script>/);
 assert.doesNotMatch(fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8'), /newsletter/);
+
+// API docs: same contract as the server, no third-party code, and no way to leak or prefill a key.
+const apiDocs = Object.fromEntries(['index.html', 'api-docs.js', 'api-docs.css', 'openapi.json']
+  .map((name) => [name, fs.readFileSync(path.join(root, 'api-docs', name), 'utf8')]));
+assert.equal(apiDocs['openapi.json'], fs.readFileSync('api/openapi.json', 'utf8'), 'Run python3 scripts/check_openapi.py --write');
+const apiPage = apiDocs['index.html'];
+for (const [, url] of apiPage.matchAll(/<(?:script|link rel="stylesheet")[^>]*\b(?:src|href)="([^"]+)"/g)) assert.match(url, /^\/(?!\/)/, 'API docs load only local code');
+assert.doesNotMatch(apiPage, /<form\b/, 'Without a form, a key can never be submitted to this site');
+assert.doesNotMatch(apiPage, /<script(?![^>]*\bsrc=)/, 'API docs have no inline script');
+const keyInput = apiPage.match(/<input id="api-key"[^>]*>/)?.[0] ?? '';
+assert.match(keyInput, /type="password"/);
+assert.match(keyInput, /autocomplete="off"/);
+assert.doesNotMatch(keyInput, /\s(?:value|name|placeholder)=/, 'The key input is never prefilled');
+assert.match(apiPage, /test or low-privilege key/);
+assert.match(apiPage, /no hosted public API yet/);
+assert.match(apiPage, /id="base-url"[^>]*value="http:\/\/127\.0\.0\.1:8787"/);
+assert.doesNotMatch(apiDocs['api-docs.js'], /localStorage|console\.|innerHTML|outerHTML|insertAdjacentHTML|document\.(?:write|cookie)|sendBeacon|eval\(/);
 await import('./check-seo.mjs');

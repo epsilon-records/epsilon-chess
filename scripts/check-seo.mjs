@@ -226,6 +226,16 @@ for (const locale of ['nl', 'de']) {
   assert.match(toml, new RegExp(`from = "/${locale}/\\*"\\s+to = "/${locale}/404\\.html"\\s+status = 404`), `${locale} 404 page`);
 }
 assert.match(headerRule('/downloads/*')?.['Cache-Control'] || '', /no-store/, 'download cache');
+// Only the API docs may reach other hosts, and that page gets a stricter policy for everything else.
+const docsHeaders = headerRule('/api-docs/*');
+assert.deepEqual(docsHeaders?.['Content-Security-Policy']?.split('; '), [
+  "default-src 'none'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'none'",
+  "img-src 'self'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "manifest-src 'self'",
+  "connect-src 'self' https: http://127.0.0.1:* http://localhost:*", "require-trusted-types-for 'script'", "trusted-types 'none'",
+], 'API docs CSP');
+assert.equal(docsHeaders['Referrer-Policy'], 'no-referrer', 'API docs Referrer-Policy');
+assert.match(csp, /connect-src 'self'(?:;|$)/, 'Other pages connect only to this site');
+assert.deepEqual(headerBlocks.filter((rule) => rule['Content-Security-Policy']).map((rule) => rule.for), ['/*', '/api-docs/*'], 'CSP rules');
 assert.match(toml, /^\s*publish\s*=\s*"\.\.\/public"/m, 'Netlify publishes public/');
 contextCheck();
 function contextCheck() {

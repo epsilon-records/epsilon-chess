@@ -4,7 +4,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
 use epsilon_api::json::{self, Json as Value};
-use epsilon_api::{serve, Config};
+use epsilon_api::{serve, AllowedOrigins, ApiKey, Config};
 
 trait IntoTestJson {
     fn into_json(self) -> Value;
@@ -604,7 +604,7 @@ fn errors_cors_and_not_found_are_json() {
         .contains_key("access-control-allow-origin"));
 
     let mut config = Config::default();
-    config.cors_origin = Some("https://example.test".to_string());
+    config.allowed_origins = AllowedOrigins::parse("https://example.test").unwrap();
     let cors_server = Server::start(config);
     let no_origin = send(&cors_server, "GET", "/v1/health", None, None);
     assert!(!no_origin
@@ -676,7 +676,7 @@ fn config_flags_and_env_validation() {
     .unwrap();
     assert_eq!(config.bind, "127.0.0.1:9999");
     assert_eq!(config.max_searches, 4);
-    assert_eq!(config.cors_origin.as_deref(), Some("*"));
+    assert!(config.allowed_origins.allows_any());
     assert_eq!(config.request_timeout_ms, 5000);
     for bad in [
         vec!["--unknown"],
@@ -684,7 +684,190 @@ fn config_flags_and_env_validation() {
         vec!["--max-searches", "0"],
         vec!["--max-searches", "65"],
         vec!["--request-timeout-ms", "10"],
+        vec!["--allowed-origins", "https://example.test/path"],
     ] {
         assert!(Config::from_env_and_args(&args(&bad)).is_err(), "{bad:?}");
     }
+}
+
+const KEY: &str = "test-only-key";
+
+fn keyed_server() -> Server {
+    let mut config = Config::default();
+    config.api_key = Some(ApiKey::new(KEY).unwrap());
+    Server::start(config)
+}
+
+#[test]
+fn api_key_protects_every_route_except_health_and_contract() {
+    let server = keyed_server();
+    let bearer = format!("Bearer {KEY}");
+    for (path, method) in EXPECTED_ROUTES {
+        let method = method.to_uppercase();
+        let is_public = matches!(*path, "/v1/health" | "/v1/openapi.json");
+        let body = match *path {
+            _ if is_public => None,
+            "/v1/move" => Some("{\"move\":\"e4\"}"),
+            "/v1/analyze" | "/v1/bestmove" => Some("{\"depth\":1}"),
+            _ => Some("{}"),
+        };
+        let content_type = body.map(|_| "application/json");
+        let call = |headers: &[(&str, &str)]| {
+            send_headers(&server, &method, path, content_type, body, headers)
+        };
+        assert_eq!(call(&[("Authorization", &bearer)]).status, 200, "{path}");
+        for headers in [
+            &[][..],
+            &[("Authorization", "Bearer wrong")],
+            &[("Authorization", KEY)],
+            &[("X-API-Key", KEY)],
+        ] {
+            let response = call(headers);
+            if is_public {
+                assert_eq!(response.status, 200, "{path}");
+                continue;
+            }
+            assert_eq!(response.status, 401, "{path} {headers:?}");
+            assert_eq!(error_code(&response), "unauthorized");
+            assert_eq!(response.headers["content-type"], "application/json");
+            assert_eq!(response.headers["www-authenticate"], "Bearer");
+            assert!(!response.text().contains(KEY));
+        }
+    }
+    let in_query = format!("/v1/eval?api_key={KEY}");
+    assert_eq!(post_json(&server, &in_query, json!({})).status, 401);
+    let missing = send(&server, "GET", "/v1/nope", None, None);
+    assert_eq!(missing.status, 404);
+}
+
+#[test]
+fn without_a_key_any_authorization_header_is_ignored() {
+    let server = Server::default();
+    let response = send_headers(
+        &server,
+        "POST",
+        "/v1/eval",
+        Some("application/json"),
+        Some("{}"),
+        &[("Authorization", "Bearer anything")],
+    );
+    assert_eq!(response.status, 200);
+}
+
+#[test]
+fn default_cors_allows_the_docs_page_and_loopback_only() {
+    let server = keyed_server();
+    let preflight = |path: &str, origin: &str| {
+        send_headers(
+            &server,
+            "OPTIONS",
+            path,
+            None,
+            None,
+            &[
+                ("Origin", origin),
+                ("Access-Control-Request-Method", "POST"),
+                (
+                    "Access-Control-Request-Headers",
+                    "authorization,content-type",
+                ),
+            ],
+        )
+    };
+    for origin in [
+        "https://epsilonchess.org",
+        "http://localhost:8000",
+        "http://127.0.0.1:3000",
+    ] {
+        // Preflights carry no key, and must still succeed.
+        let allowed = preflight("/v1/analyze", origin);
+        assert_eq!(allowed.status, 204);
+        assert!(allowed.body.is_empty());
+        assert_eq!(allowed.headers["access-control-allow-origin"], origin);
+        let headers = &allowed.headers["access-control-allow-headers"];
+        assert!(headers.contains("Authorization") && headers.contains("Content-Type"));
+        assert_eq!(allowed.headers["vary"], "Origin");
+
+        // A browser must be able to read the 401 to explain it.
+        let rejected = send_headers(
+            &server,
+            "POST",
+            "/v1/eval",
+            Some("application/json"),
+            Some("{}"),
+            &[("Origin", origin)],
+        );
+        assert_eq!(rejected.status, 401);
+        assert_eq!(rejected.headers["access-control-allow-origin"], origin);
+        for response in [&allowed, &rejected] {
+            assert!(!response
+                .headers
+                .contains_key("access-control-allow-credentials"));
+        }
+    }
+    for origin in ["https://evil.test", "http://localhost.evil.test", "null"] {
+        let denied = preflight("/v1/analyze", origin);
+        assert_eq!(denied.status, 401);
+        assert!(!denied.headers.contains_key("access-control-allow-origin"));
+    }
+    assert_eq!(preflight("/v1/nope", "http://localhost:1").status, 404);
+    let public = preflight("/v1/health", "https://evil.test");
+    assert_eq!(public.status, 405);
+}
+
+#[test]
+fn unusable_security_settings_stop_the_server() {
+    let start = |vars: &[(&str, &str)], args: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_epsilon-api"))
+            .env_clear()
+            .envs(vars.iter().copied())
+            // An unusable address makes a valid configuration exit with 1 instead of serving.
+            .args(["--bind", "invalid"])
+            .args(args)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!stderr.contains(KEY), "the key must never be printed");
+        (output.status.code(), stderr)
+    };
+    let any = ["--allowed-origins", "*"];
+    assert_eq!(start(&[("EPSILON_API_KEY", KEY)], &[]).0, Some(1));
+    assert_eq!(start(&[], &any).0, Some(1));
+    for (vars, args) in [
+        (&[("EPSILON_API_KEY", "")][..], &[][..]),
+        (&[("EPSILON_API_KEY", KEY)], &any),
+        (
+            &[("EPSILON_API_KEY", KEY), ("EPSILON_API_CORS_ORIGIN", "*")],
+            &[],
+        ),
+        (&[("EPSILON_API_ALLOWED_ORIGINS", "example.test")], &[]),
+    ] {
+        let (code, stderr) = start(vars, args);
+        assert_eq!(code, Some(2), "{stderr}");
+    }
+}
+
+#[test]
+fn contract_documents_authentication() {
+    let spec = load_spec();
+    let scheme = &spec["components"]["securitySchemes"]["bearerAuth"];
+    assert_eq!(scheme["type"], "http");
+    assert_eq!(scheme["scheme"], "bearer");
+    for (path, method) in EXPECTED_ROUTES {
+        let operation = &spec["paths"][*path][*method];
+        if matches!(*path, "/v1/health" | "/v1/openapi.json") {
+            assert!(operation["security"].as_array().unwrap().is_empty());
+        } else {
+            assert!(operation["responses"]["401"].is_object(), "{path}");
+        }
+    }
+}
+
+#[test]
+fn website_copy_of_the_contract_is_identical() {
+    assert_eq!(
+        include_str!("../openapi.json"),
+        include_str!("../../public/api-docs/openapi.json"),
+        "run python3 scripts/check_openapi.py --write"
+    );
 }

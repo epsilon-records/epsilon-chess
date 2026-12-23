@@ -3,12 +3,18 @@
   "info": {
     "title": "Epsilon Chess API",
     "version": "1.0.0",
-    "description": "Stateless HTTP/JSON contract for Epsilon Chess engine v1. Positions are supplied\nas canonical six-field FEN plus optional SAN/UCI moves; the server keeps no game state.\nJSON fields mirror the engine CLI and C interface (state, decision, eval, move).\nLocal default bind is 127.0.0.1:8787. Public deployments must use a TLS reverse proxy,\nauthentication/rate limiting and restrict CORS; see docs/api.md.\n"
+    "description": "Stateless HTTP/JSON contract for Epsilon Chess engine v1. Positions are supplied\nas canonical six-field FEN plus optional SAN/UCI moves; the server keeps no game state.\nJSON fields mirror the engine CLI and C interface (state, decision, eval, move).\nLocal default bind is 127.0.0.1:8787. Public deployments must use a TLS reverse proxy,\nauthentication/rate limiting and restrict CORS; see docs/api.md.\n\nAuthentication is optional. A server started with EPSILON_API_KEY requires that key as\n`Authorization: Bearer <key>` on every route except /v1/health and /v1/openapi.json, and\nanswers 401 `unauthorized` otherwise. Without that setting the key is ignored.\n"
   },
   "servers": [
     {
       "url": "http://127.0.0.1:8787",
       "description": "Local default"
+    }
+  ],
+  "security": [
+    {},
+    {
+      "bearerAuth": []
     }
   ],
   "tags": [
@@ -32,6 +38,7 @@
           "system"
         ],
         "operationId": "health",
+        "security": [],
         "summary": "Liveness and API version",
         "responses": {
           "200": {
@@ -56,6 +63,7 @@
           "system"
         ],
         "operationId": "openapi",
+        "security": [],
         "summary": "OpenAPI 3.1 contract as JSON",
         "responses": {
           "200": {
@@ -94,6 +102,9 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -134,6 +145,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -173,6 +187,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -211,6 +228,9 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -252,6 +272,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -291,6 +314,9 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -338,6 +364,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -361,6 +390,13 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The server's EPSILON_API_KEY. Needed only when the server sets one."
+      }
+    },
     "requestBodies": {
       "Position": {
         "required": true,
@@ -434,6 +470,30 @@
                     "message": "depth must be 1..=16"
                   }
                 }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The server requires an API key and the request has none or a wrong one",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": {
+                "code": "unauthorized",
+                "message": "a valid API key is required; send Authorization: Bearer <key>"
               }
             }
           }
@@ -526,6 +586,7 @@
                 "type": "string",
                 "enum": [
                   "invalid_request",
+                  "unauthorized",
                   "invalid_fen",
                   "illegal_move",
                   "game_over",

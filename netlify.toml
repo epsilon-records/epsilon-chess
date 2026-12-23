@@ -42,6 +42,13 @@
   for = "/de/book/*"
   [headers.values]
     Cache-Control = "public, no-cache"
+# The API docs send requests to a server the reader chooses: any https host, or http on loopback.
+# A path rule replaces the site-wide value, so this policy is complete on its own.
+[[headers]]
+  for = "/api-docs/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; img-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; require-trusted-types-for 'script'; trusted-types 'none'"
+    Referrer-Policy = "no-referrer"
 [[redirects]]
   from = "https://www.epsilonchess.org/*"
   to = "https://epsilonchess.org/:splat"

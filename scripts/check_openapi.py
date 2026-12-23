@@ -1,7 +1,8 @@
 """Offline validation of the Epsilon Chess OpenAPI 3.1 contract.
 
 Run from the repository root: python3 scripts/check_openapi.py
-Checks YAML/JSON parity, internal references, route coverage and example fixtures
+After editing api/openapi.yaml, add --write to regenerate both JSON copies.
+Checks YAML/JSON parity, the website copy, authentication, internal references, route coverage and example fixtures
 without network access or third-party OpenAPI tools.
 """
 from __future__ import annotations
@@ -16,6 +17,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 YAML_PATH = ROOT / "api" / "openapi.yaml"
 JSON_PATH = ROOT / "api" / "openapi.json"
+SITE_PATH = ROOT / "public" / "api-docs" / "openapi.json"
+PUBLIC_ROUTES = {"/v1/health", "/v1/openapi.json"}
 EXPECTED_ROUTES = {
     ("/v1/health", "get"),
     ("/v1/openapi.json", "get"),
@@ -135,6 +138,12 @@ def valid(spec: dict, value, schema: dict) -> bool:
 
 def main() -> int:
     yaml_spec = yaml.safe_load(YAML_PATH.read_text(encoding="utf-8"))
+    if "--write" in sys.argv[1:]:
+        text = json.dumps(yaml_spec, indent=2, ensure_ascii=False) + "\n"
+        JSON_PATH.write_text(text, encoding="utf-8")
+        SITE_PATH.write_text(text, encoding="utf-8")
+    if not SITE_PATH.exists() or SITE_PATH.read_bytes() != JSON_PATH.read_bytes():
+        fail("public/api-docs/openapi.json differs from api/openapi.json; run with --write")
     json_spec = json.loads(JSON_PATH.read_text(encoding="utf-8"))
     if yaml_spec != json_spec:
         fail("api/openapi.yaml and api/openapi.json differ")
@@ -146,6 +155,12 @@ def main() -> int:
     if spec.get("info", {}).get("version") != "1.0.0":
         fail("unexpected API contract version")
     check_refs(spec, spec)
+
+    scheme = spec.get("components", {}).get("securitySchemes", {}).get("bearerAuth", {})
+    if (scheme.get("type"), scheme.get("scheme")) != ("http", "bearer"):
+        fail("bearerAuth must be an HTTP bearer scheme")
+    if spec.get("security") != [{}, {"bearerAuth": []}]:
+        fail("bearerAuth must be the optional default for every route")
 
     routes = set()
     operation_ids = set()
@@ -160,6 +175,11 @@ def main() -> int:
             operation_ids.add(operation_id)
             if "200" not in operation.get("responses", {}):
                 fail(f"{method} {path} lacks a 200 response")
+            if path in PUBLIC_ROUTES:
+                if operation.get("security") != []:
+                    fail(f"{method} {path} must not require a key")
+            elif "security" in operation or "401" not in operation["responses"]:
+                fail(f"{method} {path} must use the default security and document 401")
     if routes != EXPECTED_ROUTES:
         fail(f"route mismatch: extra={sorted(routes - EXPECTED_ROUTES)} missing={sorted(EXPECTED_ROUTES - routes)}")
     docs = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")

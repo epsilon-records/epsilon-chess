@@ -8,9 +8,16 @@ info:
     JSON fields mirror the engine CLI and C interface (state, decision, eval, move).
     Local default bind is 127.0.0.1:8787. Public deployments must use a TLS reverse proxy,
     authentication/rate limiting and restrict CORS; see docs/api.md.
+
+    Authentication is optional. A server started with EPSILON_API_KEY requires that key as
+    `Authorization: Bearer <key>` on every route except /v1/health and /v1/openapi.json, and
+    answers 401 `unauthorized` otherwise. Without that setting the key is ignored.
 servers:
   - url: http://127.0.0.1:8787
     description: Local default
+security:
+  - {}
+  - bearerAuth: []
 tags:
   - name: system
   - name: position
@@ -21,6 +28,7 @@ paths:
     get:
       tags: [system]
       operationId: health
+      security: []
       summary: Liveness and API version
       responses:
         '200':
@@ -33,6 +41,7 @@ paths:
     get:
       tags: [system]
       operationId: openapi
+      security: []
       summary: OpenAPI 3.1 contract as JSON
       responses:
         '200':
@@ -53,6 +62,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/PositionState'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -70,6 +80,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/LegalMovesResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -87,6 +98,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/MoveResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -104,6 +116,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/EvalBreakdown'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -122,6 +135,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/PgnResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -143,6 +157,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/AnalyzeResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -168,6 +183,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/BestMoveResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/Unprocessable'}
@@ -175,6 +191,11 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
         '504': {$ref: '#/components/responses/Timeout'}
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The server's EPSILON_API_KEY. Needed only when the server sets one.
   requestBodies:
     Position:
       required: true
@@ -205,6 +226,15 @@ components:
               value: {error: {code: invalid_fen, message: 'Check the FEN fields and move counters.'}}
             limit:
               value: {error: {code: invalid_request, message: 'depth must be 1..=16'}}
+    Unauthorized:
+      description: The server requires an API key and the request has none or a wrong one
+      headers:
+        WWW-Authenticate:
+          schema: {type: string, const: Bearer}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {error: {code: unauthorized, message: 'a valid API key is required; send Authorization: Bearer <key>'}}
     Unprocessable:
       description: Illegal move or the game is already over
       content:
@@ -249,7 +279,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_request, invalid_fen, illegal_move, game_over, payload_too_large,
+              enum: [invalid_request, unauthorized, invalid_fen, illegal_move, game_over, payload_too_large,
                      unsupported_media_type, not_found, method_not_allowed, busy, timeout, internal_error]
             message: {type: string}
     HealthResponse:

@@ -11,14 +11,20 @@ Serve the stateless Epsilon Chess REST API (OpenAPI 3.1, /v1).
 Options:
   --bind ADDR              Bind address (default: 127.0.0.1:8787)
   --max-searches N         Concurrent search cap, 1..=64 (default: 2)
-  --cors-origin ORIGIN     Allowed CORS origin, or * (default: disabled)
+  --allowed-origins LIST   Comma-separated browser origins, * or none (default:
+                           https://epsilonchess.org and http loopback on any port)
+  --cors-origin ORIGIN     Older name for --allowed-origins
   --request-timeout-ms MS  Search request timeout, 100..=600000 (default: 35000)
   --version                Print the package version
   --help                   Show this help
 
 Environment variables (flags take precedence):
-  EPSILON_API_BIND, EPSILON_API_MAX_SEARCHES, EPSILON_API_CORS_ORIGIN,
-  EPSILON_API_REQUEST_TIMEOUT_MS"
+  EPSILON_API_BIND, EPSILON_API_MAX_SEARCHES, EPSILON_API_ALLOWED_ORIGINS,
+  EPSILON_API_CORS_ORIGIN (older name), EPSILON_API_REQUEST_TIMEOUT_MS
+
+Authentication (environment only, so the key stays out of process listings):
+  EPSILON_API_KEY          Require Authorization: Bearer <key> on every route except
+                           /v1/health and /v1/openapi.json (default: no authentication)"
 }
 
 fn main() -> ExitCode {

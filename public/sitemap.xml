@@ -22,4 +22,5 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://epsilonchess.org/"/>
   </url>
   <url><loc>https://epsilonchess.org/privacy/</loc></url>
+  <url><loc>https://epsilonchess.org/api-docs/</loc></url>
 </urlset>
