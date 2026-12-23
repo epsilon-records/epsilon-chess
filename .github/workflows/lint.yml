@@ -129,7 +129,7 @@ jobs:
       - name: Show tool versions
         run: |
           swift --version
-          swift-format --version
+          swift format --version
           swiftlint version
           shellcheck --version
           shfmt --version

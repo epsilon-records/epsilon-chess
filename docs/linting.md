@@ -19,7 +19,7 @@ lists that squash commit so blame skips the bulk reformat.
 | Rust formatting | `cargo fmt --manifest-path <manifest> -- --check` for each independent crate |
 | Rust lint | `cargo clippy --all-targets --locked -- -D warnings` for each crate |
 | Rust dependencies | `cargo deny --config deny.toml check` for each crate |
-| Swift formatting | `swift-format lint --strict --configuration .swift-format` on every Swift file |
+| Swift formatting | `swift-format lint --strict --configuration .swift-format` on every Swift file (or the equivalent `swift format lint` subcommand when the standalone binary is not on `PATH`) |
 | Swift lint | `swiftlint lint --config .swiftlint.yml` |
 | JavaScript, TypeScript, JSON, YAML, HTML, CSS format | `prettier --check .` with `.prettierrc.json` and `.prettierignore` |
 | JavaScript and TypeScript lint | `eslint .` with `.js`/`.ts` recommended rules plus type-aware promise, template, assertion and `await` rules in `eslint.config.js`; the type-aware rules cover production code in `netlify/lib`, `netlify/functions`, `scripts`, `public`, `board` and `sdk/typescript/src` |

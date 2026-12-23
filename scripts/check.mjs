@@ -115,8 +115,11 @@ for (const manifest of manifests)
     'check',
   ]);
 
-run('swift-format', 'swift-format', [
-  'lint',
+// Toolchains expose the standalone binary on some images and the `swift format` subcommand on others.
+const standaloneSwiftFormat = spawnSync('swift-format', ['--version'], { cwd: root, env });
+const swiftFormatArgs = standaloneSwiftFormat.status === 0 ? ['lint'] : ['format', 'lint'];
+run('swift-format', standaloneSwiftFormat.status === 0 ? 'swift-format' : 'swift', [
+  ...swiftFormatArgs,
   '--strict',
   '--configuration',
   '.swift-format',
