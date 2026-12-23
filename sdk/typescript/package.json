@@ -1,0 +1,48 @@
+{
+  "name": "@epsilon-records/chess-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed TypeScript/JavaScript client for the Epsilon Chess REST API v1",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/epsilon-records/epsilon-chess.git",
+    "directory": "sdk/typescript"
+  },
+  "homepage": "https://github.com/epsilon-records/epsilon-chess/blob/main/docs/sdk-typescript.md",
+  "keywords": [
+    "chess",
+    "epsilon-chess",
+    "sdk",
+    "typescript"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../api/openapi.yaml --default-non-nullable=false --output src/schema.ts",
+    "generate:check": "npm run generate -- --check",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/client.test.ts test/contract.test.ts",
+    "test:live": "node --test test/live.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "ajv": "8.20.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

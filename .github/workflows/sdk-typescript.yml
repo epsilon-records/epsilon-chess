@@ -1,0 +1,82 @@
+name: TypeScript SDK
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Validate OpenAPI contract
+        working-directory: .
+        run: python3 scripts/check_openapi.py
+      - name: Install development tools
+        run: npm ci --ignore-scripts
+      - name: Check that generated types match the contract
+        run: npm run generate:check
+      - name: Build
+        run: npm run build
+      - name: Type-check tests and examples
+        run: npm run typecheck
+      - name: Test offline
+        run: npm test
+      - name: Import the packed package from a clean project
+        run: |
+          tarball="$PWD/$(npm pack --silent)"
+          cd "$(mktemp -d)"
+          npm init --yes >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$tarball"
+          test "$(ls node_modules/@epsilon-records)" = chess-sdk
+          test "$(ls node_modules)" = @epsilon-records
+          node --input-type=module --eval \
+            'import { EpsilonClient } from "@epsilon-records/chess-sdk"; new EpsilonClient();'
+
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build API server
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo build --locked --release --manifest-path api/Cargo.toml --bin epsilon-api
+      - name: Build SDK
+        working-directory: sdk/typescript
+        run: npm ci --ignore-scripts && npm run build
+      - name: Test SDK and examples against the real API server
+        working-directory: sdk/typescript
+        run: |
+          ../../api/target/release/epsilon-api --bind 127.0.0.1:8787 &
+          EPSILON_API_KEY=test-key ../../api/target/release/epsilon-api --bind 127.0.0.1:8788 &
+          trap 'kill %1 %2' EXIT
+          for port in 8787 8788; do
+            curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/v1/health"
+          done
+          EPSILON_API_URL=http://127.0.0.1:8787 npm run test:live
+          export EPSILON_API_URL=http://127.0.0.1:8788 EPSILON_API_KEY=test-key
+          npm run test:live
+          node examples/analyze.ts
+          node examples/self-play.ts
