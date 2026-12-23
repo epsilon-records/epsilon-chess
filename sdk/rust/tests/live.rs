@@ -77,6 +77,7 @@ fn typed_responses_match_the_real_server() {
     same(&analysis, "/v1/analyze", &request);
     let best = client.best_move(&request).unwrap();
     assert_eq!(best.uci(), Some("a1a8"));
+    assert_eq!(best.state.fen, BACK_RANK, "the chosen move is not applied");
     same(&best, "/v1/bestmove", &request);
 
     let finished = SearchRequest::from(mate.clone()).depth(1);

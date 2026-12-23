@@ -229,7 +229,7 @@ impl Client {
         self.post("/v1/analyze", request)
     }
 
-    /// `POST /v1/bestmove`: choose one move.
+    /// `POST /v1/bestmove`: choose one move without applying it.
     pub fn best_move(&self, request: &SearchRequest) -> Result<BestMoveResponse, Error> {
         request.validate()?;
         self.post("/v1/bestmove", request)

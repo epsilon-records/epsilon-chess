@@ -62,6 +62,9 @@ Rust names follow the JSON fields in snake case, with two exceptions: `move` is 
 the contract's `Result` schema is `GameResult`. `BestMoveResponse::uci()` turns the `0000`
 "no legal move" marker into `None`.
 
+`best_move` does not apply the move it chooses: the response's `state` is the searched
+position. Use `apply_move`, or add the move to your list, to get the position after it.
+
 The server keeps no game. Store the move list yourself and send it with every call, as the
 `self_play` example does.
 

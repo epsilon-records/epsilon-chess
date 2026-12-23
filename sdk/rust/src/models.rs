@@ -366,7 +366,7 @@ model! {
         bestmove: String,
         /// SAN notation.
         san: Option<String>,
-        /// State before the move.
+        /// State of the searched position, before the chosen move.
         state: PositionState,
     }
 }
