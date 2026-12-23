@@ -9,6 +9,18 @@
 [[plugins]]
   package = "./mac-installer"
 
+# Blocks the deploy unless the homepage scores 100 in every category below. Scores run from
+# 0 to 1, so 1 means 100. The flag must be the string "true". See docs/WEBSITE.md.
+[[plugins]]
+  package = "@netlify/plugin-lighthouse"
+  [plugins.inputs]
+    fail_deploy_on_score_thresholds = "true"
+  [plugins.inputs.thresholds]
+    performance = 1
+    accessibility = 1
+    "best-practices" = 1
+    seo = 1
+
 [functions]
   directory = "functions"
 
