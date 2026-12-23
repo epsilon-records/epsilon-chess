@@ -1,0 +1,577 @@
+openapi: 3.1.0
+info:
+  title: Epsilon Chess API
+  version: 1.0.0
+  description: |
+    Stateless HTTP/JSON contract for Epsilon Chess engine v1. Positions are supplied
+    as canonical six-field FEN plus optional SAN/UCI moves; the server keeps no game state.
+    JSON fields mirror the engine CLI and C interface (state, decision, eval, move).
+    Local default bind is 127.0.0.1:8787. Public deployments must use a TLS reverse proxy,
+    authentication/rate limiting and restrict CORS; see docs/api.md.
+servers:
+  - url: http://127.0.0.1:8787
+    description: Local default
+tags:
+  - name: system
+  - name: position
+  - name: search
+  - name: notation
+paths:
+  /v1/health:
+    get:
+      tags: [system]
+      operationId: health
+      summary: Liveness and API version
+      responses:
+        '200':
+          description: Server is ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthResponse'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/openapi.json:
+    get:
+      tags: [system]
+      operationId: openapi
+      summary: OpenAPI 3.1 contract as JSON
+      responses:
+        '200':
+          description: The same OpenAPI contract served as JSON
+          content:
+            application/json:
+              schema: {type: object}
+  /v1/position:
+    post:
+      tags: [position]
+      operationId: position
+      summary: Replay a position and return full engine state
+      requestBody: {$ref: '#/components/requestBodies/Position'}
+      responses:
+        '200':
+          description: Engine state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PositionState'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/legal-moves:
+    post:
+      tags: [position]
+      operationId: legalMoves
+      summary: List legal moves and draw claims for a position
+      requestBody: {$ref: '#/components/requestBodies/Position'}
+      responses:
+        '200':
+          description: Legal moves
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LegalMovesResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/move:
+    post:
+      tags: [position]
+      operationId: applyMove
+      summary: Apply one legal SAN or UCI move and return the new state
+      requestBody: {$ref: '#/components/requestBodies/Move'}
+      responses:
+        '200':
+          description: Applied move and resulting state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MoveResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/eval:
+    post:
+      tags: [position]
+      operationId: evaluate
+      summary: Static classical evaluation breakdown
+      requestBody: {$ref: '#/components/requestBodies/Position'}
+      responses:
+        '200':
+          description: Same JSON fields as epsilon-engine eval --json
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EvalBreakdown'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/pgn:
+    post:
+      tags: [notation]
+      operationId: exportPgn
+      summary: Export a game as PGN
+      description: PGN export only; the engine CLI does not parse arbitrary PGN input.
+      requestBody: {$ref: '#/components/requestBodies/Position'}
+      responses:
+        '200':
+          description: Exported PGN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PgnResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /v1/analyze:
+    post:
+      tags: [search]
+      operationId: analyze
+      summary: Explain the engine decision for a position
+      description: |
+        Mirrors `epsilon-engine analyze --json`. Defaults to at most 8 plies and 1500 ms,
+        no opening book, and a 2,000,000-node ceiling. `depth` and `movetimeMs` are mutually
+        exclusive; `nodes` further caps search nodes.
+      requestBody: {$ref: '#/components/requestBodies/Search'}
+      responses:
+        '200':
+          description: State and decision (decision is null when the game is over)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnalyzeResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/Busy'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /v1/bestmove:
+    post:
+      tags: [search]
+      operationId: bestmove
+      summary: Choose one move for the side to move
+      description: Returns UCI `0000` when no legal move exists. Uses the same bounded search as analyze.
+      requestBody: {$ref: '#/components/requestBodies/Search'}
+      responses:
+        '200':
+          description: Best move and resulting state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BestMoveResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/Busy'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '504': {$ref: '#/components/responses/Timeout'}
+components:
+  requestBodies:
+    Position:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PositionRequest'}
+          example: {moves: [e4, e5, Nf3]}
+    Move:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MoveRequest'}
+          example: {moves: [e4], move: e5}
+    Search:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SearchRequest'}
+          example: {fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', depth: 3}
+  responses:
+    BadRequest:
+      description: Malformed request, invalid FEN or a limit was exceeded
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            invalid_fen:
+              value: {error: {code: invalid_fen, message: 'Check the FEN fields and move counters.'}}
+            limit:
+              value: {error: {code: invalid_request, message: 'depth must be 1..=16'}}
+    Unprocessable:
+      description: Illegal move or the game is already over
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {error: {code: illegal_move, message: 'illegal move "e5" at ply 1'}}
+    PayloadTooLarge:
+      description: Request body exceeds 32768 bytes
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    UnsupportedMediaType:
+      description: Content-Type is not application/json
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Busy:
+      description: All concurrent search slots are occupied
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Timeout:
+      description: Search exceeded the server request timeout
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    InternalError:
+      description: Unexpected server failure
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_request, invalid_fen, illegal_move, game_over, payload_too_large,
+                     unsupported_media_type, not_found, method_not_allowed, busy, timeout, internal_error]
+            message: {type: string}
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, version, apiVersion]
+      properties:
+        status: {type: string, const: ok}
+        service: {type: string, const: epsilon-api}
+        version: {type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'}
+        apiVersion: {type: string, const: v1}
+    MoveToken:
+      type: string
+      minLength: 1
+      maxLength: 16
+      pattern: '^[^\s\x00-\x1F\x7F]+$'
+      description: One SAN or UCI move token, for example e4, Nf3, O-O, e2e4 or e7e8q.
+    PositionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        fen:
+          type: string
+          minLength: 1
+          maxLength: 128
+          default: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+          description: Canonical six-field FEN; defaults to the standard start position.
+        moves:
+          type: array
+          maxItems: 256
+          items: {$ref: '#/components/schemas/MoveToken'}
+          description: Moves replayed from the start FEN, in order.
+    MoveRequest:
+      type: object
+      additionalProperties: false
+      required: [move]
+      properties:
+        fen: {type: string, minLength: 1, maxLength: 128}
+        moves:
+          type: array
+          maxItems: 256
+          items: {$ref: '#/components/schemas/MoveToken'}
+        move:
+          allOf: [{$ref: '#/components/schemas/MoveToken'}]
+          description: One legal move to apply to the supplied position.
+    SearchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        fen: {type: string, minLength: 1, maxLength: 128}
+        moves:
+          type: array
+          maxItems: 256
+          items: {$ref: '#/components/schemas/MoveToken'}
+        depth:
+          type: integer
+          minimum: 1
+          maximum: 16
+          description: Search depth in plies; mutually exclusive with movetimeMs.
+        movetimeMs:
+          type: integer
+          minimum: 1
+          maximum: 30000
+          description: Search time limit in milliseconds; mutually exclusive with depth.
+        nodes:
+          type: integer
+          minimum: 1
+          maximum: 2000000
+          description: Node ceiling for the search; defaults to the server maximum.
+        elo:
+          type: integer
+          minimum: 1000
+          maximum: 2400
+          description: Optional approximate playing-strength cap (uncalibrated).
+      not:
+        required: [depth, movetimeMs]
+    Move:
+      type: object
+      additionalProperties: false
+      required: [uci, san, from, to, promotion, castle, enPassant]
+      properties:
+        uci: {type: string, pattern: '^[a-h][1-8][a-h][1-8][qrbn]?$'}
+        san: {type: string}
+        from: {type: integer, minimum: 0, maximum: 63}
+        to: {type: integer, minimum: 0, maximum: 63}
+        promotion:
+          oneOf:
+            - {type: 'null'}
+            - {type: string, enum: [knight, bishop, rook, queen]}
+        castle: {type: boolean}
+        enPassant: {type: boolean}
+    Result:
+      type: object
+      additionalProperties: false
+      required: [kind, winner, text]
+      properties:
+        kind:
+          type: string
+          enum: [checkmate, stalemate, fiftyMoveRule, threefoldRepetition,
+                 fivefoldRepetition, seventyFiveMoveRule, insufficientMaterial,
+                 resignation, resignationWithInsufficientMaterial, drawAgreed,
+                 timeForfeit, timeoutWithInsufficientMaterial, recorded]
+        winner:
+          oneOf:
+            - {type: 'null'}
+            - {type: string, enum: [white, black]}
+        text: {type: string}
+    Piece:
+      oneOf:
+        - {type: 'null'}
+        - type: object
+          additionalProperties: false
+          required: [color, kind]
+          properties:
+            color: {type: string, enum: [white, black]}
+            kind: {type: string, enum: [pawn, knight, bishop, rook, queen, king]}
+    DrawClaim:
+      type: object
+      additionalProperties: false
+      required: [uci, reason]
+      properties:
+        uci:
+          oneOf:
+            - {type: 'null'}
+            - {type: string, pattern: '^[a-h][1-8][a-h][1-8][qrbn]?$'}
+        reason: {type: string}
+    HistoryItem:
+      type: object
+      additionalProperties: false
+      required: [uci, san, from, to]
+      properties:
+        uci: {type: string}
+        san: {type: string}
+        from: {type: integer, minimum: 0, maximum: 63}
+        to: {type: integer, minimum: 0, maximum: 63}
+    Opening:
+      type: object
+      additionalProperties: false
+      required: [eco, name]
+      properties:
+        eco: {type: string}
+        name: {type: string}
+    Reading:
+      type: object
+      additionalProperties: false
+      required: [position, material, whiteStrength, blackStrength, whiteTarget,
+                 blackTarget, whiteMinorPlan, blackMinorPlan]
+      properties:
+        position: {type: integer}
+        material: {type: integer}
+        whiteStrength: {type: [string, 'null']}
+        blackStrength: {type: [string, 'null']}
+        whiteTarget: {type: [string, 'null']}
+        blackTarget: {type: [string, 'null']}
+        whiteMinorPlan: {type: [string, 'null']}
+        blackMinorPlan: {type: [string, 'null']}
+    NullableResult:
+      oneOf:
+        - {type: 'null'}
+        - {$ref: '#/components/schemas/Result'}
+    NullableReading:
+      oneOf:
+        - {type: 'null'}
+        - {$ref: '#/components/schemas/Reading'}
+    NullableOpening:
+      oneOf:
+        - {type: 'null'}
+        - {$ref: '#/components/schemas/Opening'}
+    PositionState:
+      type: object
+      additionalProperties: false
+      required: [fen, side, inCheck, fullmove, halfmove, board, legal, drawClaims,
+                 history, result, adjudicated, position, positionExplanation, reading, opening]
+      properties:
+        fen: {type: string}
+        side: {type: string, enum: [white, black]}
+        inCheck: {type: boolean}
+        fullmove: {type: integer, minimum: 1, maximum: 65535}
+        halfmove: {type: integer, minimum: 0, maximum: 65535}
+        board:
+          type: array
+          minItems: 64
+          maxItems: 64
+          items: {$ref: '#/components/schemas/Piece'}
+        legal:
+          type: array
+          items: {$ref: '#/components/schemas/Move'}
+        drawClaims:
+          type: array
+          items: {$ref: '#/components/schemas/DrawClaim'}
+        history:
+          type: array
+          items: {$ref: '#/components/schemas/HistoryItem'}
+        result: {$ref: '#/components/schemas/NullableResult'}
+        adjudicated: {type: boolean}
+        position: {type: string, description: UCI position command for replay}
+        positionExplanation: {type: [string, 'null']}
+        reading: {$ref: '#/components/schemas/NullableReading'}
+        opening: {$ref: '#/components/schemas/NullableOpening'}
+    LegalMovesResponse:
+      type: object
+      additionalProperties: false
+      required: [fen, side, inCheck, result, legal, drawClaims]
+      properties:
+        fen: {type: string}
+        side: {type: string, enum: [white, black]}
+        inCheck: {type: boolean}
+        result: {$ref: '#/components/schemas/NullableResult'}
+        legal:
+          type: array
+          items: {$ref: '#/components/schemas/Move'}
+        drawClaims:
+          type: array
+          items: {$ref: '#/components/schemas/DrawClaim'}
+    MoveResponse:
+      type: object
+      additionalProperties: false
+      required: [move, state]
+      properties:
+        move: {$ref: '#/components/schemas/Move'}
+        state: {$ref: '#/components/schemas/PositionState'}
+    StepNote:
+      type: object
+      additionalProperties: false
+      required: [step, title, text, decisive]
+      properties:
+        step: {type: integer, minimum: 1, maximum: 7}
+        title: {type: string}
+        text: {type: string}
+        decisive: {type: boolean}
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [uci, san, from, to, source, label, step, summary, notes, line, evaluation]
+      properties:
+        uci: {type: string}
+        san: {type: string}
+        from: {type: integer, minimum: 0, maximum: 63}
+        to: {type: integer, minimum: 0, maximum: 63}
+        source:
+          type: string
+          enum: [checkmate, fork, pin, skewer, attack, defense, quiet,
+                 damageControl, stalemate, combination, book]
+        label: {type: string}
+        step: {type: [integer, 'null'], minimum: 1, maximum: 7}
+        summary: {type: string}
+        notes:
+          type: array
+          items: {$ref: '#/components/schemas/StepNote'}
+        line: {type: string}
+        evaluation: {type: [string, 'null']}
+    NullableDecision:
+      oneOf:
+        - {type: 'null'}
+        - {$ref: '#/components/schemas/Decision'}
+    AnalyzeResponse:
+      type: object
+      additionalProperties: false
+      required: [state, decision]
+      properties:
+        state: {$ref: '#/components/schemas/PositionState'}
+        decision: {$ref: '#/components/schemas/NullableDecision'}
+    BestMoveResponse:
+      type: object
+      additionalProperties: false
+      required: [bestmove, san, state]
+      properties:
+        bestmove:
+          type: string
+          pattern: '^(0000|[a-h][1-8][a-h][1-8][qrbn]?)$'
+        san: {type: [string, 'null']}
+        state: {$ref: '#/components/schemas/PositionState'}
+    PgnResponse:
+      type: object
+      additionalProperties: false
+      required: [pgn, result, startFen]
+      properties:
+        pgn: {type: string, maxLength: 65536}
+        result: {type: string, enum: ['1-0', '0-1', '1/2-1/2', '*']}
+        startFen: {type: string}
+    ScorePair:
+      type: object
+      additionalProperties: false
+      required: [white, black, net]
+      properties:
+        white: {type: array, minItems: 2, maxItems: 2, items: {type: integer}}
+        black: {type: array, minItems: 2, maxItems: 2, items: {type: integer}}
+        net: {type: array, minItems: 2, maxItems: 2, items: {type: integer}}
+    EvalTerms:
+      type: object
+      additionalProperties: false
+      required: [material, position, mobility, pawns, pieces, king, doubledPawns,
+                 isolatedPawns, passedPawns, connectedPawns, bishopPair, rookOpenFile,
+                 rookSemiOpenFile, rookSeventh, kingShelter, kingAttacks]
+      properties:
+        material: {$ref: '#/components/schemas/ScorePair'}
+        position: {$ref: '#/components/schemas/ScorePair'}
+        mobility: {$ref: '#/components/schemas/ScorePair'}
+        pawns: {$ref: '#/components/schemas/ScorePair'}
+        pieces: {$ref: '#/components/schemas/ScorePair'}
+        king: {$ref: '#/components/schemas/ScorePair'}
+        doubledPawns: {$ref: '#/components/schemas/ScorePair'}
+        isolatedPawns: {$ref: '#/components/schemas/ScorePair'}
+        passedPawns: {$ref: '#/components/schemas/ScorePair'}
+        connectedPawns: {$ref: '#/components/schemas/ScorePair'}
+        bishopPair: {$ref: '#/components/schemas/ScorePair'}
+        rookOpenFile: {$ref: '#/components/schemas/ScorePair'}
+        rookSemiOpenFile: {$ref: '#/components/schemas/ScorePair'}
+        rookSeventh: {$ref: '#/components/schemas/ScorePair'}
+        kingShelter: {$ref: '#/components/schemas/ScorePair'}
+        kingAttacks: {$ref: '#/components/schemas/ScorePair'}
+    EvalBreakdown:
+      type: object
+      additionalProperties: false
+      required: [fen, sideToMove, evalKind, phase, maxPhase, scale, mg, eg,
+                 scaledEg, whiteTotal, tempo, sideToMoveEval, terms]
+      properties:
+        fen: {type: string}
+        sideToMove: {type: string, enum: [white, black]}
+        evalKind: {type: string, const: classical-only}
+        phase: {type: integer}
+        maxPhase: {type: integer, const: 24}
+        scale: {type: integer}
+        mg: {type: integer}
+        eg: {type: integer}
+        scaledEg: {type: integer}
+        whiteTotal: {type: integer}
+        tempo: {type: integer}
+        sideToMoveEval: {type: integer}
+        terms: {$ref: '#/components/schemas/EvalTerms'}

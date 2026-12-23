@@ -1,0 +1,18 @@
+[package]
+name = "epsilon-api"
+version = "0.2.13"
+edition = "2021"
+description = "Stateless HTTP/JSON API for the Epsilon Chess engine"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "epsilon_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "epsilon-api"
+path = "src/main.rs"
+
+[dependencies]
+epsilon-engine = { path = "../engine" }

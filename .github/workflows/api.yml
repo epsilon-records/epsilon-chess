@@ -1,0 +1,23 @@
+name: REST API
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate OpenAPI contract
+        run: python3 scripts/check_openapi.py
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && cargo --version
+      - name: Test API server and contract
+        run: cargo test --locked --manifest-path api/Cargo.toml
