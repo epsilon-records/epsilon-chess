@@ -9,7 +9,7 @@
 <link rel="icon" href="/favicon.ico" type="image/x-icon">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/styles.css"><script src="/theme.js"></script><script src="/nav.js" defer></script></head>
+<link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/styles.css"><script src="/theme.js"></script><script src="/nav.js" defer></script><script src="/newsletter.js" defer></script></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="wrap nav"><a class="brand" href="/" aria-label="Epsilon Chess home"><span class="brand-mark" aria-hidden="true">Ε</span>Epsilon Chess</a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button><nav class="nav-links" id="site-nav" aria-label="Main"><a href="#features">Features</a><a href="#roadmap">Roadmap</a><a href="#engine">Epsilon Engine</a><a href="#strength">Strength</a><a href="#book">Free book</a><a href="#platforms">Platforms</a><a class="btn btn-sm" href="https://play.epsilonchess.org">Play Online ↗</a><a class="btn btn-primary btn-sm" href="#platforms">Downloads ↓</a></nav></div></header>
 <main id="main">
@@ -28,6 +28,17 @@
 <input id="book-email" name="email_address" type="email" autocomplete="email" required>
 <button class="btn btn-primary" type="submit">Subscribe and get the book</button>
 <p class="small">You’ll join the monthly Epsilon Records mailing list for music, plug-ins and product news through Kit. Unsubscribe anytime. <a href="/privacy/">Privacy</a></p>
+</form></div></section>
+<section class="wrap section rule" id="newsletter" data-newsletter-only hidden><div class="split">
+<div><p class="kicker">Monthly newsletter</p><h2>Epsilon Chess news</h2>
+<p>Get Epsilon Chess news and releases by email. We send one confirmation email first. You can unsubscribe at any time.</p></div>
+<form class="book-form" action="/api/newsletter-signup" method="post">
+<h3>Join the <em>Epsilon Chess</em> newsletter</h3><p>Check your inbox for a confirmation link from Epsilon Chess. Confirm your subscription there to join the list.</p>
+<input type="hidden" name="website" tabindex="-1" autocomplete="off">
+<label for="newsletter-email">Email address</label>
+<input id="newsletter-email" name="email_address" type="email" autocomplete="email" required>
+<button class="btn btn-primary" type="submit">Subscribe to the newsletter</button>
+<p class="small">We use Kit to manage the mailing list and Resend to send the confirmation and welcome emails. Unsubscribe anytime. <a href="/privacy/">Privacy</a></p>
 </form></div></section>
 <section class="wrap section rule" id="features"><div class="section-head"><div><p class="kicker">The experience</p><h2>What’s new on Mac</h2></div><p>In v0.2.10, close the board while your engines play. Follow the match from the menu bar and return to study the final position.</p></div><div class="cards">
 <article class="card"><span class="card-no">01 / SOUND</span><h3>Listen to <em>Quiet Files</em></h3><p>Enjoy the background music while you think. In Settings → Sound, adjust the music and reactions together, set move sounds separately or preview GM Commentary.</p></article>
@@ -89,4 +100,4 @@
 </div>
 </section>
 <section class="wrap section rule closing"><p class="kicker">Make your next move</p><h2>Play. Understand. Evolve.</h2><p>Start with Epsilon Chess, powered by Epsilon Engine.</p><div class="actions"><a class="btn btn-primary btn-lg" href="https://github.com/epsilon-records/epsilon-chess/releases/tag/v0.2.10">Engine release notes on GitHub ↗</a></div></section>
-</main><footer class="site-footer"><div class="wrap footer"><div class="footer-brand"><a class="link" href="https://madebyepsilon.com/">Made with ❤️ by Epsilon</a><strong>Epsilon Chess</strong><span>Play. Understand. Evolve.</span><span>By <a href="https://epsilonrecords.com">Epsilon Records</a>, Amsterdam.</span><div data-theme-switch></div></div><nav aria-label="Footer"><a href="#features">Features</a><a href="#engine">Epsilon Engine</a><a href="#platforms">Platforms</a><a href="/privacy/">Privacy</a><a href="https://github.com/epsilon-records/epsilon-chess">GitHub</a><a href="https://epsilonrecords.com">Epsilon Records</a></nav><span class="copyright">© 2026 Epsilon Records</span></div></footer></body></html>
+</main><footer class="site-footer"><div class="wrap footer"><div class="footer-brand"><a class="link" href="https://madebyepsilon.com/">Made with ❤️ by Epsilon</a><strong>Epsilon Chess</strong><span>Play. Understand. Evolve.</span><span>By <a href="https://epsilonrecords.com">Epsilon Records</a>, Amsterdam.</span><div data-theme-switch></div></div><nav aria-label="Footer"><a href="#features">Features</a><a href="#engine">Epsilon Engine</a><a href="#platforms">Platforms</a><a href="/privacy/">Privacy</a><a href="/newsletter/" data-newsletter-only hidden>Newsletter</a><a href="https://github.com/epsilon-records/epsilon-chess">GitHub</a><a href="https://epsilonrecords.com">Epsilon Records</a></nav><span class="copyright">© 2026 Epsilon Records</span></div></footer></body></html>

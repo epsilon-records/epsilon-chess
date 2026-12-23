@@ -1,6 +1,6 @@
 # Epsilon Chess website
 
-The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md). No framework or build step is required.
+The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md) and an off-by-default branded [newsletter](newsletter-email.md) signup on Kit form 10360724. No framework or build step is required.
 
 ## Local preview
 
