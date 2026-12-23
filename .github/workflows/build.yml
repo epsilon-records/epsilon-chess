@@ -76,6 +76,10 @@ jobs:
     needs: version
     uses: ./.github/workflows/api.yml
 
+  sdk-rust:
+    needs: version
+    uses: ./.github/workflows/sdk-rust.yml
+
   macos:
     needs: version
     uses: ./.github/workflows/macos-swift-validation.yml
