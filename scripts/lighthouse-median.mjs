@@ -36,6 +36,7 @@ export function serve(root) {
     let file;
     try {
       file = path.join(root, decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+      if (!file.startsWith(path.join(root, path.sep))) throw new Error('Outside the site');
       if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
       const body = fs.readFileSync(file);
       const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
