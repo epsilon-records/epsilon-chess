@@ -154,11 +154,11 @@ paths:
       tags: [search]
       operationId: bestmove
       summary: Choose one move for the side to move
-      description: Returns UCI `0000` when no legal move exists. Uses the same bounded search as analyze.
+      description: 'Returns UCI `0000` when no legal move exists. Uses the same bounded search as analyze. The chosen move is not applied: `state` is the position that was searched.'
       requestBody: {$ref: '#/components/requestBodies/Search'}
       responses:
         '200':
-          description: Best move and resulting state
+          description: Best move and the searched position state, before that move is applied
           content:
             application/json:
               schema: {$ref: '#/components/schemas/BestMoveResponse'}
@@ -509,6 +509,7 @@ components:
         decision: {$ref: '#/components/schemas/NullableDecision'}
     BestMoveResponse:
       type: object
+      description: 'Chosen move plus the searched position. `bestmove` and `san` identify the move; `state` is the position before it is applied.'
       additionalProperties: false
       required: [bestmove, san, state]
       properties:

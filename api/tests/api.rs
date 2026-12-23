@@ -499,6 +499,30 @@ fn analyze_bestmove_and_pgn_routes() {
     );
     assert_eq!(best_json["bestmove"], "a1a8");
     assert_eq!(best_json["san"], "Ra8#");
+
+    // `state` is the searched position: the chosen move is reported, not applied.
+    for body in [json!({"fen": fen}), json!({"moves": ["e4", "e5", "Nf3"]})] {
+        let searched = post_json(&server, "/v1/position", body.clone());
+        assert_eq!(searched.status, 200);
+        let searched_state = searched.json();
+        let mut search_body = body.clone();
+        if let Value::Obj(map) = &mut search_body {
+            map.insert("depth".to_string(), json!(2));
+        }
+        let chosen = post_json(&server, "/v1/bestmove", search_body);
+        assert_eq!(chosen.status, 200);
+        let chosen_json = chosen.json();
+        assert_eq!(chosen_json["state"], searched_state, "{body}");
+
+        let mut move_body = body.clone();
+        if let Value::Obj(map) = &mut move_body {
+            map.insert("move".to_string(), chosen_json["bestmove"].clone());
+        }
+        let applied = post_json(&server, "/v1/move", move_body);
+        assert_eq!(applied.status, 200);
+        assert_ne!(chosen_json["state"]["fen"], applied.json()["state"]["fen"]);
+    }
+
     let finished = post_json(
         &server,
         "/v1/bestmove",

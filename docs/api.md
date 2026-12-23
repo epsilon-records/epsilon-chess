@@ -88,7 +88,7 @@ return `application/json`. Position fields use the same names as `epsilon-engine
 | `POST /v1/legal-moves` | `PositionRequest` | `{fen, side, inCheck, result, legal, drawClaims}` |
 | `POST /v1/move` | `PositionRequest` + `move` | `{move, state}` |
 | `POST /v1/analyze` | `SearchRequest` | `{state, decision}` (decision is `null` when the game is over) |
-| `POST /v1/bestmove` | `SearchRequest` | `{bestmove, san, state}`; `0000` when finished |
+| `POST /v1/bestmove` | `SearchRequest` | `{bestmove, san, state}`; `0000` when finished. `state` is the searched position, before `bestmove` is applied |
 | `POST /v1/eval` | `PositionRequest` | Classical evaluation breakdown |
 | `POST /v1/pgn` | `PositionRequest` | `{pgn, result, startFen}` (PGN export only) |
 
