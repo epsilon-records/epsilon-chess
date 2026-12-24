@@ -1,15 +1,22 @@
 //! Rules helpers on `Board` used by the procedure and the app: piece lookup, attackers,
 //! exchange evaluation, algebraic notation, and game-ending conditions.
+//!
+//! These favor clarity over speed. Many allocate or copy the board, so apart from
+//! [`Board::has_insufficient_material`] the search does not use them.
 
 use crate::attacks;
 use crate::board::Board;
 use crate::types::*;
 
+/// Lower-case piece names by kind.
 pub const PIECE_NAMES: [&str; 6] = ["pawn", "knight", "bishop", "rook", "queen", "king"];
+/// Piece letters in standard algebraic notation, by kind. Pawns have none.
 pub const SAN_LETTERS: [&str; 6] = ["", "N", "B", "R", "Q", "K"];
+/// Color names by color index.
 pub const COLOR_NAMES: [&str; 2] = ["White", "Black"];
 
-/// The king counts as priceless in exchanges.
+/// A piece's worth in an exchange. The king counts as priceless, so no exchange ever gives it
+/// up.
 #[inline(always)]
 pub fn exchange_value(kind: usize) -> i32 {
     if kind == KING {
@@ -19,10 +26,12 @@ pub fn exchange_value(kind: usize) -> i32 {
     }
 }
 
-/// Bishop, rook and queen directions as (file, rank) steps.
+/// Rook directions as (file, rank) steps.
 pub const ROOK_DIRS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+/// Bishop directions as (file, rank) steps.
 pub const BISHOP_DIRS: [(i32, i32); 4] = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
 
+/// The directions a slider moves in, or none for the other kinds.
 pub fn sliding_dirs(kind: usize) -> &'static [(i32, i32)] {
     const QUEEN_DIRS: [(i32, i32); 8] = [
         (1, 0),
@@ -42,6 +51,7 @@ pub fn sliding_dirs(kind: usize) -> &'static [(i32, i32)] {
     }
 }
 
+/// The square one step away, or `None` beyond the edge of the board.
 #[inline(always)]
 fn step(s: usize, df: i32, dr: i32) -> Option<usize> {
     let f = (s & 7) as i32 + df;
@@ -54,7 +64,7 @@ fn step(s: usize, df: i32, dr: i32) -> Option<usize> {
 }
 
 impl Board {
-    /// (color, kind) on a square.
+    /// The (color, kind) on a square, if occupied.
     #[inline(always)]
     pub fn piece_at(&self, s: usize) -> Option<(usize, usize)> {
         let p = self.mailbox[s];
@@ -77,6 +87,7 @@ impl Board {
             | (attacks::rook(target, occ) & (self.pieces[base + ROOK] | queens))
     }
 
+    /// [`Board::attackers_bb`] as a list of squares, lowest first.
     pub fn attackers(&self, target: usize, color: usize) -> Vec<usize> {
         squares(self.attackers_bb(target, color))
     }
@@ -116,7 +127,7 @@ impl Board {
         b
     }
 
-    /// Piece (color, kind) that `m` captures.
+    /// The piece (color, kind) that `m` captures, if any.
     pub fn captured_piece(&self, m: Move) -> Option<(usize, usize)> {
         if m.is_en_passant() {
             Some((1 - self.side, PAWN))
@@ -125,13 +136,18 @@ impl Board {
         }
     }
 
+    /// The king's square. Same as [`Board::king_square`].
     pub fn king_square_of(&self, color: usize) -> usize {
         self.king_square(color)
     }
 
-    /// Static exchange evaluation: what `color` expects to win on `target` by capturing first,
-    /// both sides recapturing with their least valuable unit and stopping when it would lose.
-    /// Pawns capturing onto the last rank promote to a queen.
+    /// Static exchange evaluation: what `color` expects to win, in centipawns, on `target` by
+    /// capturing first. Both sides recapture with their least valuable unit and stop when going
+    /// on would lose. Pawns capturing onto the last rank promote to a queen.
+    ///
+    /// Unlike [`Board::see_ge`] this plays the exchange out on a copy of the board and returns
+    /// the amount, for use in explanations. The two use slightly different piece values. Pins
+    /// are ignored here too.
     pub fn exchange_gain(&self, target: usize, color: usize) -> i32 {
         let Some((vc, vk)) = self.piece_at(target) else {
             return 0;
@@ -140,7 +156,10 @@ impl Board {
             return 0;
         }
         let mut b = self.clone();
+        // gains[i] is the balance after capture i for the side that made it, if the exchange
+        // stopped there.
         let mut gains: Vec<i32> = Vec::with_capacity(16);
+        // The value of whatever stands on the target and is captured next.
         let mut on_square = exchange_value(vk);
         let mut side = color;
         while let Some(from) = b.least_valuable_attacker(target, side) {
@@ -169,12 +188,15 @@ impl Board {
         if gains.is_empty() {
             return 0;
         }
+        // Work backwards: at each step a side either stops or continues, whichever is better
+        // for it.
         for i in (1..gains.len()).rev() {
             gains[i - 1] = -(-gains[i - 1]).max(gains[i]);
         }
         gains[0]
     }
 
+    /// The attacker of `target` that would be risked first in an exchange.
     fn least_valuable_attacker(&self, target: usize, color: usize) -> Option<usize> {
         let bb = self.attackers_bb(target, color);
         // Ties between equal values go to the knight, then the lowest square.
@@ -239,6 +261,8 @@ impl Board {
                 }
             } else {
                 text = SAN_LETTERS[kind].to_string();
+                // Several pieces of one kind can reach the square. Name the origin by file if
+                // that settles it, otherwise by rank, otherwise by both.
                 let rivals: Vec<Move> = self
                     .legal_moves()
                     .into_iter()
@@ -265,6 +289,7 @@ impl Board {
                 text += &square_name(m.to());
             }
         }
+        // Try the move to see whether it gives check (+) or mate (#).
         self.make(m);
         if self.in_check() {
             text.push(if self.has_legal_move() { '+' } else { '#' });
@@ -273,7 +298,8 @@ impl Board {
         text
     }
 
-    /// A line of moves in algebraic notation, separated by spaces, for example "Qg8+ Rxg8 Nf7#".
+    /// A line of moves in algebraic notation, separated by spaces, for example "Qg8+ Rxg8
+    /// Nf7#". The first move is played from this position.
     pub fn san_line(&self, moves: &[Move]) -> String {
         let mut b = self.clone();
         let mut out: Vec<String> = Vec::with_capacity(moves.len());
@@ -298,20 +324,24 @@ impl Board {
             return true;
         }
         if others.iter().all(|p| p.1 == BISHOP) {
+            // File plus rank is even on dark squares and odd on light ones.
             let first = ((others[0].0 & 7) + (others[0].0 >> 3)) % 2;
             return others.iter().all(|p| ((p.0 & 7) + (p.0 >> 3)) % 2 == first);
         }
         false
     }
 
-    /// Conservative mate possibility for resignation and flag fall. A positive
-    /// answer is not a proof of reachability through longer forced sequences.
+    /// Whether `color` could still deliver mate by some legal sequence, for resignation and
+    /// flag fall.
+    ///
+    /// The rules give a draw instead of a loss if the opponent cannot mate. "No" is always
+    /// proven. "Yes" is conservative: it does not prove that a mate can be reached.
     pub fn has_mating_material(&self, color: usize) -> bool {
         if !self.material_allows_mate(color) || self.sealed_pawns() {
             return false;
         }
-        // A compulsory capture can remove the last mating piece or blocker.
-        // Keep this one-ply proof off the search and move-generation paths.
+        // A compulsory capture can remove the last mating piece or blocker. Look one ply ahead
+        // when there is only one legal move.
         let mut board = self.clone();
         if let [only] = board.legal_moves().as_slice() {
             board.make(*only);
@@ -320,9 +350,14 @@ impl Board {
         true
     }
 
-    /// Sufficient proof for a pawn-only lock. Ignore the opposing king when
+    /// Whether the pawns are locked for good and neither king can break through, so that nobody
+    /// can ever win.
+    ///
+    /// Only kings and pawns may be on the board. The proof ignores the opposing king when
     /// exploring each king's reachable region, so no possible break is missed.
     fn sealed_pawns(&self) -> bool {
+        // Any other piece, a possible en passant capture or a pawn that can advance rules it
+        // out. The shifts move every pawn one step forward.
         let pawns = [self.pieces[PAWN], self.pieces[6 + PAWN]];
         let all = pawns[WHITE] | pawns[BLACK];
         if all == 0
@@ -344,6 +379,8 @@ impl Board {
             if attacks & self.by_color[side] != 0 {
                 return false;
             }
+            // Flood fill of the squares the king can walk to, avoiding pawn attacks and its own
+            // pawns. Reaching an enemy pawn means that it could capture it.
             let mut frontier = self.pieces[6 * side + KING];
             let mut seen = frontier;
             while frontier != 0 {
@@ -359,15 +396,18 @@ impl Board {
         true
     }
 
+    /// Whether the pieces on the board could form any mating position for `color`, counting the
+    /// opponent's pieces as possible blockers.
     fn material_allows_mate(&self, color: usize) -> bool {
         let own = &self.pieces[color * 6..];
         let other = &self.pieces[(1 - color) * 6..];
+        // A pawn can promote, and a rook or queen mates with the king's help.
         if own[PAWN] | own[ROOK] | own[QUEEN] != 0 {
             return true;
         }
         if own[KNIGHT] != 0 {
-            // A lone knight can use an enemy blocker, except a queen
-            // which can always take the checking knight in such a net.
+            // A lone knight can use an enemy blocker, except a queen, which can always take the
+            // checking knight in such a net.
             return own[KNIGHT].count_ones() > 1
                 || own[BISHOP] != 0
                 || other[PAWN] | other[KNIGHT] | other[BISHOP] | other[ROOK] != 0;
@@ -375,8 +415,8 @@ impl Board {
         if own[BISHOP] == 0 {
             return false;
         }
-        // Bishops confined to one complex need an opposite-color bishop
-        // or a pawn/knight to obstruct the defending king.
+        // Bishops confined to squares of one color need an opposite-color bishop or a pawn or
+        // knight to obstruct the defending king.
         const LIGHT: u64 = 0x55AA_55AA_55AA_55AA;
         let bishops = own[BISHOP] | other[BISHOP];
         other[PAWN] | other[KNIGHT] != 0 || (bishops & LIGHT != 0 && bishops & !LIGHT != 0)
@@ -384,9 +424,13 @@ impl Board {
 
     /// The position for repetition purposes: pieces, side, castling, and en passant only when
     /// an en passant capture is actually legal.
+    ///
+    /// This follows the wording of the rule. The Zobrist hash is stricter, because it includes
+    /// every en passant target.
     pub fn repetition_key(&mut self) -> String {
         let fen = self.to_fen();
         let mut parts: Vec<String> = fen.split(' ').take(4).map(String::from).collect();
+        // A target nobody can use does not make the position different.
         if self.en_passant >= 0 && !self.legal_moves().iter().any(|m| m.is_en_passant()) {
             parts[3] = "-".into();
         }
@@ -401,6 +445,7 @@ impl Board {
     }
 }
 
+/// The squares of a bitboard as a list, lowest first.
 pub fn squares(mut bb: Bitboard) -> Vec<usize> {
     let mut v = Vec::with_capacity(bb.count_ones() as usize);
     while bb != 0 {

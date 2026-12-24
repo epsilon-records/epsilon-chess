@@ -1,37 +1,60 @@
 //! A game from its starting position: moves, undo, and every way a game can end.
+//!
+//! [`Game`] is the record behind the app and the API. It stores a board after every move, so
+//! undo and repetition counts are simple lookups. The rules distinguish draws that happen by
+//! themselves (stalemate, dead position, fivefold repetition, 75 moves) from draws a player has
+//! to claim (threefold repetition, 50 moves), and so does this module.
 
 use crate::board::Board;
 use crate::rules::COLOR_NAMES;
 use crate::types::*;
 
+/// How a game ended. `winner` is a color index.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GameResult {
+    /// The side to move is in check and has no legal move.
     Checkmate {
+        /// The winning color, 0 for White and 1 for Black.
         winner: usize,
     },
+    /// The side to move has no legal move but is not in check.
     Stalemate,
+    /// Claimed after 50 moves by each side without a capture or pawn move.
     FiftyMoveRule,
+    /// Claimed after the same position occurred three times.
     ThreefoldRepetition,
+    /// Automatic after the same position occurred five times.
     FivefoldRepetition,
+    /// Automatic after 75 moves by each side without a capture or pawn move.
     SeventyFiveMoveRule,
+    /// Automatic: neither side can possibly mate.
     InsufficientMaterial,
+    /// One side resigned.
     Resignation {
+        /// The winning color, 0 for White and 1 for Black.
         winner: usize,
     },
+    /// One side resigned, but the other cannot checkmate, so the game is drawn.
     ResignationWithInsufficientMaterial,
+    /// Both players agreed to a draw.
     DrawAgreed,
+    /// One side ran out of time.
     TimeForfeit {
+        /// The winning color, 0 for White and 1 for Black.
         winner: usize,
     },
     /// A flag fell, but the other side cannot checkmate.
     TimeoutWithInsufficientMaterial,
-    /// Imported score with no known cause. None means a draw.
+    /// Imported score with no known cause. `None` means a draw.
     Recorded {
+        /// The winning color, or `None` for a recorded draw.
         winner: Option<usize>,
     },
 }
 
 impl GameResult {
+    /// Stable identifier used in JSON. The app and API clients match on it, so it must not
+    /// change.
     pub fn key(self) -> &'static str {
         match self {
             GameResult::Checkmate { .. } => "checkmate",
@@ -52,6 +75,7 @@ impl GameResult {
         }
     }
 
+    /// The winning color, or `None` for a draw.
     pub fn winner(self) -> Option<usize> {
         match self {
             GameResult::Checkmate { winner }
@@ -62,6 +86,7 @@ impl GameResult {
         }
     }
 
+    /// One sentence for display.
     pub fn description(self) -> String {
         match self {
             GameResult::Checkmate { winner } => format!("Checkmate. {} wins.", COLOR_NAMES[winner]),
@@ -98,19 +123,28 @@ impl GameResult {
     }
 }
 
+/// A game in progress or finished, with its full history.
+///
+/// `positions` and `keys` always hold one more entry than `moves` and `sans`.
 #[derive(Clone)]
 pub struct Game {
+    /// The FEN as given, which `position_command` repeats verbatim.
     start_fen: String,
-    /// positions[0] is the start; positions[i] follows moves[i - 1].
+    /// `positions[0]` is the start; `positions[i]` follows `moves[i - 1]`.
     positions: Vec<Board>,
+    /// Repetition key of each position.
     keys: Vec<String>,
+    /// The moves played.
     pub moves: Vec<Move>,
+    /// The same moves in standard algebraic notation.
     pub sans: Vec<String>,
     /// A result decided off the board, including a successful claim.
     pub adjudication: Option<GameResult>,
 }
 
 impl Game {
+    /// Starts a game from a FEN, or returns `None` if it cannot be parsed. See
+    /// [`Board::from_fen`] for what is not checked.
     pub fn new(fen: &str) -> Option<Game> {
         let mut b = Board::from_fen(fen).ok()?;
         let key = b.repetition_key();
@@ -124,21 +158,26 @@ impl Game {
         })
     }
 
+    /// The position on the board now.
     pub fn current(&self) -> &Board {
         self.positions.last().unwrap()
     }
 
+    /// The current position, mutable because move generation makes and unmakes moves in place.
+    /// Callers must leave it as they found it.
     pub fn current_mut(&mut self) -> &mut Board {
         self.positions.last_mut().unwrap()
     }
 
-    /// Plays `m` if it is legal and the game is not over.
+    /// Plays `m` if it is legal and the game is not over. Returns whether it was played.
     pub fn play(&mut self, m: Move) -> bool {
         if self.result().is_some() || !self.current_mut().legal_moves().contains(&m) {
             return false;
         }
         let san = self.current_mut().san(m);
         let mut next = self.current().clone();
+        // `play` rather than `make`, so the board keeps earlier hashes for repetition
+        // detection.
         next.play(m);
         self.keys.push(next.repetition_key());
         self.positions.push(next);
@@ -147,6 +186,7 @@ impl Game {
         true
     }
 
+    /// Plays a move given in UCI notation, such as "e2e4". Returns whether it was played.
     pub fn play_uci(&mut self, uci: &str) -> bool {
         match self.current_mut().parse_uci(uci) {
             Some(m) => self.play(m),
@@ -154,7 +194,8 @@ impl Game {
         }
     }
 
-    /// Record a PGN score without inferring a resignation, agreement or flag.
+    /// Records a PGN score ("1-0", "0-1" or "1/2-1/2") without inferring a resignation,
+    /// agreement or flag. Returns whether it was accepted.
     pub fn record_score(&mut self, score: &str) -> bool {
         if self.result().is_some() {
             return false;
@@ -169,6 +210,8 @@ impl Game {
         true
     }
 
+    /// `color` resigns. The result is a draw if the opponent could never checkmate. Does
+    /// nothing if the game is over.
     pub fn resign(&mut self, color: usize) {
         if self.result().is_none() {
             self.adjudication = Some(if self.current().has_mating_material(1 - color) {
@@ -179,12 +222,17 @@ impl Game {
         }
     }
 
+    /// How often a position has occurred in the game so far.
     fn occurrences(&self, key: &str) -> usize {
         self.keys.iter().filter(|k| *k == key).count()
     }
 
-    /// FIDE 9.2 and 9.3. An intended move contributes one hypothetical
-    /// occurrence. It is never appended to the game or its repetition history.
+    /// The draw that the player to move may claim, if any, under FIDE Laws of Chess articles
+    /// 9.2 and 9.3.
+    ///
+    /// A player may claim on the current position, or on the one that an `intended` move would
+    /// produce. The intended move contributes one hypothetical occurrence and is never appended
+    /// to the game.
     fn claim_reason(&self, intended: Option<Move>) -> Option<GameResult> {
         let (halfmove, count) = if let Some(m) = intended {
             let mut next = self.current().clone();
@@ -196,6 +244,7 @@ impl Game {
                 self.occurrences(self.keys.last().unwrap()),
             )
         };
+        // The clock counts plies, so 100 means 50 moves by each side.
         if halfmove >= 100 {
             Some(GameResult::FiftyMoveRule)
         } else if count >= 3 {
@@ -205,14 +254,18 @@ impl Game {
         }
     }
 
+    /// Every draw claim available now: `None` for the current position, or the move to be
+    /// declared.
+    ///
     /// The caller supplies legal moves from the current unfinished position.
     pub(crate) fn draw_claims(&self, legal: &[Move]) -> Vec<(Option<Move>, GameResult)> {
         let mut claims = Vec::new();
         if let Some(reason) = self.claim_reason(None) {
             claims.push((None, reason));
         }
-        // Two returns take at least eight plies, and no pawn move or capture
-        // can occur between identical positions.
+        // Testing each move is slow, so first rule out the impossible. Two returns to a
+        // position take at least eight plies, and no pawn move or capture can occur between
+        // identical positions.
         if self.current().halfmove >= 99 || (self.moves.len() >= 7 && self.current().halfmove >= 7)
         {
             for &m in legal {
@@ -224,7 +277,10 @@ impl Game {
         claims
     }
 
-    /// Validate again at commitment, even if the UI previously offered a claim.
+    /// Claims a draw, on the current position or with an `intended` UCI move. Returns whether
+    /// the claim was correct.
+    ///
+    /// The claim is validated again here, even if the UI previously offered it.
     pub fn claim_draw(&mut self, intended: Option<&str>) -> bool {
         if self.result().is_some() {
             return false;
@@ -240,6 +296,7 @@ impl Game {
         self.adjudication.is_some()
     }
 
+    /// Ends the game as a draw by agreement. Does nothing if it is already over.
     pub fn agree_draw(&mut self) {
         if self.result().is_none() {
             self.adjudication = Some(GameResult::DrawAgreed);
@@ -269,10 +326,13 @@ impl Game {
         }
     }
 
+    /// The result, or `None` while the game goes on. It includes automatic draws but not draws
+    /// that are merely claimable.
     pub fn result(&self) -> Option<GameResult> {
         if let Some(a) = self.adjudication {
             return Some(a);
         }
+        // The order matters: checkmate on the last allowed move beats the 75-move rule.
         let mut b = self.current().clone();
         if !b.has_legal_move() {
             return Some(if b.in_check() {
@@ -294,7 +354,8 @@ impl Game {
         None
     }
 
-    /// The most specific named opening the game has passed through (ECO code, name).
+    /// The most specific named opening the game has passed through (ECO code, name), which is
+    /// the latest position with a name.
     pub fn opening(&self) -> Option<(&'static str, &'static str)> {
         self.keys
             .iter()
@@ -302,7 +363,7 @@ impl Game {
             .find_map(|k| crate::book::opening_name(k))
     }
 
-    /// The game as a UCI position command body: "fen <start> moves e2e4 …".
+    /// The game as a UCI position command body: "fen \<start\> moves e2e4 …".
     pub fn position_command(&self) -> String {
         let mut s = format!("fen {}", self.start_fen);
         if !self.moves.is_empty() {
@@ -317,8 +378,10 @@ impl Game {
 }
 
 impl Board {
-    /// A board from a UCI position command body: "startpos [moves …]" or "fen <fen> [moves …]".
-    /// The moves become game history, so repetitions are seen.
+    /// A board from a UCI position command body: "startpos \[moves …\]" or "fen \<fen\> \[moves
+    /// …\]". The moves become game history, so repetitions are seen.
+    ///
+    /// Returns `None` if the FEN cannot be parsed or any move is illegal.
     pub fn from_position_command(text: &str) -> Option<Board> {
         let tokens: Vec<&str> = text.split_whitespace().collect();
         let mut i;
@@ -330,6 +393,7 @@ impl Board {
             Some(&"fen") => {
                 i = 1;
                 let start = i;
+                // A FEN contains spaces, so it extends to the "moves" keyword or the end.
                 while i < tokens.len() && tokens[i] != "moves" {
                     i += 1;
                 }
@@ -351,6 +415,7 @@ impl Board {
 mod tests {
     use super::*;
 
+    /// Mates that need the opponent's cooperation still count as possible, as the rules demand.
     #[test]
     fn cooperative_mates_count_for_flags_and_resignations() {
         for (fen, line) in [
@@ -375,6 +440,7 @@ mod tests {
         }
     }
 
+    /// Resigning or losing on time against a bare king is a draw.
     #[test]
     fn resignation_cannot_award_a_bare_king_a_win() {
         for fen in [
@@ -400,6 +466,7 @@ mod tests {
         }
     }
 
+    /// Which pieces on either side let a single minor piece deliver mate.
     #[test]
     fn minor_piece_needs_a_compatible_blocker() {
         for (rank, possible) in [
@@ -422,6 +489,7 @@ mod tests {
 mod mate_possibility_tests {
     use super::*;
 
+    /// If the only legal move captures the last mating piece, no mate is possible any more.
     #[test]
     fn only_reply_removes_the_last_mating_piece() {
         for (fen, capture) in [
@@ -451,6 +519,7 @@ mod mate_possibility_tests {
         assert!(escape.has_mating_material(WHITE));
     }
 
+    /// A fully locked pawn wall is a draw, but one open file keeps winning chances alive.
     #[test]
     fn sealed_pawn_wall_and_open_file_control() {
         for turn in ["w", "b"] {
