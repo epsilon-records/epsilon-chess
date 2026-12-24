@@ -1,21 +1,24 @@
 """Verify the shipped app after relocation, including two independent UCI players."""
-from contextlib import contextmanager
+
 import os
 import plistlib
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import zipfile
+from contextlib import contextmanager
+from pathlib import Path
 
 from mac_universal import verify as verify_universal
 
 
 @contextmanager
 def player(binary, version):
-    with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          text=True, bufsize=1) as process:
+    with subprocess.Popen(
+        [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1
+    ) as process:
+
         def request(commands, prefix):
             print(commands, file=process.stdin, flush=True)
             lines = []
@@ -58,21 +61,31 @@ def verify(archive, version):
         app = Path(directory) / "Epsilon Chess.app"
         with (app / "Contents/Info.plist").open("rb") as info:
             manifest = plistlib.load(info)
-        if (manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
-                or manifest["CFBundleExecutable"] != "EpsilonChess"):
+        if (
+            manifest["CFBundleIdentifier"] != "com.epsilonrecords.chess"
+            or manifest["CFBundleExecutable"] != "EpsilonChess"
+        ):
             raise RuntimeError("The shipping app identity changed")
         privacy = app / "Contents/Resources/PrivacyInfo.xcprivacy"
         source = Path(__file__).resolve().parents[1] / "Resources/PrivacyInfo.xcprivacy"
         if privacy.read_bytes() != source.read_bytes():
-            raise RuntimeError("The packaged privacy manifest differs from the release source")
+            raise RuntimeError(
+                "The packaged privacy manifest differs from the release source"
+            )
         host = app / "Contents/MacOS/EpsilonChess"
         if host.is_symlink() or not host.is_file() or not os.access(host, os.X_OK):
             raise RuntimeError("Missing executable app in ZIP")
         imports = subprocess.check_output(["otool", "-L", host], text=True).lower()
         if "swiftui.framework" not in imports or "epsilon_desktop" in imports:
-            raise RuntimeError("Expected a native SwiftUI host without the legacy desktop library")
+            raise RuntimeError(
+                "Expected a native SwiftUI host without the legacy desktop library"
+            )
         binary = app / "Contents/MacOS/epsilon-engine"
-        if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
+        if (
+            binary.is_symlink()
+            or not binary.is_file()
+            or not os.access(binary, os.X_OK)
+        ):
             raise RuntimeError("Missing executable engine in ZIP")
         verify_universal(app)
         subprocess.run(["codesign", "--verify", "--strict", binary], check=True)

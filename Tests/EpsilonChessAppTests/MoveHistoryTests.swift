@@ -14,7 +14,7 @@ final class MoveHistoryTests: XCTestCase {
         }
 
         XCTAssertFalse(step(.rightArrow))
-        model.reviewMove(2) // Same one-based ply as the e5 button.
+        model.reviewMove(2)  // Same one-based ply as the e5 button.
         XCTAssertEqual(model.lastMove?.uci, "e7e5")
         XCTAssertTrue(step(.leftArrow))
         XCTAssertEqual(model.reviewPly, 1)
@@ -25,8 +25,10 @@ final class MoveHistoryTests: XCTestCase {
         model.undoOpeningExplorerMove()
         model.undoOpeningExplorerMove()
         XCTAssertEqual(model.explorerMoves, ["e4"])
-        XCTAssertTrue(model.loadExplorerVariation(startFEN: game.start.fen, prefixMoves: ["e2e4"],
-                                                 continuationMoves: ["c7c5"]))
+        XCTAssertTrue(
+            model.loadExplorerVariation(
+                startFEN: game.start.fen, prefixMoves: ["e2e4"],
+                continuationMoves: ["c7c5"]))
         XCTAssertEqual(model.explorerMoves, ["e4", "c5"])
         XCTAssertEqual(model.reviewPly, 1)
         XCTAssertTrue(step(.leftArrow))

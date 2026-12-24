@@ -55,7 +55,8 @@ public struct PositionDraft: Equatable, Sendable {
         }
         let side = turn == .white ? "w" : "b"
         let flags = "KQkq".filter { rights.contains($0) }
-        return "\(ranks.joined(separator: "/")) \(side) \(flags.isEmpty ? "-" : flags) \(target) \(halfmove) \(fullmove)"
+        return
+            "\(ranks.joined(separator: "/")) \(side) \(flags.isEmpty ? "-" : flags) \(target) \(halfmove) \(fullmove)"
     }
 
     public struct Invalid: Error {
@@ -67,7 +68,8 @@ public struct PositionDraft: Equatable, Sendable {
             return .failure(Invalid(message: "Use a halfmove clock of 0–65535 and a move number of 1–65535."))
         }
         guard target == "-" || (target.utf8.count == 2 && Sq.parse(target) != nil),
-              rights.isSubset(of: Set("KQkq")) else {
+            rights.isSubset(of: Set("KQkq"))
+        else {
             return .failure(Invalid(message: "Check castling rights and the en passant square."))
         }
         let source = fen

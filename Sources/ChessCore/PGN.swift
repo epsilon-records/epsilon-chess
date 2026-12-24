@@ -22,12 +22,18 @@ extension GameResult {
         return winner == .white ? "1-0" : "0-1"
     }
 
-    static let pgnAdjudications = ["resignation", "resignationWithInsufficientMaterial", "drawAgreed", "timeForfeit", "timeoutWithInsufficientMaterial"]
+    static let pgnAdjudications = [
+        "resignation", "resignationWithInsufficientMaterial", "drawAgreed", "timeForfeit",
+        "timeoutWithInsufficientMaterial",
+    ]
 }
 
 public extension GameRecord {
     /// Export this game as a PGN tag section and movetext.
-    func exportPGN(headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:], variations: [PGNVariation] = []) -> String {
+    func exportPGN(
+        headers additionalHeaders: [String: String] = [:], commentsByPly: [Int: String] = [:],
+        variations: [PGNVariation] = []
+    ) -> String {
         let resultToken = result?.pgnScore ?? "*"
 
         var headers = [
@@ -37,7 +43,7 @@ public extension GameRecord {
             "Round": "-",
             "White": "White",
             "Black": "Black",
-            "Result": resultToken
+            "Result": resultToken,
         ]
         for (key, value) in additionalHeaders where !key.isEmpty {
             headers[key] = value
@@ -77,8 +83,10 @@ public extension GameRecord {
             }
             tokens.append(san)
             tokens += pgnAnnotations[index + 1] ?? []
-            for variation in variations where variation.startingPly == index ||
-                (variation.startingPly == sanMoves.count && index == sanMoves.count - 1) {
+            for variation in variations
+            where variation.startingPly == index
+                || (variation.startingPly == sanMoves.count && index == sanMoves.count - 1)
+            {
                 if let movetext = pgnMovetext(for: variation) {
                     tokens.append("(\(movetext))")
                 }
@@ -117,9 +125,10 @@ public extension GameRecord {
     /// Replays an alternative from the exact branch point. Invalid or empty branches are omitted.
     private func pgnMovetext(for variation: PGNVariation) -> String? {
         guard variation.startingPly >= 0,
-              variation.startingPly <= moves.count,
-              !variation.moves.isEmpty,
-              let branch = fork(atPly: variation.startingPly) else { return nil }
+            variation.startingPly <= moves.count,
+            !variation.moves.isEmpty,
+            let branch = fork(atPly: variation.startingPly)
+        else { return nil }
         return branch.pgnMovetext(moves: variation.moves, variations: variation.variations)
     }
 
@@ -138,11 +147,12 @@ public extension GameRecord {
             }
             tokens.append(branch.current.san(move))
             guard branch.play(move) else { return nil }
-            for child in variations where child.startingPly == offset ||
-                (child.startingPly == line.count && offset == line.count - 1) {
+            for child in variations
+            where child.startingPly == offset || (child.startingPly == line.count && offset == line.count - 1) {
                 let childRoot = child.startingPly == offset ? branchPoint : branch.fork(atPly: branch.moves.count)
                 guard let childRoot,
-                      let childText = childRoot.pgnMovetext(moves: child.moves, variations: child.variations) else { continue }
+                    let childText = childRoot.pgnMovetext(moves: child.moves, variations: child.variations)
+                else { continue }
                 tokens.append("(\(childText))")
             }
         }

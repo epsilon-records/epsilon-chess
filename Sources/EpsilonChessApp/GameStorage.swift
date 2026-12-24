@@ -55,8 +55,7 @@ final class GameStorage {
 
     private func recoveryBytes() throws -> Data? {
         guard let recoveryURL else { return nil }
-        do { return try Data(contentsOf: recoveryURL) }
-        catch CocoaError.fileReadNoSuchFile { return nil }
+        do { return try Data(contentsOf: recoveryURL) } catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
     // Write and verify the independent copy first. A crash before publishing
@@ -71,8 +70,9 @@ final class GameStorage {
         }
         guard try recoveryBytes() == expected[.recovery] else { throw CocoaError(.fileWriteUnknown) }
         if let data {
-            try FileManager.default.createDirectory(at: recoveryURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: recoveryURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
             try data.write(to: recoveryURL, options: .atomic)
         } else if expected[.recovery] != nil {
             try FileManager.default.removeItem(at: recoveryURL)
@@ -131,8 +131,7 @@ final class GameStorage {
 
     private func publish(_ data: Data?, to slot: Slot) -> Bool {
         if slot == .currentLibrary {
-            do { try publishRecovery(data) }
-            catch {
+            do { try publishRecovery(data) } catch {
                 recoveryError = error.localizedDescription
                 return false
             }
@@ -166,8 +165,10 @@ final class GameStorage {
         try checkDestination(url)
         let source: Any? = slot == .recovery ? try recoveryBytes() : defaults.object(forKey: slot.rawValue)
         guard let value = source else { throw CocoaError(.fileNoSuchFile) }
-        let bytes = try (value as? Data) ?? PropertyListSerialization.data(
-            fromPropertyList: value, format: .binary, options: 0)
+        let bytes =
+            try (value as? Data)
+            ?? PropertyListSerialization.data(
+                fromPropertyList: value, format: .binary, options: 0)
         try bytes.write(to: url, options: .atomic)
         guard try Data(contentsOf: url) == bytes else { throw CocoaError(.fileWriteUnknown) }
     }
@@ -189,8 +190,9 @@ final class GameStorage {
         try checkDestination(url)
         let source: Any? = slot == .recovery ? try recoveryBytes() : defaults.object(forKey: slot.rawValue)
         guard blocked.contains(slot), let current = source,
-              let original: Any = expected[slot] ?? foreign[slot], Self.same(current, original),
-              Self.holds(try Data(contentsOf: url), current) else {
+            let original: Any = expected[slot] ?? foreign[slot], Self.same(current, original),
+            Self.holds(try Data(contentsOf: url), current)
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         needsRestart = true
@@ -222,26 +224,33 @@ extension GameStorage {
         let unsaved = " Current play is not being saved."
         if let recoveryError {
             let pending = !blocked.isEmpty || legacyChanged || needsRestart
-            let message = savesWithoutRecovery && !pending
+            let message =
+                savesWithoutRecovery && !pending
                 ? "Saving without a recovery file until you reopen the app."
                 : "Game saving paused." + unsaved
-            return Warning(message: message + " The recovery file cannot be used: " + recoveryError,
-                           exports: exports, recoveryLocation: recoveryURL,
-                           canCombine: canCombine, canContinueWithoutRecovery: !savesWithoutRecovery)
+            return Warning(
+                message: message + " The recovery file cannot be used: " + recoveryError,
+                exports: exports, recoveryLocation: recoveryURL,
+                canCombine: canCombine, canContinueWithoutRecovery: !savesWithoutRecovery)
         }
         if !blocked.isEmpty {
-            return Warning(message: (blocked == [.recovery]
-                ? "Game saving paused. The recovery file differs from the saved library. Both are preserved."
-                : "Game saving paused. Unreadable or unsupported data is preserved.") + unsaved,
-                           exports: exports, canRestoreRecovery: canRestoreRecovery && !needsRestart,
-                           canCombine: canCombine)
+            return Warning(
+                message: (blocked == [.recovery]
+                    ? "Game saving paused. The recovery file differs from the saved library. Both are preserved."
+                    : "Game saving paused. Unreadable or unsupported data is preserved.") + unsaved,
+                exports: exports, canRestoreRecovery: canRestoreRecovery && !needsRestart,
+                canCombine: canCombine)
         }
         if needsRestart {
-            return Warning(message: "Game saving paused. Storage changed." + unsaved + " Save it as PGN and reopen the app.")
+            return Warning(
+                message: "Game saving paused. Storage changed." + unsaved + " Save it as PGN and reopen the app.")
         }
         if legacyChanged {
-            return Warning(message: "Game saving paused. An older app version changed its own library. Both libraries are preserved." + unsaved,
-                           canCombine: canCombine)
+            return Warning(
+                message:
+                    "Game saving paused. An older app version changed its own library. Both libraries are preserved."
+                    + unsaved,
+                canCombine: canCombine)
         }
         return nil
     }
@@ -261,15 +270,18 @@ extension GameStorage {
                 known[game.originalID]?.contains(where: { $0.isSameGame(as: game) }) != true
             }.count
         }
-        let stored = isStored(.currentLibrary)
+        let stored =
+            isStored(.currentLibrary)
             ? expected[.currentLibrary].flatMap(Self.decodeLibrary)?.games
             : isStored(.library) ? expected[.library].flatMap(Self.decodeGames) : []
         guard let stored else {
             return summary("Recovery file", file) + "\nCurrent library: cannot be read."
         }
-        return [summary("Recovery file", file), summary("Current library", stored),
-                "Only in the recovery file: \(missing(file, from: stored)).",
-                "Only in the current library: \(missing(stored, from: file))."].joined(separator: "\n")
+        return [
+            summary("Recovery file", file), summary("Current library", stored),
+            "Only in the recovery file: \(missing(file, from: stored)).",
+            "Only in the current library: \(missing(stored, from: file)).",
+        ].joined(separator: "\n")
     }
 
     private func isReadable(_ slot: Slot) -> Bool { contains(slot) && !blocked.contains(slot) }
@@ -294,10 +306,12 @@ extension GameStorage {
                 effect = "Reset removes this copy. No other readable library is stored, so the library starts empty."
             }
         case .recovery where isReadable(.currentLibrary):
-            effect = "Reset removes only the recovery file. The library in preferences keeps its games."
+            effect =
+                "Reset removes only the recovery file. The library in preferences keeps its games."
                 + (recoveryComparison.map { "\n\n\($0)\n\n" } ?? "")
         case .recovery where canRestoreRecovery:
-            effect = "This file holds the only current library. Reset removes it. To keep its games, cancel and use the recovery file instead."
+            effect =
+                "This file holds the only current library. Reset removes it. To keep its games, cancel and use the recovery file instead."
         case .recovery:
             effect = "Reset removes the unreadable recovery file. There is no readable current library in preferences."
         case .active:
@@ -328,10 +342,9 @@ struct ArchivedGame: Codable, Equatable, Identifiable, Sendable {
 
     /// Versions 0.2.0 and 0.2.1 drop `pgnVersion` when they rewrite a library.
     func isSameGame(as other: ArchivedGame) -> Bool {
-        originalID == other.originalID && playedAt == other.playedAt &&
-            result == other.result && timeControl == other.timeControl && pgn == other.pgn &&
-            isMatch == other.isMatch &&
-            (pgnVersion == nil || other.pgnVersion == nil || pgnVersion == other.pgnVersion)
+        originalID == other.originalID && playedAt == other.playedAt && result == other.result
+            && timeControl == other.timeControl && pgn == other.pgn && isMatch == other.isMatch
+            && (pgnVersion == nil || other.pgnVersion == nil || pgnVersion == other.pgnVersion)
     }
 }
 
@@ -356,7 +369,8 @@ extension GameStorage {
 
     private static func decodeLibrary(_ data: Data) -> Library? {
         guard let store = try? JSONDecoder().decode(Library.self, from: data),
-              store.version == 2, valid(store.games) else { return nil }
+            store.version == 2, valid(store.games)
+        else { return nil }
         return store
     }
 
@@ -404,9 +418,10 @@ extension GameStorage {
             }
             var added = game
             if ids.contains(game.id) {
-                added = ArchivedGame(id: root + ArchivedGame.variantMarker + UUID().uuidString,
-                                     playedAt: game.playedAt, result: game.result, timeControl: game.timeControl,
-                                     pgn: game.pgn, engineMatch: game.isMatch, pgnVersion: game.pgnVersion)
+                added = ArchivedGame(
+                    id: root + ArchivedGame.variantMarker + UUID().uuidString,
+                    playedAt: game.playedAt, result: game.result, timeControl: game.timeControl,
+                    pgn: game.pgn, engineMatch: game.isMatch, pgnVersion: game.pgnVersion)
             }
             families[root, default: []].append(games.count)
             ids.insert(added.id)
@@ -432,9 +447,10 @@ extension GameStorage {
     func combineLibraries(afterExportTo url: URL) throws {
         try checkDestination(url)
         guard canCombine, isUnchanged(),
-              let current = expected[.currentLibrary], try Data(contentsOf: url) == current,
-              let legacy = expected[.library],
-              let store = Self.decodeLibrary(current), let older = Self.decodeGames(legacy) else {
+            let current = expected[.currentLibrary], try Data(contentsOf: url) == current,
+            let legacy = expected[.library],
+            let store = Self.decodeLibrary(current), let older = Self.decodeGames(legacy)
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let data = try encode(Self.union(store.games, older), legacy: legacy)
@@ -448,8 +464,9 @@ extension GameStorage {
     /// A differing v1 value stays untouched and is offered for combining next.
     func recoverLibrary(afterExportTo url: URL?) throws {
         guard blocked.contains(.recovery), !needsRestart, isUnchanged(),
-              let data = expected[.recovery], try recoveryBytes() == data,
-              let store = Self.decodeLibrary(data) else { throw CocoaError(.fileReadCorruptFile) }
+            let data = expected[.recovery], try recoveryBytes() == data,
+            let store = Self.decodeLibrary(data)
+        else { throw CocoaError(.fileReadCorruptFile) }
         let key = Slot.currentLibrary.rawValue
         if let primary = defaults.object(forKey: key) {
             guard let url else { throw CocoaError(.fileReadCorruptFile) }
@@ -496,7 +513,8 @@ extension GameStorage {
     func rollbackLibrary(afterExportTo url: URL) throws {
         try checkDestination(url)
         guard canSave(), let current = expected[.currentLibrary],
-              try Data(contentsOf: url) == current else { throw CocoaError(.fileReadCorruptFile) }
+            try Data(contentsOf: url) == current
+        else { throw CocoaError(.fileReadCorruptFile) }
         guard write(nil, to: .currentLibrary) else { throw CocoaError(.fileWriteUnknown) }
         needsRestart = true
     }

@@ -10,7 +10,14 @@ from dataclasses import dataclass, fields
 from functools import lru_cache
 from types import UnionType
 from typing import (
-    Any, Literal, Optional, TypeVar, Union, cast, get_args, get_origin,
+    Any,
+    Literal,
+    Optional,
+    TypeVar,
+    Union,
+    cast,
+    get_args,
+    get_origin,
     get_type_hints,
 )
 
@@ -83,11 +90,15 @@ def _decode(hint: Any, value: object, path: str) -> Any:
             raise ResponseError(f"{path}: expected array, got {type(value).__name__}")
         if args[-1] is not Ellipsis and len(value) != len(args):
             raise ResponseError(f"{path}: expected {len(args)} items, got {len(value)}")
-        return tuple(_decode(args[0], item, f"{path}[{i}]") for i, item in enumerate(value))
+        return tuple(
+            _decode(args[0], item, f"{path}[{i}]") for i, item in enumerate(value)
+        )
     if issubclass(hint, Model):
         return _decode_model(hint, value, path)
     if type(value) is not hint:  # Exact, because bool is an int subclass.
-        raise ResponseError(f"{path}: expected {hint.__name__}, got {type(value).__name__}")
+        raise ResponseError(
+            f"{path}: expected {hint.__name__}, got {type(value).__name__}"
+        )
     return value
 
 

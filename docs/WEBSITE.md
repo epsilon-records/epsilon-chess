@@ -1,5 +1,9 @@
 # Epsilon Chess website
 
+## API route versioning
+
+Site form endpoints use canonical `/api/v1/` paths: `/api/v1/newsletter-signup`, `/api/v1/newsletter-confirm`, `/api/v1/newsletter-status`, `/api/v1/newsletter-stop`, `/api/v1/book-signup`, `/api/v1/book-confirm` and `/api/v1/me/preferences`. Every unversioned `/api/` path remains a compatible alias for existing clients and links in already-sent email. `/api/kit-webhook` is a provider webhook configured as-is and stays unversioned. See [endpoint versioning](endpoint-versioning.md).
+
 The public website lives in `public/` and deploys as static files. `netlify/` holds serverless functions for a service that [emails the free book](book-email.md) and an off-by-default branded [newsletter](newsletter-email.md) signup on Kit form 10360724. No framework or build step is required. Dutch and German pages are generated from the English pages and committed; see [website languages](i18n.md).
 
 ## Local preview
@@ -15,7 +19,11 @@ Open http://127.0.0.1:4173.
 ```sh
 node scripts/check-site.mjs
 npm ci --prefix netlify && npm test --prefix netlify
+npm ci && npm run check
 ```
+
+`npm run check` runs all formatting, lint, type and dependency checks described in
+[linting](linting.md).
 
 `scripts/check-site.mjs` also runs `scripts/check-seo.mjs`, which validates unique titles and descriptions, self-referencing canonicals, Open Graph and Twitter card metadata, JSON-LD parsing and CSP hashes, heading order, skip links, image dimensions and lazy-loading, `robots.txt`, the XML sitemap, web manifest and icons, `llms.txt` / `llms-full.txt`, `humans.txt`, early token capture on emailed-link pages, and the Netlify security and cache headers.
 

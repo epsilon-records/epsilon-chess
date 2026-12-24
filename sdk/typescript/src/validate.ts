@@ -53,8 +53,7 @@ const CHECKS: Record<string, (value: unknown) => void> = {
   },
   move: (value) => moveToken("move", value),
   depth: (value) => integer("depth", value, LIMITS.minDepth, LIMITS.maxDepth),
-  movetimeMs: (value) =>
-    integer("movetimeMs", value, LIMITS.minMovetimeMs, LIMITS.maxMovetimeMs),
+  movetimeMs: (value) => integer("movetimeMs", value, LIMITS.minMovetimeMs, LIMITS.maxMovetimeMs),
   nodes: (value) => integer("nodes", value, LIMITS.minNodes, LIMITS.maxNodes),
   elo: (value) => integer("elo", value, LIMITS.minElo, LIMITS.maxElo),
 };
@@ -68,7 +67,9 @@ function serialize(request: unknown, allowed: readonly string[]): string {
   for (const [field, value] of Object.entries(request)) {
     if (value === undefined) continue;
     if (!allowed.includes(field)) throw new EpsilonValidationError(field, "is not a known field");
-    CHECKS[field]!(value);
+    const check = CHECKS[field];
+    if (!check) throw new EpsilonValidationError(field, "is not a known field");
+    check(value);
     body[field] = value;
   }
   if (allowed.includes("move") && !("move" in body)) {

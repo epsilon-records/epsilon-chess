@@ -12,14 +12,21 @@ const CLAIM_MS = 20_000;
 export const DELIVERY_URL = /^https:\/\/epsilonchess\.org\/book\/#[\w-]{43}$/;
 const EMAIL = /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/;
 
-const reply = (status, text) => new Response(text, { status, headers: { 'cache-control': 'no-store' } });
+const reply = (status, text) =>
+  new Response(text, { status, headers: { 'cache-control': 'no-store' } });
 
 function parseEvent(event) {
   const subscriber = event?.data?.subscriber;
   const at = Date.parse(event?.created);
   if (!Number.isSafeInteger(subscriber?.id) || subscriber.id <= 0 || Number.isNaN(at)) return null;
-  return { type: event.type, at, id: subscriber.id, email: subscriber.email_address,
-    active: subscriber.state === 'active', formId: event.data.form?.id };
+  return {
+    type: event.type,
+    at,
+    id: subscriber.id,
+    email: subscriber.email_address,
+    active: subscriber.state === 'active',
+    formId: event.data.form?.id,
+  };
 }
 
 // A replay must never roll back a newer signup or activation.
@@ -39,14 +46,14 @@ async function recordLatest(store, key, at) {
 async function isConfirmedBookReader({ type, at, id, active, formId }, store) {
   if (type === 'subscriber.subscribed_to_form') {
     if (formId !== BOOK_FORM_ID) return false;
-    if (!await recordLatest(store, `joined/${id}`, at)) return false;
+    if (!(await recordLatest(store, `joined/${id}`, at))) return false;
     if (active) return true;
     const activated = await store.get(`activated/${id}`, { type: 'json' });
     // An activation from before this signup does not confirm it.
     return activated !== null && activated.at >= at;
   }
   if (type === 'subscriber.activated' && active) {
-    if (!await recordLatest(store, `activated/${id}`, at)) return false;
+    if (!(await recordLatest(store, `activated/${id}`, at))) return false;
     const joined = await store.get(`joined/${id}`, { type: 'json' });
     return joined !== null && at >= joined.at;
   }
@@ -63,17 +70,23 @@ async function claim(key, store, now, locale) {
   const current = await store.getWithMetadata(key, { type: 'json' });
   if (current?.data.status === 'sent') return 'sent';
   if (current?.data.status === 'rejected') return 'rejected';
-  if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS)) return 'busy';
+  if (!current || (current.data.status === 'sending' && now() - current.data.at < CLAIM_MS))
+    return 'busy';
   value.firstAt = current.data.firstAt ?? current.data.at;
   value.locale = current.data.locale ?? 'en';
   // Leave time for the complete invocation before Resend forgets the key.
   if (at + BUDGET_MS >= value.firstAt + 86_400_000) return 'expired';
   const taken = await store.setJSON(key, value, { onlyIfMatch: current.etag });
-  return taken.modified ? { etag: taken.etag, firstAt: value.firstAt, locale: value.locale } : 'busy';
+  return taken.modified
+    ? { etag: taken.etag, firstAt: value.firstAt, locale: value.locale }
+    : 'busy';
 }
 
 // Returns true when Kit should deliver the event again.
-export async function deliver({ id, email, locale = 'en' }, { store, env, deadline, log, now, fetch, sleep }) {
+export async function deliver(
+  { id, email, locale = 'en' },
+  { store, env, deadline, log, now, fetch, sleep },
+) {
   const fields = { subscriberId: id };
   if (typeof email !== 'string' || email.length > 254 || !EMAIL.test(email)) {
     log('error', 'book_email_failed_permanently', { ...fields, error: 'invalid_address' });
@@ -95,41 +108,83 @@ export async function deliver({ id, email, locale = 'en' }, { store, env, deadli
     return true;
   }
   // The key covers a crash between Resend accepting the email and the 'sent' record below.
-  const { outcome, ...detail } = await sendEmail({ ...bookEmail(env.BOOK_DELIVERY_URL.replace('/book/', localizePath('/book/', claimed.locale)), claimed.locale), to: [email] }, {
-    apiKey: env.RESEND_API_KEY, idempotencyKey: `chess-made-simple/${id}`, deadline, now, fetch, sleep,
-    onRetry: (failure) => log('warn', 'book_email_retrying', { ...fields, ...failure }),
-  });
+  const { outcome, ...detail } = await sendEmail(
+    {
+      ...bookEmail(
+        env.BOOK_DELIVERY_URL.replace('/book/', localizePath('/book/', claimed.locale)),
+        claimed.locale,
+      ),
+      to: [email],
+    },
+    {
+      apiKey: env.NEWSLETTER_RESEND_API_KEY,
+      idempotencyKey: `chess-made-simple/${id}`,
+      deadline,
+      now,
+      fetch,
+      sleep,
+      onRetry: (failure) => log('warn', 'book_email_retrying', { ...fields, ...failure }),
+    },
+  );
   if (outcome === 'sent' || outcome === 'duplicate') {
     // 'duplicate': Resend already took this key with different copy, for example across a deploy.
-    log(outcome === 'sent' ? 'info' : 'warn', outcome === 'sent' ? 'book_email_sent' : 'book_email_duplicate', { ...fields, ...detail });
+    log(
+      outcome === 'sent' ? 'info' : 'warn',
+      outcome === 'sent' ? 'book_email_sent' : 'book_email_duplicate',
+      { ...fields, ...detail },
+    );
     await store.setJSON(key, { status: 'sent', at: now(), emailId: detail.emailId });
     return false;
   }
-  log('error', outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
-    { ...fields, ...detail, reason: outcome });
-  await store.setJSON(key, { status: outcome === 'rejected' ? 'rejected' : 'failed', firstAt: claimed.firstAt, locale: claimed.locale, at: now(), error: detail.error }, { onlyIfMatch: claimed.etag });
+  log(
+    'error',
+    outcome === 'rejected' ? 'book_email_failed_permanently' : 'book_email_failed_will_retry',
+    { ...fields, ...detail, reason: outcome },
+  );
+  await store.setJSON(
+    key,
+    {
+      status: outcome === 'rejected' ? 'rejected' : 'failed',
+      firstAt: claimed.firstAt,
+      locale: claimed.locale,
+      at: now(),
+      error: detail.error,
+    },
+    { onlyIfMatch: claimed.etag },
+  );
   return outcome !== 'rejected';
 }
 
-const consoleLog = (level, event, fields = {}) => console[level](JSON.stringify({ event, ...fields }));
+const consoleLog = (level, event, fields = {}) =>
+  console[level](JSON.stringify({ event, ...fields }));
 
-export async function handleKitWebhook(request, { store, env, log = consoleLog, now = Date.now, fetch, sleep }) {
+export async function handleKitWebhook(
+  request,
+  { store, env, log = consoleLog, now = Date.now, fetch, sleep },
+) {
   const deadline = now() + BUDGET_MS;
-  const missing = ['KIT_WEBHOOK_SECRET', 'RESEND_API_KEY', 'BOOK_DELIVERY_URL'].filter((name) => !env[name]);
-  if (!missing.includes('BOOK_DELIVERY_URL') && !DELIVERY_URL.test(env.BOOK_DELIVERY_URL)) missing.push('BOOK_DELIVERY_URL (malformed)');
+  const missing = ['KIT_WEBHOOK_SECRET', 'NEWSLETTER_RESEND_API_KEY', 'BOOK_DELIVERY_URL'].filter(
+    (name) => !env[name],
+  );
+  if (!missing.includes('BOOK_DELIVERY_URL') && !DELIVERY_URL.test(env.BOOK_DELIVERY_URL))
+    missing.push('BOOK_DELIVERY_URL (malformed)');
   if (missing.length) {
     log('error', 'book_delivery_misconfigured', { missing });
     return reply(503, 'Not configured');
   }
   const rawBody = Buffer.from(await request.arrayBuffer());
-  if (!validSignature(rawBody, request.headers.get('x-kit-signature'), env.KIT_WEBHOOK_SECRET, now())) {
+  if (
+    !validSignature(rawBody, request.headers.get('x-kit-signature'), env.KIT_WEBHOOK_SECRET, now())
+  ) {
     log('warn', 'kit_signature_rejected');
     return reply(401, 'Invalid signature');
   }
   let events;
   try {
     ({ events } = JSON.parse(rawBody.toString('utf8')));
-  } catch {}
+  } catch {
+    // Invalid JSON is rejected below.
+  }
   if (!Array.isArray(events)) {
     log('error', 'kit_payload_invalid');
     return reply(400, 'Invalid payload');

@@ -7,9 +7,9 @@ cd "$(dirname "$0")/.."
 # Build each slice independently so SwiftPM uses its normal resource layout.
 export MACOSX_DEPLOYMENT_TARGET=14.0
 slice() {
-    local arch="$1" scratch=".build/mac-release-$1"
-    swift build -c release --arch "$arch" --scratch-path "$scratch" --product EpsilonChess >&2 || return 1
-    swift build -c release --arch "$arch" --scratch-path "$scratch" --show-bin-path
+  local arch="$1" scratch=".build/mac-release-$1"
+  swift build -c release --arch "$arch" --scratch-path "$scratch" --product EpsilonChess >&2 || return 1
+  swift build -c release --arch "$arch" --scratch-path "$scratch" --show-bin-path
 }
 BIN_DIR="$(slice arm64)"
 INTEL_DIR="$(slice x86_64)"
@@ -17,12 +17,12 @@ APP="build/Epsilon Chess.app"
 # Screenshot builds label the app "development". The helper always reports
 # Cargo's version, and any numeric release label must still match it.
 ENGINE_VERSION="$(cargo metadata --manifest-path engine/Cargo.toml --locked --no-deps --format-version 1 |
-    python3 -c 'import json, sys
+  python3 -c 'import json, sys
 print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "epsilon-engine"))')"
 VERSION="${VERSION:-$ENGINE_VERSION}"
 if [[ "$VERSION" != development && "$VERSION" != "$ENGINE_VERSION" ]]; then
-    echo "App version $VERSION does not match engine version $ENGINE_VERSION" >&2
-    exit 1
+  echo "App version $VERSION does not match engine version $ENGINE_VERSION" >&2
+  exit 1
 fi
 BUILD="${BUILD:-1}"
 
@@ -39,13 +39,13 @@ ENGINE_REVISION="$(git rev-parse HEAD:engine)"
 CORE_RESOURCES="$APP/Contents/Resources/EpsilonChess_ChessCore.bundle"
 # SwiftPM can emit either a flat bundle or a macOS Contents/Resources layout.
 if [[ -d "$CORE_RESOURCES/Contents/Resources" ]]; then
-    CORE_RESOURCES="$CORE_RESOURCES/Contents/Resources"
+  CORE_RESOURCES="$CORE_RESOURCES/Contents/Resources"
 fi
 CALIBRATION="$CORE_RESOURCES/accuracy-calibration.json"
 if [[ ! -f "$CALIBRATION" ]]; then
-    echo "Missing calibration in $CORE_RESOURCES" >&2
-    find "$RESOURCE_BUNDLE" -type f >&2
-    exit 1
+  echo "Missing calibration in $CORE_RESOURCES" >&2
+  find "$RESOURCE_BUNDLE" -type f >&2
+  exit 1
 fi
 python3 scripts/bundle_calibration.py "$CALIBRATION" "$ENGINE_REVISION"
 
@@ -57,12 +57,12 @@ cp Resources/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
 ICONSET="build/AppIcon.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-    sips -z "$((size * 2))" "$((size * 2))" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z "$size" "$size" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size * 2))" "$((size * 2))" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-cat > "$APP/Contents/Info.plist" <<PLIST
+cat >"$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -87,9 +87,9 @@ plutil -lint "$APP/Contents/Info.plist"
 test -s "$APP/Contents/Resources/AppIcon.icns"
 HELPER="$APP/Contents/MacOS/epsilon-engine"
 if [[ "${1:-}" == --use-built-helper ]]; then
-    cp dist/epsilon-engine-macos-universal "$HELPER"
+  cp dist/epsilon-engine-macos-universal "$HELPER"
 else
-    bash scripts/build-mac-uci.sh "$HELPER"
+  bash scripts/build-mac-uci.sh "$HELPER"
 fi
 codesign --force --sign - "$HELPER"
 codesign --force --sign - "$APP"

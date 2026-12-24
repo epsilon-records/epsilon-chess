@@ -2,7 +2,7 @@ name: Engine strength regression
 
 on:
   schedule:
-    - cron: '37 5 * * *'
+    - cron: "37 5 * * *"
   workflow_dispatch:
     inputs:
       base_ref:

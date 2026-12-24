@@ -1,4 +1,9 @@
-//! Request validation and route handlers (HTTP-independent apart from Reply shapes).
+//! Request validation and route handlers (independent of HTTP apart from the `Reply` shapes).
+//!
+//! [`route`] checks path, API key and method in that order and calls one handler per route. The
+//! server is stateless: every request carries a starting position and moves, from which
+//! `build_game` rebuilds the game. Unknown fields are errors, so that a misspelled option does
+//! not go unnoticed.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -14,15 +19,21 @@ use crate::{
     MIN_ELO,
 };
 
+/// The API contract, served as is.
 const OPENAPI_JSON: &str = include_str!("../openapi.json");
 
+/// An error for the client.
 pub(crate) struct ApiError {
+    /// HTTP status code.
     pub(crate) status: u16,
+    /// Stable identifier for programs.
     pub(crate) code: &'static str,
+    /// Explanation for people. It must not contain secrets.
     pub(crate) message: String,
 }
 
 impl ApiError {
+    /// An error from its parts.
     fn new(status: u16, code: &'static str, message: impl Into<String>) -> Self {
         ApiError {
             status,
@@ -31,35 +42,43 @@ impl ApiError {
         }
     }
 
+    /// The request is malformed.
     fn bad_request(message: impl Into<String>) -> Self {
         Self::new(400, "invalid_request", message)
     }
 
+    /// The starting position is malformed or impossible.
     fn invalid_fen(message: impl Into<String>) -> Self {
         Self::new(400, "invalid_fen", message)
     }
 
+    /// A well-formed move is not legal.
     fn illegal_move(message: impl Into<String>) -> Self {
         Self::new(422, "illegal_move", message)
     }
 
+    /// A move was sent after the end of the game.
     fn game_over() -> Self {
         Self::new(422, "game_over", "the game is already over")
     }
 
+    /// No search slot is free.
     fn busy() -> Self {
         Self::new(429, "busy", "all search slots are busy; retry shortly")
     }
 
+    /// The search took longer than the server allows.
     fn timeout() -> Self {
         Self::new(504, "timeout", "the search exceeded the server time limit")
     }
 
+    /// The engine produced something unexpected.
     fn internal(message: impl Into<String>) -> Self {
         Self::new(500, "internal_error", message)
     }
 }
 
+/// Builds the JSON body that all errors share.
 pub(crate) fn error_reply(status: u16, code: &str, message: &str) -> Reply {
     let body = json::to_string(&json::object([(
         "error",
@@ -71,11 +90,14 @@ pub(crate) fn error_reply(status: u16, code: &str, message: &str) -> Reply {
     Reply { status, body }
 }
 
+/// Turns a handler's JSON into a reply with status 200.
 fn reply(result: Result<Json, ApiError>) -> Result<Reply, ApiError> {
     result.map(|value| Reply::ok(json::to_string(&value)))
 }
 
+/// Checks the content type and size of the body and parses it.
 fn parse_json_body(request: &HttpRequest) -> Result<Json, ApiError> {
+    // Requiring this type also makes browsers send a preflight for cross-origin requests.
     let content_type = request
         .headers
         .get("content-type")
@@ -105,6 +127,8 @@ fn parse_json_body(request: &HttpRequest) -> Result<Json, ApiError> {
         .map_err(|error| ApiError::bad_request(format!("invalid JSON request body: {error}")))
 }
 
+/// Parses a body that has to be a JSON object. Handlers rely on this when they unwrap
+/// `as_object`.
 fn object_body(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = parse_json_body(request)?;
     if value.as_object().is_none() {
@@ -113,6 +137,7 @@ fn object_body(request: &HttpRequest) -> Result<Json, ApiError> {
     Ok(value)
 }
 
+/// Refuses fields that the route does not know.
 fn check_keys(map: &BTreeMap<String, Json>, allowed: &[&str]) -> Result<(), ApiError> {
     for key in map.keys() {
         if !allowed.contains(&key.as_str()) {
@@ -122,6 +147,7 @@ fn check_keys(map: &BTreeMap<String, Json>, allowed: &[&str]) -> Result<(), ApiE
     Ok(())
 }
 
+/// A string field. Missing and `null` mean the same.
 fn optional_string(map: &BTreeMap<String, Json>, key: &str) -> Result<Option<String>, ApiError> {
     match map.get(key) {
         None | Some(Json::Null) => Ok(None),
@@ -130,6 +156,7 @@ fn optional_string(map: &BTreeMap<String, Json>, key: &str) -> Result<Option<Str
     }
 }
 
+/// A whole number within an inclusive range. Missing and `null` mean the same.
 fn optional_integer(
     map: &BTreeMap<String, Json>,
     key: &str,
@@ -139,6 +166,7 @@ fn optional_integer(
     match map.get(key) {
         None | Some(Json::Null) => Ok(None),
         Some(Json::Num(number)) => {
+            // Up to 9e15 an f64 represents every integer exactly.
             if !number.is_finite() || number.fract() != 0.0 || *number < 0.0 || *number > 9.0e15 {
                 return Err(ApiError::bad_request(format!("{key} must be an integer")));
             }
@@ -154,6 +182,7 @@ fn optional_integer(
     }
 }
 
+/// The list of moves. Missing and `null` mean the same.
 fn optional_moves(map: &BTreeMap<String, Json>) -> Result<Option<Vec<String>>, ApiError> {
     match map.get("moves") {
         None | Some(Json::Null) => Ok(None),
@@ -176,11 +205,15 @@ fn optional_moves(map: &BTreeMap<String, Json>) -> Result<Option<Vec<String>>, A
     }
 }
 
+/// The game described by a request.
 struct PositionInput {
+    /// The game after all moves.
     game: Game,
+    /// The starting position as given.
     start_fen: String,
 }
 
+/// Basic checks on a move before it is compared with the legal moves.
 fn validate_move_token(token: &str) -> Result<(), ApiError> {
     if token.is_empty() {
         return Err(ApiError::bad_request("move tokens must not be empty"));
@@ -198,6 +231,7 @@ fn validate_move_token(token: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Rebuilds a game from its starting position and moves.
 fn build_game(fen: Option<&str>, moves: Option<&[String]>) -> Result<PositionInput, ApiError> {
     let start = fen.unwrap_or(START_FEN);
     if start.len() > MAX_FEN_BYTES {
@@ -205,6 +239,7 @@ fn build_game(fen: Option<&str>, moves: Option<&[String]>) -> Result<PositionInp
             "fen must not exceed {MAX_FEN_BYTES} bytes"
         )));
     }
+    // The full check, not only the parser's: the engine assumes a possible position.
     validate_fen(start).map_err(ApiError::invalid_fen)?;
     let mut game = Game::new(start).ok_or_else(|| ApiError::invalid_fen("invalid FEN"))?;
     let moves = moves.unwrap_or(&[]);
@@ -232,14 +267,17 @@ fn build_game(fen: Option<&str>, moves: Option<&[String]>) -> Result<PositionInp
     })
 }
 
+/// Finds the legal move written as `text`, in UCI or algebraic notation.
 fn resolve(game: &mut Game, text: &str) -> Result<Move, ApiError> {
     let board = game.current_mut();
+    // Accept castling written with zeros, 0-0.
     let san = text.replace('0', "O");
     for mv in board.legal_moves() {
         if mv.uci() == text {
             return Ok(mv);
         }
         let name = board.san(mv);
+        // The signs for check and mate are optional.
         if name == san || name.trim_end_matches(['+', '#']) == san {
             return Ok(mv);
         }
@@ -250,11 +288,13 @@ fn resolve(game: &mut Game, text: &str) -> Result<Move, ApiError> {
     )))
 }
 
+/// The engine's description of a game, converted into this crate's JSON type.
 fn state_json(game: &Game) -> Result<Json, ApiError> {
     json::parse(&ffi::state_json(game))
         .map_err(|_| ApiError::internal("engine state serialization failed"))
 }
 
+/// Describes a move that has not been played yet. `board` is the position before it.
 fn move_json(board: &mut Board, mv: Move) -> Json {
     let promotion = match mv.promotion() {
         Some(kind) => json::string(PIECE_NAMES[kind]),
@@ -271,6 +311,7 @@ fn move_json(board: &mut Board, mv: Move) -> Json {
     ])
 }
 
+/// Reads a body that contains only a position.
 fn position_input(map: &BTreeMap<String, Json>) -> Result<PositionInput, ApiError> {
     check_keys(map, &["fen", "moves"])?;
     let fen = optional_string(map, "fen")?;
@@ -278,15 +319,18 @@ fn position_input(map: &BTreeMap<String, Json>) -> Result<PositionInput, ApiErro
     build_game(fen.as_deref(), moves.as_deref())
 }
 
+/// Copies a field, or gives `null`.
 fn field(value: &Json, key: &str) -> Json {
     value.get(key).cloned().unwrap_or(Json::Null)
 }
 
-/// Routes that stay readable without a key.
+/// Routes that stay readable without a key. They reveal nothing but the version and the
+/// contract.
 fn is_public(path: &str) -> bool {
     matches!(path, "/v1/health" | "/v1/openapi.json")
 }
 
+/// Whether the path exists. Preflight requests are answered only for existing routes.
 pub(crate) fn is_route(path: &str) -> bool {
     is_public(path)
         || matches!(
@@ -301,6 +345,7 @@ pub(crate) fn is_route(path: &str) -> bool {
         )
 }
 
+/// Checks a request and calls its handler.
 pub(crate) fn route(state: &AppState, request: &HttpRequest) -> Result<Reply, ApiError> {
     let path = request.path.as_str();
     if !is_route(path) {
@@ -339,6 +384,7 @@ pub(crate) fn route(state: &AppState, request: &HttpRequest) -> Result<Reply, Ap
     }
 }
 
+/// `GET /v1/health`
 fn health() -> Result<Json, ApiError> {
     Ok(json::object([
         ("status", json::string("ok")),
@@ -348,12 +394,14 @@ fn health() -> Result<Json, ApiError> {
     ]))
 }
 
+/// `POST /v1/position`: the state after the given moves.
 fn position(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = object_body(request)?;
     let input = position_input(value.as_object().unwrap())?;
     state_json(&input.game)
 }
 
+/// `POST /v1/legal-moves`: the parts of the state needed to choose a move.
 fn legal_moves(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = object_body(request)?;
     let input = position_input(value.as_object().unwrap())?;
@@ -368,6 +416,7 @@ fn legal_moves(request: &HttpRequest) -> Result<Json, ApiError> {
     ]))
 }
 
+/// `POST /v1/move`: plays one move and returns it with the new state.
 fn apply_move(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = object_body(request)?;
     let map = value.as_object().unwrap();
@@ -388,6 +437,7 @@ fn apply_move(request: &HttpRequest) -> Result<Json, ApiError> {
         return Err(ApiError::game_over());
     }
     let mv = resolve(&mut input.game, mv_text)?;
+    // Describe the move first, because its notation depends on the position before it.
     let played = {
         let board = input.game.current_mut();
         move_json(board, mv)
@@ -401,6 +451,7 @@ fn apply_move(request: &HttpRequest) -> Result<Json, ApiError> {
     ]))
 }
 
+/// `POST /v1/eval`: the static evaluation, term by term.
 fn evaluate(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = object_body(request)?;
     let input = position_input(value.as_object().unwrap())?;
@@ -409,6 +460,7 @@ fn evaluate(request: &HttpRequest) -> Result<Json, ApiError> {
         .map_err(|_| ApiError::internal("engine eval serialization failed"))
 }
 
+/// `POST /v1/pgn`: the game as PGN text.
 fn pgn(request: &HttpRequest) -> Result<Json, ApiError> {
     let value = object_body(request)?;
     let input = position_input(value.as_object().unwrap())?;
@@ -420,6 +472,8 @@ fn pgn(request: &HttpRequest) -> Result<Json, ApiError> {
     ]))
 }
 
+/// Writes the game as PGN, the standard text format for chess games, and returns it with its
+/// result.
 fn render_pgn(game: &Game, start: &str) -> Result<(String, &'static str), ApiError> {
     let result = match game.result() {
         None => "*",
@@ -432,6 +486,8 @@ fn render_pgn(game: &Game, start: &str) -> Result<(String, &'static str), ApiErr
     let mut out = format!(
         "[Event \"Epsilon Chess\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"{result}\"]\n"
     );
+    // The format requires these two tags when the game does not begin from the standard
+    // position.
     if start != START_FEN {
         out.push_str(&format!("[SetUp \"1\"]\n[FEN \"{start}\"]\n"));
     }
@@ -439,6 +495,7 @@ fn render_pgn(game: &Game, start: &str) -> Result<(String, &'static str), ApiErr
     let initial = Board::from_fen(start).map_err(|_| ApiError::internal("validated FEN failed"))?;
     let mut line = String::new();
     for (i, san) in game.sans.iter().enumerate() {
+        // Counts from White's first move, so even plies are White's even if Black starts.
         let ply = i + initial.side;
         let number = initial.fullmove as usize + ply / 2;
         let token = if ply % 2 == 0 {
@@ -448,6 +505,7 @@ fn render_pgn(game: &Game, start: &str) -> Result<(String, &'static str), ApiErr
         } else {
             san.clone()
         };
+        // Wrap well within the 80 columns that PGN export allows.
         if line.len() + token.len() + 1 > 70 {
             out.push_str(&line);
             out.push('\n');
@@ -467,11 +525,15 @@ fn render_pgn(game: &Game, start: &str) -> Result<(String, &'static str), ApiErr
     Ok((out, result))
 }
 
+/// Validated options of a search request.
 struct SearchOptions {
+    /// Depth, time and node limits.
     limits: ProcedureLimits,
+    /// Target rating, or `None` for full strength.
     elo: Option<u32>,
 }
 
+/// Reads the search options and applies the defaults.
 fn search_options(map: &BTreeMap<String, Json>) -> Result<SearchOptions, ApiError> {
     check_keys(
         map,
@@ -488,6 +550,7 @@ fn search_options(map: &BTreeMap<String, Json>) -> Result<SearchOptions, ApiErro
     }
     let mut limits = ProcedureLimits::play();
     limits.use_book = false;
+    // Every search has a node limit, even if the client only gives a depth.
     limits.node_limit = Some(nodes.unwrap_or(MAX_NODES));
     match (depth, movetime_ms) {
         (Some(depth), None) => {
@@ -495,6 +558,7 @@ fn search_options(map: &BTreeMap<String, Json>) -> Result<SearchOptions, ApiErro
             limits.time = None;
         }
         (None, Some(ms)) => {
+            // Let the time decide, not the depth.
             limits.max_depth = 64;
             limits.time = Some(Duration::from_millis(ms));
         }
@@ -510,21 +574,29 @@ fn search_options(map: &BTreeMap<String, Json>) -> Result<SearchOptions, ApiErro
     })
 }
 
+/// Runs one search within a slot. Returns `None` if there is no legal move.
 fn run_search(
     state: &AppState,
     board: Board,
     options: SearchOptions,
 ) -> Result<Option<Json>, ApiError> {
+    // Held until the function returns.
     let _permit = state.searches.try_acquire().ok_or_else(ApiError::busy)?;
     let started = Instant::now();
-    let mut engine = ProcedureEngine::new(options.limits);
+    let timeout = Duration::from_millis(state.config.request_timeout_ms);
+    let mut limits = options.limits;
+    // The engine counts whole milliseconds and may stop up to two early. The margin makes sure
+    // that an interrupted search is always recognised as late below.
+    limits.cutoff = Some(timeout + Duration::from_millis(2));
+    let mut engine = ProcedureEngine::new(limits);
     if let Some(rating) = options.elo {
         engine = engine.with_elo(rating);
     }
     let decision = engine
         .decide(&board)
         .map(|value| ffi::decision_json(&value));
-    if started.elapsed() >= Duration::from_millis(state.config.request_timeout_ms) {
+    // An interrupted search did not reach what the client asked for, so its result is discarded.
+    if started.elapsed() >= timeout {
         return Err(ApiError::timeout());
     }
     match decision {
@@ -535,6 +607,7 @@ fn run_search(
     }
 }
 
+/// Reads a body with a position and search options.
 fn search_request(request: &HttpRequest) -> Result<(PositionInput, SearchOptions), ApiError> {
     let value = object_body(request)?;
     let map = value.as_object().unwrap();
@@ -545,6 +618,7 @@ fn search_request(request: &HttpRequest) -> Result<(PositionInput, SearchOptions
     Ok((input, options))
 }
 
+/// `POST /v1/analyze`: the state and the engine's decision with its explanation.
 fn analyze(state: &AppState, request: &HttpRequest) -> Result<Json, ApiError> {
     let (input, options) = search_request(request)?;
     let decision = run_search(state, input.game.current().clone(), options)?;
@@ -554,6 +628,7 @@ fn analyze(state: &AppState, request: &HttpRequest) -> Result<Json, ApiError> {
     ]))
 }
 
+/// `POST /v1/bestmove`: only the move, or "0000" if the game is over, with the state.
 fn bestmove(state: &AppState, request: &HttpRequest) -> Result<Json, ApiError> {
     let (input, options) = search_request(request)?;
     let decision = run_search(state, input.game.current().clone(), options)?;

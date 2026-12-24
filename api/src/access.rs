@@ -3,8 +3,11 @@
 use std::ffi::OsString;
 use std::fmt;
 
+/// Origins allowed unless configured otherwise: the public site, and local development servers
+/// on any port.
 pub const DEFAULT_ALLOWED_ORIGINS: &str =
     "https://epsilonchess.org,http://localhost:*,http://127.0.0.1:*";
+/// Longest accepted API key.
 pub const MAX_API_KEY_BYTES: usize = 512;
 
 /// The key required by protected routes. It is never printed, including by `Debug`.
@@ -12,6 +15,12 @@ pub const MAX_API_KEY_BYTES: usize = 512;
 pub struct ApiKey(String);
 
 impl ApiKey {
+    /// Checks and wraps a key.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if the key is empty, too long, or contains anything but printable
+    /// ASCII. A header could not carry such a key reliably.
     pub fn new(key: &str) -> Result<Self, String> {
         let usable = (1..=MAX_API_KEY_BYTES).contains(&key.len())
             && key.bytes().all(|b| b.is_ascii_graphic());
@@ -25,19 +34,28 @@ impl ApiKey {
         }
     }
 
-    /// Fails instead of silently disabling authentication when the variable is unusable.
+    /// Reads the key from the value of an environment variable; `None` if the variable is
+    /// unset.
+    ///
+    /// # Errors
+    ///
+    /// Fails instead of silently disabling authentication when the variable is set but
+    /// unusable, for example empty or not UTF-8.
     pub(crate) fn from_env(value: Option<OsString>) -> Result<Option<Self>, String> {
         value
             .map(|key| ApiKey::new(key.to_str().unwrap_or("")))
             .transpose()
     }
 
-    /// Check an `Authorization` header without stopping at the first differing byte.
+    /// Checks an `Authorization` header without stopping at the first differing byte, so
+    /// response times do not reveal how much of a guess is right.
     pub(crate) fn accepts(&self, authorization: Option<&str>) -> bool {
         let Some((scheme, token)) = authorization.and_then(|value| value.split_once(' ')) else {
             return false;
         };
         let (token, key) = (token.trim().as_bytes(), self.0.as_bytes());
+        // Collect all differences, starting with the lengths. `black_box` keeps the compiler
+        // from turning the loop into an early exit.
         let difference = key
             .iter()
             .enumerate()
@@ -48,6 +66,7 @@ impl ApiKey {
     }
 }
 
+/// Hides the key, so that logging a configuration cannot leak it.
 impl fmt::Debug for ApiKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ApiKey([redacted])")
@@ -66,7 +85,11 @@ impl Default for AllowedOrigins {
 }
 
 impl AllowedOrigins {
-    /// Parse a comma-separated list. `none` disables CORS.
+    /// Parses a comma-separated list. `none` disables CORS.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message naming the first invalid entry.
     pub fn parse(list: &str) -> Result<Self, String> {
         if list.trim() == "none" {
             return Ok(AllowedOrigins(Vec::new()));
@@ -87,11 +110,13 @@ impl AllowedOrigins {
             .map(AllowedOrigins)
     }
 
+    /// Whether every origin is allowed.
     pub fn allows_any(&self) -> bool {
         self.0.iter().any(|entry| entry == "*")
     }
 
-    /// The `Access-Control-Allow-Origin` value for a request, if its origin is allowed.
+    /// The `Access-Control-Allow-Origin` value for a request, if its origin is allowed. The
+    /// header can hold only one origin, so an allowed one is echoed.
     pub(crate) fn header_for<'a>(&self, origin: Option<&'a str>) -> Option<&'a str> {
         if self.allows_any() {
             return Some("*");
@@ -100,10 +125,14 @@ impl AllowedOrigins {
     }
 }
 
+/// Whether `text` is a port number. The digit check excludes the "+80" that `parse` would
+/// accept.
 fn is_port(text: &str) -> bool {
     text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u16>().is_ok()
 }
 
+/// Whether an allowlist entry covers an origin. With a `:*` entry the origin's host must be
+/// followed by a port or nothing, so `http://localhost.evil.test` does not match.
 fn matches(entry: &str, origin: &str) -> bool {
     match entry.strip_suffix(":*") {
         Some(base) => origin
@@ -113,6 +142,8 @@ fn matches(entry: &str, origin: &str) -> bool {
     }
 }
 
+/// Whether an entry is an origin that a browser could send: scheme, host and optional port,
+/// without a path.
 fn valid_origin(entry: &str) -> bool {
     if matches!(entry, "http://localhost:*" | "http://127.0.0.1:*") {
         return true;
@@ -140,6 +171,7 @@ fn valid_origin(entry: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Lookalike hosts, other schemes and malformed ports are refused.
     #[test]
     fn origins_match_exactly_or_by_loopback_port() {
         let origins = AllowedOrigins::default();
@@ -168,6 +200,7 @@ mod tests {
         assert_eq!(origins.header_for(None), None);
     }
 
+    /// Bad lists fail as a whole instead of being partly applied.
     #[test]
     fn origin_lists_are_validated() {
         let list = AllowedOrigins::parse("https://a.test, http://b.test:81").unwrap();
@@ -191,6 +224,7 @@ mod tests {
         }
     }
 
+    /// Only the exact key is accepted, and debug output hides it.
     #[test]
     fn keys_are_validated_compared_whole_and_redacted() {
         let key = ApiKey::new("test-key").unwrap();

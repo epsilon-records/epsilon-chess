@@ -45,8 +45,9 @@ final class GameFeedbackTests: XCTestCase {
         let score = try XCTUnwrap(decision.evaluation)
         let shown = try XCTUnwrap(Reasoning(side: .white).search(score, mover: .white))
         XCTAssertTrue(choice.explanation(for: .white).contains(shown))
-        let external = Decision(move: decision.move, san: decision.san, source: .quiet,
-                                summary: "External", notes: [], line: decision.san, evaluation: score)
+        let external = Decision(
+            move: decision.move, san: decision.san, source: .quiet,
+            summary: "External", notes: [], line: decision.san, evaluation: score)
         let unknown = RecordedChoice(decision: external, before: game.start, after: game.current)
         XCTAssertEqual(unknown.sourceLabel, "Engine move")
         XCTAssertTrue(unknown.explanation(for: .white).contains("without a Procedure trace"))
@@ -105,7 +106,9 @@ final class GameFeedbackTests: XCTestCase {
     func testEditorReplacementResetsCapturedPiecesAndPendingFeedback() async throws {
         let settings = AppSettings.shared
         let saved = (settings.liveQuality, settings.learnOpeningMoves, settings.timeControl, settings.soundsEnabled)
-        defer { (settings.liveQuality, settings.learnOpeningMoves, settings.timeControl, settings.soundsEnabled) = saved }
+        defer {
+            (settings.liveQuality, settings.learnOpeningMoves, settings.timeControl, settings.soundsEnabled) = saved
+        }
         settings.liveQuality = true
         settings.learnOpeningMoves = false
         settings.timeControl = nil
@@ -183,11 +186,13 @@ final class GameFeedbackTests: XCTestCase {
     @MainActor
     func testRecordedBookAndCompetitiveVisibility() async throws {
         let move = Move(from: 12, to: 28)
-        let book = Decision(move: move, san: "e4", source: .book, summary: "Book",
-                            notes: [], line: "e4", evaluation: nil)
+        let book = Decision(
+            move: move, san: "e4", source: .book, summary: "Book",
+            notes: [], line: "e4", evaluation: nil)
         for competitive in [false, true] {
-            let model = GameModel(competitive: competitive, record: GameRecord(), human: .black,
-                                  requestReply: { finish in finish(book) })
+            let model = GameModel(
+                competitive: competitive, record: GameRecord(), human: .black,
+                requestReply: { finish in finish(book) })
             if competitive {
                 XCTAssertNil(model.lastChoice)
                 XCTAssertNil(model.lastDecision)

@@ -9,7 +9,8 @@ public struct OpeningCandidate: Sendable {
         var game = GameRecord(start: start)
         for token in moves {
             guard let move = game.current.legalMoves().first(where: { $0.uci == token }),
-                  game.play(move) else { return nil }
+                game.play(move)
+            else { return nil }
         }
         self.moves = game.moves.map(\.uci)
         san = game.sanMoves

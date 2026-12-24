@@ -6,6 +6,7 @@ It fits P(score >= draw) as a logistic function of Epsilon Engine's centipawn
 score from the side-to-move perspective. Games are split by game ID, never by
 position, to keep the validation set independent.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -13,15 +14,14 @@ import hashlib
 import io
 import json
 import math
-import os
 import random
-import re
 import subprocess
 import sys
-import time
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
+if TYPE_CHECKING:
+    import chess
 
 
 def sigmoid(k: float, cp: int) -> float:
@@ -81,18 +81,26 @@ def rapid_game(game: chess.pgn.Game, min_rating: int, max_rating: int) -> bool:
     if headers.get("Variant", "Standard").lower() != "standard":
         return False
     try:
-        white, black = int(headers.get("WhiteElo", "0")), int(headers.get("BlackElo", "0"))
+        white, black = (
+            int(headers.get("WhiteElo", "0")),
+            int(headers.get("BlackElo", "0")),
+        )
         tc = headers.get("TimeControl", "").split("+", 1)
         base = int(tc[0])
         increment = int(tc[1]) if len(tc) > 1 else 0
     except (ValueError, TypeError):
         return False
-    return (min_rating <= white <= max_rating and min_rating <= black <= max_rating
-            and 600 <= base <= 1800 and base + increment * 40 <= 3600)
+    return (
+        min_rating <= white <= max_rating
+        and min_rating <= black <= max_rating
+        and 600 <= base <= 1800
+        and base + increment * 40 <= 3600
+    )
 
 
 def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
     import chess
+
     moves = list(game.mainline_moves())
     if len(moves) < 20:
         return []
@@ -101,8 +109,9 @@ def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
     low, high = 12, min(len(moves) - 2, 70)
     if high < low:
         return []
-    plies = sorted(set(round(low + i * (high - low) / max(1, count - 1))
-                       for i in range(count)))
+    plies = sorted(
+        set(round(low + i * (high - low) / max(1, count - 1)) for i in range(count))
+    )
     board = game.board()
     start_fen = board.fen()
     wanted = set(plies)
@@ -111,7 +120,9 @@ def game_positions(game: chess.pgn.Game, count: int) -> list[tuple[str, float]]:
         if ply in wanted:
             target = white_score if board.turn == chess.WHITE else 1.0 - white_score
             prefix = " ".join(move.uci() for move in moves[:ply])
-            position_command = f"fen {start_fen}" + (f" moves {prefix}" if prefix else "")
+            position_command = f"fen {start_fen}" + (
+                f" moves {prefix}" if prefix else ""
+            )
             rows.append((position_command, target))
         if ply < len(moves):
             board.push(moves[ply])
@@ -123,8 +134,12 @@ class ProcedureEngine:
 
     def __init__(self, path: str, depth: int):
         self.proc = subprocess.Popen(
-            [path, str(depth)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, bufsize=1
+            [path, str(depth)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
         )
 
     def evaluate(self, position_command: str) -> Optional[int]:
@@ -133,7 +148,9 @@ class ProcedureEngine:
         self.proc.stdin.flush()
         result = self.proc.stdout.readline().strip()
         if not result:
-            raise RuntimeError("Calibration evaluator exited before returning a position score.")
+            raise RuntimeError(
+                "Calibration evaluator exited before returning a position score."
+            )
         return app_evaluation_centipawns(result)
 
     def close(self) -> None:
@@ -153,9 +170,12 @@ def app_evaluation_centipawns(evaluation: Optional[str]) -> Optional[int]:
         return None
 
 
-def read_games(path: Path, args: argparse.Namespace) -> list[tuple[str, list[tuple[str, float]]]]:
+def read_games(
+    path: Path, args: argparse.Namespace
+) -> list[tuple[str, list[tuple[str, float]]]]:
     import chess.pgn
     import zstandard
+
     rng = random.Random(args.seed)
     reservoir: list[tuple[str, list[tuple[str, float]]]] = []
     scanned = accepted = 0
@@ -172,9 +192,10 @@ def read_games(path: Path, args: argparse.Namespace) -> list[tuple[str, list[tup
             positions = game_positions(game, args.positions_per_game)
             if not positions:
                 continue
-            gid = game.headers.get("Site", "") or hashlib.sha256(
-                str(game.headers).encode("utf-8")
-            ).hexdigest()
+            gid = (
+                game.headers.get("Site", "")
+                or hashlib.sha256(str(game.headers).encode("utf-8")).hexdigest()
+            )
             item = (gid, positions)
             accepted += 1
             if len(reservoir) < args.sample_games:
@@ -184,13 +205,19 @@ def read_games(path: Path, args: argparse.Namespace) -> list[tuple[str, list[tup
                 if index < args.sample_games:
                     reservoir[index] = item
     if len(reservoir) < 100:
-        raise RuntimeError(f"Only {len(reservoir)} eligible games found; need at least 100.")
-    print(f"Scanned {scanned} games; retained {len(reservoir)} of {accepted} eligible rapid games.")
+        raise RuntimeError(
+            f"Only {len(reservoir)} eligible games found; need at least 100."
+        )
+    print(
+        f"Scanned {scanned} games; retained {len(reservoir)} of {accepted} eligible rapid games."
+    )
     return reservoir
 
 
 def brier(k: float, samples: list[tuple[int, float]]) -> float:
-    return sum((sigmoid(k, cp) - target) ** 2 for cp, target in samples) / max(1, len(samples))
+    return sum((sigmoid(k, cp) - target) ** 2 for cp, target in samples) / max(
+        1, len(samples)
+    )
 
 
 def sha256_file(path: Path) -> str:
@@ -225,20 +252,32 @@ def main() -> int:
             for fen, target in positions:
                 samples.append((gid, engine.evaluate(fen), target))
             if index % 25 == 0:
-                print(f"Evaluated {index}/{len(games)} games ({len(samples)}/{total} positions).",
-                      flush=True)
+                print(
+                    f"Evaluated {index}/{len(games)} games ({len(samples)}/{total} positions).",
+                    flush=True,
+                )
     finally:
         engine.close()
 
-    train = [(cp, target) for gid, cp, target in samples if cp is not None
-             and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 != 0]
-    test = [(cp, target) for gid, cp, target in samples if cp is not None
-            and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 == 0]
+    train = [
+        (cp, target)
+        for gid, cp, target in samples
+        if cp is not None
+        and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 != 0
+    ]
+    test = [
+        (cp, target)
+        for gid, cp, target in samples
+        if cp is not None
+        and int(hashlib.sha256(gid.encode()).hexdigest()[:8], 16) % 5 == 0
+    ]
     if len(train) < 500 or len(test) < 100:
         raise RuntimeError("Insufficient independent train/validation positions.")
     k = fit_slope(train)
     baseline = sum(target for _, target in train) / len(train)
-    baseline_test_brier = sum((baseline - target) ** 2 for _, target in test) / len(test)
+    baseline_test_brier = sum((baseline - target) ** 2 for _, target in test) / len(
+        test
+    )
     result = {
         "schema_version": 1,
         "status": "calibrated",
@@ -246,9 +285,12 @@ def main() -> int:
         "expected_score_slope_per_cp": k,
         "centipawn_clamp": 1000,
         "engine": "Epsilon Engine",
-        "engine_source_revision": subprocess.check_output(["git", "rev-parse", "HEAD:engine"], text=True).strip(),
+        "engine_source_revision": subprocess.check_output(
+            ["git", "rev-parse", "HEAD:engine"], text=True
+        ).strip(),
         "engine_depth": args.depth,
-        "dataset_url": args.dataset_url or f"https://database.lichess.org/standard/{args.pgn_zst.name}",
+        "dataset_url": args.dataset_url
+        or f"https://database.lichess.org/standard/{args.pgn_zst.name}",
         "dataset": "Lichess standard rated rapid games (public monthly PGN export, CC0)",
         "dataset_file": args.pgn_zst.name,
         "dataset_prefix_bytes": args.pgn_zst.stat().st_size,
@@ -271,7 +313,9 @@ def main() -> int:
         "method": "Fit expected score from side-to-move Epsilon Engine cp evaluations to game outcomes; split by game ID.",
     }
     if result["validation_brier"] >= baseline_test_brier:
-        raise RuntimeError("Calibration did not beat the validation-set constant baseline.")
+        raise RuntimeError(
+            "Calibration did not beat the validation-set constant baseline."
+        )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

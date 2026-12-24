@@ -56,10 +56,11 @@ final class BoardInteractionTests: XCTestCase {
                 for whiteBelow in [true, false] {
                     let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
                     XCTAssertEqual(sceneBoardSquare(at: hit, in: view, whiteAtBottom: whiteBelow), expected)
-                    XCTAssertEqual(BoardProjection.annotationSquare(
-                        near: view.unprojectPoint(SCNVector3(point.x, point.y, 0)),
-                        far: view.unprojectPoint(SCNVector3(point.x, point.y, 1)),
-                        whiteAtBottom: whiteBelow), expected)
+                    XCTAssertEqual(
+                        BoardProjection.annotationSquare(
+                            near: view.unprojectPoint(SCNVector3(point.x, point.y, 0)),
+                            far: view.unprojectPoint(SCNVector3(point.x, point.y, 1)),
+                            whiteAtBottom: whiteBelow), expected)
                 }
             }
         }
@@ -71,10 +72,12 @@ final class BoardInteractionTests: XCTestCase {
             for whiteBelow in [true, false] {
                 for row in 0..<8 {
                     for column in 0..<8 {
-                        let center = CGPoint(x: (CGFloat(column) + 0.5) * side / 8,
-                                             y: (CGFloat(row) + 0.5) * side / 8)
+                        let center = CGPoint(
+                            x: (CGFloat(column) + 0.5) * side / 8,
+                            y: (CGFloat(row) + 0.5) * side / 8)
                         let expected = whiteBelow ? (7 - row) * 8 + column : row * 8 + 7 - column
-                        XCTAssertEqual(BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
+                        XCTAssertEqual(
+                            BoardAnnotationGesture.square(at: center, size: size, whiteAtBottom: whiteBelow), expected)
                     }
                 }
                 for point in [CGPoint(x: -1, y: 0), CGPoint(x: side, y: 0), CGPoint(x: 0, y: side)] {
@@ -88,15 +91,21 @@ final class BoardInteractionTests: XCTestCase {
     @MainActor
     private func withBoard(_ test: () throws -> Void) rethrows {
         let settings = AppSettings.shared
-        let saved = (settings.enablePremoves, settings.confirmMove, settings.autoQueen, settings.soundsEnabled,
-                     settings.learnOpeningMoves, settings.timeControlCode, settings.allowTakebacks)
+        let saved = (
+            settings.enablePremoves, settings.confirmMove, settings.autoQueen, settings.soundsEnabled,
+            settings.learnOpeningMoves, settings.timeControlCode, settings.allowTakebacks
+        )
         let defaults = UserDefaults.standard
-        let keys = ["boardAnnotations.v1", "enablePremoves", "confirmMove", "autoQueen", "soundsEnabled",
-                    "learnOpeningMoves", "timeControl", "allowTakebacks"]
+        let keys = [
+            "boardAnnotations.v1", "enablePremoves", "confirmMove", "autoQueen", "soundsEnabled",
+            "learnOpeningMoves", "timeControl", "allowTakebacks",
+        ]
         let raw = keys.map { defaults.object(forKey: $0) }
         defer {
-            (settings.enablePremoves, settings.confirmMove, settings.autoQueen, settings.soundsEnabled,
-             settings.learnOpeningMoves, settings.timeControlCode, settings.allowTakebacks) = saved
+            (
+                settings.enablePremoves, settings.confirmMove, settings.autoQueen, settings.soundsEnabled,
+                settings.learnOpeningMoves, settings.timeControlCode, settings.allowTakebacks
+            ) = saved
             for (key, value) in zip(keys, raw) { defaults.set(value, forKey: key) }
         }
         settings.enablePremoves = true
@@ -136,10 +145,14 @@ final class BoardInteractionTests: XCTestCase {
                 XCTAssertFalse(model.annotationSquares.contains(e4))
                 XCTAssertTrue(model.annotationArrows.isEmpty)
             }
-            XCTAssertNil(BoardProjection.annotationSquare(near: SCNVector3(0, 1, 0), far: SCNVector3(1, 1, 1),
-                                                         whiteAtBottom: true))
-            XCTAssertNil(BoardProjection.annotationSquare(near: SCNVector3(4, 1, 0), far: SCNVector3(4, -1, 0),
-                                                         whiteAtBottom: true))
+            XCTAssertNil(
+                BoardProjection.annotationSquare(
+                    near: SCNVector3(0, 1, 0), far: SCNVector3(1, 1, 1),
+                    whiteAtBottom: true))
+            XCTAssertNil(
+                BoardProjection.annotationSquare(
+                    near: SCNVector3(4, 1, 0), far: SCNVector3(4, -1, 0),
+                    whiteAtBottom: true))
         }
     }
 
@@ -355,10 +368,14 @@ final class BoardInteractionTests: XCTestCase {
     @MainActor
     func testPickerBlocksSecondaryInputAndFlightUntilPromotionCommits() async throws {
         try withBoard {
-            for (fen, from, to) in [("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7", "a8"),
-                                    ("4k3/8/8/8/8/8/6p1/4K2R b - - 0 1", "g2", "h1")] {
+            for (fen, from, to) in [
+                ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7", "a8"),
+                ("4k3/8/8/8/8/8/6p1/4K2R b - - 0 1", "g2", "h1"),
+            ] {
                 let start = try XCTUnwrap(Position(fen: fen))
-                let model = GameModel(competitive: true, record: GameRecord(start: start), human: start.sideToMove) { _ in }
+                let model = GameModel(competitive: true, record: GameRecord(start: start), human: start.sideToMove) {
+                    _ in
+                }
                 let origin = Sq.parse(from)!, destination = Sq.parse(to)!
                 let target = BoardAnnotationTarget(model: model) { _ in }
                 model.tap(origin)
@@ -383,7 +400,9 @@ final class BoardInteractionTests: XCTestCase {
                 XCTAssertNil(model.boardMotion)
                 PromotionAction.piece(.knight).activate(on: model, for: current)
                 XCTAssertNil(model.promotionChoices)
-                XCTAssertEqual(model.boardMotion?.legs, [.init(from: origin, to: destination, piece: Piece(.pawn, start.sideToMove))])
+                XCTAssertEqual(
+                    model.boardMotion?.legs,
+                    [.init(from: origin, to: destination, piece: Piece(.pawn, start.sideToMove))])
                 XCTAssertEqual(model.position.board[destination], Piece(.knight, start.sideToMove))
             }
         }
@@ -405,7 +424,10 @@ final class BoardInteractionTests: XCTestCase {
             XCTAssertNil(model.boardMotion)
             let finish = try XCTUnwrap(reply)
             let move = try XCTUnwrap(start.legalMoves().first { $0.uci == "e1f1" })
-            finish(Decision(move: move, san: start.san(move), source: .quiet, summary: "", notes: [], line: "", evaluation: nil))
+            finish(
+                Decision(
+                    move: move, san: start.san(move), source: .quiet, summary: "", notes: [], line: "", evaluation: nil)
+            )
             XCTAssertEqual(model.record.moves.map(\.uci), ["e1f1", "b2b1r"])
             XCTAssertEqual(model.boardMotion?.legs, [.init(from: from, to: to, piece: Piece(.pawn, .black))])
             XCTAssertEqual(model.position.board[to], Piece(.rook, .black))
@@ -420,10 +442,12 @@ final class BoardInteractionTests: XCTestCase {
                 (castles + " w KQkq - 0 1", "e1g1", ["e1g1", "h1f1"]),
                 (castles + " b KQkq - 0 1", "e8c8", ["e8c8", "a8d8"]),
                 (castles + " w KQkq - 0 1", "a1a8", ["a1a8"]),
-                ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", "e5d6", ["e5d6"])
+                ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", "e5d6", ["e5d6"]),
             ] {
                 let start = try XCTUnwrap(Position(fen: fen))
-                let model = GameModel(competitive: true, record: GameRecord(start: start), human: start.sideToMove) { _ in }
+                let model = GameModel(competitive: true, record: GameRecord(start: start), human: start.sideToMove) {
+                    _ in
+                }
                 model.play(try XCTUnwrap(start.legalMoves().first { $0.uci == uci }))
                 let motion = try XCTUnwrap(model.boardMotion)
                 XCTAssertEqual(motion.legs.map { Sq.name($0.from) + Sq.name($0.to) }, paths)
@@ -500,8 +524,10 @@ final class BoardInteractionTests: XCTestCase {
             var chosen: [String] = []
             var target = BoardAnnotationTarget(model: model) { _ in }
             target.actions = { square in
-                [[BoardMenuAction(title: "Highlight") { chosen.append(Sq.name(square)) }],
-                 [BoardMenuAction(title: "Undo", isEnabled: false) { chosen.append("undo") }]]
+                [
+                    [BoardMenuAction(title: "Highlight") { chosen.append(Sq.name(square)) }],
+                    [BoardMenuAction(title: "Undo", isEnabled: false) { chosen.append("undo") }],
+                ]
             }
             input.target = target
             let e4 = Sq.parse("e4")!

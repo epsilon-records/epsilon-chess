@@ -1,7 +1,7 @@
 // The book delivery emails. The words live in netlify/i18n/; sending logic lives elsewhere.
 import { t } from './i18n.mjs';
 
-export const FROM = 'Epsilon Chess <chess@mail.epsilonchess.org>';
+export const FROM = 'Epsilon Chess <chess@madebyepsilon.com>';
 
 const FORMATS = ['Read', 'Pdf', 'Epub', 'Html', 'Listen', 'Mp3', 'Chapters'];
 
@@ -14,8 +14,10 @@ export function bookEmail(url, locale = 'en') {
   const subject = say('bookSubject');
   const href = escape(url);
   const formats = FORMATS.map((format) => [say('format' + format), say('button' + format)]);
-  const items = formats.map(([format, name]) =>
-    `<li style="margin:0 0 12px"><a href="${href}" style="color:#1a5fb4;font-weight:bold">${escape(format)}</a><br><span style="color:#555">${escape(say('button', { name }))}</span></li>`);
+  const items = formats.map(
+    ([format, name]) =>
+      `<li style="margin:0 0 12px"><a href="${href}" style="color:#1a5fb4;font-weight:bold">${escape(format)}</a><br><span style="color:#555">${escape(say('button', { name }))}</span></li>`,
+  );
   return {
     from: FROM,
     reply_to: 'nate@epsilonchess.org',
@@ -33,8 +35,14 @@ ${items.join('\n')}
 <p>${escape(say('bookPrivate'))}</p>
 <p style="color:#555;font-size:13px">${escape(say('bookWhy'))}</p>
 </div></body></html>`,
-    text: [say('bookIntro'), say('bookHow'), ...formats.map(([format, name]) => `${format} ${say('buttonInline', { name })}\n${url}`),
-      say('bookPrivate'), say('bookWhy')].join('\n\n') + '\n',
+    text:
+      [
+        say('bookIntro'),
+        say('bookHow'),
+        ...formats.map(([format, name]) => `${format} ${say('buttonInline', { name })}\n${url}`),
+        say('bookPrivate'),
+        say('bookWhy'),
+      ].join('\n\n') + '\n',
   };
 }
 
@@ -43,7 +51,9 @@ export function confirmationEmail(link, locale = 'en') {
   const intro = say('bookConfirmIntro');
   const instructions = say('confirmHow');
   return {
-    from: FROM, reply_to: 'nate@epsilonchess.org', subject: say('bookConfirmSubject'),
+    from: FROM,
+    reply_to: 'nate@epsilonchess.org',
+    subject: say('bookConfirmSubject'),
     text: [intro, instructions, link, 'Epsilon Chess'].join('\n\n'),
     html: `<html lang="${locale}"><body style="font:16px/1.6 sans-serif;color:#17231c">
 <main style="max-width:520px;margin:auto;padding:24px"><strong>EPSILON CHESS</strong>

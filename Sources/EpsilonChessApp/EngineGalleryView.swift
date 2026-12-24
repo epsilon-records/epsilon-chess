@@ -11,9 +11,18 @@ struct EngineCatalogEntry: Identifiable {
     let repository: String
 
     static let entries: [Self] = [
-        .init(id: "stockfish", name: "Stockfish", detail: "Powerful open-source classical chess engine · GPL-3.0", releasesURL: URL(string: "https://github.com/official-stockfish/Stockfish/releases")!, repository: "official-stockfish/Stockfish"),
-        .init(id: "lc0", name: "Leela Chess Zero", detail: "Neural-network chess engine · GPL-3.0", releasesURL: URL(string: "https://github.com/LeelaChessZero/lc0/releases")!, repository: "LeelaChessZero/lc0"),
-        .init(id: "fairy", name: "Fairy-Stockfish", detail: "UCI engine for chess and variants · GPL-3.0", releasesURL: URL(string: "https://github.com/fairy-stockfish/Fairy-Stockfish/releases")!, repository: "fairy-stockfish/Fairy-Stockfish")
+        .init(
+            id: "stockfish", name: "Stockfish", detail: "Powerful open-source classical chess engine · GPL-3.0",
+            releasesURL: URL(string: "https://github.com/official-stockfish/Stockfish/releases")!,
+            repository: "official-stockfish/Stockfish"),
+        .init(
+            id: "lc0", name: "Leela Chess Zero", detail: "Neural-network chess engine · GPL-3.0",
+            releasesURL: URL(string: "https://github.com/LeelaChessZero/lc0/releases")!,
+            repository: "LeelaChessZero/lc0"),
+        .init(
+            id: "fairy", name: "Fairy-Stockfish", detail: "UCI engine for chess and variants · GPL-3.0",
+            releasesURL: URL(string: "https://github.com/fairy-stockfish/Fairy-Stockfish/releases")!,
+            repository: "fairy-stockfish/Fairy-Stockfish"),
     ]
 }
 
@@ -36,7 +45,8 @@ final class EngineGalleryModel {
     init() {
         for entry in EngineCatalogEntry.entries {
             if let path = defaults.string(forKey: "engineGallery.\(entry.id)"),
-               FileManager.default.isExecutableFile(atPath: path) {
+                FileManager.default.isExecutableFile(atPath: path)
+            {
                 installed[entry.id] = path
             }
         }
@@ -45,7 +55,8 @@ final class EngineGalleryModel {
     /// Register an explicitly selected local executable. Registration does not execute it.
     func register(_ entry: EngineCatalogEntry, url: URL) {
         guard url.isFileURL, FileManager.default.isExecutableFile(atPath: url.path),
-              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+            (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        else {
             status = "Select a regular executable file."
             return
         }
@@ -70,12 +81,15 @@ final class EngineGalleryModel {
         Task {
             defer { downloading = nil }
             do {
-                var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(entry.repository)/releases/latest")!)
+                var request = URLRequest(
+                    url: URL(string: "https://api.github.com/repos/\(entry.repository)/releases/latest")!)
                 request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
                 request.timeoutInterval = 30
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    throw NSError(domain: "EngineGallery", code: 1, userInfo: [NSLocalizedDescriptionKey: "Cannot fetch the latest GitHub release."])
+                    throw NSError(
+                        domain: "EngineGallery", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "Cannot fetch the latest GitHub release."])
                 }
                 let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
                 let arch = ProcessInfo.processInfo.machineHardwareName
@@ -83,26 +97,41 @@ final class EngineGalleryModel {
                     let name = $0.name.lowercased()
                     let mac = name.contains("mac") || name.contains("osx") || name.contains("darwin")
                     let universal = name.contains("universal")
-                    let architecture = universal || (arch == "arm64"
-                        ? (name.contains("arm64") || name.contains("apple-silicon") || name.contains("m1"))
-                        : (name.contains("x64") || name.contains("x86-64") || name.contains("x86_64")))
+                    let architecture =
+                        universal
+                        || (arch == "arm64"
+                            ? (name.contains("arm64") || name.contains("apple-silicon") || name.contains("m1"))
+                            : (name.contains("x64") || name.contains("x86-64") || name.contains("x86_64")))
                     return mac && architecture && (name.hasSuffix(".zip") || name.hasSuffix(".tar.gz"))
                 }
                 guard let asset = candidates.first else {
-                    throw NSError(domain: "EngineGallery", code: 2, userInfo: [NSLocalizedDescriptionKey: "No compatible macOS release archive found. Use the official releases page."])
+                    throw NSError(
+                        domain: "EngineGallery", code: 2,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "No compatible macOS release archive found. Use the official releases page."
+                        ])
                 }
                 status = "Downloading \(asset.name)…"
-                let (temporary, downloadResponse) = try await URLSession.shared.download(from: asset.browser_download_url)
+                let (temporary, downloadResponse) = try await URLSession.shared.download(
+                    from: asset.browser_download_url)
                 guard (downloadResponse as? HTTPURLResponse)?.statusCode == 200 else {
-                    throw NSError(domain: "EngineGallery", code: 3, userInfo: [NSLocalizedDescriptionKey: "Download failed."])
+                    throw NSError(
+                        domain: "EngineGallery", code: 3, userInfo: [NSLocalizedDescriptionKey: "Download failed."])
                 }
                 let destination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent(asset.name)
                 if FileManager.default.fileExists(atPath: destination.path) {
-                    throw NSError(domain: "EngineGallery", code: 4, userInfo: [NSLocalizedDescriptionKey: "A file with this name already exists in Downloads. Move it before downloading again."])
+                    throw NSError(
+                        domain: "EngineGallery", code: 4,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "A file with this name already exists in Downloads. Move it before downloading again."
+                        ])
                 }
                 try FileManager.default.moveItem(at: temporary, to: destination)
-                status = "Downloaded \(asset.name) to Downloads. Extract the archive and select the executable in Engine Matches."
+                status =
+                    "Downloaded \(asset.name) to Downloads. Extract the archive and select the executable in Engine Matches."
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
             } catch {
                 status = "\(entry.name): \(error.localizedDescription)"
@@ -128,8 +157,10 @@ struct EngineGalleryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Engine Gallery").font(.title2.weight(.semibold))
-            Text("Browse open-source UCI chess engines. Download official release archives, then choose their executable in Engine Matches.")
-                .foregroundStyle(.secondary)
+            Text(
+                "Browse open-source UCI chess engines. Download official release archives, then choose their executable in Engine Matches."
+            )
+            .foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(EngineCatalogEntry.entries) { entry in
@@ -137,13 +168,16 @@ struct EngineGalleryView: View {
                             Text(entry.name).font(.headline)
                             Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
                             if let path = gallery.installed[entry.id] {
-                                Text("Registered: " + path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                Text("Registered: " + path).font(.caption).foregroundStyle(.secondary).textSelection(
+                                    .enabled)
                             }
                             HStack {
                                 Button {
                                     gallery.download(entry)
                                 } label: {
-                                    Label(gallery.downloading == entry.id ? "Downloading…" : "Download", systemImage: "arrow.down.circle")
+                                    Label(
+                                        gallery.downloading == entry.id ? "Downloading…" : "Download",
+                                        systemImage: "arrow.down.circle")
                                 }
                                 .disabled(gallery.downloading != nil)
                                 Button("Register executable…") {

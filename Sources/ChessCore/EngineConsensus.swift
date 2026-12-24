@@ -8,7 +8,8 @@ public struct ConsensusWDL: Equatable, Sendable {
 
     public init?(_ wins: Int, _ draws: Int, _ losses: Int) {
         guard [wins, draws, losses].allSatisfy({ (0...1000).contains($0) }),
-              wins + draws + losses == 1000 else { return nil }
+            wins + draws + losses == 1000
+        else { return nil }
         self.wins = wins
         self.draws = draws
         self.losses = losses
@@ -53,7 +54,8 @@ public struct EngineConsensus: Sendable {
         for opinion in self.opinions {
             votes[opinion.move.uci, default: 0] += 1
             if let wdl = opinion.wdl {
-                outcomes[opinion.engineID] = position.sideToMove == .white
+                outcomes[opinion.engineID] =
+                    position.sideToMove == .white
                     ? wdl : ConsensusWDL(wdl.losses, wdl.draws, wdl.wins)
             }
             if let raw = opinion.evaluation, let value = Double(raw), value.isFinite {
@@ -64,12 +66,14 @@ public struct EngineConsensus: Sendable {
         whiteScores = scores
         whiteWDL = outcomes
         if scores.count >= 2, let low = scores.values.min(), let high = scores.values.max(),
-           (high - low).isFinite {
+            (high - low).isFinite
+        {
             whiteScoreSpread = high - low
         } else {
             whiteScoreSpread = nil
         }
-        agreement = self.opinions.count >= 2
+        agreement =
+            self.opinions.count >= 2
             ? Double(votes.values.max() ?? 0) / Double(self.opinions.count) : nil
     }
 }

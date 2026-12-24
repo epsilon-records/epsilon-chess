@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
 import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-import pytest
-
 import contract
+import pytest
 
 
 @dataclass
@@ -46,7 +45,9 @@ class Stub:
         class Handler(BaseHTTPRequestHandler):
             def _serve(self) -> None:
                 # Port scanners on shared machines must not consume queued replies.
-                if not self.headers.get("User-Agent", "").startswith("epsilon-chess-python/"):
+                if not self.headers.get("User-Agent", "").startswith(
+                    "epsilon-chess-python/"
+                ):
                     self.send_error(404)
                     return
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))

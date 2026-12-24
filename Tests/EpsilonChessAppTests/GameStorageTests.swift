@@ -11,7 +11,7 @@ final class GameStorageTests: XCTestCase {
             (.active, "{"),
             (.active, #"{"version":99,"humanColor":0,"moves":[]}"#),
             (.active, #"{"version":2,"humanColor":0,"moves":["e2e5"]}"#),
-            (.interrupted, #"{"version":2,"moves":["#)
+            (.interrupted, #"{"version":2,"moves":["#),
         ] {
             let suite = UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -67,7 +67,8 @@ final class GameStorageTests: XCTestCase {
             XCTAssertEqual(storage.blocked, [.active])
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: url) }
-            try PropertyListSerialization.data(fromPropertyList: ["different"], format: .binary, options: 0).write(to: url)
+            try PropertyListSerialization.data(fromPropertyList: ["different"], format: .binary, options: 0).write(
+                to: url)
             XCTAssertThrowsError(try storage.resetAfterExport(.active, url: url))
             try storage.export(.active, to: url)
             defaults.set("changed", forKey: "savedCurrentGame")
@@ -96,16 +97,27 @@ final class GameStorageTests: XCTestCase {
                 model.play(try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci }))
                 // A saved unfinished game survives a match. An unsaved one needs a question.
                 var asked = false
-                XCTAssertEqual(model.permitsMatchStart { asked = true; return false }, !paused)
+                XCTAssertEqual(
+                    model.permitsMatchStart {
+                        asked = true; return false
+                    }, !paused)
                 XCTAssertEqual(asked, paused)
             }
             XCTAssertEqual(model.result?.kind, "checkmate")
             XCTAssertEqual(model.isCurrentGameSaved, !paused)
             var prompts = 0
-            try model.importPGN(read: { "1. d4 1-0" }, confirm: { prompts += 1; return false })
+            try model.importPGN(
+                read: { "1. d4 1-0" },
+                confirm: {
+                    prompts += 1; return false
+                })
             XCTAssertEqual(prompts, paused ? 1 : 0)
             XCTAssertEqual(model.record.moves.count, paused ? 4 : 1)
-            try model.importPGN(read: { "1. c4 1-0" }, confirm: { prompts += 1; return true })
+            try model.importPGN(
+                read: { "1. c4 1-0" },
+                confirm: {
+                    prompts += 1; return true
+                })
             XCTAssertEqual(prompts, paused ? 2 : 0)
             XCTAssertEqual(model.record.sanMoves, ["c4"])
         }

@@ -42,8 +42,10 @@ final class GMChat {
         self.running = nil
     }
 
-    func review(_ model: GameModel,
-                gather: @escaping @MainActor (GMPosition) async -> GMFacts = { await $0.evidence() }) {
+    func review(
+        _ model: GameModel,
+        gather: @escaping @MainActor (GMPosition) async -> GMFacts = { await $0.evidence() }
+    ) {
         guard model.permitsGM, model.gm === self, !busy else { return }
         let position = GMPosition(model)
         let turn = GMTurn(position: position)
@@ -57,8 +59,9 @@ final class GMChat {
                 if self.turns.last?.id == turn.id { self.running = nil }
             }
             guard !Task.isCancelled, self.turns.last?.id == turn.id, model.permitsGM,
-                  !turn.stale(model), facts.snapshot.board.fen == position.board.fen,
-                  facts.snapshot.ply == position.ply else { return }
+                !turn.stale(model), facts.snapshot.board.fen == position.board.fen,
+                facts.snapshot.ply == position.ply
+            else { return }
             self.turns[index].facts = facts
         }
     }

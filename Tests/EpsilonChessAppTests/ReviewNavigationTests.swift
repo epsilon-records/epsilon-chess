@@ -59,8 +59,9 @@ final class ReviewNavigationTests: XCTestCase {
             let model = GameModel(competitive: false, record: game)
             model.flipped = flipped
             let white = model.whiteAtBottom
-            let host = BoardHost(BoardView(model: model, showsAnnotationControls: false),
-                                 size: CGSize(width: 324, height: 324 + BoardView.toolbarHeight))
+            let host = BoardHost(
+                BoardView(model: model, showsAnnotationControls: false),
+                size: CGSize(width: 324, height: 324 + BoardView.toolbarHeight))
             defer { host.close() }
             try await host.settle()
             host.click(CGPoint(x: 100, y: 200))

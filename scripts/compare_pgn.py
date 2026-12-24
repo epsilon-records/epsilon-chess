@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare two engines from a PGN match and report score and approximate Elo delta."""
+
 from __future__ import annotations
 
 import math
@@ -22,14 +23,21 @@ def read_games(path: Path):
 
 def main() -> int:
     if len(sys.argv) != 4:
-        print("Usage: compare_pgn.py MATCH.pgn CANDIDATE_NAME BASELINE_NAME", file=sys.stderr)
+        print(
+            "Usage: compare_pgn.py MATCH.pgn CANDIDATE_NAME BASELINE_NAME",
+            file=sys.stderr,
+        )
         return 2
     path, candidate, baseline = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
     scores: list[float] = []
     wins = draws = losses = 0
     outcomes = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}
     for game in read_games(path):
-        white, black, result = game.get("White", ""), game.get("Black", ""), game.get("Result", "*")
+        white, black, result = (
+            game.get("White", ""),
+            game.get("Black", ""),
+            game.get("Result", "*"),
+        )
         if result not in outcomes or {white, black} != {candidate, baseline}:
             continue
         score = outcomes[result]
@@ -62,10 +70,14 @@ def main() -> int:
     print(f"- Baseline: **{baseline}**")
     print(f"- Games: **{n}**")
     print(f"- Candidate W/D/L: **{wins}/{draws}/{losses}**")
-    print(f"- Score: **{100*p:.1f}%**")
-    print(f"- Approximate Elo difference: **{elo:+.0f}** (95% interval {low:+.0f} to {high:+.0f})")
+    print(f"- Score: **{100 * p:.1f}%**")
+    print(
+        f"- Approximate Elo difference: **{elo:+.0f}** (95% interval {low:+.0f} to {high:+.0f})"
+    )
     print()
-    print("This is an internal paired-match estimate, not a published rating. Repeat with more games before treating small differences as meaningful.")
+    print(
+        "This is an internal paired-match estimate, not a published rating. Repeat with more games before treating small differences as meaningful."
+    )
     return 0
 
 

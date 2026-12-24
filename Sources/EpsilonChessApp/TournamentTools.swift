@@ -25,7 +25,8 @@ struct TournamentSelection {
 
     private static func canonicalPath(_ path: String) -> String? {
         guard path.hasPrefix("/"), !path.utf8.contains(0),
-              let resolved = realpath(path, nil) else { return nil }
+            let resolved = realpath(path, nil)
+        else { return nil }
         defer { free(resolved) }
         return FileManager.default.string(withFileSystemRepresentation: resolved, length: strlen(resolved))
     }
@@ -35,7 +36,8 @@ struct TournamentSelection {
         if let boundary, !target.hasPrefix(boundary) { return nil }
         let url = URL(fileURLWithPath: target)
         guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-              FileManager.default.isExecutableFile(atPath: target) else { return nil }
+            FileManager.default.isExecutableFile(atPath: target)
+        else { return nil }
         // Keep intentional aliases for user-selected tools. Never pass an
         // automatically discovered link to Process or the match manager.
         return boundary == nil ? path : target
@@ -56,8 +58,9 @@ enum TournamentTool: String, CaseIterable {
             defaults.removeObject(forKey: key)
         }
         if self == .epsilon {
-            return TournamentSelection("Contents/MacOS/epsilon-engine",
-                                       under: bundle.deletingLastPathComponent(), prefix: bundle.lastPathComponent)
+            return TournamentSelection(
+                "Contents/MacOS/epsilon-engine",
+                under: bundle.deletingLastPathComponent(), prefix: bundle.lastPathComponent)
         }
         let name = self == .opponent ? "stockfish" : "cutechess-cli"
         let formula = self == .opponent ? "stockfish" : "cutechess"
@@ -73,8 +76,10 @@ enum TournamentTool: String, CaseIterable {
         }
         if self == .cuteChess {
             for app in ["Cute Chess.app", "CuteChess.app", "cutechess.app"] {
-                if let selection = TournamentSelection("\(app)/Contents/MacOS/cutechess-cli",
-                                                       under: root, prefix: "Applications") {
+                if let selection = TournamentSelection(
+                    "\(app)/Contents/MacOS/cutechess-cli",
+                    under: root, prefix: "Applications")
+                {
                     return selection
                 }
             }

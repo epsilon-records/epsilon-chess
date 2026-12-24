@@ -28,7 +28,7 @@ final class ClockTests: XCTestCase {
             ("k1n5/2K5/8/3N4/8/8/8/8 b - - 0 1", true),
             ("8/8/8/8/3n4/8/2k5/K1N5 w - - 0 1", true),
             ("k7/8/8/8/8/8/8/4K2R w - - 0 1", false),
-            ("4k2r/8/8/8/8/8/8/K7 b - - 0 1", false)
+            ("4k2r/8/8/8/8/8/8/K7 b - - 0 1", false),
         ] {
             let start = try XCTUnwrap(Position(fen: fen))
             let side = start.sideToMove
@@ -168,7 +168,7 @@ final class ClockTests: XCTestCase {
         XCTAssertTrue(pgn.contains("1. e4 e5 2. Nf3 Nc6 *"))
         let annotated = game.exportPGN(commentsByPly: [
             0: "Opening setup",
-            2: "[%csl Ge4] [%cal Ge2e4]"
+            2: "[%csl Ge4] [%cal Ge2e4]",
         ])
         XCTAssertTrue(annotated.contains("{Opening setup}"))
         XCTAssertTrue(annotated.contains("1. e4 e5 {[%csl Ge4] [%cal Ge2e4]} 2. Nf3 Nc6 *"))
@@ -203,15 +203,14 @@ final class ClockTests: XCTestCase {
         XCTAssertTrue(game.exportPGN().hasSuffix("0-1\n"))
     }
 
-
     func testPGNImportReadsMainLineAndTags() throws {
         let pgn = """
-        [Event "Friendly"]
-        [White "Nate"]
-        [Result "*"]
+            [Event "Friendly"]
+            [White "Nate"]
+            [Result "*"]
 
-        1. e4 {King's pawn} e5 (1... c5) 2. Nf3 $1 Nc6 *
-        """
+            1. e4 {King's pawn} e5 (1... c5) 2. Nf3 $1 Nc6 *
+            """
         let imported = try PGNImporter.importGame(pgn)
         XCTAssertEqual(imported.headers["Event"], "Friendly")
         XCTAssertEqual(imported.headers["White"], "Nate")
@@ -227,11 +226,11 @@ final class ClockTests: XCTestCase {
 
     func testPGNImportSupportsFENStart() throws {
         let pgn = """
-        [FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
-        [Result "*"]
+            [FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
+            [Result "*"]
 
-        1. e4 *
-        """
+            1. e4 *
+            """
         let imported = try PGNImporter.importGame(pgn)
         XCTAssertEqual(imported.game.sanMoves, ["e4"])
     }

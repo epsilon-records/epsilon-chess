@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import json
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import pytest
-
 from conftest import MODERN, Mcp, Reply, Stub, api_error, modern_meta, server_env
 
 KEY = "s3cret-Token.value"
@@ -19,10 +18,17 @@ Spawn = Callable[..., Mcp]
 
 # Protocol: handshake clients (2025-11-25 and earlier)
 
-@pytest.mark.parametrize(("asked", "answered"), [
-    ("2025-11-25", "2025-11-25"), ("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"),
-    ("2025-03-26", "2025-11-25"), ("1999-01-01", "2025-11-25"),
-])
+
+@pytest.mark.parametrize(
+    ("asked", "answered"),
+    [
+        ("2025-11-25", "2025-11-25"),
+        ("2025-06-18", "2025-06-18"),
+        ("2024-11-05", "2024-11-05"),
+        ("2025-03-26", "2025-11-25"),
+        ("1999-01-01", "2025-11-25"),
+    ],
+)
 def test_initialize(stub: Stub, spawn: Spawn, asked: str, answered: str) -> None:
     result = spawn(EPSILON_API_URL=stub.url).initialize(asked)
     assert result["protocolVersion"] == answered
@@ -45,8 +51,15 @@ def test_tools_list(mcp: Mcp) -> None:
     assert set(result) == {"tools"}
     tools = {tool["name"]: tool for tool in result["tools"]}
     assert list(tools) == [
-        "health", "get_openapi", "get_position", "legal_moves", "make_move", "analyze_position",
-        "best_move", "evaluate_position", "export_pgn",
+        "health",
+        "get_openapi",
+        "get_position",
+        "legal_moves",
+        "make_move",
+        "analyze_position",
+        "best_move",
+        "evaluate_position",
+        "export_pgn",
     ]
     for tool in tools.values():
         assert tool["description"] and tool["title"]
@@ -54,7 +67,9 @@ def test_tools_list(mcp: Mcp) -> None:
         assert tool["inputSchema"]["additionalProperties"] is False
         hints = {k: v for k, v in tool["annotations"].items() if k != "title"}
         assert hints == {
-            "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True,
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
             "openWorldHint": False,
         }
     assert tools["make_move"]["inputSchema"]["required"] == ["move"]
@@ -63,11 +78,14 @@ def test_tools_list(mcp: Mcp) -> None:
 
 # Protocol: stateless clients (2026-07-28)
 
+
 def test_stateless_requests(stub: Stub, spawn: Spawn) -> None:
     mcp = spawn(EPSILON_API_URL=stub.url)
     params: dict[str, Any] = {"_meta": modern_meta()}
     found = mcp.request("server/discover", params)["result"]
-    assert found["supportedVersions"] == [MODERN] and found["capabilities"] == {"tools": {}}
+    assert found["supportedVersions"] == [MODERN] and found["capabilities"] == {
+        "tools": {}
+    }
     listed = mcp.request("tools/list", params)["result"]
     called = mcp.request("tools/call", {**params, "name": "health"})["result"]
     rejected = mcp.request(
@@ -76,10 +94,15 @@ def test_stateless_requests(stub: Stub, spawn: Spawn) -> None:
     assert len(listed["tools"]) == 9 and not called["isError"] and rejected["isError"]
     for result in (found, listed, called, rejected):
         assert result["resultType"] == "complete"
-        assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "epsilon-chess"
+        assert (
+            result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"]
+            == "epsilon-chess"
+        )
     for result in (found, listed):
         assert result["ttlMs"] >= 0 and result["cacheScope"] == "public"
-    assert mcp.request("ping", params)["error"]["code"] == -32601  # Removed in this version.
+    assert (
+        mcp.request("ping", params)["error"]["code"] == -32601
+    )  # Removed in this version.
 
 
 def test_stateless_metadata_errors(stub: Stub, spawn: Spawn) -> None:
@@ -94,6 +117,7 @@ def test_stateless_metadata_errors(stub: Stub, spawn: Spawn) -> None:
 
 
 # Protocol: malformed input
+
 
 def test_malformed_messages_do_not_stop_the_server(mcp: Mcp) -> None:
     for raw, code, request_id in [
@@ -117,14 +141,26 @@ def test_malformed_messages_do_not_stop_the_server(mcp: Mcp) -> None:
     # Blank lines, notifications and stray responses get no reply.
     mcp.send_raw(b"\n\r\n")
     mcp.send({"jsonrpc": "2.0", "method": "notifications/whatever", "params": 3})
-    mcp.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": []}})
+    mcp.send(
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": []},
+        }
+    )
     mcp.send({"jsonrpc": "2.0", "id": 1, "result": {}})
     assert mcp.request("ping")["result"] == {}
 
 
-@pytest.mark.parametrize("params", [
-    {}, {"name": "shell"}, {"name": ["health"]}, {"name": "health", "arguments": []},
-])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"name": "shell"},
+        {"name": ["health"]},
+        {"name": "health", "arguments": []},
+    ],
+)
 def test_bad_tool_calls_are_protocol_errors(mcp: Mcp, params: Any) -> None:
     assert mcp.request("tools/call", params)["error"]["code"] == -32602
 
@@ -135,17 +171,20 @@ POSITION = {"fen": "8/8/8/8/8/8/8/K1k5 w - - 0 1", "moves": ["Ka2", "c1c2"]}
 SEARCH = {**POSITION, "depth": 16, "nodes": 2_000_000, "elo": 2400}
 
 
-@pytest.mark.parametrize(("name", "path", "arguments"), [
-    ("health", "/v1/health", None),
-    ("get_openapi", "/v1/openapi.json", None),
-    ("get_position", "/v1/position", POSITION),
-    ("legal_moves", "/v1/legal-moves", {}),
-    ("make_move", "/v1/move", {**POSITION, "move": "Ka1"}),
-    ("analyze_position", "/v1/analyze", SEARCH),
-    ("best_move", "/v1/bestmove", {"movetimeMs": 30_000, "elo": 1000}),
-    ("evaluate_position", "/v1/eval", {"moves": ["e4"] * 256}),
-    ("export_pgn", "/v1/pgn", POSITION),
-])
+@pytest.mark.parametrize(
+    ("name", "path", "arguments"),
+    [
+        ("health", "/v1/health", None),
+        ("get_openapi", "/v1/openapi.json", None),
+        ("get_position", "/v1/position", POSITION),
+        ("legal_moves", "/v1/legal-moves", {}),
+        ("make_move", "/v1/move", {**POSITION, "move": "Ka1"}),
+        ("analyze_position", "/v1/analyze", SEARCH),
+        ("best_move", "/v1/bestmove", {"movetimeMs": 30_000, "elo": 1000}),
+        ("evaluate_position", "/v1/eval", {"moves": ["e4"] * 256}),
+        ("export_pgn", "/v1/pgn", POSITION),
+    ],
+)
 def test_calls_reach_their_route(
     stub: Stub, mcp: Mcp, name: str, path: str, arguments: dict[str, Any] | None
 ) -> None:
@@ -155,38 +194,44 @@ def test_calls_reach_their_route(
     assert result["isError"] is False and result["structuredContent"] == value
     assert json.loads(result["content"][0]["text"]) == value
     request = stub.requests.get_nowait()
-    assert (request.method, request.path) == ("GET" if arguments is None else "POST", path)
+    assert (request.method, request.path) == (
+        "GET" if arguments is None else "POST",
+        path,
+    )
     assert request.body == arguments
     assert "authorization" not in request.headers
     if arguments is not None:
         assert request.headers["content-type"] == "application/json"
 
 
-@pytest.mark.parametrize(("name", "arguments", "message"), [
-    ("health", {"x": 1}, "unknown argument 'x'"),
-    ("get_position", {"path": "/etc/passwd"}, "unknown argument 'path'"),
-    ("get_position", {"depth": 1}, "unknown argument 'depth'"),
-    ("get_position", {"fen": None}, "fen must be a string"),
-    ("get_position", {"fen": ""}, "fen must be 1..128 bytes"),
-    ("get_position", {"fen": "x" * 129}, "fen must be 1..128 bytes"),
-    ("get_position", {"moves": "e4"}, "moves must be an array"),
-    ("get_position", {"moves": ["e4"] * 257}, "more than 256"),
-    ("get_position", {"moves": ["e4", 5]}, "moves[1] must be a string"),
-    ("get_position", {"moves": ["e4\n"]}, "whitespace"),
-    ("get_position", {"moves": ["♞" * 6]}, "1..16 bytes"),
-    ("make_move", {}, "move is required"),
-    ("make_move", {"move": "e4 e5"}, "whitespace"),
-    ("best_move", {"depth": 0}, "1..16"),
-    ("best_move", {"depth": 17}, "1..16"),
-    ("best_move", {"depth": True}, "integer"),
-    ("best_move", {"depth": "3"}, "integer"),
-    ("best_move", {"depth": 2.5}, "integer"),
-    ("best_move", {"depth": float("inf")}, "integer"),
-    ("best_move", {"movetimeMs": 30_001}, "1..30000"),
-    ("best_move", {"nodes": 2_000_001}, "1..2000000"),
-    ("analyze_position", {"elo": 999}, "1000..2400"),
-    ("analyze_position", {"depth": 3, "movetimeMs": 100}, "not both"),
-])
+@pytest.mark.parametrize(
+    ("name", "arguments", "message"),
+    [
+        ("health", {"x": 1}, "unknown argument 'x'"),
+        ("get_position", {"path": "/etc/passwd"}, "unknown argument 'path'"),
+        ("get_position", {"depth": 1}, "unknown argument 'depth'"),
+        ("get_position", {"fen": None}, "fen must be a string"),
+        ("get_position", {"fen": ""}, "fen must be 1..128 bytes"),
+        ("get_position", {"fen": "x" * 129}, "fen must be 1..128 bytes"),
+        ("get_position", {"moves": "e4"}, "moves must be an array"),
+        ("get_position", {"moves": ["e4"] * 257}, "more than 256"),
+        ("get_position", {"moves": ["e4", 5]}, "moves[1] must be a string"),
+        ("get_position", {"moves": ["e4\n"]}, "whitespace"),
+        ("get_position", {"moves": ["♞" * 6]}, "1..16 bytes"),
+        ("make_move", {}, "move is required"),
+        ("make_move", {"move": "e4 e5"}, "whitespace"),
+        ("best_move", {"depth": 0}, "1..16"),
+        ("best_move", {"depth": 17}, "1..16"),
+        ("best_move", {"depth": True}, "integer"),
+        ("best_move", {"depth": "3"}, "integer"),
+        ("best_move", {"depth": 2.5}, "integer"),
+        ("best_move", {"depth": float("inf")}, "integer"),
+        ("best_move", {"movetimeMs": 30_001}, "1..30000"),
+        ("best_move", {"nodes": 2_000_001}, "1..2000000"),
+        ("analyze_position", {"elo": 999}, "1000..2400"),
+        ("analyze_position", {"depth": 3, "movetimeMs": 100}, "not both"),
+    ],
+)
 def test_invalid_arguments_are_not_sent(
     stub: Stub, mcp: Mcp, name: str, arguments: dict[str, Any], message: str
 ) -> None:
@@ -202,27 +247,43 @@ def test_whole_floats_are_integers(stub: Stub, mcp: Mcp) -> None:
 
 # API failures
 
-@pytest.mark.parametrize(("status", "code"), [
-    (400, "invalid_fen"), (422, "illegal_move"), (429, "busy"), (500, "internal_error"),
-    (504, "timeout"),
-])
-def test_api_errors_keep_their_code(stub: Stub, mcp: Mcp, status: int, code: str) -> None:
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (400, "invalid_fen"),
+        (422, "illegal_move"),
+        (429, "busy"),
+        (500, "internal_error"),
+        (504, "timeout"),
+    ],
+)
+def test_api_errors_keep_their_code(
+    stub: Stub, mcp: Mcp, status: int, code: str
+) -> None:
     stub.replies.put(api_error(status, code, "why"))
-    assert mcp.error("get_position") == {"code": code, "message": "why", "status": status}
+    assert mcp.error("get_position") == {
+        "code": code,
+        "message": "why",
+        "status": status,
+    }
 
 
-@pytest.mark.parametrize(("reply", "code"), [
-    (Reply(401, b"<html>login</html>"), "unauthorized"),
-    (Reply(403, b"{}"), "unauthorized"),
-    (Reply(502, b"upstream detail"), "http_error"),
-    (Reply(500, b'{"error":{"code":1,"message":2}}'), "http_error"),
-    (Reply(302, b"", {"Location": "/v1/health"}), "http_error"),
-    (Reply(body=b"<html>"), "invalid_response"),
-    (Reply(body=b"[1]"), "invalid_response"),
-    (Reply(body=b""), "invalid_response"),
-    (Reply(body=b"[" * 100_000), "invalid_response"),
-    (Reply(body=b" " * (4 * 1024 * 1024 + 1)), "invalid_response"),
-])
+@pytest.mark.parametrize(
+    ("reply", "code"),
+    [
+        (Reply(401, b"<html>login</html>"), "unauthorized"),
+        (Reply(403, b"{}"), "unauthorized"),
+        (Reply(502, b"upstream detail"), "http_error"),
+        (Reply(500, b'{"error":{"code":1,"message":2}}'), "http_error"),
+        (Reply(302, b"", {"Location": "/v1/health"}), "http_error"),
+        (Reply(body=b"<html>"), "invalid_response"),
+        (Reply(body=b"[1]"), "invalid_response"),
+        (Reply(body=b""), "invalid_response"),
+        (Reply(body=b"[" * 100_000), "invalid_response"),
+        (Reply(body=b" " * (4 * 1024 * 1024 + 1)), "invalid_response"),
+    ],
+)
 def test_unexpected_replies(stub: Stub, mcp: Mcp, reply: Reply, code: str) -> None:
     stub.replies.put(reply)
     error = mcp.error("health")
@@ -250,17 +311,29 @@ def test_timeout(stub: Stub, spawn: Spawn) -> None:
 
 # Concurrency, cancellation and shutdown
 
+
 def test_ping_during_a_call_and_cancellation(stub: Stub, mcp: Mcp) -> None:
     stub.replies.put(Reply(gate=stub.gate))
     call_id = mcp.start("tools/call", {"name": "best_move"})
     stub.requests.get(timeout=10)
     assert mcp.request("ping")["result"] == {}
-    mcp.send({"jsonrpc": "2.0", "id": call_id, "method": "tools/call", "params": {"name": "health"}})
+    mcp.send(
+        {
+            "jsonrpc": "2.0",
+            "id": call_id,
+            "method": "tools/call",
+            "params": {"name": "health"},
+        }
+    )
     duplicate = mcp.receive()
     assert duplicate["id"] == call_id and duplicate["error"]["code"] == -32600
-    mcp.send({
-        "jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": call_id},
-    })
+    mcp.send(
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": call_id},
+        }
+    )
     assert mcp.request("ping")["result"] == {}  # The cancellation has been read.
     stub.gate.set()
     assert mcp.call("health")["isError"] is False
@@ -288,8 +361,11 @@ def test_running_calls_finish_after_end_of_input(stub: Stub, mcp: Mcp) -> None:
 
 def test_client_that_disappears(stub: Stub) -> None:
     with subprocess.Popen(
-        [sys.executable, "-m", "epsilon_chess_mcp"], env=server_env(EPSILON_API_URL=stub.url),
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        [sys.executable, "-m", "epsilon_chess_mcp"],
+        env=server_env(EPSILON_API_URL=stub.url),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     ) as process:
         assert process.stdin and process.stdout and process.stderr
         process.stdout.close()
@@ -300,6 +376,7 @@ def test_client_that_disappears(stub: Stub) -> None:
 
 
 # Configuration and secrets
+
 
 def test_key_is_sent_and_never_shown(stub: Stub, spawn: Spawn) -> None:
     mcp = spawn(EPSILON_API_URL=stub.url, EPSILON_API_KEY=KEY)
@@ -317,22 +394,29 @@ def test_key_is_sent_and_never_shown(stub: Stub, spawn: Spawn) -> None:
     assert KEY.encode() not in mcp.stderr + mcp.raw_output
 
 
-@pytest.mark.parametrize("env", [
-    {"EPSILON_API_URL": "ftp://" + KEY},
-    {"EPSILON_API_URL": "127.0.0.1:8787/" + KEY},
-    {"EPSILON_API_URL": f"http://user:{KEY}@localhost"},
-    {"EPSILON_API_URL": "http://localhost/?key=" + KEY},
-    {"EPSILON_API_URL": "http://localhost:99999/" + KEY},
-    {"EPSILON_API_KEY": KEY + "\nX-Evil: 1"},
-    {"EPSILON_API_KEY": KEY + "é"},
-    {"EPSILON_API_TIMEOUT": KEY},
-    {"EPSILON_API_TIMEOUT": "nan"},
-    {"EPSILON_API_TIMEOUT": "0"},
-])
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"EPSILON_API_URL": "ftp://" + KEY},
+        {"EPSILON_API_URL": "127.0.0.1:8787/" + KEY},
+        {"EPSILON_API_URL": f"http://user:{KEY}@localhost"},
+        {"EPSILON_API_URL": "http://localhost/?key=" + KEY},
+        {"EPSILON_API_URL": "http://localhost:99999/" + KEY},
+        {"EPSILON_API_KEY": KEY + "\nX-Evil: 1"},
+        {"EPSILON_API_KEY": KEY + "é"},
+        {"EPSILON_API_TIMEOUT": KEY},
+        {"EPSILON_API_TIMEOUT": "nan"},
+        {"EPSILON_API_TIMEOUT": "0"},
+    ],
+)
 def test_invalid_configuration(env: dict[str, str]) -> None:
     done = subprocess.run(
-        [sys.executable, "-m", "epsilon_chess_mcp"], env=server_env(**env),
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+        [sys.executable, "-m", "epsilon_chess_mcp"],
+        env=server_env(**env),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert done.returncode == 2 and done.stdout == ""
     assert next(iter(env)) in done.stderr and KEY not in done.stderr
@@ -356,7 +440,10 @@ def test_command_line() -> None:
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-m", "epsilon_chess_mcp", *args],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
 
     assert run("--version").stdout == "0.1.0\n"

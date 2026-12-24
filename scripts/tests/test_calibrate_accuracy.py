@@ -1,5 +1,4 @@
 import importlib.util
-import math
 import unittest
 from pathlib import Path
 
@@ -29,10 +28,7 @@ class CalibrationMathTests(unittest.TestCase):
 
     def test_fit_recovers_synthetic_calibration(self):
         expected_k = 0.004
-        samples = [
-            (cp, MODULE.sigmoid(expected_k, cp))
-            for cp in range(-950, 951, 25)
-        ]
+        samples = [(cp, MODULE.sigmoid(expected_k, cp)) for cp in range(-950, 951, 25)]
         fitted = MODULE.fit_slope(samples)
         self.assertAlmostEqual(fitted, expected_k, delta=0.00002)
 
@@ -61,11 +57,10 @@ class CalibrationMathTests(unittest.TestCase):
         self.assertIsNone(MODULE.app_evaluation_centipawns(None))
 
     def test_log_loss_prefers_correct_slope(self):
-        samples = [
-            (cp, MODULE.sigmoid(0.0035, cp))
-            for cp in range(-900, 901, 30)
-        ]
-        self.assertLess(MODULE.log_loss(0.0035, samples), MODULE.log_loss(0.01, samples))
+        samples = [(cp, MODULE.sigmoid(0.0035, cp)) for cp in range(-900, 901, 30)]
+        self.assertLess(
+            MODULE.log_loss(0.0035, samples), MODULE.log_loss(0.01, samples)
+        )
 
 
 if __name__ == "__main__":

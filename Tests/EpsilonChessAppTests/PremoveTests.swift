@@ -5,17 +5,23 @@ import XCTest
 
 final class PremoveTests: XCTestCase {
     @MainActor
-    private func withGame(_ fen: String, competitive: Bool = true, _ test: (GameModel, () -> [GameModel.ReplyHandler]) throws -> Void) throws {
+    private func withGame(
+        _ fen: String, competitive: Bool = true, _ test: (GameModel, () -> [GameModel.ReplyHandler]) throws -> Void
+    ) throws {
         let start = try XCTUnwrap(Position(fen: fen))
         let settings = AppSettings.shared
         let originalEngine = settings.engineChoice
         defer { settings.engineChoice = originalEngine }
         settings.engineChoice = .epsilon
-        let saved = (settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
-                     settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen)
+        let saved = (
+            settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
+            settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen
+        )
         defer {
-            (settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
-             settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen) = saved
+            (
+                settings.enablePremoves, settings.confirmMove, settings.learnOpeningMoves,
+                settings.soundsEnabled, settings.timeControlCode, settings.allowTakebacks, settings.autoQueen
+            ) = saved
         }
         settings.autoQueen = false
         settings.enablePremoves = true
@@ -25,8 +31,10 @@ final class PremoveTests: XCTestCase {
         settings.timeControl = nil
         settings.allowTakebacks = true
         var replies: [GameModel.ReplyHandler] = []
-        let model = GameModel(competitive: competitive, record: GameRecord(start: start),
-                              human: start.sideToMove == .white ? .black : .white) {
+        let model = GameModel(
+            competitive: competitive, record: GameRecord(start: start),
+            human: start.sideToMove == .white ? .black : .white
+        ) {
             replies.append($0)
         }
         try test(model, { replies })
@@ -35,8 +43,9 @@ final class PremoveTests: XCTestCase {
     @MainActor
     private func decision(_ uci: String, in model: GameModel) throws -> Decision {
         let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
-        return Decision(move: move, san: model.position.san(move), source: .quiet,
-                        summary: "", notes: [], line: "", evaluation: nil)
+        return Decision(
+            move: move, san: model.position.san(move), source: .quiet,
+            summary: "", notes: [], line: "", evaluation: nil)
     }
 
     @MainActor
@@ -44,7 +53,7 @@ final class PremoveTests: XCTestCase {
         try withGame(Position.startFEN) { model, replies in
             AppSettings.shared.timeControl = TimeControl(minutes: 5, increment: 0)
             model.newGame(as: .black)
-            for pair in [("e7","e5"), ("e5","e4"), ("g8","f6"), ("b8","c6"), ("a7","a6"), ("b7","b6")] {
+            for pair in [("e7", "e5"), ("e5", "e4"), ("g8", "f6"), ("b8", "c6"), ("a7", "a6"), ("b7", "b6")] {
                 model.tap(Sq.parse(pair.0)!)
                 model.tap(Sq.parse(pair.1)!)
             }
@@ -124,7 +133,7 @@ final class PremoveTests: XCTestCase {
             ("r5k1/8/8/8/8/8/P7/4K3 b - - 0 1", "a8e8", "a2", "a3", nil),
             ("r5k1/8/8/8/8/8/8/4K2R b K - 0 1", "a8f8", "e1", "g1", nil),
             ("r5k1/8/8/8/8/8/8/4K2R b K - 0 1", "a8a7", "e1", "g1", "e1g1"),
-            ("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1", "e1f1", "b2", "b1", "b2b1q")
+            ("4k3/8/8/8/8/8/1p6/4K3 w - - 0 1", "e1f1", "b2", "b1", "b2b1q"),
         ]
         for (fen, reply, from, to, expected) in cases {
             try withGame(fen) { model, replies in
@@ -191,7 +200,8 @@ final class PremoveTests: XCTestCase {
                     let finish = try XCTUnwrap(replies().first)
                     if !beforeReply { finish(try decision("e1f1", in: model)) }
                     let to = Sq.parse("b1")!
-                    let square = try XCTUnwrap(BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
+                    let square = try XCTUnwrap(
+                        BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
                     let initial = PromotionLayout(square: square, size: 320)
                     for action in initial.rows {
                         model.tap(Sq.parse("b2")!)
@@ -199,7 +209,8 @@ final class PremoveTests: XCTestCase {
                         let choice = try XCTUnwrap(model.promotionChoices)
                         XCTAssertEqual(choice.isPremove, beforeReply)
                         model.flipped.toggle()
-                        let reversed = try XCTUnwrap(BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
+                        let reversed = try XCTUnwrap(
+                            BoardCoordinates.displayPosition(for: to, whiteAtBottom: model.whiteAtBottom))
                         let layout = PromotionLayout(square: reversed, size: 320)
                         XCTAssertEqual(layout.rows, Array(initial.rows.reversed()))
                         XCTAssertFalse(model.canOfferDraw)
@@ -289,10 +300,11 @@ final class PremoveTests: XCTestCase {
             model.play(try decision("e2e4", in: model).move)
             let first = try XCTUnwrap(replies().last)
             first(try decision("e7e5", in: model))
-            let stale = try XCTUnwrap(model.beginDrawOffer(clock: {
-                XCTFail("Stale reply consulted the replacement clock")
-                return Date.distantFuture
-            }))
+            let stale = try XCTUnwrap(
+                model.beginDrawOffer(clock: {
+                    XCTFail("Stale reply consulted the replacement clock")
+                    return Date.distantFuture
+                }))
             model.newGame(as: .white)
             model.play(try decision("e2e4", in: model).move)
             let second = try XCTUnwrap(replies().last)
@@ -325,7 +337,7 @@ final class PremoveTests: XCTestCase {
                 XCTAssertNil(model.promotionChoices)
                 XCTAssertNil(model.timeLeft(.black))
                 XCTAssertEqual(model.result?.kind, resign ? "resignationWithInsufficientMaterial" : "drawAgreed")
-                XCTAssertNil(model.result?.winner) // White has only a king.
+                XCTAssertNil(model.result?.winner)  // White has only a king.
                 model.choosePromotion(.queen, for: choice)
                 XCTAssertEqual(model.record.moves.count, 1)
             }

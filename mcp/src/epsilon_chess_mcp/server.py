@@ -34,7 +34,11 @@ MAX_CONCURRENT_CALLS = 8
 SHUTDOWN_GRACE = 5.0
 
 META = "io.modelcontextprotocol/"
-SERVER_INFO = {"name": "epsilon-chess", "title": "Epsilon Chess", "version": __version__}
+SERVER_INFO = {
+    "name": "epsilon-chess",
+    "title": "Epsilon Chess",
+    "version": __version__,
+}
 CAPABILITIES: dict[str, Any] = {"tools": {}}
 INSTRUCTIONS = (
     "Read-only chess tools backed by the Epsilon Chess engine. No game is stored: pass the"
@@ -68,13 +72,18 @@ class Server:
                 while line and not line.endswith(b"\n"):
                     line = self._reader.readline(MAX_LINE_BYTES)
                 self._send_error(
-                    None, RpcError(INVALID_REQUEST, f"message exceeds {MAX_LINE_BYTES} bytes")
+                    None,
+                    RpcError(
+                        INVALID_REQUEST, f"message exceeds {MAX_LINE_BYTES} bytes"
+                    ),
                 )
             elif line.strip():
                 self._receive(line)
         with self._changed:
             self._changed.wait_for(lambda: not self._running, SHUTDOWN_GRACE)
-            self._closed = True  # Calls still running must not write during interpreter exit.
+            self._closed = (
+                True  # Calls still running must not write during interpreter exit.
+            )
 
     def _receive(self, line: bytes) -> None:
         try:
@@ -89,7 +98,9 @@ class Server:
             if isinstance(message, list):
                 raise RpcError(INVALID_REQUEST, "JSON-RPC batches are not supported")
             if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-                raise RpcError(INVALID_REQUEST, 'message must be an object with "jsonrpc": "2.0"')
+                raise RpcError(
+                    INVALID_REQUEST, 'message must be an object with "jsonrpc": "2.0"'
+                )
             method = message.get("method")
             if method is None and ("result" in message or "error" in message):
                 return  # A response, although this server never sends requests.
@@ -141,8 +152,12 @@ class Server:
             return None
         if method == "tools/list":
             if params.get("cursor") is not None:
-                raise RpcError(INVALID_PARAMS, "unknown cursor: the tool list has one page")
-            result: dict[str, Any] = {"tools": [tool.definition() for tool in TOOLS.values()]}
+                raise RpcError(
+                    INVALID_PARAMS, "unknown cursor: the tool list has one page"
+                )
+            result: dict[str, Any] = {
+                "tools": [tool.definition() for tool in TOOLS.values()]
+            }
         else:
             result = {
                 "supportedVersions": MODERN_VERSIONS,
@@ -159,13 +174,17 @@ class Server:
             raise RpcError(INVALID_PARAMS, "protocolVersion must be a string")
         self._initialized = True
         return {
-            "protocolVersion": version if version in LEGACY_VERSIONS else LEGACY_VERSIONS[0],
+            "protocolVersion": version
+            if version in LEGACY_VERSIONS
+            else LEGACY_VERSIONS[0],
             "capabilities": CAPABILITIES,
             "serverInfo": SERVER_INFO,
             "instructions": INSTRUCTIONS,
         }
 
-    def _start_call(self, request_id: str | int, params: dict[str, Any], modern: bool) -> None:
+    def _start_call(
+        self, request_id: str | int, params: dict[str, Any], modern: bool
+    ) -> None:
         name = params.get("name")
         tool = TOOLS.get(name) if isinstance(name, str) else None
         if tool is None:
@@ -177,7 +196,9 @@ class Server:
             raise RpcError(INVALID_PARAMS, "arguments must be an object")
         with self._changed:
             if request_id in self._running:
-                raise RpcError(INVALID_REQUEST, "id belongs to a request that is still running")
+                raise RpcError(
+                    INVALID_REQUEST, "id belongs to a request that is still running"
+                )
             # Counts threads, not self._running: a cancelled call occupies its thread until
             # the API answers.
             busy = sum(isinstance(t, _Call) for t in threading.enumerate())
@@ -185,17 +206,24 @@ class Server:
                 self._running.add(request_id)
                 _Call(self, request_id, tool, arguments, modern).start()
                 return
-        error = ApiError("too_many_calls", f"{busy} calls are already running; retry shortly")
+        error = ApiError(
+            "too_many_calls", f"{busy} calls are already running; retry shortly"
+        )
         result = _finish(_error_result(error), modern)
         self._send({"jsonrpc": "2.0", "id": request_id, "result": result})
 
-    def call(self, request_id: str | int, tool: Tool, arguments: dict[str, Any], modern: bool) -> None:
+    def call(
+        self, request_id: str | int, tool: Tool, arguments: dict[str, Any], modern: bool
+    ) -> None:
         """Run one tool and send its result, unless it was cancelled. Runs in a thread."""
         reply: dict[str, Any] = {"jsonrpc": "2.0", "id": request_id}
         try:
             reply["result"] = _finish(_run(self._api, tool, arguments), modern)
         except Exception as error:  # A bug here must not leave the client waiting.
-            print(f"epsilon-chess-mcp: {tool.name}: {type(error).__name__}", file=sys.stderr)
+            print(
+                f"epsilon-chess-mcp: {tool.name}: {type(error).__name__}",
+                file=sys.stderr,
+            )
             reply["error"] = {"code": INTERNAL_ERROR, "message": "internal error"}
         with self._changed:
             if request_id in self._running:
@@ -241,7 +269,8 @@ def _is_modern(method: str, params: dict[str, Any]) -> bool:
         raise RpcError(INVALID_PARAMS, f"_meta must contain {META}protocolVersion")
     if version not in MODERN_VERSIONS:
         raise RpcError(
-            UNSUPPORTED_VERSION, "Unsupported protocol version",
+            UNSUPPORTED_VERSION,
+            "Unsupported protocol version",
             {"supported": MODERN_VERSIONS, "requested": version[:80]},
         )
     if not isinstance(meta.get(META + "clientCapabilities"), dict):
@@ -251,7 +280,10 @@ def _is_modern(method: str, params: dict[str, Any]) -> bool:
 
 def _finish(result: dict[str, Any], modern: bool) -> dict[str, Any]:
     if modern:
-        result |= {"resultType": "complete", "_meta": {META + "serverInfo": SERVER_INFO}}
+        result |= {
+            "resultType": "complete",
+            "_meta": {META + "serverInfo": SERVER_INFO},
+        }
     return result
 
 

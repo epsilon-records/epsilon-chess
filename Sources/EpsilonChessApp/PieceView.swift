@@ -73,7 +73,9 @@ struct PieceView: View {
         ZStack {
             Circle()
                 .fill(isWhite ? Color(white: 0.97) : Color(white: 0.12))
-                .overlay(Circle().stroke(isWhite ? Color(white: 0.25) : Color(white: 0.75), lineWidth: max(1, size * 0.04)))
+                .overlay(
+                    Circle().stroke(isWhite ? Color(white: 0.25) : Color(white: 0.75), lineWidth: max(1, size * 0.04))
+                )
                 .shadow(color: .black.opacity(0.35), radius: size * 0.03, y: size * 0.03)
                 .padding(size * 0.1)
             Text(piece.glyph)

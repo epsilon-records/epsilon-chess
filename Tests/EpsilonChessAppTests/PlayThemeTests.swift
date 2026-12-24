@@ -36,11 +36,12 @@ final class PlayThemeTests: XCTestCase {
             settings.appTheme = theme
             for running in [false, true] {
                 for seconds in [10800.0, 10, 9.9, 0] {
-                    let clock = TournamentFace(color: running ? .white : .black,
-                                               title: running ? "White" : "Black",
-                                               seconds: seconds, running: running, expired: seconds == 0)
-                    XCTAssertEqual(clock.inkFill, seconds < 10 ? PlayInk.coral :
-                                   (running ? PlayInk.mint : PlayInk.paper))
+                    let clock = TournamentFace(
+                        color: running ? .white : .black,
+                        title: running ? "White" : "Black",
+                        seconds: seconds, running: running, expired: seconds == 0)
+                    XCTAssertEqual(
+                        clock.inkFill, seconds < 10 ? PlayInk.coral : (running ? PlayInk.mint : PlayInk.paper))
                     let renderer = ImageRenderer(content: clock)
                     renderer.scale = 1
                     let image = try XCTUnwrap(renderer.cgImage)

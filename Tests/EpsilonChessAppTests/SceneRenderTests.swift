@@ -23,15 +23,17 @@ final class SceneRenderTests: XCTestCase {
             arrows: [(0, 8)], annotationSquares: [], annotationTarget: nil, motion: nil, reduceMotion: true)
         for white in [true, false] {
             state.premoves = [move]
-            SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
-                                                      overlays: state, whiteAtBottom: white)
+            SceneKitBoardRepresentable.updateOverlays(
+                root: root, coordinator: coordinator,
+                overlays: state, whiteAtBottom: white)
             let start = try XCTUnwrap(root.childNode(withName: "overlay_premove_from_\(from)", recursively: false))
             XCTAssertEqual(start.position.z, white ? -2.5 : 2.5)
             XCTAssertNotNil(root.childNode(withName: "overlay_premove_to_\(to)", recursively: false))
             XCTAssertNotNil(root.childNode(withName: "overlay_premove_shaft", recursively: false))
             state.premoves = []
-            SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
-                                                      overlays: state, whiteAtBottom: white)
+            SceneKitBoardRepresentable.updateOverlays(
+                root: root, coordinator: coordinator,
+                overlays: state, whiteAtBottom: white)
             XCTAssertFalse(root.childNodes.contains { $0.name?.hasPrefix("overlay_premove") == true })
             XCTAssertNil(root.childNode(withName: "overlay_arrow_head_1", recursively: false))
             XCTAssertNotNil(root.childNode(withName: "overlay_arrow_head_0", recursively: false))
@@ -49,15 +51,17 @@ final class SceneRenderTests: XCTestCase {
             arrows: [(Sq.parse("d2")!, Sq.parse("d4")!)], annotationSquares: [],
             annotationTarget: nil, motion: nil, reduceMotion: true)
         SceneKitBoardRepresentable.updateCamera(root: root, perspective: .cinematic)
-        SceneKitBoardRepresentable.updateOverlays(root: root, coordinator: coordinator,
-                                                  overlays: overlays, whiteAtBottom: true)
+        SceneKitBoardRepresentable.updateOverlays(
+            root: root, coordinator: coordinator,
+            overlays: overlays, whiteAtBottom: true)
         let renderer = SCNRenderer(device: nil, options: nil)
         renderer.scene = coordinator.scene
         renderer.pointOfView = try XCTUnwrap(root.childNode(withName: "board_camera", recursively: false))
         renderer.autoenablesDefaultLighting = true
         func snapshot() throws -> NSBitmapImageRep {
             let image = renderer.snapshot(atTime: 0, with: CGSize(width: 512, height: 512), antialiasingMode: .none)
-            return NSBitmapImageRep(cgImage: try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+            return NSBitmapImageRep(
+                cgImage: try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
         }
         let drawn = try snapshot()
         for part in ["line", "head"] {

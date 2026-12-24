@@ -54,7 +54,7 @@ For closer engine parity use integer arithmetic and the following rules.
 
 Use the embedded declarations and Clang module map. C strings are NUL-terminated UTF-8. Caller frees each owned JSON string exactly once with ec_string_free, each opaque ECGame with ec_game_free. ec_version is borrowed static text. Serialize mutation per handle. Colors, limits and styles use uint32_t, flags use C bool.
 
-* ec_game_new(fen) defaults null/empty to standard and returns null for invalid FEN. ec_game_play(handle,uci) returns success. ec_game_undo, ec_game_resign(color), ec_game_agree_draw and ec_game_flag(color) operate on the handle. ec_game_claim_draw(handle,uci) returns success for a valid intended move or a valid current claim with null UCI. Refresh ec_game_state after changes.
+* ec_game_new(fen) defaults null/empty to standard and returns null for an invalid FEN or an impossible position. ec_game_play(handle,uci) returns success. ec_game_undo, ec_game_resign(color), ec_game_agree_draw and ec_game_flag(color) operate on the handle. ec_game_claim_draw(handle,uci) returns success for a valid intended move or a valid current claim with null UCI. Refresh ec_game_state after changes.
 * State object contains fen, side ("white"/"black"), inCheck, fullmove, halfmove, board[64] (null or {color,kind} using lowercase names), legal[], drawClaims[] (nullable uci and reason text), history[], result (null or {kind,winner,text} with nullable winner), adjudicated boolean, position (UCI command body) and opening (null or {eco,name}). Return empty legal on a finished game. History rows use uci,san,from,to. Example legal row
   ```json
   {"uci":"e2e4","san":"e4","from":12,"to":28,"promotion":null,"castle":false,"enPassant":false}

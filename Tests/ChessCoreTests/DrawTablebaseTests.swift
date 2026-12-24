@@ -27,7 +27,7 @@ final class DrawTablebaseTests: XCTestCase {
             ("a1", "a3", "b1", ["b3"], .white),
             ("c2", "a1", "c1", ["a2"], .white),
             ("c2", "a1", "b2", ["a2"], .black),
-            ("c2", "a1", "a3", ["a2"], .white)
+            ("c2", "a1", "a3", ["a2"], .white),
         ]
         for (king, other, bishop, knights, turn) in rows {
             for knight in knights {
@@ -38,8 +38,10 @@ final class DrawTablebaseTests: XCTestCase {
                             var draft = PositionDraft(.start)
                             draft.clear()
                             draft.turn = turn == .white ? color : color.opposite
-                            let pieces = [Piece(.king, color), Piece(.king, color.opposite),
-                                          Piece(.bishop, color), Piece(.knight, color.opposite)]
+                            let pieces = [
+                                Piece(.king, color), Piece(.king, color.opposite),
+                                Piece(.bishop, color), Piece(.knight, color.opposite),
+                            ]
                             for (square, piece) in zip(squares, pieces) {
                                 let s = square ^ mask
                                 draft.place(piece, at: transpose ? Sq.file(s) * 8 + Sq.rank(s) : s)

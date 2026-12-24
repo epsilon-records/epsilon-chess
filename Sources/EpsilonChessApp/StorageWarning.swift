@@ -60,16 +60,22 @@ struct StorageWarning: View {
     }
 
     private func continueWithoutRecovery() {
-        guard confirm("Save without the recovery file?",
-                      "Games are saved in preferences only, until you reopen the app. The item at the recovery location is not changed. Fix or move it to use the recovery file again.",
-                      action: "Save Without It") else { return }
+        guard
+            confirm(
+                "Save without the recovery file?",
+                "Games are saved in preferences only, until you reopen the app. The item at the recovery location is not changed. Fix or move it to use the recovery file again.",
+                action: "Save Without It")
+        else { return }
         model.continueWithoutRecovery()
     }
 
     private func combine() {
-        guard confirm("Combine both libraries?",
-                      "An older app version changed its own library. First export the current library. Then every game from both is kept, including games you deleted from only one of them. The older library itself is not changed. Reopen the app afterwards.",
-                      action: "Export and Combine") else { return }
+        guard
+            confirm(
+                "Combine both libraries?",
+                "An older app version changed its own library. First export the current library. Then every game from both is kept, including games you deleted from only one of them. The older library itself is not changed. Reopen the app afterwards.",
+                action: "Export and Combine")
+        else { return }
         do {
             guard let url = try exportLibrary(named: "Before-combining") else { return }
             try storage.combineLibraries(afterExportTo: url)
@@ -79,11 +85,14 @@ struct StorageWarning: View {
     }
 
     private func useRecovery() {
-        guard confirm("Restore the library from the recovery file?",
-                      "The recovery file replaces the current library. It is newer if a save was interrupted, and older if you saved without it.\n\n"
-                          + (storage.recoveryComparison.map { $0 + "\n\n" } ?? "")
-                          + "If a current library exists you must export it first. Restore Library can add its games again later. Reopen the app after restoring.",
-                      action: "Restore") else { return }
+        guard
+            confirm(
+                "Restore the library from the recovery file?",
+                "The recovery file replaces the current library. It is newer if a save was interrupted, and older if you saved without it.\n\n"
+                    + (storage.recoveryComparison.map { $0 + "\n\n" } ?? "")
+                    + "If a current library exists you must export it first. Restore Library can add its games again later. Reopen the app after restoring.",
+                action: "Restore")
+        else { return }
         do {
             var backup: URL?
             if storage.isStored(.currentLibrary) {

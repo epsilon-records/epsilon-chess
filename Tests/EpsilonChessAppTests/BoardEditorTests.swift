@@ -5,8 +5,10 @@ import XCTest
 
 final class BoardEditorTests: XCTestCase {
     func testNativeRoundTrips() throws {
-        for fen in [Position.startFEN, "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 17 42",
-                    "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 2", "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1"] {
+        for fen in [
+            Position.startFEN, "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 17 42",
+            "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 2", "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1",
+        ] {
             let position = try XCTUnwrap(Position(fen: fen))
             let draft = PositionDraft(position)
             XCTAssertEqual(draft.fen, fen)
@@ -107,8 +109,10 @@ final class BoardEditorTests: XCTestCase {
             settings.timeControl = TimeControl(minutes: 1)
             let model = GameModel(competitive: false, record: GameRecord())
             model.newLocalGame()
-            XCTAssertTrue(model.loadExplorerVariation(startFEN: Position.startFEN,
-                prefixMoves: [], continuationMoves: ["e2e4", "e7e5"]))
+            XCTAssertTrue(
+                model.loadExplorerVariation(
+                    startFEN: Position.startFEN,
+                    prefixMoves: [], continuationMoves: ["e2e4", "e7e5"]))
             XCTAssertTrue(model.promoteExplorerVariation())
             let stale = try XCTUnwrap(model.editorSession)
             // Restart the same line. A late confirmation must neither replace
@@ -124,8 +128,9 @@ final class BoardEditorTests: XCTestCase {
             XCTAssertEqual(model.record.moves.count, 2)
 
             settings.timeControl = nil
-            let accepted = model.playDraft(draft, session: session, confirmed: true,
-                                           at: deadline.addingTimeInterval(offset))
+            let accepted = model.playDraft(
+                draft, session: session, confirmed: true,
+                at: deadline.addingTimeInterval(offset))
             XCTAssertEqual(accepted, offset < 0)
             if offset < 0 {
                 XCTAssertNil(model.result)

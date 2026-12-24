@@ -1,4 +1,7 @@
-//! Deterministic classical evaluation breakdown, invariant, and mirror symmetry tests.
+//! Deterministic classical evaluation breakdown, invariant and mirror symmetry tests.
+//!
+//! Scores come in pairs: middlegame first, endgame second. Per-side arrays hold White at index
+//! 0 and Black at 1.
 
 use epsilon_engine::eval::{
     breakdown, detailed_breakdown, evaluate, DetailedBreakdown, MAX_PHASE, TEMPO,
@@ -6,6 +9,7 @@ use epsilon_engine::eval::{
 use epsilon_engine::types::{BLACK, WHITE};
 use epsilon_engine::{Board, START_FEN};
 
+/// Named positions that together exercise every evaluation term.
 const REPRESENTATIVE_FENS: &[(&str, &str)] = &[
     ("startpos", START_FEN),
     (
@@ -56,6 +60,8 @@ const REPRESENTATIVE_FENS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Checks that swapping colors swaps every per-side term and negates every total from White's
+/// point of view.
 fn assert_flipped_terms_match(orig: &DetailedBreakdown, flipped: &DetailedBreakdown) {
     assert_eq!(
         flipped.summary.material,
@@ -139,6 +145,7 @@ fn assert_flipped_terms_match(orig: &DetailedBreakdown, flipped: &DetailedBreakd
 
     assert_eq!(flipped.mg, -orig.mg);
     assert_eq!(flipped.eg, -orig.eg);
+    // The scale depends on which side is ahead, so it is only comparable if one is.
     if orig.eg != 0 {
         assert_eq!(flipped.summary.scale, orig.summary.scale);
     }
@@ -147,6 +154,7 @@ fn assert_flipped_terms_match(orig: &DetailedBreakdown, flipped: &DetailedBreakd
     assert_eq!(flipped.side_to_move_total, orig.side_to_move_total);
 }
 
+/// Every breakdown adds up, repeats exactly, matches the fast evaluation and is symmetric.
 #[test]
 fn representative_positions_invariants_determinism_and_symmetry() {
     for &(name, fen) in REPRESENTATIVE_FENS {
@@ -192,6 +200,7 @@ fn representative_positions_invariants_determinism_and_symmetry() {
     }
 }
 
+/// The starting position is level apart from the bonus for the side to move.
 #[test]
 fn startpos_and_tempo_convention() {
     let start = Board::from_fen(START_FEN).unwrap();
@@ -216,6 +225,7 @@ fn startpos_and_tempo_convention() {
     assert_eq!(evaluate(&flipped), TEMPO);
 }
 
+/// Each term has the expected sign in a position made for it.
 #[test]
 fn individual_evaluation_terms_activate_as_expected() {
     // Doubled, isolated, passed, and connected pawns.
@@ -271,6 +281,8 @@ fn individual_evaluation_terms_activate_as_expected() {
     assert_eq!(rook_vs_bishop.summary.scale, 16);
 }
 
+/// The breakdown agrees with the fast evaluation, and the side to move only changes the tempo
+/// bonus.
 #[test]
 fn preserves_static_evaluation_scores() {
     // Regression guard: ensure detailed breakdown refactor preserves exact evaluate() scores.
@@ -293,6 +305,8 @@ fn preserves_static_evaluation_scores() {
     assert_eq!(w_eval + b_eval, 2 * TEMPO, "flipping side to move without moving pieces keeps whiteTotal constant and adds TEMPO to each side to move");
 }
 
+/// With doubled passed pawns in a knight against bishop ending, the king's escort counts for
+/// more.
 #[test]
 fn knight_against_bishop_values_king_support_on_a_single_file() {
     let board = Board::from_fen("8/8/2n2k2/5p2/5p2/8/2B2K2/8 w - - 0 1").unwrap();
@@ -311,10 +325,15 @@ fn knight_against_bishop_values_king_support_on_a_single_file() {
         "8/8/2n2k2/5p2/5p2/8/P1B2K2/8 w - - 0 1",
         "8/8/2n2k2/5p2/5p2/8/2B2K2/r7 w - - 0 1",
     ] {
-        assert_eq!(passer(&Board::from_fen(fen).unwrap()), passer(&board) + 40, "{fen}");
+        assert_eq!(
+            passer(&Board::from_fen(fen).unwrap()),
+            passer(&board) + 40,
+            "{fen}"
+        );
     }
 }
 
+/// A knight that attacks the blockading bishop gains a move for the passed pawn.
 #[test]
 fn attacking_the_defending_bishop_gains_one_tempo_for_the_passer() {
     // Same kings and pawns. The bishop escapes the knight's attack with Bb1.
@@ -322,7 +341,10 @@ fn attacking_the_defending_bishop_gains_one_tempo_for_the_passer() {
     let escaped = Board::from_fen("8/8/5k2/5p2/1n3p2/8/8/1B5K b - - 2 2").unwrap();
     let passer = |b: &Board| detailed_breakdown(b).passed_pawns[BLACK].1;
     assert_eq!(passer(&attacked) - passer(&escaped), TEMPO);
-    assert_flipped_terms_match(&detailed_breakdown(&attacked), &detailed_breakdown(&attacked.flipped()));
+    assert_flipped_terms_match(
+        &detailed_breakdown(&attacked),
+        &detailed_breakdown(&attacked.flipped()),
+    );
 
     // Without the rear pawn, attacking the bishop gets no extra credit.
     let lone = Board::from_fen("8/8/5k2/8/1n3p2/8/2B5/7K w - - 1 2").unwrap();

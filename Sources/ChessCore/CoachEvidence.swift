@@ -10,7 +10,8 @@ public struct CoachEvidence: Sendable {
         var game = GameRecord(start: position)
         for token in continuation {
             guard let move = game.current.legalMoves().first(where: { $0.uci == token }),
-                  game.play(move) else { return nil }
+                game.play(move)
+            else { return nil }
         }
         initialFEN = position.fen
         uci = game.moves.map(\.uci)

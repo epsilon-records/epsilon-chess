@@ -1,0 +1,11 @@
+# Focus on correctness rules that do not overlap swift-format.
+# EngineMatchTests.swift is included: its parser limitation affects swift-format, not SwiftLint.
+only_rules:
+  - duplicate_conditions
+  - empty_xctest_method
+  - force_cast
+  - force_try
+  - identical_operands
+  - redundant_discardable_let
+  - unused_closure_parameter
+  - unused_enumerated

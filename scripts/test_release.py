@@ -1,27 +1,35 @@
 """Run from repository root with python3 scripts/test_release.py."""
+
 import hashlib
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
-import yaml
 
 import bundle_calibration
 import release
+import yaml
 
 SHA = "a" * 40
-ENV = dict(GITHUB_REPOSITORY=release.REPO, GITHUB_EVENT_NAME="workflow_dispatch",
-           GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=SHA,
-           REQUESTED_VERSION="0.2.0", REQUESTED_SHA=SHA)
+ENV = dict(
+    GITHUB_REPOSITORY=release.REPO,
+    GITHUB_EVENT_NAME="workflow_dispatch",
+    GITHUB_REF="refs/heads/main",
+    GITHUB_RUN_ATTEMPT="1",
+    GITHUB_SHA=SHA,
+    REQUESTED_VERSION="0.2.0",
+    REQUESTED_SHA=SHA,
+)
 
 
 class BundleCalibration(unittest.TestCase):
     def setUp(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = directory / "accuracy-calibration.json"
-        self.original = Path("Sources/ChessCore/Resources/accuracy-calibration.json").read_bytes()
+        self.original = Path(
+            "Sources/ChessCore/Resources/accuracy-calibration.json"
+        ).read_bytes()
         self.path.write_bytes(self.original)
         self.model = json.loads(self.original)
 
@@ -29,7 +37,9 @@ class BundleCalibration(unittest.TestCase):
         self.assertEqual(self.model["status"], "calibrated")
         self.assertEqual(self.model["engine_depth"], 4)
         self.assertGreater(self.model["expected_score_slope_per_cp"], 0)
-        self.assertLess(self.model["validation_brier"], self.model["validation_baseline_brier"])
+        self.assertLess(
+            self.model["validation_brier"], self.model["validation_baseline_brier"]
+        )
         bundle_calibration.prepare(self.path, self.model["engine_source_revision"])
         self.assertEqual(self.path.read_bytes(), self.original)
 
@@ -39,7 +49,10 @@ class BundleCalibration(unittest.TestCase):
         pending = json.loads(self.path.read_bytes())
         self.assertEqual(pending["status"], "pending")
         self.assertEqual(pending["engine_source_revision"], revision)
-        self.assertEqual(pending["previous_calibration_revision"], self.model["engine_source_revision"])
+        self.assertEqual(
+            pending["previous_calibration_revision"],
+            self.model["engine_source_revision"],
+        )
         self.assertNotIn("expected_score_slope_per_cp", pending)
 
 
@@ -53,8 +66,7 @@ class Policy(unittest.TestCase):
         self.enterContext(patch.object(release, "api", self.api))
         self.enterContext(patch.object(release, "version", return_value="0.2.0"))
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("epsilon-engine-macos-universal",
-                     "epsilon-engine-linux-x86_64"):
+        for name in ("epsilon-engine-macos-universal", "epsilon-engine-linux-x86_64"):
             (self.directory / name).write_bytes(b"fixture")
 
     def api(self, path, *args):
@@ -75,8 +87,11 @@ class Policy(unittest.TestCase):
             return {"object": {"sha": SHA}}
         if path.startswith("https://uploads.github.com/"):
             file = Path(args[-1])
-            asset = dict(name=file.name, state="uploaded",
-                         digest="sha256:" + hashlib.sha256(file.read_bytes()).hexdigest())
+            asset = dict(
+                name=file.name,
+                state="uploaded",
+                digest="sha256:" + hashlib.sha256(file.read_bytes()).hexdigest(),
+            )
             self.draft["assets"].append(asset)
             return asset
         if path == "releases":
@@ -87,9 +102,14 @@ class Policy(unittest.TestCase):
         self.assertEqual(path, "releases/42")
         if args:
             self.assertIn("draft=false", args)
-            self.assertEqual({a["name"] for a in self.draft["assets"]},
-                             {"epsilon-engine-macos-universal", "epsilon-engine-linux-x86_64",
-                              "SHA256SUMS.txt"})
+            self.assertEqual(
+                {a["name"] for a in self.draft["assets"]},
+                {
+                    "epsilon-engine-macos-universal",
+                    "epsilon-engine-linux-x86_64",
+                    "SHA256SUMS.txt",
+                },
+            )
             self.draft["draft"] = False
         return self.draft
 
@@ -106,14 +126,19 @@ class Policy(unittest.TestCase):
 
     def test_missing_notes_keep_source(self):
         with patch.object(Path, "is_file", return_value=False):
-            self.assertEqual(release.release_body("v0.2.0", SHA), f"Source commit: {SHA}")
+            self.assertEqual(
+                release.release_body("v0.2.0", SHA), f"Source commit: {SHA}"
+            )
 
     def test_refusals(self):
-        for key, values in dict(GITHUB_EVENT_NAME=["push", "pull_request", "schedule", "workflow_run"],
-                                GITHUB_REF=["refs/tags/v0.2.0", "refs/heads/topic"],
-                                GITHUB_RUN_ATTEMPT=["2"], GITHUB_REPOSITORY=["fork/repo"],
-                                REQUESTED_VERSION=["", "v0.2.0", "0.2.1"],
-                                REQUESTED_SHA=["", SHA[:7], "b" * 40]).items():
+        for key, values in dict(
+            GITHUB_EVENT_NAME=["push", "pull_request", "schedule", "workflow_run"],
+            GITHUB_REF=["refs/tags/v0.2.0", "refs/heads/topic"],
+            GITHUB_RUN_ATTEMPT=["2"],
+            GITHUB_REPOSITORY=["fork/repo"],
+            REQUESTED_VERSION=["", "v0.2.0", "0.2.1"],
+            REQUESTED_SHA=["", SHA[:7], "b" * 40],
+        ).items():
             for value in values:
                 with self.subTest(key=key, value=value), self.assertRaises(SystemExit):
                     release.activate({**ENV, key: value}, "0.2.0")
@@ -154,7 +179,9 @@ class Policy(unittest.TestCase):
 
     def test_lookup_failure(self):
         for error in (RuntimeError("403"), [], [None]):
-            with patch.object(release, "api", side_effect=[{"object": {"sha": SHA}}, [[]], error]) as api:
+            with patch.object(
+                release, "api", side_effect=[{"object": {"sha": SHA}}, [[]], error]
+            ) as api:
                 with self.assertRaises((RuntimeError, SystemExit)):
                     release.publish(ENV, self.directory)
                 self.assertEqual(api.call_count, 3)
@@ -193,7 +220,9 @@ class Policy(unittest.TestCase):
 
     def test_unverified_build_never_reaches_reservation(self):
         env = dict(ENV, BUILD_PINS="{}")
-        with patch.object(release.release_artifacts, "restore", side_effect=SystemExit("invalid")):
+        with patch.object(
+            release.release_artifacts, "restore", side_effect=SystemExit("invalid")
+        ):
             with self.assertRaisesRegex(SystemExit, "invalid"):
                 release.publish_build(env, self.directory)
         self.assertNotIn("git/refs", self.calls)
@@ -203,8 +232,9 @@ class Policy(unittest.TestCase):
         env = dict(ENV, BUILD_PINS='{"run_id": 100}')
         with patch.object(release.release_artifacts, "restore") as restore:
             release.publish_build(env, self.directory)
-            restore.assert_called_once_with(release.api, release.REPO, SHA, "0.2.0",
-                                            {"run_id": 100}, self.directory)
+            restore.assert_called_once_with(
+                release.api, release.REPO, SHA, "0.2.0", {"run_id": 100}, self.directory
+            )
         self.assertFalse(self.draft["draft"])
         self.assertEqual(self.calls.count("git/refs"), 1)
 
@@ -217,25 +247,44 @@ class Policy(unittest.TestCase):
         for key in inputs:
             self.assertEqual(inputs[key]["required"], "true")
             self.assertEqual(inputs[key]["type"], "string")
-        self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(
+            workflow["permissions"], {"contents": "read", "actions": "read"}
+        )
         self.assertEqual(set(workflow["jobs"]), {"version", "publish-assets"})
         for job in workflow["jobs"].values():
-            self.assertEqual(job["if"], "github.event_name == 'workflow_dispatch' && "
-                             "github.ref == 'refs/heads/main' && github.run_attempt == '1' && "
-                             "github.repository == 'epsilon-records/epsilon-chess'")
+            self.assertEqual(
+                job["if"],
+                "github.event_name == 'workflow_dispatch' && "
+                "github.ref == 'refs/heads/main' && github.run_attempt == '1' && "
+                "github.repository == 'epsilon-records/epsilon-chess'",
+            )
             checkout = job["steps"][0]
-            self.assertEqual(checkout["with"], {"ref": "${{ github.sha }}", "persist-credentials": "false"})
-            self.assertEqual([s["uses"] for s in job["steps"] if "uses" in s], ["actions/checkout@v4"])
+            self.assertEqual(
+                checkout["with"],
+                {"ref": "${{ github.sha }}", "persist-credentials": "false"},
+            )
+            self.assertEqual(
+                [s["uses"] for s in job["steps"] if "uses" in s],
+                ["actions/checkout@v4"],
+            )
         self.assertNotIn("permissions", workflow["jobs"]["version"])
         publish = workflow["jobs"]["publish-assets"]
-        self.assertEqual(publish["permissions"], {"contents": "write", "actions": "read"})
+        self.assertEqual(
+            publish["permissions"], {"contents": "write", "actions": "read"}
+        )
         self.assertEqual(publish["needs"], "version")
-        self.assertEqual(publish["steps"][-1]["env"]["BUILD_PINS"], "${{ needs.version.outputs.pins }}")
+        self.assertEqual(
+            publish["steps"][-1]["env"]["BUILD_PINS"],
+            "${{ needs.version.outputs.pins }}",
+        )
         self.assertIn("needs.version.outputs.version", publish["concurrency"]["group"])
         for lock in (workflow["concurrency"], publish["concurrency"]):
             self.assertEqual(lock["queue"], "max")
             self.assertEqual(lock["cancel-in-progress"], "false")
-        self.assertNotRegex(path.read_text(), r"cargo |swift |bundle-app|actions/cache|download-artifact")
+        self.assertNotRegex(
+            path.read_text(),
+            r"cargo |swift |bundle-app|actions/cache|download-artifact",
+        )
 
 
 if __name__ == "__main__":

@@ -51,8 +51,10 @@ struct SettingsView: View {
                         previewVoice?.stop()
                         previewVoice = nil
                     }
-                    Text("Hear key moments in casual games against the computer and in engine matches. Use Game → Commentary for captions or to stop for this game.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(
+                        "Hear key moments in casual games against the computer and in engine matches. Use Game → Commentary for captions or to stop for this game."
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
                 GameAudioControls()
             }
@@ -70,7 +72,7 @@ struct SettingsView: View {
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -100,7 +102,8 @@ struct SettingsView: View {
             }
             Preview(style: settings.pieceStyle, theme: settings.boardTheme)
                 .frame(height: 64)
-                .accessibilityLabel("Preview of \(settings.pieceStyle.name) pieces on the \(settings.boardTheme.name) board")
+                .accessibilityLabel(
+                    "Preview of \(settings.pieceStyle.name) pieces on the \(settings.boardTheme.name) board")
             Toggle("Show coordinates", isOn: $settings.showCoordinates)
             Toggle("Live move evaluations", isOn: $settings.liveQuality)
             Toggle("Show legal moves", isOn: $settings.showLegalMoves)
@@ -111,10 +114,13 @@ struct SettingsView: View {
 
     private var game: some View {
         Form {
-            Picker("Time control for new games", selection: Binding(
-                get: { settings.timeControl },
-                set: { settings.timeControl = $0 }
-            )) {
+            Picker(
+                "Time control for new games",
+                selection: Binding(
+                    get: { settings.timeControl },
+                    set: { settings.timeControl = $0 }
+                )
+            ) {
                 Text("Untimed").tag(TimeControl?.none)
                 ForEach(TimeControl.presets, id: \.self) { tc in
                     Text("\(tc.category) \(tc.label)").tag(TimeControl?.some(tc))
@@ -153,12 +159,16 @@ struct SettingsView: View {
             Toggle("Always promote to a queen", isOn: $settings.autoQueen)
             Toggle("Confirm every move", isOn: $settings.confirmMove)
             Toggle("Allow takebacks", isOn: $settings.allowTakebacks)
-            Text("Undo and redo moves against the computer or with two players. Undo also restores both clocks. Rated and online games never allow it.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                "Undo and redo moves against the computer or with two players. Undo also restores both clocks. Rated and online games never allow it."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
             Toggle("Enable premoves", isOn: $settings.enablePremoves)
-            Text("Queue up to five moves during the computer’s turn. Each automatic move costs 0.1 seconds. Right-click to clear the queue. An illegal move cancels the rest.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Queue up to five moves during the computer’s turn. Each automatic move costs 0.1 seconds. Right-click to clear the queue. An illegal move cancels the rest."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
             Toggle("Ask before resigning", isOn: $settings.confirmResign)
             Toggle("Explain the computer's moves", isOn: $settings.showExplanations)
             Picker("Analysis sensitivity", selection: $settings.analysisSensitivity) {
@@ -166,13 +176,17 @@ struct SettingsView: View {
                     Text(level.name).tag(level)
                 }
             }
-            Text("Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Controls the pawn-loss thresholds for inaccuracy, mistake and blunder labels. Mate scores and unavailable evaluations remain unrated."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
             Toggle("Computer plays from its opening book", isOn: $settings.useOpeningBook)
             Section("Learned opening book") {
                 Toggle("Learn and use moves from my local games", isOn: $settings.learnOpeningMoves)
-                Text("\(learnedBook.learnedPositionCount) positions · \(learnedBook.learnedMoveCount) recorded moves. Stored only on this device.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text(
+                    "\(learnedBook.learnedPositionCount) positions · \(learnedBook.learnedMoveCount) recorded moves. Stored only on this device."
+                )
+                .font(.footnote).foregroundStyle(.secondary)
                 Button("Reset Learned Opening Book", role: .destructive) {
                     learnedBook.reset()
                 }
@@ -188,7 +202,8 @@ struct SettingsView: View {
 
     private var customTimeControl: TimeControl? {
         guard let minutes = Double(customMinutes),
-              let increment = Double(customIncrement) else { return nil }
+            let increment = Double(customIncrement)
+        else { return nil }
         return TimeControl.validated(minutes: minutes, increment: increment)
     }
     private var computer: some View {
@@ -206,8 +221,10 @@ struct SettingsView: View {
             }
             if settings.engineChoice != .epsilon {
                 if settings.engineChoice == .neural {
-                    Text("Choose the separately built epsilon-neural executable. This shares the external UCI path. If v1 is unavailable, play falls back to classical Epsilon. Neural lines have no Procedure trace.")
-                        .font(.footnote)
+                    Text(
+                        "Choose the separately built epsilon-neural executable. This shares the external UCI path. If v1 is unavailable, play falls back to classical Epsilon. Neural lines have no Procedure trace."
+                    )
+                    .font(.footnote)
                 }
                 EngineFileRow(title: "external engine", path: $settings.externalEnginePath)
                 Picker("Principal variations", selection: $settings.multiPVLines) {
@@ -215,12 +232,16 @@ struct SettingsView: View {
                         Text(count == 1 ? "1 line" : "\(count) lines").tag(count)
                     }
                 }
-                Text("Requests up to five ranked analysis lines from UCI engines that support MultiPV. Engines without support continue with one line.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Text("Choose a UCI-compatible engine executable. The selected engine is used for play, hints and game analysis. Epsilon Engine remains available as the default.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Requests up to five ranked analysis lines from UCI engines that support MultiPV. Engines without support continue with one line."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Text(
+                    "Choose a UCI-compatible engine executable. The selected engine is used for play, hints and game analysis. Epsilon Engine remains available as the default."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
             #else
             playingStylePicker
@@ -233,9 +254,11 @@ struct SettingsView: View {
                     Text(t < 1 ? "\(Int(t * 1000)) ms" : "\(t == t.rounded() ? String(Int(t)) : String(t)) s").tag(t)
                 }
             }
-            Text("In timed games the computer plans its time from its own clock. Longer thinking makes it stronger in untimed games.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Text(
+                "In timed games the computer plans its time from its own clock. Longer thinking makes it stronger in untimed games."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }

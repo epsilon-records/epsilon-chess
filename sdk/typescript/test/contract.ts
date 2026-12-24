@@ -32,15 +32,18 @@ export const fixtures: Record<string, Fixture> = read("./fixtures/responses.json
 /** One call per operation, keyed by the contract's operationId. */
 export const operations: Record<
   string,
-  (client: EpsilonClient, request?: any) => Promise<unknown>
+  (client: EpsilonClient, request?: unknown) => Promise<unknown>
 > = {
   health: (c) => c.health(),
   openapi: (c) => c.openapi(),
-  position: (c, r) => c.position(r),
-  legalMoves: (c, r) => c.legalMoves(r),
-  applyMove: (c, r) => c.applyMove(r ?? { move: "e4" }),
-  analyze: (c, r) => c.analyze(r),
-  bestmove: (c, r) => c.bestmove(r),
-  evaluate: (c, r) => c.evaluate(r),
-  exportPgn: (c, r) => c.exportPgn(r),
+  position: (c, r) => c.position(r as Parameters<EpsilonClient["position"]>[0]),
+  legalMoves: (c, r) => c.legalMoves(r as Parameters<EpsilonClient["legalMoves"]>[0]),
+  applyMove: (c, r) =>
+    c.applyMove(
+      r === undefined ? { move: "e4" } : (r as Parameters<EpsilonClient["applyMove"]>[0]),
+    ),
+  analyze: (c, r) => c.analyze(r as Parameters<EpsilonClient["analyze"]>[0]),
+  bestmove: (c, r) => c.bestmove(r as Parameters<EpsilonClient["bestmove"]>[0]),
+  evaluate: (c, r) => c.evaluate(r as Parameters<EpsilonClient["evaluate"]>[0]),
+  exportPgn: (c, r) => c.exportPgn(r as Parameters<EpsilonClient["exportPgn"]>[0]),
 };

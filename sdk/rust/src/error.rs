@@ -1,3 +1,8 @@
+//! Everything that can go wrong with a request, as one [`Error`] enum with structured details.
+//!
+//! The public types are `#[non_exhaustive]`, so that later versions can add variants and fields
+//! without breaking callers.
+
 use std::error::Error as StdError;
 use std::fmt;
 
@@ -35,6 +40,7 @@ impl Error {
     /// changes server state. Timeouts are excluded, as an identical search tends to time
     /// out again; reduce its limits instead.
     pub fn is_retryable(&self) -> bool {
+        // Too many requests, bad gateway, service unavailable.
         let transient = |status: u16| matches!(status, 429 | 502 | 503);
         match self {
             Error::Api(error) => error.code == ErrorCode::Busy || transient(error.status),
@@ -85,6 +91,8 @@ pub struct ValidationError {
 }
 
 impl ValidationError {
+    /// Creates an error for the field with this JSON name. The message continues the sentence
+    /// "invalid request: FIELD ...".
     pub(crate) fn new(field: &'static str, message: impl Into<String>) -> Self {
         ValidationError {
             field,
@@ -123,10 +131,13 @@ pub enum TransportErrorKind {
 pub struct TransportError {
     /// Broad cause, suitable for matching.
     pub kind: TransportErrorKind,
+    /// The underlying error. Boxed and private, so that the HTTP library is not part of the
+    /// public API.
     source: Box<dyn StdError + Send + Sync>,
 }
 
 impl TransportError {
+    /// Classifies an error of the HTTP library.
     pub(crate) fn new(error: ureq::Error) -> Self {
         use std::io::ErrorKind as Io;
         use TransportErrorKind as Kind;
@@ -138,6 +149,7 @@ impl TransportError {
             ureq::Error::Rustls(_) => Kind::Tls,
             ureq::Error::BodyExceedsLimit(_) => Kind::ResponseTooLarge,
             ureq::Error::Io(io) => match io.kind() {
+                // Some platforms report an expired socket timeout as `WouldBlock`.
                 Io::TimedOut | Io::WouldBlock => Kind::Timeout,
                 Io::ConnectionRefused | Io::HostUnreachable | Io::NetworkUnreachable => {
                     Kind::Connect
@@ -184,11 +196,15 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// Reads the API's error body, `{"error": {"code": ..., "message": ...}}`. Returns `None`
+    /// for any other body; unknown extra fields are ignored.
     pub(crate) fn parse(status: u16, body: &[u8]) -> Option<Self> {
+        /// The outer object.
         #[derive(Deserialize)]
         struct Envelope {
             error: Detail,
         }
+        /// The inner object.
         #[derive(Deserialize)]
         struct Detail {
             code: String,
@@ -215,6 +231,8 @@ impl fmt::Display for ApiError {
 
 impl StdError for ApiError {}
 
+/// Defines [`ErrorCode`] and its conversions from one table, so that a code and its text cannot
+/// get out of step.
 macro_rules! error_codes {
     ($($(#[$doc:meta])* $variant:ident = $text:literal,)*) => {
         /// Machine-readable code in an API error response.

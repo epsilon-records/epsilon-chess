@@ -1,3 +1,9 @@
+//! Request bodies, their builder methods and the limits checked before sending.
+//!
+//! Checking here gives an immediate, precise error for a mistake that the server would refuse
+//! anyway. Only sizes and ranges are checked. Whether a FEN is valid or a move legal is left to
+//! the server, which has the rules.
+
 use serde::{Deserialize, Serialize};
 
 use crate::ValidationError;
@@ -22,6 +28,7 @@ pub mod limits {
     pub const MAX_ELO: u32 = 2_400;
 }
 
+/// Checks the length and characters of one move token. `field` is the JSON name for the error.
 fn check_token(field: &'static str, token: &str) -> Result<(), ValidationError> {
     if token.is_empty() || token.len() > limits::MAX_MOVE_BYTES {
         let message = format!("tokens must be 1..={} bytes", limits::MAX_MOVE_BYTES);
@@ -34,6 +41,7 @@ fn check_token(field: &'static str, token: &str) -> Result<(), ValidationError> 
     Ok(())
 }
 
+/// Checks the fields shared by all requests. An absent FEN is fine, an empty one is not.
 fn check_position(fen: Option<&str>, moves: &[String]) -> Result<(), ValidationError> {
     if fen.is_some_and(|fen| fen.is_empty() || fen.len() > limits::MAX_FEN_BYTES) {
         let message = format!("must be 1..={} bytes", limits::MAX_FEN_BYTES);
@@ -48,6 +56,7 @@ fn check_position(fen: Option<&str>, moves: &[String]) -> Result<(), ValidationE
         .try_for_each(|token| check_token("moves", token))
 }
 
+/// Checks an optional number against an inclusive range.
 fn check_range(
     field: &'static str,
     value: Option<u32>,
@@ -63,6 +72,8 @@ fn check_range(
     }
 }
 
+/// The `fen` and `moves` setters, which all three request types share. The API's JSON objects
+/// are flat, so the types repeat these fields instead of nesting a [`PositionRequest`].
 macro_rules! position_setters {
     () => {
         /// Set the canonical six-field start FEN. Defaults to the standard position.
@@ -105,6 +116,10 @@ impl PositionRequest {
     position_setters!();
 
     /// Check the documented limits. The client does this before sending.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first field that breaks a limit.
     pub fn validate(&self) -> Result<(), ValidationError> {
         check_position(self.fen.as_deref(), &self.moves)
     }
@@ -122,6 +137,7 @@ pub struct MoveRequest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moves: Vec<String>,
     /// SAN or UCI move to apply.
+    // `move` is a Rust keyword, hence the shorter field name.
     #[serde(rename = "move")]
     pub mv: String,
 }
@@ -139,6 +155,10 @@ impl MoveRequest {
     position_setters!();
 
     /// Check the documented limits. The client does this before sending.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first field that breaks a limit.
     pub fn validate(&self) -> Result<(), ValidationError> {
         check_position(self.fen.as_deref(), &self.moves)?;
         check_token("move", &self.mv)
@@ -206,6 +226,11 @@ impl SearchRequest {
     }
 
     /// Check the documented limits. The client does this before sending.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first field that breaks a limit, or `depth` if it is combined with
+    /// `movetime_ms`.
     pub fn validate(&self) -> Result<(), ValidationError> {
         check_position(self.fen.as_deref(), &self.moves)?;
         check_range("depth", self.depth, 1, limits::MAX_DEPTH)?;
@@ -220,6 +245,7 @@ impl SearchRequest {
     }
 }
 
+/// Searches the given position, without limits of its own until they are set.
 impl From<PositionRequest> for SearchRequest {
     fn from(position: PositionRequest) -> Self {
         SearchRequest {

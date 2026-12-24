@@ -30,7 +30,9 @@ final class EngineSelectionTests: XCTestCase {
     }
 
     private func uciEngine(_ name: String = "engine") throws -> String {
-        try engine(name, "while read -r l; do case \"$l\" in uci) echo id name Test Fish 1; echo uciok ;; quit) exit ;; esac; done")
+        try engine(
+            name,
+            "while read -r l; do case \"$l\" in uci) echo id name Test Fish 1; echo uciok ;; quit) exit ;; esac; done")
     }
 
     private func model(saved: EngineMatchSettings) throws -> GameModel {
@@ -61,7 +63,8 @@ final class EngineSelectionTests: XCTestCase {
         AppSettings.shared.externalEnginePath = chosen
         var saved = EngineMatchSettings.defaults()
         saved.firstEngine = EngineMatchSide(choice: .external, executablePath: own, reportedName: "Own")
-        saved.secondEngine = EngineMatchSide(choice: .external, executablePath: folder.path + "/gone", reportedName: "Gone")
+        saved.secondEngine = EngineMatchSide(
+            choice: .external, executablePath: folder.path + "/gone", reportedName: "Gone")
         saved.firstEngineStartsWhite = false
         let draft = try model(saved: saved).engineMatchDraft
         // White comes first.
@@ -96,8 +99,10 @@ final class EngineSelectionTests: XCTestCase {
     func testMatchErrorNamesTheProblem() throws {
         AppSettings.shared.externalEnginePath = ""
         let model = try model(saved: .defaults())
-        for (path, expected) in [("", "No engine chosen"), (folder.path + "/gone", "no longer"),
-                                 (folder.path, "folder"), (try engine("plain", "", mode: 0o600), "not a program")] {
+        for (path, expected) in [
+            ("", "No engine chosen"), (folder.path + "/gone", "no longer"),
+            (folder.path, "folder"), (try engine("plain", "", mode: 0o600), "not a program"),
+        ] {
             var draft = model.engineMatchDraft
             draft.secondEngine = EngineMatchSide(choice: .external, executablePath: path)
             XCTAssertFalse(model.startEngineMatch(draft))
@@ -129,7 +134,10 @@ final class EngineSelectionTests: XCTestCase {
         var pid: pid_t = 0
         for _ in 0..<100 where pid == 0 {
             try await Task.sleep(for: .milliseconds(20))
-            pid = pid_t((try? String(contentsOfFile: path + ".pid", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+            pid =
+                pid_t(
+                    (try? String(contentsOfFile: path + ".pid", encoding: .utf8))?.trimmingCharacters(
+                        in: .whitespacesAndNewlines) ?? "") ?? 0
         }
         XCTAssertGreaterThan(pid, 0)
         guard pid > 0 else { check.cancel(); return }
@@ -151,8 +159,9 @@ final class EngineSelectionTests: XCTestCase {
         saved.secondEngine = EngineMatchSide(choice: .external, executablePath: folder.path + "/gone")
         let model = try model(saved: saved)
         for scheme in [ColorScheme.light, .dark] {
-            let host = BoardHost(EngineMatchView(model: model).environment(\.colorScheme, scheme)
-                .background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 560, height: 640))
+            let host = BoardHost(
+                EngineMatchView(model: model).environment(\.colorScheme, scheme)
+                    .background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 560, height: 640))
             host.window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
             defer { host.close() }
             for _ in 0..<4 { try await host.settle() }

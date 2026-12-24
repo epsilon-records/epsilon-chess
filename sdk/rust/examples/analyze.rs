@@ -7,6 +7,7 @@ use epsilon_chess_sdk::{Client, Error, SearchRequest, DEFAULT_BASE_URL};
 fn main() -> Result<(), Error> {
     let url = std::env::var("EPSILON_API_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.into());
     let client = Client::new(url)?;
+    // The arguments are the moves from the standard start position, in SAN or UCI notation.
     let request = SearchRequest::new()
         .moves(std::env::args().skip(1))
         .depth(4);
@@ -24,6 +25,8 @@ fn main() -> Result<(), Error> {
             None => println!("The game is over."),
         },
         Err(error) => {
+            // Busy servers and refused connections are worth another try; a rejected request is
+            // not.
             if error.is_retryable() {
                 eprintln!("Try again shortly.");
             } else if let Error::Api(rejection) = &error {

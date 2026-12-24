@@ -1,22 +1,48 @@
 <!doctype html>
-<meta charset="utf-8">
+<meta charset="utf-8" />
 <title>Epsilon board · v1</title>
-<style>body{background:#202623;color:white;font:18px system-ui;margin:4vh auto;width:min(90vw,75vh)} canvas{width:100%}button{font:inherit;margin:1em}</style>
+<style>
+  body {
+    background: #202623;
+    color: white;
+    font: 18px system-ui;
+    margin: 4vh auto;
+    width: min(90vw, 75vh);
+  }
+  canvas {
+    width: 100%;
+  }
+  button {
+    font: inherit;
+    margin: 1em;
+  }
+</style>
 <h1>Epsilon Chess</h1>
 <canvas width="768" height="768" aria-label="Board preview"></canvas>
 <button>Flip</button><output>Click a square</output>
 <script type="module">
-import {loadBoard} from "./board.mjs";
-const board = await loadBoard();
-const canvas = document.querySelector("canvas");
-const state = {size:768, fen:"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
-               selected:6, legal:[12,21,23], last:[52,36], dark:0x708f7a};
-function draw(){canvas.getContext("2d").putImageData(board.render(state),0,0)}
-document.querySelector("button").onclick = () => {state.flipped = !state.flipped; draw()};
-canvas.onclick = e => {
-  const scale = state.size/canvas.getBoundingClientRect().width;
-  const s = board.hit(e.offsetX*scale,e.offsetY*scale,state.size,state.flipped);
-  document.querySelector("output").value = s < 0 ? "" : "abcdefgh"[s%8]+(1+(s>>3));
-};
-draw();
+  import { loadBoard } from "./board.mjs";
+  const board = await loadBoard();
+  const canvas = document.querySelector("canvas");
+  const state = {
+    size: 768,
+    fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    selected: 6,
+    legal: [12, 21, 23],
+    last: [52, 36],
+    dark: 0x708f7a,
+  };
+  function draw() {
+    canvas.getContext("2d").putImageData(board.render(state), 0, 0);
+  }
+  document.querySelector("button").onclick = () => {
+    state.flipped = !state.flipped;
+    draw();
+  };
+  canvas.onclick = (e) => {
+    const scale = state.size / canvas.getBoundingClientRect().width;
+    const s = board.hit(e.offsetX * scale, e.offsetY * scale, state.size, state.flipped);
+    document.querySelector("output").value = s < 0 ? "" : "abcdefgh"[s % 8] + (1 + (s >> 3));
+  };
+  draw();
 </script>

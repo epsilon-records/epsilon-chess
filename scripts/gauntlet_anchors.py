@@ -1,11 +1,12 @@
 """Carry validated nominal settings between gauntlets without writing to git."""
-from contextlib import redirect_stdout
+
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
 
 import check_elo_anchors
 import elo_fit
@@ -36,37 +37,81 @@ def previous(folder, sha, tc):
             levels = elo_fit.main(sorted(folder.glob("*.pgn")))
     else:
         return None
-    if (isinstance(levels, list) and len(levels) == 5
-            and all(type(x) is int and 0 < x <= 10000 for x in levels)
-            and levels == sorted(set(levels))):
+    if (
+        isinstance(levels, list)
+        and len(levels) == 5
+        and all(type(x) is int and 0 < x <= 10000 for x in levels)
+        and levels == sorted(set(levels))
+    ):
         return levels
     return None
 
 
 def history(tc):
-    runs = json.loads(subprocess.check_output([
-        "gh", "run", "list", "--workflow", "elo.yml", "--branch", "main",
-        "--status", "success", "--limit", "10", "--json", "databaseId,event,headSha,headBranch",
-    ], timeout=30))
+    runs = json.loads(
+        subprocess.check_output(
+            [
+                "gh",
+                "run",
+                "list",
+                "--workflow",
+                "elo.yml",
+                "--branch",
+                "main",
+                "--status",
+                "success",
+                "--limit",
+                "10",
+                "--json",
+                "databaseId,event,headSha,headBranch",
+            ],
+            timeout=30,
+        )
+    )
     for run in runs:
-        if run["headBranch"] != "main" or run["event"] not in ("schedule", "workflow_dispatch", "push"):
+        if run["headBranch"] != "main" or run["event"] not in (
+            "schedule",
+            "workflow_dispatch",
+            "push",
+        ):
             continue
         run_id = str(run["databaseId"])
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                subprocess.run(["gh", "run", "download", run_id, "--name", "epsilon-elo-gauntlet",
-                                "--dir", tmp], check=True, timeout=45, stdout=sys.stderr)
+                subprocess.run(
+                    [
+                        "gh",
+                        "run",
+                        "download",
+                        run_id,
+                        "--name",
+                        "epsilon-elo-gauntlet",
+                        "--dir",
+                        tmp,
+                    ],
+                    check=True,
+                    timeout=45,
+                    stdout=sys.stderr,
+                )
                 levels = previous(Path(tmp), run["headSha"], tc)
                 if levels:
                     return levels, run_id
-        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            subprocess.SubprocessError,
+        ) as error:
             print(f"Skipping gauntlet {run_id}: {error}", file=sys.stderr)
     return DEFAULT, "initial defaults"
 
 
 def select(binary, override, tc):
     if override.strip():
-        return check_elo_anchors.validate(binary, override)["settings"], "manual override"
+        return check_elo_anchors.validate(binary, override)[
+            "settings"
+        ], "manual override"
     low, high = check_elo_anchors.bounds(binary)
     try:
         levels, source = history(tc)

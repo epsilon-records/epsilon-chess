@@ -24,13 +24,15 @@ final class GameCommandTests: XCTestCase {
         editor.string = "Position note"
         for step in HistoryStep.allCases {
             let left = step == .start || step == .previous
-            let flags: NSEvent.ModifierFlags = step.shortcut.keys.modifiers.contains(.option)
+            let flags: NSEvent.ModifierFlags =
+                step.shortcut.keys.modifiers.contains(.option)
                 ? [.command, .option] : [.command]
             let key = String(step.shortcut.keys.key.character)
-            let event = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-                windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
-                isARepeat: false, keyCode: left ? 123 : 124))
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                    windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                    isARepeat: false, keyCode: left ? 123 : 124))
             editor.setSelectedRange(NSRange(location: 4, length: 0))
             step.perform(on: model, event: event, responder: editor)
             XCTAssertTrue(editor.received.last === event)
@@ -67,8 +69,9 @@ final class GameCommandTests: XCTestCase {
         for choice in NewGameChoice.allCases {
             choice.start(on: model, confirm: cancel)
         }
-        let branch = SavedAnalysisVariation(id: UUID(), name: "Queen pawn", gameStartFEN: Position.startFEN,
-                                            prefixMoves: [], continuationMoves: ["d2d4"], savedAt: Date())
+        let branch = SavedAnalysisVariation(
+            id: UUID(), name: "Queen pawn", gameStartFEN: Position.startFEN,
+            prefixMoves: [], continuationMoves: ["d2d4"], savedAt: Date())
         XCTAssertFalse(branch.promote(on: model, confirm: cancel))
         XCTAssertEqual(prompts, 4)
         XCTAssertEqual(model.gameID, id)
@@ -82,11 +85,12 @@ final class GameCommandTests: XCTestCase {
         }
         let used = GameShortcut.allCases.map { name($0.keys) }
         XCTAssertEqual(Set(used).count, used.count)
-        let standard = "qwhm,xcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
-            name(KeyboardShortcut("h", modifiers: [.command, .option])),
-            name(KeyboardShortcut("f", modifiers: [.command, .control])),
-            name(KeyboardShortcut("v", modifiers: [.command, .option, .shift]))
-        ]
+        let standard =
+            "qwhm,xcvafpt".map { name(KeyboardShortcut(KeyEquivalent($0))) } + [
+                name(KeyboardShortcut("h", modifiers: [.command, .option])),
+                name(KeyboardShortcut("f", modifiers: [.command, .control])),
+                name(KeyboardShortcut("v", modifiers: [.command, .option, .shift])),
+            ]
         XCTAssertTrue(Set(used).isDisjoint(with: standard))
         XCTAssertEqual(name(GameShortcut.undo.keys), name(KeyboardShortcut("z")))
         XCTAssertEqual(name(GameShortcut.redo.keys), name(KeyboardShortcut("z", modifiers: [.command, .shift])))
@@ -188,9 +192,10 @@ final class GameCommandTests: XCTestCase {
     @MainActor
     func testOldMatchRepetitionIsNotReopenedAsTimeout() async throws {
         let model = GameModel(competitive: false, record: GameRecord(), human: .white) { _ in }
-        let entry = ArchivedGame(id: UUID().uuidString, playedAt: Date(),
-                                 result: "Draw by threefold repetition.", timeControl: nil,
-                                 pgn: "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8 1/2-1/2")
+        let entry = ArchivedGame(
+            id: UUID().uuidString, playedAt: Date(),
+            result: "Draw by threefold repetition.", timeControl: nil,
+            pgn: "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8 1/2-1/2")
         model.loadArchivedGame(entry)
         XCTAssertEqual(model.result?.kind, "threefoldRepetition")
         XCTAssertNil(model.flaggedColor)
@@ -363,7 +368,8 @@ final class GameCommandTests: XCTestCase {
                 model.addAnnotationArrow(from: 12, to: 28)
                 model.toggleAnnotationSquare(28)
                 model.setAnnotationNote("Center")
-                let host = BoardHost(BoardView(model: model), size: CGSize(width: 324, height: 324 + BoardView.toolbarHeight))
+                let host = BoardHost(
+                    BoardView(model: model), size: CGSize(width: 324, height: 324 + BoardView.toolbarHeight))
                 defer { host.close() }
                 try await host.settle()
                 host.press("\t", keyCode: 48)

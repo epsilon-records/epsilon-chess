@@ -71,8 +71,9 @@ final class GameIdentityTests: XCTestCase {
             let untagged = entry.pgn.split(separator: "\n", omittingEmptySubsequences: false)
                 .filter { !$0.hasPrefix("[EpsilonAdjudication ") }.joined(separator: "\n")
             XCTAssertNotEqual(untagged, entry.pgn)
-            let older = ArchivedGame(id: entry.id, playedAt: entry.playedAt, result: entry.result,
-                                     timeControl: entry.timeControl, pgn: untagged, engineMatch: false, pgnVersion: 2)
+            let older = ArchivedGame(
+                id: entry.id, playedAt: entry.playedAt, result: entry.result,
+                timeControl: entry.timeControl, pgn: untagged, engineMatch: false, pgnVersion: 2)
             defaults.set(try JSONEncoder().encode([older]), forKey: "archivedGames.v1")
 
             let storage = GameModel(competitive: false, defaults: defaults).storage
@@ -83,7 +84,8 @@ final class GameIdentityTests: XCTestCase {
 
             let combined = GameModel(competitive: false, defaults: defaults)
             XCTAssertEqual(combined.archivedGames.count, 2)
-            XCTAssertEqual(combined.archivedGames.filter { $0.id.contains(ArchivedGame.variantMarker) }.map(\.pgn), [untagged])
+            XCTAssertEqual(
+                combined.archivedGames.filter { $0.id.contains(ArchivedGame.variantMarker) }.map(\.pgn), [untagged])
             for game in combined.archivedGames {
                 combined.loadArchivedGame(game)
                 XCTAssertNil(combined.storageError)

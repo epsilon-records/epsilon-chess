@@ -18,7 +18,10 @@ public struct AccuracyCalibration: Decodable, Sendable {
         case engine_source_revision
     }
 
-    public init(status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000, engineDepth: Int = 4, engineSourceRevision: String = "test-build") {
+    public init(
+        status: String, expectedScoreSlopePerCP: Double?, centipawnClamp: Int = 1_000, engineDepth: Int = 4,
+        engineSourceRevision: String = "test-build"
+    ) {
         schema_version = 1
         self.status = status
         expected_score_slope_per_cp = expectedScoreSlopePerCP
@@ -31,7 +34,8 @@ public struct AccuracyCalibration: Decodable, Sendable {
     public static let current: AccuracyCalibration? = {
         let resourceURL = CoreResources.url(for: "accuracy-calibration", extension: "json")
         guard let resourceURL,
-              let data = try? Data(contentsOf: resourceURL) else { return nil }
+            let data = try? Data(contentsOf: resourceURL)
+        else { return nil }
         return try? JSONDecoder().decode(AccuracyCalibration.self, from: data)
     }()
 
@@ -40,19 +44,16 @@ public struct AccuracyCalibration: Decodable, Sendable {
     }
 
     public var isUsable: Bool {
-        schema_version == 1 &&
-        status == "calibrated" &&
-        (expected_score_slope_per_cp ?? 0) > 0 &&
-        (expected_score_slope_per_cp ?? 0).isFinite &&
-        (centipawn_clamp ?? 0) > 0 &&
-        engine_depth == 4 &&
-        engine_source_revision == Self.buildSourceRevision
+        schema_version == 1 && status == "calibrated" && (expected_score_slope_per_cp ?? 0) > 0
+            && (expected_score_slope_per_cp ?? 0).isFinite && (centipawn_clamp ?? 0) > 0 && engine_depth == 4
+            && engine_source_revision == Self.buildSourceRevision
     }
 
     /// Expected game score for the side to move, in [0, 1].
     public func expectedScore(centipawns: Double) -> Double? {
         guard isUsable, let slope = expected_score_slope_per_cp,
-              let clamp = centipawn_clamp else { return nil }
+            let clamp = centipawn_clamp
+        else { return nil }
         let exponent = -slope * max(-Double(clamp), min(Double(clamp), centipawns))
         if exponent >= 0 {
             let e = exp(-exponent)
@@ -65,8 +66,9 @@ public struct AccuracyCalibration: Decodable, Sendable {
     /// The after score is from the opponent-to-move perspective.
     public func moveRetention(beforeCentipawns: Double, afterCentipawns: Double) -> Double? {
         guard let before = expectedScore(centipawns: beforeCentipawns),
-              let afterForMover = expectedScore(centipawns: -afterCentipawns),
-              before > 0 else { return nil }
+            let afterForMover = expectedScore(centipawns: -afterCentipawns),
+            before > 0
+        else { return nil }
         return max(0, min(100, 100 * min(1, afterForMover / before)))
     }
 
@@ -76,8 +78,10 @@ public struct AccuracyCalibration: Decodable, Sendable {
     }
 
     /// Keep adjacent positions paired and preserve turn order across unrated moves.
-    public func playerAccuracy(for player: PieceColor, startingSide: PieceColor,
-                               positionEvaluations: [Double?]) -> Int? {
+    public func playerAccuracy(
+        for player: PieceColor, startingSide: PieceColor,
+        positionEvaluations: [Double?]
+    ) -> Int? {
         accuracy(positionEvaluations, firstIndex: player == startingSide ? 0 : 1, step: 2)
     }
 
@@ -87,9 +91,10 @@ public struct AccuracyCalibration: Decodable, Sendable {
         var ratedCount = 0
         for index in stride(from: firstIndex, to: positionEvaluations.count - 1, by: step) {
             guard let before = positionEvaluations[index],
-                  let after = positionEvaluations[index + 1], before.isFinite, after.isFinite,
-                  let retention = moveRetention(beforeCentipawns: before, afterCentipawns: after),
-                  retention > 0 else { continue }
+                let after = positionEvaluations[index + 1], before.isFinite, after.isFinite,
+                let retention = moveRetention(beforeCentipawns: before, afterCentipawns: after),
+                retention > 0
+            else { continue }
             reciprocalTotal += 1 / retention
             ratedCount += 1
         }

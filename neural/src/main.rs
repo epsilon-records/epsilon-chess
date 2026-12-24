@@ -1,4 +1,14 @@
-//! Minimal single-PV UCI host for the experimental package.
+//! `epsilon-neural`: a minimal UCI host for the experimental evaluators.
+//!
+//! UCI is the text protocol between chess programs and their interfaces. This host supports the
+//! commands that a comparison match needs, with a single best line. The `EpsilonEvaluator`
+//! option selects the classical engine (default), the built-in pilot network (`Neural`), or a
+//! policy/value checkpoint loaded with `PolicyFile` (`PolicyValue`).
+//!
+//! The main thread reads commands while a worker thread searches, so that `stop` works.
+//! Changing the position or an option first ends the running search. An evaluator that cannot
+//! be loaded falls back to another, with an `info string` that says so.
+
 use epsilon_engine::{
     eval,
     search::{mate_in, SearchControl},
@@ -13,6 +23,8 @@ use std::{
     time::Duration,
 };
 
+/// Formats a score for `info`. The two searches encode mate differently, so the caller says
+/// which one produced it.
 fn score_text(score: i32, neural: bool) -> String {
     let distance = if neural {
         neural_mate_in(score)
@@ -25,12 +37,21 @@ fn score_text(score: i32, neural: bool) -> String {
     }
 }
 
+/// The running search, if any: its stop control and thread.
 #[derive(Default)]
 struct Worker(Option<(Arc<SearchControl>, thread::JoinHandle<()>)>);
 impl Worker {
+    /// Waits for the search to end, after telling it to stop if `stop` is set. Does nothing if
+    /// none is running.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the search thread panicked.
     fn finish(&mut self, stop: bool) {
         if let Some((control, handle)) = self.0.take() {
             if stop {
+                // A relaxed store is enough: the flag carries no other data, and `join`
+                // synchronises the rest.
                 control.stop.store(true, Ordering::Relaxed);
             }
             handle.join().unwrap();
@@ -38,10 +59,13 @@ impl Worker {
     }
 }
 
+/// Command loop. Unknown or malformed commands are ignored, as UCI asks.
 fn main() {
     let mut board = Board::start();
     let mut model: Option<Arc<Model>> = None;
     let mut policy: Option<Arc<Network>> = None;
+    // Whether `PolicyValue` was chosen. It takes effect only while a checkpoint is loaded, so
+    // the two options may come in either order.
     let mut selected = false;
     let mut worker = Worker::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
@@ -58,7 +82,9 @@ fn main() {
                 if name.eq_ignore_ascii_case("PolicyFile") =>
             {
                 worker.finish(true);
-                // Keep interior spaces in file names exactly as sent by the GUI.
+                // Keep spaces inside the file name exactly as sent by the interface.
+                // `split_whitespace` returned slices of `line`, so the address difference is
+                // the offset of the first word.
                 let raw = path.first().map_or("", |first| {
                     let start = first.as_ptr() as usize - line.as_ptr() as usize;
                     line[start..].trim_end()
@@ -82,6 +108,7 @@ fn main() {
                 if name.eq_ignore_ascii_case("EpsilonEvaluator") =>
             {
                 worker.finish(true);
+                // Any unknown value selects the classical engine.
                 selected = value.eq_ignore_ascii_case("PolicyValue");
                 model = if value.eq_ignore_ascii_case("neural") {
                     Model::load(include_bytes!("../../training/pilot-v1/model.bin")).map(Arc::new)
@@ -110,23 +137,30 @@ fn main() {
                     eval::evaluate(&board)
                 ),
             },
+            // A refused position is reported, and the previous one stays.
             ["position", rest @ ..] => {
                 worker.finish(true);
-                if let Some(b) = Board::from_position_command(&rest.join(" ")) {
-                    board = b;
+                match Board::parse_position_command(&rest.join(" ")) {
+                    Ok(b) => board = b,
+                    Err(reason) => println!("info string position refused: {reason}"),
                 }
             }
             ["go", rest @ ..] => {
                 worker.finish(true);
                 let mut b = board.clone();
                 let m = model.clone();
+                // The number after a keyword, if present and valid.
                 let value = |key: &str| {
                     rest.windows(2)
                         .find(|a| a[0] == key)
                         .and_then(|a| a[1].parse::<u64>().ok())
                 };
+                // Without an exact move time, spend a fortieth of the clock. Increments are
+                // ignored.
                 let clock = if board.side == 0 { "wtime" } else { "btime" };
                 let ms = value("movetime").or_else(|| value(clock).map(|t| t / 40));
+                // With a time limit or `infinite`, let that decide and search as deep as
+                // possible. A bare `go` gets a small fixed depth.
                 let depth = value("depth")
                     .unwrap_or(if ms.is_some() || rest.contains(&"infinite") {
                         u64::from(MAX_DEPTH)
@@ -137,6 +171,7 @@ fn main() {
                 let mut limits = Limits::depth(depth as u32);
                 limits.time = ms.map(|n| Duration::from_millis(n.max(1)));
                 let net = policy.clone().filter(|_| selected);
+                // Simulations of the policy search, chosen in the same way.
                 let budget = value("nodes")
                     .unwrap_or(if ms.is_some() || rest.contains(&"infinite") {
                         8192
@@ -144,9 +179,12 @@ fn main() {
                         128
                     })
                     .clamp(1, 8192) as u32;
+                // Creating the control starts the clock, before the thread is spawned.
                 let control = SearchControl::new(&limits);
                 let c = control.clone();
                 let handle = thread::Builder::new()
+                    // Both searches recurse up to `MAX_DEPTH` levels, so reserve 8 MiB instead
+                    // of relying on the platform's default.
                     .stack_size(8 << 20)
                     .spawn(move || {
                         if let Some(net) = net {
@@ -165,11 +203,14 @@ fn main() {
                             }
                             println!(
                                 "bestmove {}",
+                                // `0000` is the UCI null move, sent when there is no legal
+                                // move.
                                 best.map_or_else(|| "0000".to_owned(), |v| v.0.uci())
                             );
                             return;
                         }
                         let best = search(&mut b, m.as_deref(), &limits, c.clone(), |l| {
+                            // At least 1 ms, to avoid dividing by zero in the speed below.
                             let ms = c.elapsed_ms().max(1);
                             let pv = l.pv.iter().map(|m| m.uci()).collect::<Vec<_>>().join(" ");
                             println!(
@@ -198,6 +239,8 @@ fn main() {
             _ => {}
         }
     }
+    // End of input without `quit`: let a running search finish, so that piped commands still
+    // get their `bestmove`.
     worker.finish(false);
 }
 
@@ -205,6 +248,8 @@ fn main() {
 mod tests {
     use super::*;
 
+    /// Each score scale switches from centipawns to mate exactly at its own limit, with the
+    /// right sign.
     #[test]
     fn mate_boundaries_are_specific_to_the_active_search() {
         for sign in [-1, 1] {
@@ -213,6 +258,7 @@ mod tests {
                     assert_eq!(score_text(sign * cp, neural), format!("cp {}", sign * cp));
                 }
             }
+            // 64 plies from mate, the deepest that the neural search can report.
             assert_eq!(
                 score_text(sign * 29_936, true),
                 format!("mate {}", sign * 32)

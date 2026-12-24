@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import os
 
-import pytest
-
-import epsilon_chess as ec
-
 import contract
+import epsilon_chess as ec
+import pytest
 
 URL = os.environ.get("EPSILON_API_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="EPSILON_API_URL is not set")
@@ -22,7 +20,11 @@ def test_live_server() -> None:
         assert client.openapi() == contract.SPEC
 
         state = client.position(moves=["e4", "e5", "Nf3"])
-        assert state.side == "black" and [m.san for m in state.history] == ["e4", "e5", "Nf3"]
+        assert state.side == "black" and [m.san for m in state.history] == [
+            "e4",
+            "e5",
+            "Nf3",
+        ]
         contract.validate(state.to_dict(), contract.SCHEMAS["PositionState"])
         assert len(client.legal_moves().legal) == 20
         applied = client.move("e5", moves=["e4"])

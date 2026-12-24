@@ -26,9 +26,11 @@ final class MoveMenuTarget: NSView, NSMenuItemValidation {
         center.removeObserver(self)
         guard window != nil else { return }
         // SwiftUI can rebuild Edit when a window or text field gains focus.
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
-                     NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification,
-                     NSText.didEndEditingNotification] {
+        for name in [
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification,
+            NSText.didEndEditingNotification,
+        ] {
             center.addObserver(self, selector: #selector(menuChanged(_:)), name: name, object: nil)
         }
         scheduleUpdate()
@@ -57,7 +59,8 @@ final class MoveMenuTarget: NSView, NSMenuItemValidation {
     func bind(_ menu: NSMenu) {
         for command in [MoveHistoryCommand.undo, .redo] {
             guard let item = menu.item(withTitle: command.title(editingText: false)),
-                  item.keyEquivalent.lowercased() == "z" else { continue }
+                item.keyEquivalent.lowercased() == "z"
+            else { continue }
             let action = command == .undo ? #selector(undoMove(_:)) : #selector(redoMove(_:))
             // AppKit matches charactersIgnoringModifiers, which retains Shift.
             // A lowercase "z" on both items can route Shift-Cmd-Z to Undo.

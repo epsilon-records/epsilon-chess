@@ -9,9 +9,10 @@ final class LibraryMigrationTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let games = (0..<402).map { index in
-            ArchivedGame(id: "legacy-\(index)", playedAt: .distantPast,
-                         result: "1-0", timeControl: nil,
-                         pgn: "[Event \"Seed \(index)\"]\n\n1.e4 1-0", engineMatch: index >= 201)
+            ArchivedGame(
+                id: "legacy-\(index)", playedAt: .distantPast,
+                result: "1-0", timeControl: nil,
+                pgn: "[Event \"Seed \(index)\"]\n\n1.e4 1-0", engineMatch: index >= 201)
         }
         let legacy = try JSONEncoder().encode(games)
         defaults.set(legacy, forKey: "archivedGames.v1")
@@ -53,8 +54,9 @@ final class LibraryMigrationTests: XCTestCase {
         }
         let decoded = try JSONDecoder().decode(Backup.self, from: merged)
         XCTAssertEqual(decoded.legacy, legacy)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: decoded.games.map { ($0.id, $0) }),
-                       Dictionary(uniqueKeysWithValues: reopened.archivedGames.map { ($0.id, $0) }))
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: decoded.games.map { ($0.id, $0) }),
+            Dictionary(uniqueKeysWithValues: reopened.archivedGames.map { ($0.id, $0) }))
         defaults.set(Data("[]".utf8), forKey: "archivedGames.v1")
         let conflict = GameModel(competitive: false, defaults: defaults)
         XCTAssertTrue(conflict.storage.legacyChanged)

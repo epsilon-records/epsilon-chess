@@ -37,8 +37,10 @@ final class EloLimitTests: XCTestCase {
             for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
                 let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
                 let reply = try XCTUnwrap(replies.popLast())
-                reply(Decision(move: move, san: model.position.san(move), source: .quiet,
-                               summary: "", notes: [], line: "", evaluation: nil))
+                reply(
+                    Decision(
+                        move: move, san: model.position.san(move), source: .quiet,
+                        summary: "", notes: [], line: "", evaluation: nil))
             }
         }
         let report = try XCTUnwrap(model.latestEngineMatchReport)
@@ -76,8 +78,10 @@ final class EloLimitTests: XCTestCase {
             for uci in ["f2f3", "e7e5", "g2g4", "d8h4"] {
                 let move = try XCTUnwrap(model.position.legalMoves().first { $0.uci == uci })
                 let reply = try XCTUnwrap(replies.popLast())
-                reply(Decision(move: move, san: model.position.san(move), source: .quiet,
-                               summary: "", notes: [], line: "", evaluation: nil))
+                reply(
+                    Decision(
+                        move: move, san: model.position.san(move), source: .quiet,
+                        summary: "", notes: [], line: "", evaluation: nil))
             }
         }
         XCTAssertEqual(limits, Array(repeating: 1000, count: 8))

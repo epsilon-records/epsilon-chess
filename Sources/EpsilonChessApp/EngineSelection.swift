@@ -48,7 +48,8 @@ enum EngineFile {
         // Folders and app bundles also count as executable.
         guard !isDirectory.boolValue else { return "\(name) is a folder or an app. Choose the engine program itself." }
         guard FileManager.default.isExecutableFile(atPath: path) else {
-            return "\(name) is not a program this Mac can run. Extract the download first, then choose the engine inside."
+            return
+                "\(name) is not a program this Mac can run. Extract the download first, then choose the engine inside."
         }
         return nil
     }
@@ -61,7 +62,8 @@ enum EngineFile {
         if let tournamentTool {
             let cli = tournamentTool == .cuteChess
             panel.title = cli ? "Choose Cute Chess CLI" : "Choose a Chess Engine"
-            panel.message = cli ? "Select the cutechess-cli executable." : "Select a trusted UCI engine for the tournament."
+            panel.message =
+                cli ? "Select the cutechess-cli executable." : "Select a trusted UCI engine for the tournament."
         }
         panel.prompt = "Choose"
         panel.canChooseDirectories = false
@@ -95,7 +97,9 @@ enum EngineCheck {
         }
     }
 
-    private static func run(_ path: String, _ timeout: TimeInterval, _ cancellation: EngineCancellationToken) throws -> String {
+    private static func run(_ path: String, _ timeout: TimeInterval, _ cancellation: EngineCancellationToken) throws
+        -> String
+    {
         if let problem = EngineFile.problem(path) { throw EngineCheckError(message: problem) }
         try Stockfish.checkManaged(URL(fileURLWithPath: path))
         let file = URL(fileURLWithPath: path).lastPathComponent
@@ -137,7 +141,8 @@ enum EngineCheck {
         let deadline = Date().addingTimeInterval(timeout)
         var name = file
         while !cancellation.isCancelled, Date() < deadline,
-              let line = buffer.nextLine(timeout: max(0, deadline.timeIntervalSinceNow)) {
+            let line = buffer.nextLine(timeout: max(0, deadline.timeIntervalSinceNow))
+        {
             if line.hasPrefix("id name ") {
                 let reported = line.dropFirst(8).trimmingCharacters(in: .whitespaces)
                 if !reported.isEmpty { name = String(reported.prefix(80)) }
@@ -154,7 +159,10 @@ enum EngineCheck {
         }
         // Gatekeeper ends a blocked program with a kill signal.
         if process.terminationReason == .uncaughtSignal, process.terminationStatus == SIGKILL {
-            throw EngineCheckError(message: "macOS stopped \(file). If you trust it, allow it in System Settings > Privacy & Security, then choose it again.")
+            throw EngineCheckError(
+                message:
+                    "macOS stopped \(file). If you trust it, allow it in System Settings > Privacy & Security, then choose it again."
+            )
         }
         throw EngineCheckError(message: "\(file) closed without answering as a UCI chess engine.")
     }

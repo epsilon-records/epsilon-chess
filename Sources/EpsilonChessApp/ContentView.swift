@@ -43,8 +43,10 @@ extension GameModel {
         if hasEarlierSavedGame {
             let alert = NSAlert()
             alert.messageText = "Replace your earlier unfinished game?"
-            alert.informativeText = "To resume the earlier game, cancel and reopen the app." +
-                (isCurrentGameSaved ? "" : " The game on the board is also unsaved. Choose File → Save PGN to keep it.")
+            alert.informativeText =
+                "To resume the earlier game, cancel and reopen the app."
+                + (isCurrentGameSaved
+                    ? "" : " The game on the board is also unsaved. Choose File → Save PGN to keep it.")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Replace").hasDestructiveAction = true
             return alert.runModal() == .alertSecondButtonReturn
@@ -68,7 +70,8 @@ private struct TextExportDocument: FileDocument {
 
     init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents,
-              let text = String(data: data, encoding: .utf8) else {
+            let text = String(data: data, encoding: .utf8)
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         self.text = text
@@ -159,7 +162,8 @@ struct ContentView: View {
             StorageWarning(model: model)
             GeometryReader { proxy in
                 let captures = CaptureSummary(record: model.record, ply: model.reviewPly ?? model.record.moves.count)
-                let available = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
+                let available = CGSize(
+                    width: proxy.size.width, height: max(0, proxy.size.height - GameColumns.headerHeight - 1))
                 let columns = GameColumns(size: available)
                 VStack(spacing: 0) {
                     HStack(spacing: columns.gap) {
@@ -251,8 +255,8 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Image(nsImage: Self.gameIcon)
-                    .resizable().scaledToFit().frame(width: 30, height: 30)
-                    .accessibilityLabel("Epsilon Chess")
+                .resizable().scaledToFit().frame(width: 30, height: 30)
+                .accessibilityLabel("Epsilon Chess")
             }
             ToolbarItem(placement: .principal) {
                 if model.timeControl != nil {
@@ -268,7 +272,9 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     NewGameChoices(game: activeGame)
-                } label: { Label("New Game", systemImage: "plus") }
+                } label: {
+                    Label("New Game", systemImage: "plus")
+                }
                 .help("New Game")
                 .disabled(activeGame == nil)
             }
@@ -277,11 +283,11 @@ struct ContentView: View {
                     DrawClaimMenu(model: model)
                 }
                 Button("Take Back Move", systemImage: "arrow.uturn.backward") { model.undo() }
-                    .disabled(!model.canUndo).help("Take Back Move (⌘Z)")
+                .disabled(!model.canUndo).help("Take Back Move (⌘Z)")
                 Button("Flip Board", systemImage: "arrow.up.arrow.down") { model.flipped.toggle() }
-                    .help("Flip Board")
+                .help("Flip Board")
                 Button("Analyze Game…", systemImage: "waveform.path.ecg") { present(.analyze) }
-                    .disabled(!model.canOpenAnalysis).help("Analyze Game…")
+                .disabled(!model.canOpenAnalysis).help("Analyze Game…")
             }
         }
         #endif
@@ -370,24 +376,33 @@ struct ContentView: View {
                 exportError = error.localizedDescription
             }
         }
-        .fileImporter(isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, .gamePGN], allowsMultipleSelection: false) { result in
+        .fileImporter(
+            isPresented: $showingPGNImporter, allowedContentTypes: [.plainText, .gamePGN],
+            allowsMultipleSelection: false
+        ) { result in
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    try model.importPGN(read: { try String(contentsOf: url, encoding: .utf8) },
-                                        confirm: model.confirmReplacement)
+                    try model.importPGN(
+                        read: { try String(contentsOf: url, encoding: .utf8) },
+                        confirm: model.confirmReplacement)
                 } catch { importError = error.localizedDescription }
             case .failure(let error): importError = error.localizedDescription
             }
         }
-        .alert("Could Not Complete Operation", isPresented: Binding(
-            get: { importError != nil || exportError != nil },
-            set: { if !$0 { importError = nil; exportError = nil } }
-        )) {
-            Button("OK", role: .cancel) { importError = nil; exportError = nil }
+        .alert(
+            "Could Not Complete Operation",
+            isPresented: Binding(
+                get: { importError != nil || exportError != nil },
+                set: { if !$0 { importError = nil; exportError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                importError = nil; exportError = nil
+            }
         } message: {
             Text(importError ?? exportError ?? "The operation could not be completed.")
         }
@@ -425,9 +440,9 @@ struct ContentView: View {
         Text(model.status)
             .frame(maxWidth: .infinity, alignment: .leading)
             #if os(macOS)
-            .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: settings.usesInk ? .black : .bold))
+        .font(.system(size: model.status.hasPrefix("Your move") ? 36 : 22, weight: settings.usesInk ? .black : .bold))
             #else
-            .font(.headline.weight(.semibold))
+        .font(.headline.weight(.semibold))
             #endif
             .foregroundStyle(model.isReviewing && !settings.usesInk ? Color.orange : Color.primary)
             .lineLimit(2)
@@ -501,13 +516,17 @@ struct ContentView: View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(PieceColor.allCases, id: \.self) { side in
                 let pieces = captures.pieces(for: side)
-                let player = model.isEngineMatchRunning
+                let player =
+                    model.isEngineMatchRunning
                     ? (side == .white ? model.engineMatchWhiteName : model.engineMatchBlackName)
                     : (model.isLocalTwoPlayer ? "" : (model.humanColor == side ? "You" : "Computer"))
                 VStack(spacing: 2) {
                     HStack(spacing: 4) {
-                        Text([player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text(
+                            [player, side.name, "Captured \(pieces.count)"].filter { !$0.isEmpty }.joined(
+                                separator: " · ")
+                        )
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         if let lead = captures.lead(for: side) {
                             Text("(+\(lead))").bold().monospacedDigit().fixedSize()
                                 .accessibilityLabel("Ahead by \(lead) in captured material")
@@ -531,11 +550,15 @@ struct ContentView: View {
                 Spacer()
                 Label("\(model.engineMatchBlackName) · Black", systemImage: "cpu")
             } else {
-                Label(model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"), systemImage: "person")
+                Label(
+                    model.isLocalTwoPlayer ? "White" : (model.whiteAtBottom ? "You · White" : "Epsilon · White"),
+                    systemImage: "person")
                 Spacer()
                 Text("vs").foregroundStyle(.secondary)
                 Spacer()
-                Label(model.isLocalTwoPlayer ? "Black" : (model.whiteAtBottom ? "Epsilon · Black" : "You · Black"), systemImage: model.isLocalTwoPlayer ? "person" : "cpu")
+                Label(
+                    model.isLocalTwoPlayer ? "Black" : (model.whiteAtBottom ? "Epsilon · Black" : "You · Black"),
+                    systemImage: model.isLocalTwoPlayer ? "person" : "cpu")
             }
         }
         .font(.subheadline)
@@ -560,10 +583,10 @@ struct ContentView: View {
 
     #if os(macOS)
     private var presentingDialog: Bool {
-        showingConsensus || showingPractice || editorSession != nil || showingAnalysis || confirmingResign || showingPGNImporter || showingFENEditor ||
-        showingRepertoire || showingOpeningExplorer || showingGameLibrary || showingEngineMatch ||
-        showingEngineTournament || showingEngineGallery || showingFileExporter ||
-        importError != nil || exportError != nil
+        showingConsensus || showingPractice || editorSession != nil || showingAnalysis || confirmingResign
+            || showingPGNImporter || showingFENEditor || showingRepertoire || showingOpeningExplorer
+            || showingGameLibrary || showingEngineMatch || showingEngineTournament || showingEngineGallery
+            || showingFileExporter || importError != nil || exportError != nil
     }
 
     private var gameContext: GameContext? {
@@ -600,15 +623,18 @@ struct ContentView: View {
         case .saveFEN: prepareExport(model.position.fen, filename: "epsilon-chess-position.fen")
         case .pastePGN:
             do {
-                try model.importPGN(read: { NSPasteboard.general.string(forType: .string) },
-                                    confirm: model.confirmReplacement)
+                try model.importPGN(
+                    read: { NSPasteboard.general.string(forType: .string) },
+                    confirm: model.confirmReplacement)
             } catch { importError = error.localizedDescription }
         case .copyPGN: copyToClipboard(model.annotatedPGN)
         case .copyFEN: copyToClipboard(model.position.fen)
         case .replayLink, .positionLink:
             let replay = action == .replayLink
-            if let link = Self.shareLink(content: replay ? model.annotatedPGN : model.position.fen,
-                                    key: replay ? "pgn" : "fen") {
+            if let link = Self.shareLink(
+                content: replay ? model.annotatedPGN : model.position.fen,
+                key: replay ? "pgn" : "fen")
+            {
                 copyToClipboard(link)
             } else {
                 exportError = "Could not create the share link."
@@ -658,7 +684,9 @@ struct ContentView: View {
                 Button("Local Two-Player Game") { model.newLocalGame() }
                 Button("Computer vs Computer…") { showingEngineMatch = true }
                 Button("Import PGN…") { showingPGNImporter = true }
-                Button("Load FEN Position…") { fenInput = model.position.fen; fenError = nil; showingFENEditor = true }
+                Button("Load FEN Position…") {
+                    fenInput = model.position.fen; fenError = nil; showingFENEditor = true
+                }
                 Button("Game Library…") { showingGameLibrary = true }
                 #if os(macOS)
                 Button("Board Editor…") { present(.editBoard) }
@@ -668,12 +696,24 @@ struct ContentView: View {
                 #endif
                 Divider()
                 TimeControlPicker(model: model)
-            } label: { toolbarButton("plus", title: "NEW GAME", prominent: true) }
-            Button { showingEngineMatch = true } label: {
+            } label: {
+                toolbarButton("plus", title: "NEW GAME", prominent: true)
+            }
+            Button {
+                showingEngineMatch = true
+            } label: {
                 toolbarButton("cpu", title: "COMPUTER VS COMPUTER")
             }
-            Button { model.beginOpeningExplorer(); showingOpeningExplorer = true } label: { toolbarButton("book.closed", title: "OPENING EXPLORER") }
-            Button { showingRepertoire = true } label: { toolbarButton("books.vertical", title: "REPERTOIRE") }
+            Button {
+                model.beginOpeningExplorer(); showingOpeningExplorer = true
+            } label: {
+                toolbarButton("book.closed", title: "OPENING EXPLORER")
+            }
+            Button {
+                showingRepertoire = true
+            } label: {
+                toolbarButton("books.vertical", title: "REPERTOIRE")
+            }
             Menu {
                 Button("Copy to Clipboard", systemImage: "doc.on.doc") {
                     copyToClipboard(model.annotatedPGN)
@@ -712,34 +752,58 @@ struct ContentView: View {
             } label: {
                 toolbarButton("link", title: "SHARE")
             }
-            Button { model.undo() } label: { toolbarButton("arrow.uturn.backward", title: "TAKE BACK") }
-                .disabled(!model.canUndo)
+            Button {
+                model.undo()
+            } label: {
+                toolbarButton("arrow.uturn.backward", title: "TAKE BACK")
+            }
+            .disabled(!model.canUndo)
             Button {
                 showingAnalysis = true
                 if model.moveAnalysis.isEmpty && !model.isAnalyzing { model.startAnalysis() }
             } label: {
                 toolbarButton("waveform.path.ecg", title: "ANALYZE")
             }
-            .disabled(model.isEngineMatchRunning || model.record.moves.isEmpty || model.isThinking || model.isConsideringDraw)
+            .disabled(
+                model.isEngineMatchRunning || model.record.moves.isEmpty || model.isThinking || model.isConsideringDraw
+            )
             .help("Open the dedicated game analysis screen")
-            Button { model.requestHint() } label: { toolbarButton("lightbulb", title: "HINT") }
-                .disabled(!model.isHumanTurn)
-            Button { model.flipped.toggle() } label: { toolbarButton("arrow.up.arrow.down", title: "FLIP") }
-            Button { model.offerDraw() } label: { toolbarButton("equal.circle", title: "OFFER DRAW") }
-                .disabled(!model.canOfferDraw)
+            Button {
+                model.requestHint()
+            } label: {
+                toolbarButton("lightbulb", title: "HINT")
+            }
+            .disabled(!model.isHumanTurn)
+            Button {
+                model.flipped.toggle()
+            } label: {
+                toolbarButton("arrow.up.arrow.down", title: "FLIP")
+            }
+            Button {
+                model.offerDraw()
+            } label: {
+                toolbarButton("equal.circle", title: "OFFER DRAW")
+            }
+            .disabled(!model.canOfferDraw)
             Button {
                 if settings.confirmResign { confirmingResign = true } else { model.resign() }
-            } label: { toolbarButton("flag", title: "RESIGN") }
-                .disabled(!model.canResign)
+            } label: {
+                toolbarButton("flag", title: "RESIGN")
+            }
+            .disabled(!model.canResign)
             if let move = model.pendingMove {
                 HStack(spacing: 6) {
-                    Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 11, weight: .semibold))
+                    Text("Confirm \(Sq.name(move.from)) → \(Sq.name(move.to))").font(
+                        .system(size: 11, weight: .semibold))
                     Button("Play") { model.confirmPendingMove() }.font(.system(size: 13, weight: .semibold))
                     Button("Cancel") { model.cancelPendingMove() }.font(.system(size: 13, weight: .regular))
-                }.padding(.horizontal, 10).padding(.vertical, 7).background(EpsilonPalette.amber.opacity(0.13), in: Capsule())
+                }.padding(.horizontal, 10).padding(.vertical, 7).background(
+                    EpsilonPalette.amber.opacity(0.13), in: Capsule())
             } else if let move = model.premove {
                 HStack(spacing: 6) {
-                    Text("PREMOVE \(model.premoves.count)/5  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(.system(size: 13, weight: .semibold)).foregroundStyle(EpsilonPalette.amber)
+                    Text("PREMOVE \(model.premoves.count)/5  \(Sq.name(move.from)) → \(Sq.name(move.to))").font(
+                        .system(size: 13, weight: .semibold)
+                    ).foregroundStyle(EpsilonPalette.amber)
                     Button("×") { model.cancelPremove() }.font(.system(size: 13, weight: .semibold))
                 }
             }
@@ -825,7 +889,8 @@ private struct BoardToolbarLayout: Layout {
         var usedWidth: CGFloat = 0
         for index in subviews.indices {
             let ideal = subviews[index].sizeThatFits(.unspecified)
-            let size = ideal.width > limit
+            let size =
+                ideal.width > limit
                 ? subviews[index].sizeThatFits(ProposedViewSize(width: limit, height: nil))
                 : ideal
             if x > 0 && x + size.width > limit {
@@ -888,7 +953,9 @@ private struct GameClocks: View {
     let model: GameModel
 
     private func clockTitle(_ color: PieceColor) -> String {
-        if model.isEngineMatchRunning { return color == .white ? model.engineMatchWhiteName : model.engineMatchBlackName }
+        if model.isEngineMatchRunning {
+            return color == .white ? model.engineMatchWhiteName : model.engineMatchBlackName
+        }
         if model.isLocalTwoPlayer { return color == .white ? "White" : "Black" }
         return color == model.humanColor ? "You" : "Epsilon"
     }
@@ -953,12 +1020,14 @@ private struct EngineDetails: View {
                 .padding(8)
         }
         if let hint = model.hint, !model.isReviewing {
-            DecisionView(title: "Hint · \(model.position.sideToMove.name) \(hint.san)", decision: hint,
-                         mover: model.position.sideToMove, reasoning: reasoning)
+            DecisionView(
+                title: "Hint · \(model.position.sideToMove.name) \(hint.san)", decision: hint,
+                mover: model.position.sideToMove, reasoning: reasoning)
         }
         if let choice = model.lastChoice, AppSettings.shared.showExplanations {
-            DecisionView(title: "\(choice.mover.name)’s decision · \(choice.decision.san)",
-                         decision: choice.decision, mover: choice.mover, reasoning: reasoning, choice: choice)
+            DecisionView(
+                title: "\(choice.mover.name)’s decision · \(choice.decision.san)",
+                decision: choice.decision, mover: choice.mover, reasoning: reasoning, choice: choice)
         }
     }
 }
@@ -1032,9 +1101,9 @@ struct AnalysisScreen: View {
             Text(model.status).font(.headline)
             BoardView(model: model, showsAnnotationControls: false)
                 #if !os(macOS)
-                .allowsHitTesting(false)
-                .focusable(false)
-                .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .focusable(false)
+            .accessibilityHidden(true)
                 #endif
         }
     }
@@ -1062,9 +1131,11 @@ private struct PositionExplanationView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Position").font(.headline)
                 Text(explanation).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
-                Text("Static estimates in centipawns. + favors White, − favors Black. Before draw scaling and the side-to-move bonus.")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Static estimates in centipawns. + favors White, − favors Black. Before draw scaling and the side-to-move bonus."
+                )
+                .font(.system(size: 14)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(8)
         }
@@ -1090,7 +1161,8 @@ struct DecisionView: View {
                 Text(reasoning.trace(decision.summary, mover: mover)).font(.system(size: 14))
             }
             if let choice {
-                Text(choice.explanation(for: reasoning.side)).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                Text(choice.explanation(for: reasoning.side)).font(.system(size: 15)).fixedSize(
+                    horizontal: false, vertical: true)
                 DisclosureGroup("Move comparison · \(decision.san)") {
                     VStack(alignment: .leading, spacing: 6) {
                         if let before = choice.before.reading {
@@ -1105,11 +1177,14 @@ struct DecisionView: View {
                 }
             }
             if !decision.line.isEmpty {
-                Text((choice == nil ? "Hint line · " : "Expected line · ") + decision.line).font(.system(size: 13, design: .monospaced))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text((choice == nil ? "Hint line · " : "Expected line · ") + decision.line).font(
+                    .system(size: 13, design: .monospaced)
+                )
+                .fixedSize(horizontal: false, vertical: true)
             }
             if let score = reasoning.search(decision.evaluation, mover: mover),
-               choice == nil || decision.notes.isEmpty || decision.source == .neural {
+                choice == nil || decision.notes.isEmpty || decision.source == .neural
+            {
                 Text("Search for \(reasoning.side.name) · \(score)").monospacedDigit()
             }
             if decision.evaluation != nil || decision.variations.contains(where: { $0.evaluation != nil }) {
@@ -1119,7 +1194,9 @@ struct DecisionView: View {
             }
             if decision.variations.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(choice == nil ? "Hint lines" : "Recorded alternatives").font(.system(size: 15, weight: .semibold)).foregroundStyle(EpsilonPalette.muted)
+                    Text(choice == nil ? "Hint lines" : "Recorded alternatives").font(
+                        .system(size: 15, weight: .semibold)
+                    ).foregroundStyle(EpsilonPalette.muted)
                     ForEach(decision.variations) { variation in
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Text("\(variation.rank)").font(.system(size: 14, design: .monospaced).bold())
@@ -1128,7 +1205,8 @@ struct DecisionView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 2)
                             if let score = reasoning.search(variation.evaluation, mover: mover) {
-                                Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(EpsilonPalette.muted)
+                                Text(score).font(.system(size: 14, design: .monospaced)).foregroundStyle(
+                                    EpsilonPalette.muted)
                             }
                         }
                     }
@@ -1140,12 +1218,16 @@ struct DecisionView: View {
                         Text("\(note.step.rawValue)")
                             .font(.system(size: 14, design: .monospaced).bold())
                             .frame(width: 19, height: 19)
-                            .background(note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle())
+                            .background(
+                                note.decisive ? EpsilonPalette.amber : Color.primary.opacity(0.10), in: Circle()
+                            )
                             .foregroundStyle(note.decisive ? Color.white : Color.primary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(note.step.title).font(.system(size: 15, weight: .semibold))
-                            Text(reasoning.trace(note.text, mover: mover)).font(.system(size: 15)).foregroundStyle(EpsilonPalette.muted)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Text(reasoning.trace(note.text, mover: mover)).font(.system(size: 15)).foregroundStyle(
+                                EpsilonPalette.muted
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -1188,7 +1270,8 @@ struct MoveList: View {
     static func step(_ key: KeyEquivalent, modifiers: EventModifiers, voiceOver: Bool, model: GameModel) -> Bool {
         // Arrow events can carry the numeric pad flag even on a laptop keyboard.
         guard !voiceOver, modifiers.subtracting(.numericPad).isEmpty,
-              model.canOpenAnalysis else { return false }
+            model.canOpenAnalysis
+        else { return false }
         let count = model.record.moves.count
         let ply = model.reviewPly ?? count
         switch key {
@@ -1231,7 +1314,9 @@ struct MoveList: View {
         let quality = model.qualities[ply]
         let san = sanMoves[ply - 1]
         let highlighted = AppSettings.shared.usesInk && currentPly == ply
-        return Button { onSelect(ply) } label: {
+        return Button {
+            onSelect(ply)
+        } label: {
             VStack(spacing: 1) {
                 Text(san).font(.system(size: 13, weight: highlighted ? .bold : .medium))
                     .foregroundStyle(highlighted ? PlayInk.black : Color.primary)
@@ -1275,10 +1360,26 @@ struct MoveList: View {
             #endif
             MoveLegendView(isExpanded: $legendExpanded)
             HStack(spacing: AppSettings.shared.usesInk ? 5 : 8) {
-                Button { onSelect(0) } label: { Image(systemName: "backward.end.fill") }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
-                Button { onSelect(max(0, currentPly - 1)) } label: { Image(systemName: "chevron.left") }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
-                Button { onSelect(min(sanMoves.count, currentPly + 1)) } label: { Image(systemName: "chevron.right") }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count)
-                Button { onSelect(sanMoves.count) } label: { Image(systemName: "forward.end.fill") }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count)
+                Button {
+                    onSelect(0)
+                } label: {
+                    Image(systemName: "backward.end.fill")
+                }.help("Starting position").accessibilityLabel("Starting position").disabled(currentPly == 0)
+                Button {
+                    onSelect(max(0, currentPly - 1))
+                } label: {
+                    Image(systemName: "chevron.left")
+                }.help("Previous move").accessibilityLabel("Previous move").disabled(currentPly == 0)
+                Button {
+                    onSelect(min(sanMoves.count, currentPly + 1))
+                } label: {
+                    Image(systemName: "chevron.right")
+                }.help("Next move").accessibilityLabel("Next move").disabled(currentPly >= sanMoves.count)
+                Button {
+                    onSelect(sanMoves.count)
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                }.help("Latest position").accessibilityLabel("Latest position").disabled(currentPly >= sanMoves.count)
                 Spacer(minLength: 0)
                 if model.isReviewing {
                     Text("Review").font(.caption.weight(.semibold))
@@ -1312,10 +1413,13 @@ struct MoveList: View {
                 if columns.count == 2 { column(columns[1]) }
             }
             .overlay { if columns.count == 2 { HistoryColumnRule() } }
-            .modifier(HistoryScrollSelection(ply: currentPly, size: size, columns: columns,
-                                             legendExpanded: legendExpanded) {
-                proxy.scrollTo(selected)
-            })
+            .modifier(
+                HistoryScrollSelection(
+                    ply: currentPly, size: size, columns: columns,
+                    legendExpanded: legendExpanded
+                ) {
+                    proxy.scrollTo(selected)
+                })
         }
     }
 
@@ -1363,9 +1467,9 @@ struct MoveList: View {
         .focusable(!voiceOver && !sanMoves.isEmpty && model.promotionChoices == nil)
         .focusEffectDisabled()
         .focused($historyFocused)
-        #if DEBUG
+            #if DEBUG
         .onAppear { if HistoryCapture.enabled { historyFocused = true } }
-        #endif
+            #endif
         .overlay(alignment: .leading) {
             if historyFocused { Capsule().fill(.secondary).frame(width: 2).padding(.vertical, 8) }
         }
@@ -1401,8 +1505,9 @@ struct ClockView: View {
         let left = model.timeLeft(color) ?? 0
         let running = model.clockRunning(color)
         #if os(macOS)
-        TournamentFace(color: color, title: title, seconds: left, running: running,
-                       expired: model.flaggedColor == color && model.timeoutMessage != nil)
+        TournamentFace(
+            color: color, title: title, seconds: left, running: running,
+            expired: model.flaggedColor == color && model.timeoutMessage != nil)
         #else
         HStack(spacing: 8) {
             Circle().fill(color == .white ? Color.white : Color.black)
@@ -1419,7 +1524,10 @@ struct ClockView: View {
                 .foregroundStyle(model.flaggedColor == color || (left < 10 && running) ? Color.red : Color.primary)
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
-        .background(running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated, in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            running ? EpsilonPalette.amber.opacity(0.13) : EpsilonPalette.elevated,
+            in: RoundedRectangle(cornerRadius: 10)
+        )
         .overlay(alignment: .leading) {
             if running { Capsule().fill(EpsilonPalette.amber).frame(width: 3).padding(.vertical, 7) }
         }
@@ -1447,7 +1555,8 @@ struct GameLibraryView: View {
     private func restoreLibrary() {
         let panel = NSOpenPanel()
         panel.prompt = "Restore Library"
-        panel.message = "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
+        panel.message =
+            "Choose a library backup. Its games are added to the games on this Mac. Games you deleted return if the backup contains them. Relaunch after restoring."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try model.storage.restoreLibrary(from: url)
@@ -1466,7 +1575,8 @@ struct GameLibraryView: View {
             guard model.storage.canSave() else { return }
             let alert = NSAlert()
             alert.messageText = "Library backup verified"
-            alert.informativeText = "Rollback restores the pre-migration library (empty for new installations). Later changes remain only in the backup. Relaunch after rollback."
+            alert.informativeText =
+                "Rollback restores the pre-migration library (empty for new installations). Later changes remain only in the backup. Relaunch after rollback."
             alert.addButton(withTitle: "Keep current library")
             alert.addButton(withTitle: "Roll back").hasDestructiveAction = true
             if alert.runModal() == .alertSecondButtonReturn {
@@ -1483,9 +1593,9 @@ struct GameLibraryView: View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return model.archivedGames }
         return model.archivedGames.filter {
-            $0.result.localizedCaseInsensitiveContains(query) ||
-            ($0.timeControl?.localizedCaseInsensitiveContains(query) ?? false) ||
-            $0.pgn.localizedCaseInsensitiveContains(query)
+            $0.result.localizedCaseInsensitiveContains(query)
+                || ($0.timeControl?.localizedCaseInsensitiveContains(query) ?? false)
+                || $0.pgn.localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -1502,7 +1612,9 @@ struct GameLibraryView: View {
                     ContentUnavailableView(
                         "No completed games yet",
                         systemImage: "books.vertical",
-                        description: Text("Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess.")
+                        description: Text(
+                            "Completed games are saved here automatically. Active games are restored when you relaunch Epsilon Chess."
+                        )
                     )
                 } else if visibleGames.isEmpty {
                     ContentUnavailableView("No matching games", systemImage: "magnifyingglass")
@@ -1552,7 +1664,7 @@ struct GameLibraryView: View {
                         Button("Back Up Library…") { backupLibrary() }
                     }
                     Button("Restore Library…") { restoreLibrary() }
-                        .disabled(!model.storage.acceptsRestore)
+                    .disabled(!model.storage.acceptsRestore)
                 }
             }
             #endif
@@ -1567,15 +1679,15 @@ struct GameLibraryView: View {
     }
 }
 
-
 struct SavedAnalysisVariation: Codable, Identifiable {
     @MainActor
     func promote(on model: GameModel, confirm: () -> Bool) -> Bool {
         #if os(macOS)
         guard model.permitsReplacement(confirm: confirm) else { return false }
         #endif
-        return model.loadExplorerVariation(startFEN: gameStartFEN, prefixMoves: prefixMoves,
-                                           continuationMoves: continuationMoves)
+        return model.loadExplorerVariation(
+            startFEN: gameStartFEN, prefixMoves: prefixMoves,
+            continuationMoves: continuationMoves)
             && model.promoteExplorerVariation()
     }
 
@@ -1598,7 +1710,8 @@ struct OpeningExplorerView: View {
 
     private var variations: [SavedAnalysisVariation] {
         guard let data = storedVariations.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([SavedAnalysisVariation].self, from: data) else { return [] }
+            let decoded = try? JSONDecoder().decode([SavedAnalysisVariation].self, from: data)
+        else { return [] }
         return decoded.sorted { $0.savedAt > $1.savedAt }
     }
 
@@ -1621,7 +1734,8 @@ struct OpeningExplorerView: View {
 
     private func persist(_ updated: [SavedAnalysisVariation]) {
         guard let data = try? JSONEncoder().encode(updated),
-              let encoded = String(data: data, encoding: .utf8) else { return }
+            let encoded = String(data: data, encoding: .utf8)
+        else { return }
         storedVariations = encoded
     }
 
@@ -1630,15 +1744,16 @@ struct OpeningExplorerView: View {
         let continuation = model.explorerContinuationUCI
         guard !name.isEmpty, !continuation.isEmpty else { return }
         var updated = variations
-        updated.append(SavedAnalysisVariation(
-            id: UUID(),
-            name: name,
-            parentID: activeParentID,
-            gameStartFEN: model.explorerVariationStartFEN,
-            prefixMoves: model.explorerVariationPrefixMoves,
-            continuationMoves: continuation,
-            savedAt: Date()
-        ))
+        updated.append(
+            SavedAnalysisVariation(
+                id: UUID(),
+                name: name,
+                parentID: activeParentID,
+                gameStartFEN: model.explorerVariationStartFEN,
+                prefixMoves: model.explorerVariationPrefixMoves,
+                continuationMoves: continuation,
+                savedAt: Date()
+            ))
         persist(updated)
         variationName = ""
     }
@@ -1658,14 +1773,18 @@ struct OpeningExplorerView: View {
         var parent = variation.parentID
         var visited = Set<UUID>()
         while let id = parent, visited.insert(id).inserted,
-              let ancestor = items.first(where: { $0.id == id }) {
+            let ancestor = items.first(where: { $0.id == id })
+        {
             depth += 1
             parent = ancestor.parentID
         }
         return depth
     }
 
-    private func pgnVariation(_ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation], relativeTo parent: SavedAnalysisVariation? = nil) -> PGNVariation? {
+    private func pgnVariation(
+        _ item: SavedAnalysisVariation, in items: [SavedAnalysisVariation],
+        relativeTo parent: SavedAnalysisVariation? = nil
+    ) -> PGNVariation? {
         guard item.gameStartFEN == model.analysisStartFEN else { return nil }
         if let parent {
             let expectedPrefix = parent.prefixMoves + parent.continuationMoves
@@ -1674,7 +1793,8 @@ struct OpeningExplorerView: View {
             guard model.analysisMainlineMoves.starts(with: item.prefixMoves) else { return nil }
         }
 
-        let nested = items
+        let nested =
+            items
             .filter { $0.parentID == item.id }
             .compactMap { pgnVariation($0, in: items, relativeTo: item) }
         let ply = parent.map { item.prefixMoves.count - $0.prefixMoves.count } ?? item.prefixMoves.count
@@ -1694,14 +1814,13 @@ struct OpeningExplorerView: View {
                 savedAt: Date()
             )
             let alreadySaved = items.contains {
-                $0.parentID == current.parentID &&
-                $0.gameStartFEN == current.gameStartFEN &&
-                $0.prefixMoves == current.prefixMoves &&
-                $0.continuationMoves == current.continuationMoves
+                $0.parentID == current.parentID && $0.gameStartFEN == current.gameStartFEN
+                    && $0.prefixMoves == current.prefixMoves && $0.continuationMoves == current.continuationMoves
             }
             if !alreadySaved { items.append(current) }
         }
-        return items
+        return
+            items
             .filter { $0.parentID == nil }
             .compactMap { pgnVariation($0, in: items) }
     }
@@ -1722,9 +1841,12 @@ struct OpeningExplorerView: View {
                     if let position = model.explorerPosition {
                         Text(position.fen).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
-                    Text(model.explorerContinuationSAN.isEmpty ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " "))
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    Text(
+                        model.explorerContinuationSAN.isEmpty
+                            ? "No continuation selected." : model.explorerContinuationSAN.joined(separator: " ")
+                    )
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
                     if !pgnVariations.isEmpty {
                         ShareLink(item: model.analysisPGN(variations: pgnVariations)) {
                             Label("Share PGN with variations", systemImage: "square.and.arrow.up")
@@ -1754,8 +1876,9 @@ struct OpeningExplorerView: View {
                 Section("Save variation") {
                     TextField("Variation name", text: $variationName)
                     Button("Save Current Line") { saveVariation() }
-                        .disabled(variationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                                  model.explorerContinuationUCI.isEmpty)
+                        .disabled(
+                            variationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || model.explorerContinuationUCI.isEmpty)
                 }
                 Section("Saved variations") {
                     if variations.isEmpty {
@@ -1764,10 +1887,12 @@ struct OpeningExplorerView: View {
                     } else {
                         ForEach(hierarchicalVariations) { variation in
                             VStack(alignment: .leading, spacing: 7) {
-                                TextField("Variation name", text: Binding(
-                                    get: { variation.name },
-                                    set: { rename(variation.id, to: $0) }
-                                ))
+                                TextField(
+                                    "Variation name",
+                                    text: Binding(
+                                        get: { variation.name },
+                                        set: { rename(variation.id, to: $0) }
+                                    ))
                                 Text(variation.continuationMoves.joined(separator: " "))
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(.secondary)
@@ -1794,9 +1919,12 @@ struct OpeningExplorerView: View {
                             .padding(.vertical, 4)
                             .swipeActions {
                                 Button(role: .destructive) {
-                                    let removed = Set(descendantIDs(of: variation.id, in: variations).union([variation.id]))
+                                    let removed = Set(
+                                        descendantIDs(of: variation.id, in: variations).union([variation.id]))
                                     persist(variations.filter { !removed.contains($0.id) })
-                                    if let activeParentID, removed.contains(activeParentID) { self.activeParentID = nil }
+                                    if let activeParentID, removed.contains(activeParentID) {
+                                        self.activeParentID = nil
+                                    }
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -1805,9 +1933,11 @@ struct OpeningExplorerView: View {
                     }
                 }
                 Section {
-                    Text("Exploration is isolated from the active game. Promoting a branch replaces the main line; timed games restart both clocks from the configured starting time.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Exploration is isolated from the active game. Promoting a branch replaces the main line; timed games restart both clocks from the configured starting time."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Analysis Variations")
@@ -1826,7 +1956,6 @@ struct OpeningExplorerView: View {
     }
 }
 
-
 private struct RepertoireEntry: Codable, Identifiable {
     let id: UUID
     var name: String
@@ -1844,13 +1973,15 @@ struct OpeningRepertoireView: View {
 
     private var entries: [RepertoireEntry] {
         guard let data = storedEntries.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([RepertoireEntry].self, from: data) else { return [] }
+            let decoded = try? JSONDecoder().decode([RepertoireEntry].self, from: data)
+        else { return [] }
         return decoded.sorted { $0.savedAt > $1.savedAt }
     }
 
     private func persist(_ entries: [RepertoireEntry]) {
         guard let data = try? JSONEncoder().encode(entries),
-              let text = String(data: data, encoding: .utf8) else { return }
+            let text = String(data: data, encoding: .utf8)
+        else { return }
         storedEntries = text
     }
 
@@ -1860,8 +1991,10 @@ struct OpeningRepertoireView: View {
         let opening = model.record.fork(atPly: model.reviewPly ?? model.record.moves.count)?.opening
         var updated = entries
         updated.removeAll { $0.fen == model.position.fen }
-        updated.append(RepertoireEntry(id: UUID(), name: name, fen: model.position.fen,
-                                       opening: opening?.name, eco: opening?.eco, savedAt: Date()))
+        updated.append(
+            RepertoireEntry(
+                id: UUID(), name: name, fen: model.position.fen,
+                opening: opening?.name, eco: opening?.eco, savedAt: Date()))
         persist(updated)
         entryName = ""
     }
@@ -1878,8 +2011,10 @@ struct OpeningRepertoireView: View {
                 }
                 Section("Saved repertoire") {
                     if entries.isEmpty {
-                        ContentUnavailableView("No saved positions", systemImage: "books.vertical",
-                                               description: Text("Save a position from any game or imported PGN to build your personal repertoire."))
+                        ContentUnavailableView(
+                            "No saved positions", systemImage: "books.vertical",
+                            description: Text(
+                                "Save a position from any game or imported PGN to build your personal repertoire."))
                     } else {
                         ForEach(entries) { entry in
                             VStack(alignment: .leading, spacing: 6) {
@@ -1894,7 +2029,8 @@ struct OpeningRepertoireView: View {
                                     Spacer()
                                     Button("Load") {
                                         guard let start = Position(fen: entry.fen),
-                                              model.permitsReplacement(confirm: model.confirmReplacement) else { return }
+                                            model.permitsReplacement(confirm: model.confirmReplacement)
+                                        else { return }
                                         model.loadPosition(start)
                                         dismiss()
                                     }
@@ -1905,7 +2041,9 @@ struct OpeningRepertoireView: View {
                             }
                             .padding(.vertical, 3)
                             .swipeActions {
-                                Button(role: .destructive) { persist(entries.filter { $0.id != entry.id }) } label: {
+                                Button(role: .destructive) {
+                                    persist(entries.filter { $0.id != entry.id })
+                                } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
@@ -2005,13 +2143,15 @@ struct GameAnalysisPanel: View {
                         Spacer()
                         if let accuracy = model.estimatedAccuracy {
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(accuracy)%").font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                                Text("\(accuracy)%").font(
+                                    .system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                                 Text("Game accuracy estimate").font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
                         if let rate = bestMoveRate {
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(rate)%").font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
+                                Text("\(rate)%").font(
+                                    .system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                                 Text("Best-move rate").font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
@@ -2028,9 +2168,12 @@ struct GameAnalysisPanel: View {
                         }
                     }
                     if !criticalMoments.isEmpty {
-                        Text("KEY MOMENTS").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(EpsilonPalette.amber)
+                        Text("KEY MOMENTS").font(.system(size: 8, weight: .bold)).tracking(1.2).foregroundStyle(
+                            EpsilonPalette.amber)
                         ForEach(criticalMoments) { moment in
-                            Button { model.reviewMove(moment.ply) } label: {
+                            Button {
+                                model.reviewMove(moment.ply)
+                            } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 7) {
                                         Text("Move \(moment.ply)").font(.system(size: 9, design: .monospaced))
@@ -2038,7 +2181,8 @@ struct GameAnalysisPanel: View {
                                         Text(moment.classification).font(.system(size: 9))
                                         Spacer()
                                         if let loss = moment.pawnLoss {
-                                            Text(String(format: "-%.2f", loss)).font(.system(size: 9, design: .monospaced))
+                                            Text(String(format: "-%.2f", loss)).font(
+                                                .system(size: 9, design: .monospaced))
                                         }
                                         Image(systemName: "arrow.up.right").font(.system(size: 8))
                                     }
@@ -2075,11 +2219,15 @@ struct GameAnalysisPanel: View {
                         }
                     }
                     if model.estimatedAccuracy != nil {
-                        Text("Each player’s estimated accuracy uses the harmonic mean of expected score retained on their rated moves. The game estimate includes both sides.")
-                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                        Text(
+                            "Each player’s estimated accuracy uses the harmonic mean of expected score retained on their rated moves. The game estimate includes both sides."
+                        )
+                        .font(.system(size: 8)).foregroundStyle(.secondary)
                     } else {
-                        Text("Accuracy estimate requires calibrated Epsilon analysis at depth 4 and comparable numeric evaluations. Best-move rate is only the share of numerically rated moves classified Best.")
-                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                        Text(
+                            "Accuracy estimate requires calibrated Epsilon analysis at depth 4 and comparable numeric evaluations. Best-move rate is only the share of numerically rated moves classified Best."
+                        )
+                        .font(.system(size: 8)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(10)
@@ -2126,15 +2274,19 @@ struct GameAnalysisPanel: View {
                         .font(.system(size: 9)).foregroundStyle(.secondary)
                 }
                 ForEach(model.moveAnalysis) { item in
-                    Button { model.reviewMove(item.ply) } label: {
+                    Button {
+                        model.reviewMove(item.ply)
+                    } label: {
                         HStack(spacing: 8) {
                             Text(item.san).font(.system(.caption, design: .monospaced).weight(.semibold))
                                 .frame(width: 42, alignment: .leading)
                             Text(item.classification)
                                 .font(.caption)
-                                .foregroundStyle(item.classification == "Blunder" ? .red :
-                                    (item.classification == "Mistake" ? .orange :
-                                    (item.classification == "Inaccuracy" ? .yellow : .secondary)))
+                                .foregroundStyle(
+                                    item.classification == "Blunder"
+                                        ? .red
+                                        : (item.classification == "Mistake"
+                                            ? .orange : (item.classification == "Inaccuracy" ? .yellow : .secondary)))
                             Spacer()
                             if let loss = item.pawnLoss {
                                 Text(String(format: "%.2f", loss) + " pawns")
@@ -2154,11 +2306,15 @@ struct GameAnalysisPanel: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                Text("Engine estimates at fixed depth 4. Mate scores and positions without comparable numeric evaluations are left unrated; classifications are approximate, not an accuracy score.")
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                Text(
+                    "Engine estimates at fixed depth 4. Mate scores and positions without comparable numeric evaluations are left unrated; classifications are approximate, not an accuracy score."
+                )
+                .font(.system(size: 9)).foregroundStyle(.secondary)
             } else if !model.isAnalyzing {
-                Text("Analyze this game to review engine evaluations and estimated move quality. The live game and clocks are not modified.")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(
+                    "Analyze this game to review engine evaluations and estimated move quality. The live game and clocks are not modified."
+                )
+                .font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
         .padding(13)

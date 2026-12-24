@@ -1,6 +1,11 @@
+//! End-to-end tests of the neural package: they run the real binaries, and replay the games on
+//! which the shipped pilot network was trained.
+
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// Sends commands to the host and returns everything it printed. Closing its input makes the
+/// host finish the search and exit.
 fn run(commands: &str) -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_epsilon-neural"))
         .stdin(Stdio::piped())
@@ -18,17 +23,17 @@ fn run(commands: &str) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
+/// The learned evaluators are off unless selected.
 #[test]
 fn classical_is_default() {
     let output = run("uci\neval\n");
     assert!(output.contains("Classical side-to-move cp"));
-    assert_eq!(
-        output.contains("option name EpsilonEvaluator type combo default Classical"),
-        true
-    );
+    assert!(output.contains("option name EpsilonEvaluator type combo default Classical"));
     assert!(!output.contains("Neural v1"));
 }
 
+/// `Neural` can be selected and plays a legal move; any other value returns to the classical
+/// engine.
 #[test]
 fn opt_in_and_fallback() {
     let output = run("setoption name EpsilonEvaluator value Neural\neval\ngo depth 2\n");
@@ -49,11 +54,23 @@ fn opt_in_and_fallback() {
     }
 }
 
+/// A position that would crash the search is refused, and the host goes on.
+#[test]
+fn impossible_position_is_refused() {
+    let output = run("position fen P3k3/8/8/8/8/8/8/4K3 w - - 0 1\ngo depth 2\nisready\n");
+    assert!(output.contains("info string position refused: "));
+    assert!(output.contains("bestmove "));
+    assert!(output.contains("readyok"));
+}
+
+/// The recorded pilot games are legal and end as stated, and the training and held-out games
+/// share neither first moves nor positions.
 #[test]
 fn replay_pilot_and_check_split() {
     use epsilon_engine::{Game, START_FEN};
     use epsilon_neural::Features;
     use std::collections::BTreeSet;
+    // Index 0 is training, index 1 held out.
     let mut openings = [BTreeSet::new(), BTreeSet::new()];
     let mut positions = [BTreeSet::new(), BTreeSet::new()];
     for row in include_str!("../../training/pilot-v1/games.tsv")
@@ -71,9 +88,11 @@ fn replay_pilot_and_check_split() {
             if ply == 0 {
                 openings[split].insert(mv);
             }
+            // The first four plies were random and not used for training.
             if ply >= 4 {
                 positions[split].insert(Features::extract(game.current()));
             }
+            // Repeat the trainer's steps exactly, including its draw claims.
             assert!(game.play_uci(mv));
             game.claim_draw(None);
         }
@@ -90,13 +109,18 @@ fn replay_pilot_and_check_split() {
     }
     assert!(openings[0].is_disjoint(&openings[1]));
     assert!(positions[0].is_disjoint(&positions[1]));
+    // Numbers of distinct positions in the published pilot data.
     assert_eq!([positions[0].len(), positions[1].len()], [1747, 384]);
 }
 
+/// Both searches report mates in moves, positive for the winner and negative for the loser, and
+/// other scores in centipawns.
 #[test]
 fn both_modes_report_signed_mate_moves_and_ordinary_centipawns() {
     for mode in ["Neural", "Classical"] {
         let select = format!("setoption name EpsilonEvaluator value {mode}\n");
+        // Mate in one, being mated in one, a smothered mate in two, and the same pattern seen
+        // by the loser.
         for (fen, depth, distance, best) in [
             ("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", 2, 1, "g6g7"),
             ("7k/8/5K2/6Q1/8/8/8/8 b - - 0 1", 4, -1, "h8h7"),
@@ -130,13 +154,17 @@ fn both_modes_report_signed_mate_moves_and_ordinary_centipawns() {
                 .unwrap()
                 .parse()
                 .unwrap();
+            // Below the first neural mate score: 30,000 minus 64 plies.
             assert!(cp.abs() < 29_936, "{out}");
         }
     }
 }
 
+/// Training twice with the same seed gives identical files, the host can use the result, and it
+/// falls back when the file is gone.
 #[test]
 fn train_and_use_policy_checkpoint() {
+    // The double space checks that the host keeps file names exactly as sent.
     let path = std::env::temp_dir().join(format!("epsilon  policy {}.bin", std::process::id()));
     let train = || {
         Command::new(env!("CARGO_BIN_EXE_selfplay"))
@@ -161,9 +189,11 @@ fn train_and_use_policy_checkpoint() {
     );
     let best = output.split("bestmove ").last().unwrap().trim();
     assert!(epsilon_engine::Board::start().parse_uci(best).is_some());
+    // The file has been removed, so the same commands now use the classical engine.
     assert!(run(&commands).contains("Classical side-to-move"));
 }
 
+/// A failed policy file leaves the selected neural evaluator in place.
 #[test]
 fn invalid_policy_preserves_neural() {
     let output=run("setoption name EpsilonEvaluator value Neural\nsetoption name PolicyFile value <empty>\neval\n");
@@ -171,6 +201,8 @@ fn invalid_policy_preserves_neural() {
     assert!(output.contains("Neural v1 side-to-move"));
 }
 
+/// Saving, loading and continuing with the returned seed gives the same network as training
+/// without a break.
 #[test]
 fn resuming_with_next_seed_matches_uninterrupted_training() {
     use epsilon_neural::policy::Network;

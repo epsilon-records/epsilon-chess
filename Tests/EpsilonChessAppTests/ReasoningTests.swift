@@ -20,10 +20,12 @@ final class ReasoningTests: XCTestCase {
             XCTAssertEqual(other.search("draw", mover: mover), "Draw")
             XCTAssertNil(other.search(nil, mover: mover))
             XCTAssertNil(other.search("unknown", mover: mover))
-            XCTAssertEqual(other.trace("Nf3 (+0.4) or e4 (-0.1), evaluation +0.4.", mover: mover),
-                           "Nf3 (-0.4) or e4 (+0.1), evaluation -0.4.")
-            XCTAssertEqual(other.trace("Qh4+ forces mate in 2.", mover: mover),
-                           "Qh4+ forces mate in 2 for \(mover.name).")
+            XCTAssertEqual(
+                other.trace("Nf3 (+0.4) or e4 (-0.1), evaluation +0.4.", mover: mover),
+                "Nf3 (-0.4) or e4 (+0.1), evaluation -0.4.")
+            XCTAssertEqual(
+                other.trace("Qh4+ forces mate in 2.", mover: mover),
+                "Qh4+ forces mate in 2 for \(mover.name).")
         }
     }
 
@@ -32,8 +34,9 @@ final class ReasoningTests: XCTestCase {
         let before = try XCTUnwrap(game.position(atPly: 1))
         let after = try XCTUnwrap(game.position(atPly: 2))
         let note = StepNote(step: .verification, text: "evaluation +0.3.", decisive: false)
-        let decision = Decision(move: game.moves[1], san: "e5", source: .quiet, summary: "e5",
-                                notes: [note], line: "e5", evaluation: "+0.3")
+        let decision = Decision(
+            move: game.moves[1], san: "e5", source: .quiet, summary: "e5",
+            notes: [note], line: "e5", evaluation: "+0.3")
         let choice = RecordedChoice(decision: decision, before: before, after: after)
         XCTAssertEqual(choice.mover, .black)
         XCTAssertTrue(choice.explanation(for: .white).contains("-0.3"))

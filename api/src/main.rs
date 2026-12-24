@@ -1,8 +1,15 @@
+//! The `epsilon-api` server binary: reads the configuration, binds the address and serves until
+//! the process ends.
+//!
+//! Exit status: 0 after `--help` or `--version`, 1 if binding or serving fails, 2 for an
+//! invalid configuration.
+
 use std::net::TcpListener;
 use std::process::ExitCode;
 
 use epsilon_api::{serve, Config};
 
+/// The help text.
 fn help() -> &'static str {
     "Usage: epsilon-api [OPTIONS]
 
@@ -27,6 +34,7 @@ Authentication (environment only, so the key stays out of process listings):
                            /v1/health and /v1/openapi.json (default: no authentication)"
 }
 
+/// Entry point. Help and version take precedence over all other arguments.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {

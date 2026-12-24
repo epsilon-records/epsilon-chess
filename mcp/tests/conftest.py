@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import queue
 import subprocess
 import sys
 import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
@@ -36,7 +36,9 @@ class Reply:
 
 
 def api_error(status: int, code: str, message: str) -> Reply:
-    return Reply(status, json.dumps({"error": {"code": code, "message": message}}).encode())
+    return Reply(
+        status, json.dumps({"error": {"code": code, "message": message}}).encode()
+    )
 
 
 @dataclass
@@ -109,13 +111,18 @@ class Mcp:
 
     def __init__(self, **env: str) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "epsilon_chess_mcp"], env=server_env(**env),
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            [sys.executable, "-m", "epsilon_chess_mcp"],
+            env=server_env(**env),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
         self.messages: queue.Queue[Any] = queue.Queue()
         self.raw_output = b""
         self.stderr = b""
-        self.threads = [threading.Thread(target=t) for t in (self._read_out, self._read_err)]
+        self.threads = [
+            threading.Thread(target=t) for t in (self._read_out, self._read_err)
+        ]
         for thread in self.threads:
             thread.start()
         self.next_id = 0
@@ -156,14 +163,21 @@ class Mcp:
 
     def initialize(self, version: str = LEGACY) -> Any:
         client = {"name": "tests", "version": "1"}
-        reply = self.request("initialize", {
-            "protocolVersion": version, "capabilities": {}, "clientInfo": client,
-        })
+        reply = self.request(
+            "initialize",
+            {
+                "protocolVersion": version,
+                "capabilities": {},
+                "clientInfo": client,
+            },
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         return reply["result"]
 
     def call(self, name: str, **arguments: Any) -> Any:
-        return self.request("tools/call", {"name": name, "arguments": arguments})["result"]
+        return self.request("tools/call", {"name": name, "arguments": arguments})[
+            "result"
+        ]
 
     def error(self, name: str, **arguments: Any) -> Any:
         result = self.call(name, **arguments)

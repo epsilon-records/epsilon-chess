@@ -13,6 +13,7 @@ Checks:
    `audit`, `export_net`, and `evaljson` on representative and mirrored
    positions, checking build metadata, invariants, and score symmetry.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,26 +28,72 @@ from pathlib import Path
 EXPECTED_DATA_FILES = {"book.txt", "openings.tsv"}
 EXPECTED_INCLUDE_STRS = {"../data/book.txt", "../data/openings.tsv"}
 FORBIDDEN_ASSET_EXTS = {
-    ".nnue", ".onnx", ".pt", ".pth", ".safetensors", ".tflite", ".pb", ".bin", ".gguf", ".weights",
+    ".nnue",
+    ".onnx",
+    ".pt",
+    ".pth",
+    ".safetensors",
+    ".tflite",
+    ".pb",
+    ".bin",
+    ".gguf",
+    ".weights",
 }
 
 REPRESENTATIVE_EVAL_COMMANDS = [
     ("startpos", "position startpos"),
-    ("kiwipete", "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"),
-    ("opposite_color_bishops", "position fen 4k3/pp3ppp/8/8/2B5/8/PP3PPP/2b1K3 w - - 0 1"),
+    (
+        "kiwipete",
+        "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    ),
+    (
+        "opposite_color_bishops",
+        "position fen 4k3/pp3ppp/8/8/2B5/8/PP3PPP/2b1K3 w - - 0 1",
+    ),
 ]
 
 # Patterns forbidden in non-comment Rust source under engine/src/ (and engine/build.rs where noted).
 FORBIDDEN_SOURCE_PATTERNS = [
-    ("network_io", re.compile(r"\b(?:std::net|TcpStream|TcpListener|UdpSocket|reqwest|ureq|hyper|isahc)\b")),
-    ("dynamic_loading", re.compile(r"\b(?:libloading|dlopen|dlsym|LoadLibrary[AW]?)\b")),
-    ("neural_dependency", re.compile(r"\b(?:nnue|onnxruntime|ort|candle_core|candle_nn|tch|burn|tflite|safetensors)\b", re.IGNORECASE)),
-    ("neural_loader", re.compile(r"\b(?:load_net|eval_net|neural_eval|neural_policy|nnue_eval)\b", re.IGNORECASE)),
-    ("tablebase_hook_assigned", re.compile(r"\btb_probe\s*[:=]\s*(?:(?:std|core)\s*::\s*option\s*::\s*)?(?:Option\s*::\s*)?Some\b")),
+    (
+        "network_io",
+        re.compile(
+            r"\b(?:std::net|TcpStream|TcpListener|UdpSocket|reqwest|ureq|hyper|isahc)\b"
+        ),
+    ),
+    (
+        "dynamic_loading",
+        re.compile(r"\b(?:libloading|dlopen|dlsym|LoadLibrary[AW]?)\b"),
+    ),
+    (
+        "neural_dependency",
+        re.compile(
+            r"\b(?:nnue|onnxruntime|ort|candle_core|candle_nn|tch|burn|tflite|safetensors)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "neural_loader",
+        re.compile(
+            r"\b(?:load_net|eval_net|neural_eval|neural_policy|nnue_eval)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "tablebase_hook_assigned",
+        re.compile(
+            r"\btb_probe\s*[:=]\s*(?:(?:std|core)\s*::\s*option\s*::\s*)?(?:Option\s*::\s*)?Some\b"
+        ),
+    ),
 ]
 FORBIDDEN_SRC_ONLY_PATTERNS = [
-    ("runtime_asset_loading", re.compile(r"\b(?:File::open|fs::read(?:_to_string)?|read_to_end)\b")),
-    ("subprocess_delegation", re.compile(r"\b(?:std::process::Command|Command::new)\b")),
+    (
+        "runtime_asset_loading",
+        re.compile(r"\b(?:File::open|fs::read(?:_to_string)?|read_to_end)\b"),
+    ),
+    (
+        "subprocess_delegation",
+        re.compile(r"\b(?:std::process::Command|Command::new)\b"),
+    ),
 ]
 FORBIDDEN_MACRO_RE = re.compile(r"\binclude_bytes\s*!")
 INCLUDE_STR_RE = re.compile(r'\binclude_str!\s*\(\s*"([^"]+)"\s*\)')
@@ -126,17 +173,25 @@ def audit_manifest(engine_dir: Path) -> dict:
     manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
     pkg = manifest.get("package", {})
     if pkg.get("name") != "epsilon-engine":
-        raise ValueError(f"Unexpected package name in {manifest_path}: {pkg.get('name')!r}")
+        raise ValueError(
+            f"Unexpected package name in {manifest_path}: {pkg.get('name')!r}"
+        )
 
     for section in ("dependencies", "dev-dependencies", "build-dependencies"):
         if manifest.get(section):
-            raise ValueError(f"Unexpected [{section}] in {manifest_path}: {sorted(manifest[section])}")
+            raise ValueError(
+                f"Unexpected [{section}] in {manifest_path}: {sorted(manifest[section])}"
+            )
     for target_cfg, target_table in manifest.get("target", {}).items():
         for section in ("dependencies", "dev-dependencies", "build-dependencies"):
             if target_table.get(section):
-                raise ValueError(f"Unexpected target.{target_cfg}.{section} in {manifest_path}")
+                raise ValueError(
+                    f"Unexpected target.{target_cfg}.{section} in {manifest_path}"
+                )
     if manifest.get("features"):
-        raise ValueError(f"Unexpected [features] in {manifest_path}: {sorted(manifest['features'])}")
+        raise ValueError(
+            f"Unexpected [features] in {manifest_path}: {sorted(manifest['features'])}"
+        )
 
     if not lock_path.is_file():
         raise ValueError(f"Missing lockfile: {lock_path}")
@@ -162,7 +217,9 @@ def audit_assets(engine_dir: Path) -> dict:
     extra = sorted(actual_files - EXPECTED_DATA_FILES)
     missing = sorted(EXPECTED_DATA_FILES - actual_files)
     if extra or missing:
-        raise ValueError(f"Unexpected data files in {data_dir}: extra={extra}, missing={missing}")
+        raise ValueError(
+            f"Unexpected data files in {data_dir}: extra={extra}, missing={missing}"
+        )
     subdirs = [p.name for p in data_dir.iterdir() if p.is_dir()]
     if subdirs:
         raise ValueError(f"Unexpected subdirectories in {data_dir}: {subdirs}")
@@ -191,7 +248,9 @@ def audit_sources(engine_dir: Path) -> dict:
         stripped = strip_rust_comments(path.read_text(encoding="utf-8"))
         if FORBIDDEN_MACRO_RE.search(stripped):
             violations.append(f"{rel}: include_bytes! is forbidden in classical engine")
-        if len(re.findall(r"\binclude_str\s*!", stripped)) != len(INCLUDE_STR_RE.findall(stripped)):
+        if len(re.findall(r"\binclude_str\s*!", stripped)) != len(
+            INCLUDE_STR_RE.findall(stripped)
+        ):
             violations.append(f"{rel}: unsupported include_str! expression")
         for match in INCLUDE_STR_RE.finditer(stripped):
             target = match.group(1)
@@ -221,28 +280,52 @@ def sha256_file(path: Path) -> str:
 
 def verify_eval_json_invariants(payload: dict) -> None:
     if payload.get("evalKind") != "classical-only":
-        raise ValueError(f"Unexpected evalKind in evaljson: {payload.get('evalKind')!r}")
+        raise ValueError(
+            f"Unexpected evalKind in evaljson: {payload.get('evalKind')!r}"
+        )
     terms = payload["terms"]
     buckets = ("material", "position", "mobility", "pawns", "pieces", "king")
     mg = sum(terms[b]["net"][0] for b in buckets)
     eg = sum(terms[b]["net"][1] for b in buckets)
     if mg != payload["mg"] or eg != payload["eg"]:
-        raise ValueError(f"MG/EG mismatch for {payload['fen']}: ({mg}, {eg}) vs ({payload['mg']}, {payload['eg']})")
+        raise ValueError(
+            f"MG/EG mismatch for {payload['fen']}: ({mg}, {eg}) vs ({payload['mg']}, {payload['eg']})"
+        )
 
     for name, term in terms.items():
-        if term["net"] != [w - b for w, b in zip(term["white"], term["black"])]:
+        if term["net"] != [
+            w - b for w, b in zip(term["white"], term["black"], strict=True)
+        ]:
             raise ValueError(f"Incorrect net for {name}")
-    if payload["sideToMove"] not in ("white", "black") or payload["tempo"] != (14 if payload["sideToMove"] == "white" else -14):
+    if payload["sideToMove"] not in ("white", "black") or payload["tempo"] != (
+        14 if payload["sideToMove"] == "white" else -14
+    ):
         raise ValueError("Invalid side or signed tempo")
     for side in ("white", "black"):
         pawn_sum = [
-            sum(terms[sub][side][k] for sub in ("doubledPawns", "isolatedPawns", "passedPawns", "connectedPawns"))
+            sum(
+                terms[sub][side][k]
+                for sub in (
+                    "doubledPawns",
+                    "isolatedPawns",
+                    "passedPawns",
+                    "connectedPawns",
+                )
+            )
             for k in (0, 1)
         ]
         if pawn_sum != terms["pawns"][side]:
             raise ValueError(f"Pawn subterms for {side} do not sum to pawns bucket")
         piece_sum = [
-            sum(terms[sub][side][k] for sub in ("bishopPair", "rookOpenFile", "rookSemiOpenFile", "rookSeventh"))
+            sum(
+                terms[sub][side][k]
+                for sub in (
+                    "bishopPair",
+                    "rookOpenFile",
+                    "rookSemiOpenFile",
+                    "rookSeventh",
+                )
+            )
             for k in (0, 1)
         ]
         if piece_sum != terms["pieces"][side]:
@@ -265,10 +348,16 @@ def verify_eval_json_invariants(payload: dict) -> None:
     num = mg * phase + scaled_eg * (max_phase - phase)
     white_total = int(num / max_phase)
     if white_total != payload["whiteTotal"]:
-        raise ValueError(f"White tapered total mismatch: {white_total} vs {payload['whiteTotal']}")
-    expected_stm = (white_total if payload["sideToMove"] == "white" else -white_total) + abs(payload["tempo"])
+        raise ValueError(
+            f"White tapered total mismatch: {white_total} vs {payload['whiteTotal']}"
+        )
+    expected_stm = (
+        white_total if payload["sideToMove"] == "white" else -white_total
+    ) + abs(payload["tempo"])
     if expected_stm != payload["sideToMoveEval"]:
-        raise ValueError(f"Side-to-move eval mismatch: {expected_stm} vs {payload['sideToMoveEval']}")
+        raise ValueError(
+            f"Side-to-move eval mismatch: {expected_stm} vs {payload['sideToMoveEval']}"
+        )
 
 
 def verify_mirror(expected_fen: str, orig: dict, flipped: dict) -> None:
@@ -284,7 +373,9 @@ def verify_mirror(expected_fen: str, orig: dict, flipped: dict) -> None:
         raise ValueError("Unexpected original or mirrored FEN")
     if orig["sideToMove"] != sides[turn] or flipped["sideToMove"] != sides[other]:
         raise ValueError("Side to move disagrees with FEN")
-    if orig["phase"] != flipped["phase"] or (orig["eg"] != 0 and orig["scale"] != flipped["scale"]):
+    if orig["phase"] != flipped["phase"] or (
+        orig["eg"] != 0 and orig["scale"] != flipped["scale"]
+    ):
         raise ValueError("Mirrored phase or scale mismatch")
     if orig["terms"].keys() != flipped["terms"].keys():
         raise ValueError("Mirrored term names differ")
@@ -323,12 +414,19 @@ def audit_binary(binary: Path, timeout: float = 20.0) -> dict:
         raise ValueError("UCI handshake failed (missing uciok or readyok)")
     if not any(line.startswith("option name OwnBook type check ") for line in lines):
         raise ValueError("Missing OwnBook option")
-    if any(re.match(r"option name (?:EvalFile|Use NNUE|SyzygyPath)", line, re.I) for line in lines):
+    if any(
+        re.match(r"option name (?:EvalFile|Use NNUE|SyzygyPath)", line, re.I)
+        for line in lines
+    ):
         raise ValueError("Unexpected external evaluation option")
     if not any("no neural network" in line.lower() for line in lines):
         raise ValueError("export_net did not confirm absence of neural network")
 
-    audit_lines = [line for line in lines if line.startswith("{") and '"evalKind"' in line and '"neuralNetwork"' in line]
+    audit_lines = [
+        line
+        for line in lines
+        if line.startswith("{") and '"evalKind"' in line and '"neuralNetwork"' in line
+    ]
     if len(audit_lines) != 1:
         raise ValueError(f"Expected 1 audit JSON line, got {len(audit_lines)}")
     build_audit = json.loads(audit_lines[0])
@@ -343,12 +441,18 @@ def audit_binary(binary: Path, timeout: float = 20.0) -> dict:
     if build_audit.get("tablebasePolicy") != "none-compiled (optional tb_probe unset)":
         raise ValueError("Unexpected tablebase policy")
     if build_audit.get("features") != "none":
-        raise ValueError(f"Unexpected Cargo features enabled: {build_audit.get('features')!r}")
+        raise ValueError(
+            f"Unexpected Cargo features enabled: {build_audit.get('features')!r}"
+        )
 
-    eval_lines = [line for line in lines if line.startswith("{") and '"sideToMoveEval"' in line]
+    eval_lines = [
+        line for line in lines if line.startswith("{") and '"sideToMoveEval"' in line
+    ]
     expected_evals = len(REPRESENTATIVE_EVAL_COMMANDS) * 2
     if len(eval_lines) != expected_evals:
-        raise ValueError(f"Expected {expected_evals} evaljson lines, got {len(eval_lines)}")
+        raise ValueError(
+            f"Expected {expected_evals} evaljson lines, got {len(eval_lines)}"
+        )
 
     eval_records = []
     for idx, (label, command) in enumerate(REPRESENTATIVE_EVAL_COMMANDS):
@@ -361,19 +465,25 @@ def audit_binary(binary: Path, timeout: float = 20.0) -> dict:
         verify_eval_json_invariants(orig)
         verify_eval_json_invariants(flipped)
         if orig["sideToMoveEval"] != flipped["sideToMoveEval"]:
-            raise ValueError(f"{label}: mirrored sideToMoveEval mismatch ({orig['sideToMoveEval']} vs {flipped['sideToMoveEval']})")
+            raise ValueError(
+                f"{label}: mirrored sideToMoveEval mismatch ({orig['sideToMoveEval']} vs {flipped['sideToMoveEval']})"
+            )
         if orig["whiteTotal"] != -flipped["whiteTotal"]:
-            raise ValueError(f"{label}: mirrored whiteTotal mismatch ({orig['whiteTotal']} vs {flipped['whiteTotal']})")
+            raise ValueError(
+                f"{label}: mirrored whiteTotal mismatch ({orig['whiteTotal']} vs {flipped['whiteTotal']})"
+            )
         if orig["mg"] != -flipped["mg"] or orig["eg"] != -flipped["eg"]:
             raise ValueError(f"{label}: mirrored mg/eg mismatch")
-        eval_records.append({
-            "label": label,
-            "fen": orig["fen"],
-            "whiteTotal": orig["whiteTotal"],
-            "sideToMoveEval": orig["sideToMoveEval"],
-            "phase": orig["phase"],
-            "scale": orig["scale"],
-        })
+        eval_records.append(
+            {
+                "label": label,
+                "fen": orig["fen"],
+                "whiteTotal": orig["whiteTotal"],
+                "sideToMoveEval": orig["sideToMoveEval"],
+                "phase": orig["phase"],
+                "scale": orig["scale"],
+            }
+        )
 
     return {
         "binary_path": str(binary),
@@ -418,19 +528,44 @@ def run_audit(repo_root: Path, binary: Path | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--require-clean", action="store_true", help="Require a binary from this clean Git revision")
-    parser.add_argument("--binary", type=Path, default=None, help="Optional compiled epsilon-engine binary to probe over UCI")
-    parser.add_argument("--evidence-out", type=Path, default=None, help="Optional path to write JSON audit evidence")
+    parser.add_argument(
+        "--repo-root", type=Path, default=Path(__file__).resolve().parent.parent
+    )
+    parser.add_argument(
+        "--require-clean",
+        action="store_true",
+        help="Require a binary from this clean Git revision",
+    )
+    parser.add_argument(
+        "--binary",
+        type=Path,
+        default=None,
+        help="Optional compiled epsilon-engine binary to probe over UCI",
+    )
+    parser.add_argument(
+        "--evidence-out",
+        type=Path,
+        default=None,
+        help="Optional path to write JSON audit evidence",
+    )
     args = parser.parse_args(argv)
 
     try:
         report = run_audit(args.repo_root, args.binary)
         if args.require_clean:
             build = report.get("binary_audit", {}).get("build", {})
-            if build.get("dirty") is not False or build.get("commit") != report["git_commit"] or report["git_commit"] == "unknown":
-                raise ValueError("Expected a clean binary built from the audited commit")
-            subprocess.run(["git", "-C", str(args.repo_root), "diff", "--quiet", "HEAD"], check=True)
+            if (
+                build.get("dirty") is not False
+                or build.get("commit") != report["git_commit"]
+                or report["git_commit"] == "unknown"
+            ):
+                raise ValueError(
+                    "Expected a clean binary built from the audited commit"
+                )
+            subprocess.run(
+                ["git", "-C", str(args.repo_root), "diff", "--quiet", "HEAD"],
+                check=True,
+            )
     except Exception as exc:
         print(f"CLASSICAL AUDIT FAILED: {exc}", file=sys.stderr)
         return 1
@@ -439,10 +574,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.evidence_out is not None:
         args.evidence_out.parent.mkdir(parents=True, exist_ok=True)
         args.evidence_out.write_text(rendered, encoding="utf-8")
-    print(f"Classical audit passed (commit {report['git_commit']}, {report['source_audit']['sources']['scanned_files']} Rust files checked).")
+    print(
+        f"Classical audit passed (commit {report['git_commit']}, {report['source_audit']['sources']['scanned_files']} Rust files checked)."
+    )
     if "binary_audit" in report:
         ba = report["binary_audit"]
-        print(f"Binary verified: sha256={ba['binary_sha256']} features={ba['build']['features']} commit={ba['build']['commit']}")
+        print(
+            f"Binary verified: sha256={ba['binary_sha256']} features={ba['build']['features']} commit={ba['build']['commit']}"
+        )
     return 0
 
 
