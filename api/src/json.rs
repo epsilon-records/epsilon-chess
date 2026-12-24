@@ -1,18 +1,30 @@
-//! Minimal strict JSON parser/serializer for the API crate (zero external dependencies).
+//! Minimal strict JSON parser and serializer for the API crate (zero external dependencies).
+//!
+//! The parser accepts only standard JSON, and rejects duplicate keys and deep nesting, because
+//! it reads untrusted requests. Numbers are `f64`, so integers are exact up to 2^53. Objects
+//! are sorted by key, which makes the output deterministic.
 
 use std::collections::BTreeMap;
 
+/// A JSON value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
+    /// `null`
     Null,
+    /// `true` or `false`
     Bool(bool),
+    /// Any number.
     Num(f64),
+    /// A string, with escapes resolved.
     Str(String),
+    /// An array.
     Arr(Vec<Json>),
+    /// An object, sorted by key.
     Obj(BTreeMap<String, Json>),
 }
 
 impl Json {
+    /// The text, if this is a string.
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Json::Str(value) => Some(value),
@@ -20,6 +32,7 @@ impl Json {
         }
     }
 
+    /// The value, if this is a boolean.
     pub fn as_bool(&self) -> Option<bool> {
         match self {
             Json::Bool(value) => Some(*value),
@@ -27,6 +40,7 @@ impl Json {
         }
     }
 
+    /// The elements, if this is an array.
     pub fn as_array(&self) -> Option<&[Json]> {
         match self {
             Json::Arr(values) => Some(values),
@@ -34,6 +48,7 @@ impl Json {
         }
     }
 
+    /// The members, if this is an object.
     pub fn as_object(&self) -> Option<&BTreeMap<String, Json>> {
         match self {
             Json::Obj(values) => Some(values),
@@ -41,12 +56,13 @@ impl Json {
         }
     }
 
+    /// The member `key`, if this is an object that has it.
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.as_object().and_then(|map| map.get(key))
     }
 }
 
-/// Build an object from key/value pairs.
+/// Builds an object from key and value pairs.
 pub fn object<I>(pairs: I) -> Json
 where
     I: IntoIterator<Item = (&'static str, Json)>,
@@ -59,14 +75,22 @@ where
     )
 }
 
+/// Builds a string value.
 pub fn string(value: impl Into<String>) -> Json {
     Json::Str(value.into())
 }
 
+/// Builds a number from an integer. Beyond 2^53 it is rounded.
 pub fn integer(value: i64) -> Json {
     Json::Num(value as f64)
 }
 
+/// Parses one complete JSON document.
+///
+/// # Errors
+///
+/// Returns a short description if the text is not valid JSON, has a duplicate key, nests more
+/// than 16 levels deep, or continues after the value.
 pub fn parse(text: &str) -> Result<Json, String> {
     let mut parser = Parser {
         bytes: text.as_bytes(),
@@ -81,19 +105,22 @@ pub fn parse(text: &str) -> Result<Json, String> {
     Ok(value)
 }
 
-/// Serialize to compact UTF-8 JSON.
+/// Serializes to compact UTF-8 JSON.
 pub fn to_string(value: &Json) -> String {
     let mut out = String::new();
     write_value(value, &mut out);
     out
 }
 
+/// Appends a value to `out`.
 fn write_value(value: &Json, out: &mut String) {
     match value {
         Json::Null => out.push_str("null"),
         Json::Bool(true) => out.push_str("true"),
         Json::Bool(false) => out.push_str("false"),
         Json::Num(number) => {
+            // Whole numbers print without a fraction. Below this limit the conversion to i64 is
+            // exact.
             if number.is_finite() && number.fract() == 0.0 && number.abs() < 9.0e15 {
                 out.push_str(&(*number as i64).to_string());
             } else {
@@ -126,6 +153,7 @@ fn write_value(value: &Json, out: &mut String) {
     }
 }
 
+/// Appends a quoted and escaped string to `out`.
 fn write_string(text: &str, out: &mut String) {
     out.push('"');
     for ch in text.chars() {
@@ -144,22 +172,28 @@ fn write_string(text: &str, out: &mut String) {
     out.push('"');
 }
 
+/// A recursive descent parser. `pos` is the next byte to read.
 struct Parser<'a> {
+    /// The whole input.
     bytes: &'a [u8],
+    /// Index of the next unread byte.
     pos: usize,
 }
 
 impl<'a> Parser<'a> {
+    /// Skips the four whitespace characters that JSON allows.
     fn skip_ws(&mut self) {
         while matches!(self.bytes.get(self.pos), Some(b' ' | b'\n' | b'\r' | b'\t')) {
             self.pos += 1;
         }
     }
 
+    /// The next byte without consuming it.
     fn peek(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()
     }
 
+    /// Consumes exactly this byte.
     fn expect(&mut self, byte: u8) -> Result<(), String> {
         if self.peek() == Some(byte) {
             self.pos += 1;
@@ -169,7 +203,9 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses any value. `depth` counts the enclosing arrays and objects.
     fn value(&mut self, depth: usize) -> Result<Json, String> {
+        // The limit protects the thread's stack from hostile nesting.
         if depth > 16 {
             return Err("JSON nesting too deep".into());
         }
@@ -186,6 +222,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses `null`, `true` or `false`.
     fn literal(&mut self, word: &[u8], value: Json) -> Result<Json, String> {
         if self.bytes.get(self.pos..self.pos + word.len()) == Some(word) {
             self.pos += word.len();
@@ -195,6 +232,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses an array, from its opening bracket.
     fn array(&mut self, depth: usize) -> Result<Json, String> {
         self.expect(b'[')?;
         self.skip_ws();
@@ -220,6 +258,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses an object, from its opening brace.
     fn object(&mut self, depth: usize) -> Result<Json, String> {
         self.expect(b'{')?;
         self.skip_ws();
@@ -238,6 +277,7 @@ impl<'a> Parser<'a> {
             self.expect(b':')?;
             self.skip_ws();
             let value = self.value(depth + 1)?;
+            // Parsers disagree on which duplicate counts, so refuse them.
             if map.insert(key, value).is_some() {
                 return Err("duplicate object key".into());
             }
@@ -255,6 +295,8 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses a number by the exact JSON grammar, which is stricter than Rust's: no leading
+    /// zeros or plus sign, and digits are required on both sides of the point.
     fn number(&mut self) -> Result<Json, String> {
         let start = self.pos;
         if self.peek() == Some(b'-') {
@@ -293,14 +335,17 @@ impl<'a> Parser<'a> {
         let text =
             std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|_| "invalid number")?;
         let number: f64 = text.parse().map_err(|_| "invalid number")?;
+        // For example 1e999.
         if !number.is_finite() {
             return Err("number out of range".into());
         }
         Ok(Json::Num(number))
     }
 
+    /// Parses a string, from its opening quote.
     fn string(&mut self) -> Result<String, String> {
         self.expect(b'"')?;
+        // Collected as bytes. The input is UTF-8, so copying its bytes keeps it valid.
         let mut out: Vec<u8> = Vec::new();
         loop {
             let Some(byte) = self.peek() else {
@@ -327,6 +372,8 @@ impl<'a> Parser<'a> {
                         b't' => out.push(b'\t'),
                         b'u' => {
                             let first = self.hex4()?;
+                            // Characters beyond U+FFFF are written as two escapes, a high and a
+                            // low surrogate, each carrying ten bits.
                             let code = if (0xd800..=0xdbff).contains(&first) {
                                 if self.bytes.get(self.pos..self.pos + 2) != Some(b"\\u") {
                                     return Err("unpaired high surrogate".into());
@@ -355,6 +402,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses the four hexadecimal digits of a `\u` escape.
     fn hex4(&mut self) -> Result<u32, String> {
         let digits = self
             .bytes
@@ -367,22 +415,28 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// What indexing returns for a missing member. A reference has to point to something that lives
+/// long enough.
 static NULL_JSON: Json = Json::Null;
 
 impl Json {
+    /// Whether this is an object.
     pub fn is_object(&self) -> bool {
         matches!(self, Json::Obj(_))
     }
 
+    /// Whether this is a string.
     pub fn is_string(&self) -> bool {
         matches!(self, Json::Str(_))
     }
 
+    /// Whether this is `null`.
     pub fn is_null(&self) -> bool {
         matches!(self, Json::Null)
     }
 }
 
+/// `value["key"]`. Gives `null` instead of panicking if there is no such member.
 impl std::ops::Index<&str> for Json {
     type Output = Json;
 
@@ -393,6 +447,7 @@ impl std::ops::Index<&str> for Json {
     }
 }
 
+/// `value[0]`. Gives `null` instead of panicking if there is no such element.
 impl std::ops::Index<usize> for Json {
     type Output = Json;
 
@@ -403,6 +458,7 @@ impl std::ops::Index<usize> for Json {
     }
 }
 
+// Comparisons with plain Rust values, false if the type differs.
 impl PartialEq<&str> for Json {
     fn eq(&self, other: &&str) -> bool {
         matches!(self, Json::Str(value) if value == other)
@@ -439,6 +495,7 @@ impl PartialEq<u32> for Json {
     }
 }
 
+/// Prints compact JSON, the same as [`to_string`].
 impl std::fmt::Display for Json {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&to_string(self))

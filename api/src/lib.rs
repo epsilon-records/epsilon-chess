@@ -1,8 +1,22 @@
 //! Stateless HTTP/JSON API for the Epsilon Chess engine.
 //!
-//! The engine library owns all chess rules and search. This crate keeps its own HTTP and
-//! JSON plumbing dependency-free, validates requests strictly, bounds resources, and serves
-//! the OpenAPI 3.1 contract in `api/openapi.json`.
+//! The engine library owns all chess rules and search. This crate keeps its own HTTP and JSON
+//! plumbing dependency-free, validates requests strictly, bounds resources, and serves the
+//! OpenAPI 3.1 contract in `api/openapi.json`.
+//!
+//! # Structure
+//!
+//! * This module holds the configuration, the connection handling and a small HTTP/1.x reader
+//!   and writer.
+//! * `handlers` maps requests to engine calls and builds the replies.
+//! * `access` holds the API key and the CORS origins.
+//! * [`json`] parses and prints JSON.
+//!
+//! # Request life cycle
+//!
+//! Every connection gets a thread and carries one request, after which it is closed. Requests
+//! share nothing but the configuration and the number of free search slots. All errors are
+//! JSON.
 
 mod access;
 mod handlers;
@@ -17,30 +31,51 @@ use std::time::Duration;
 
 pub use access::{AllowedOrigins, ApiKey, DEFAULT_ALLOWED_ORIGINS};
 
+/// Version prefix of the routes.
 pub const API_VERSION: &str = "v1";
+/// Default address: local connections only.
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
+/// Default number of searches that may run at once.
 pub const DEFAULT_MAX_SEARCHES: usize = 2;
+/// Default time limit for a search request. It leaves a margin above [`MAX_MOVETIME_MS`].
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 35_000;
+/// Largest accepted request body.
 pub const MAX_BODY_BYTES: usize = 32_768;
+/// Longest accepted FEN.
 pub const MAX_FEN_BYTES: usize = 128;
+/// Most moves accepted in one request, in plies.
 pub const MAX_MOVES: usize = 256;
+/// Longest accepted move text.
 pub const MAX_MOVE_BYTES: usize = 16;
+/// Largest search depth a client may ask for, in plies.
 pub const MAX_DEPTH: u32 = 16;
+/// Longest search time a client may ask for.
 pub const MAX_MOVETIME_MS: u32 = 30_000;
+/// Largest node limit, which also applies if the client gives none.
 pub const MAX_NODES: u64 = 2_000_000;
+/// Lowest target rating, as in the engine's `strength` module.
 pub const MIN_ELO: u32 = 1_000;
+/// Highest target rating, as in the engine's `strength` module.
 pub const MAX_ELO: u32 = 2_400;
+/// Search depth if the client gives neither depth nor time.
 pub const DEFAULT_DEPTH: u32 = 8;
+/// Search time if the client gives neither depth nor time.
 pub const DEFAULT_MOVETIME_MS: u32 = 1_500;
+/// Largest accepted request line and headers together.
 const MAX_HEADER_BYTES: usize = 16_384;
 
+/// Server settings.
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Address and port to listen on.
     pub bind: String,
+    /// Searches that may run at once. Further ones are answered with status 429.
     pub max_searches: usize,
+    /// Browser origins that may read responses.
     pub allowed_origins: AllowedOrigins,
     /// When set, every route except health and the contract requires this bearer key.
     pub api_key: Option<ApiKey>,
+    /// Time limit for a search request in milliseconds.
     pub request_timeout_ms: u64,
 }
 
@@ -57,9 +92,14 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Parse flags with environment fallbacks. Unknown flags, missing values and
-    /// out-of-range numbers are rejected.
+    /// Parses flags with environment fallbacks. A flag takes precedence over its variable.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for unknown flags, missing values, out-of-range numbers and unusable
+    /// security settings.
     pub fn from_env_and_args(args: &[String]) -> Result<Self, String> {
+        // An empty variable counts as unset, except for the API key below.
         let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let mut config = Config {
             bind: env("EPSILON_API_BIND").unwrap_or_else(|| DEFAULT_BIND.to_string()),
@@ -104,6 +144,7 @@ impl Config {
             }
             i += 2;
         }
+        // A protected server that any website may read from is most likely a mistake.
         if config.api_key.is_some() && config.allowed_origins.allows_any() {
             return Err("allowed origin * cannot be combined with EPSILON_API_KEY; \
                         list exact origins"
@@ -113,6 +154,7 @@ impl Config {
     }
 }
 
+/// Parses an integer within an inclusive range. `name` is used in the error message.
 fn parse_bounded(text: &str, min: u64, max: u64, name: &str) -> Result<u64, String> {
     let value: u64 = text
         .parse()
@@ -124,27 +166,38 @@ fn parse_bounded(text: &str, min: u64, max: u64, name: &str) -> Result<u64, Stri
     }
 }
 
+/// What all connections share.
 pub(crate) struct AppState {
+    /// The settings.
     pub(crate) config: Config,
+    /// The free search slots.
     pub(crate) searches: SearchGate,
 }
 
+/// Counts free search slots. There is no queue: a request without a slot fails at once, so load
+/// cannot pile up.
 pub(crate) struct SearchGate {
+    /// Slots still free.
     slots: Mutex<usize>,
 }
 
+/// A taken search slot, returned when dropped, on every path including a panic.
 pub(crate) struct SearchPermit<'a> {
+    /// Where to return the slot.
     gate: &'a SearchGate,
 }
 
 impl SearchGate {
+    /// A gate with this many slots.
     fn new(slots: usize) -> Self {
         SearchGate {
             slots: Mutex::new(slots),
         }
     }
 
+    /// Takes a slot, or returns `None` if all are in use.
     pub(crate) fn try_acquire(&self) -> Option<SearchPermit<'_>> {
+        // The counter is valid even if another thread panicked while holding the lock.
         let mut available = self.slots.lock().unwrap_or_else(|e| e.into_inner());
         if *available == 0 {
             None
@@ -162,30 +215,46 @@ impl Drop for SearchPermit<'_> {
     }
 }
 
+/// A parsed request.
 pub(crate) struct HttpRequest {
+    /// GET, POST or OPTIONS.
     pub(crate) method: String,
+    /// Path without the query string, which is ignored.
     pub(crate) path: String,
+    /// Headers by lower-case name.
     pub(crate) headers: BTreeMap<String, String>,
+    /// The body, at most [`MAX_BODY_BYTES`] long.
     pub(crate) body: Vec<u8>,
 }
 
+/// A response before it is written.
 pub(crate) struct Reply {
+    /// HTTP status code.
     pub(crate) status: u16,
+    /// JSON text, or empty for status 204.
     pub(crate) body: String,
 }
 
 impl Reply {
+    /// A successful JSON reply.
     pub(crate) fn ok(body: String) -> Self {
         Reply { status: 200, body }
     }
 }
 
+/// Why a request could not be read.
 enum ReadFailure {
+    /// Malformed or incomplete, with the reason.
     BadRequest(&'static str),
+    /// The body exceeds the limit.
     TooLarge,
 }
 
-/// Serve HTTP requests on a bound listener until the process exits.
+/// Serves HTTP requests on a bound listener until the process exits.
+///
+/// # Errors
+///
+/// Returns the error if accepting a connection fails for any reason other than an interruption.
 pub fn serve(listener: TcpListener, config: Config) -> std::io::Result<()> {
     let state = Arc::new(AppState {
         searches: SearchGate::new(config.max_searches),
@@ -195,6 +264,8 @@ pub fn serve(listener: TcpListener, config: Config) -> std::io::Result<()> {
     for incoming in listener.incoming() {
         match incoming {
             Ok(mut stream) => {
+                // At most 64 connections, and so 64 threads. Only this thread increments the
+                // counter, so checking first and adding later cannot exceed the limit.
                 if active.load(Ordering::SeqCst) >= 64 {
                     let reply = handlers::error_reply(429, "busy", "too many open connections");
                     let _ = write_response(&mut stream, None, &reply);
@@ -215,7 +286,10 @@ pub fn serve(listener: TcpListener, config: Config) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Reads one request and writes one reply. A client that connects without sending anything gets
+/// no reply.
 fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Result<()> {
+    // The timeouts apply to each read or write, and stop idle clients from holding a thread.
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
     let (reply, cors) = match read_request(stream) {
@@ -241,6 +315,7 @@ fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Resul
     write_response(stream, cors.as_deref(), &reply)
 }
 
+/// Produces the reply for a request. `cors` says whether its origin is allowed.
 fn handle_request(state: &AppState, request: &HttpRequest, cors: bool) -> Reply {
     // Browsers send preflights without credentials, so they are answered before authentication.
     if request.method == "OPTIONS" && cors && handlers::is_route(&request.path) {
@@ -255,6 +330,7 @@ fn handle_request(state: &AppState, request: &HttpRequest, cors: bool) -> Reply 
     }
 }
 
+/// Writes status, headers and body. `cors` is the allowed origin to announce.
 fn write_response(
     stream: &mut TcpStream,
     cors: Option<&str>,
@@ -272,6 +348,7 @@ fn write_response(
         head.push_str("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
         head.push_str("Access-Control-Allow-Headers: Authorization, Content-Type\r\n");
     }
+    // The answer depends on the origin, so caches must keep one copy for each.
     head.push_str("Vary: Origin\r\n");
     if reply.status == 401 {
         head.push_str("WWW-Authenticate: Bearer\r\n");
@@ -281,10 +358,16 @@ fn write_response(
     stream.write_all(reply.body.as_bytes())
 }
 
+/// Position of the blank line that ends the headers.
 fn find_header_end(bytes: &[u8]) -> Option<usize> {
     bytes.windows(4).position(|window| window == b"\r\n\r\n")
 }
 
+/// Reads and checks one request. Returns `None` if the client closed the connection without
+/// sending anything.
+///
+/// The parser supports just what the API needs and refuses everything ambiguous, such as
+/// duplicate headers or chunked bodies.
 fn read_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, ReadFailure> {
     let mut raw = Vec::new();
     let mut buffer = [0u8; 4096];
@@ -303,6 +386,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, ReadFailu
             Err(_) => return Err(ReadFailure::BadRequest("failed to read request")),
         }
     };
+    // The last read may have brought the end of the headers and exceeded the limit too.
     if header_end > MAX_HEADER_BYTES {
         return Err(ReadFailure::BadRequest("request headers too large"));
     }
@@ -358,6 +442,9 @@ fn read_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, ReadFailu
             .map_err(|_| ReadFailure::BadRequest("invalid Content-Length"))?,
         None => 0,
     };
+    // Read a slightly oversized body completely before refusing it. Closing with unread data
+    // would reset the connection, and the client might never see the reply. Far larger bodies
+    // are refused at once.
     let too_large = content_length > MAX_BODY_BYTES;
     if too_large && content_length > MAX_BODY_BYTES + 8192 {
         return Err(ReadFailure::TooLarge);
@@ -388,6 +475,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, ReadFailu
     }))
 }
 
+/// The reason phrase for each status in use.
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
