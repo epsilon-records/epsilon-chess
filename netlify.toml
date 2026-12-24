@@ -9,6 +9,18 @@
 [[plugins]]
   package = "./mac-installer"
 
+# Blocks the deploy if the homepage scores below 90 in any category below, in a single run.
+# Scores run from 0 to 1, so 0.9 means 90. The flag must be the string "true". See docs/WEBSITE.md.
+[[plugins]]
+  package = "@netlify/plugin-lighthouse"
+  [plugins.inputs]
+    fail_deploy_on_score_thresholds = "true"
+  [plugins.inputs.thresholds]
+    performance = 0.9
+    accessibility = 0.9
+    "best-practices" = 0.9
+    seo = 0.9
+
 [functions]
   directory = "functions"
 

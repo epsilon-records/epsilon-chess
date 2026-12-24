@@ -27,6 +27,16 @@ npm ci && npm run check
 
 `scripts/check-site.mjs` also runs `scripts/check-seo.mjs`, which validates unique titles and descriptions, self-referencing canonicals, Open Graph and Twitter card metadata, JSON-LD parsing and CSP hashes, heading order, skip links, image dimensions and lazy-loading, `robots.txt`, the XML sitemap, web manifest and icons, `llms.txt` / `llms-full.txt`, `humans.txt`, early token capture on emailed-link pages, and the Netlify security and cache headers.
 
+## Lighthouse gate
+
+Every Netlify deploy, including Deploy Previews, runs `@netlify/plugin-lighthouse` once on the built homepage and fails if performance, accessibility, best practices or SEO scores below 90 out of 100. There are no retries. The settings in `netlify.toml` are easy to get wrong:
+
+- Scores run from 0 to 1, so a threshold of `0.9` means 90. A threshold of `90` would fail every deploy.
+- The category id is `best-practices`. The plugin only warns about an unknown id such as `best_practices`, then skips it.
+- `fail_deploy_on_score_thresholds` must be the string `"true"`. With a boolean, the audit runs after the deploy and cannot block it.
+
+If Lighthouse itself cannot run, for example because Chrome fails to start, the plugin logs the error but does not fail the deploy. Check the deploy log for `Lighthouse scores for` to confirm that the gate ran.
+
 ## Search, AI and sharing metadata
 
 The apex `https://epsilonchess.org` is canonical on every public page. Open Graph and Twitter images use absolute URLs under `https://epsilonchess.org/images/`. Homepages list reciprocal `hreflang` alternates for `en`, `nl`, `de` and `x-default`, in the page and in the sitemap. Inline JSON-LD on the homepage and privacy page in each language is covered by hashes in the Content Security Policy; update the CSP hash in `netlify.toml` if that structured data changes.
