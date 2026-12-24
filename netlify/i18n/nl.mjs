@@ -274,6 +274,8 @@ export default {
     'footer.by': 'Door <a>Epsilon Records</a>, Amsterdam.',
     'footer.label': 'Voettekst',
     'footer.newsletter': 'Nieuwsbrief',
+    'footer.status': 'Systeemstatus',
+    'footer.statusLabel': 'Systeemstatus (opent in nieuw tabblad)',
     'meta.software':
       'Een native schaakprogramma voor macOS met Epsilon Engine en heldere uitleg bij de zetten.',
     'meta.newsInboxTitle': 'Bekijk je inbox voor de nieuwsbrief van Epsilon Chess · Epsilon Chess',
