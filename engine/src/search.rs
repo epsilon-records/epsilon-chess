@@ -209,22 +209,20 @@ impl TranspositionTable {
     /// Layout from bit 0: move 18 bits, bound 2, depth 8 (biased by 1), score 18 (offset) and
     /// evaluation 18 (offset).
     ///
-    /// Eighteen bits hold values up to 131,071, so scores are clamped to 131,000 either way.
-    /// That covers any evaluation but not mate or tablebase scores, which are near 1,000,000.
-    /// They come back as 131,000: still decisive, but no longer recognised as mates and without
-    /// their distance.
+    /// Eighteen bits hold values up to 131,071 either way. That covers any evaluation, and
+    /// [`shrink_score`] moves mate and tablebase scores into the same range.
     fn pack(e: TtEntry) -> u64 {
-        let clamp = |v: i32| (v.clamp(-131_000, 131_000) + 131_071) as u64 & 0x3_FFFF;
+        let biased = |v: i32| (shrink_score(v) + 131_071) as u64 & 0x3_FFFF;
         (e.mv.0 as u64 & 0x3_FFFF)
             | (e.bound as u64) << 18
             | ((e.depth + 1).clamp(0, 255) as u64) << 20
-            | clamp(e.score) << 28
-            | clamp(e.eval) << 46
+            | biased(e.score) << 28
+            | biased(e.eval) << 46
     }
 
     /// Reverses [`TranspositionTable::pack`].
     fn unpack(d: u64) -> TtEntry {
-        let un = |v: u64| (v & 0x3_FFFF) as i32 - 131_071;
+        let un = |v: u64| expand_score((v & 0x3_FFFF) as i32 - 131_071);
         TtEntry {
             mv: Move((d & 0x3_FFFF) as u32),
             bound: ((d >> 18) & 3) as u8,
@@ -288,12 +286,42 @@ impl TranspositionTable {
     }
 }
 
+/// Scores at least this far from zero are tablebase results or mates.
+const DECISIVE: i32 = TB_WIN - MAX_PLY as i32;
+/// Distance by which [`shrink_score`] moves decisive scores towards zero, so that [`MATE`]
+/// becomes 131,000.
+const DECISIVE_SHIFT: i32 = MATE - 131_000;
+
+/// Fits a score into the table's 18 bits without losing the distance to mate.
+///
+/// No evaluation or proven result lies in the wide gap below the decisive scores, so it is cut
+/// out. The rare value inside it, such as the average that reverse futility pruning returns, is
+/// limited to just below the moved scores, about 128,000.
+#[inline(always)]
+fn shrink_score(score: i32) -> i32 {
+    if score.abs() >= DECISIVE {
+        score - score.signum() * DECISIVE_SHIFT
+    } else {
+        let limit = DECISIVE - DECISIVE_SHIFT - 1;
+        score.clamp(-limit, limit)
+    }
+}
+
+/// Reverses [`shrink_score`].
+#[inline(always)]
+fn expand_score(score: i32) -> i32 {
+    if score.abs() >= DECISIVE - DECISIVE_SHIFT {
+        score + score.signum() * DECISIVE_SHIFT
+    } else {
+        score
+    }
+}
+
 /// Converts a mate score from "plies from the root" to "plies from this node" before storing
 /// it.
 ///
 /// The same position can be reached at different plies, so an entry may not depend on where it
-/// was found. See [`TranspositionTable`]'s packing for the clamp that currently follows this
-/// step.
+/// was found.
 #[inline(always)]
 fn score_to_tt(score: i32, ply: usize) -> i32 {
     if score >= MATE_THRESHOLD {
@@ -2284,6 +2312,52 @@ mod tests {
             assert_eq!(s.score_of(&mut b, m, 1).0, 0);
             assert_eq!(b.to_fen(), fen);
         }
+    }
+
+    /// The table must return mates with their distance, tablebase results and evaluations
+    /// unchanged, for both sides and at any ply.
+    #[test]
+    fn table_keeps_mate_and_tablebase_scores() {
+        let table = TranspositionTable::new(1);
+        let mut scores = vec![0, 1, 984, 20_000];
+        for ply in [0, 1, 2, 7, MAX_PLY as i32] {
+            scores.extend([MATE - ply, TB_WIN - ply]);
+        }
+        for score in scores.into_iter().flat_map(|s| [s, -s]) {
+            // A mate can only be found below the node that stores it.
+            let ply = if score.abs() > MATE - 7 { 0 } else { 7 };
+            let entry = TtEntry {
+                mv: Move::NONE,
+                score: score_to_tt(score, ply),
+                eval: 17,
+                depth: 3,
+                bound: EXACT,
+            };
+            table.store(1, entry);
+            let found = table.probe(1).unwrap();
+            assert_eq!(score_from_tt(found.score, ply), score);
+            assert_eq!((found.eval, found.depth, found.bound), (17, 3, EXACT));
+        }
+        // From a node two plies further down, the same mate is two plies further from the root.
+        let stored = score_to_tt(MATE - 9, 4);
+        assert_eq!(score_from_tt(stored, 6), MATE - 11);
+    }
+
+    /// A search that ends in a table entry still reports the distance to mate.
+    #[test]
+    fn cached_mate_keeps_its_distance() {
+        // 1...Kb8 is forced and 2.Qe8 mates, so seen from ply 1 the mate stands at ply 3.
+        let mut b = Board::from_fen("k7/8/1K6/8/8/8/4Q3/8 b - - 1 1").unwrap();
+        let mut s = Searcher::new(&Limits::depth(6));
+        let expected = 3 - MATE;
+        let mut pv = Vec::new();
+        let score = s.search(&mut b, 4, -INFINITY, INFINITY, 1, &mut pv, false);
+        assert_eq!(score, expected);
+        // The table now answers a null window. The depth is lower because a position without a
+        // table move is searched one ply less deeply.
+        let nodes = s.nodes;
+        assert_eq!(s.search(&mut b, 3, 0, 1, 1, &mut pv, false), expected);
+        assert_eq!(s.nodes, nodes + 1);
     }
 
     /// Three near-identical positions: one legal escape, checkmate and a dead draw.
