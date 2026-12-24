@@ -1,4 +1,4 @@
-// Static exchange evaluation, null move, flip, WDL odds, skill levels, MultiPV, threads.
+//! Static exchange evaluation, null move, flip, WDL odds, skill levels, MultiPV and threads.
 
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ use epsilon_engine::search::{
 use epsilon_engine::strength::{wdl, Skill};
 use epsilon_engine::Board;
 
+/// Whether the exchange started by `uci` wins at least `threshold` centipawns.
 fn see(fen: &str, uci: &str, threshold: i32) -> bool {
     let mut b = Board::from_fen(fen).unwrap();
     let m = b.parse_uci(uci).unwrap();
@@ -27,6 +28,7 @@ fn static_exchange() {
     assert!(see("4k3/8/8/8/8/8/8/3QK3 w - - 0 1", "d1d5", 0));
 }
 
+/// A null move passes the turn, clears the en passant square and can be undone.
 #[test]
 fn null_move_restores_the_position() {
     let mut b =
@@ -40,6 +42,7 @@ fn null_move_restores_the_position() {
     assert_eq!((b.to_fen(), b.hash), (fen, hash));
 }
 
+/// Swapping colors and mirroring the ranks gives an equivalent position.
 #[test]
 fn flip_mirrors_the_position() {
     let b = Board::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
@@ -57,6 +60,7 @@ fn flip_mirrors_the_position() {
     );
 }
 
+/// Win, draw and loss odds add up to 1000 and depend on the score and the material left.
 #[test]
 fn wdl_odds() {
     let (w, d, l) = wdl(0, 4000);
@@ -69,6 +73,7 @@ fn wdl_odds() {
     assert_eq!(wdl(epsilon_engine::search::MATE - 3, 0), (1000, 0, 0));
 }
 
+/// Higher ratings map to higher levels, and no rating target reaches full strength.
 #[test]
 fn skill_levels() {
     assert!(Skill::from_elo(1000).level < Skill::from_elo(2000).level);
@@ -78,6 +83,7 @@ fn skill_levels() {
     assert!(Skill { level: 0 }.max_depth() < Skill { level: 10 }.max_depth());
 }
 
+/// Three distinct lines in score order, and a search restricted to one root move.
 #[test]
 fn multipv_and_searchmoves() {
     let b = Board::from_fen("r1b2rk1/2q1bppp/p2p1n2/np2p3/3PP3/2P2N1P/PPB2PP1/RNBQR1K1 w - - 0 12")
@@ -122,6 +128,7 @@ fn multipv_and_searchmoves() {
     assert_eq!(lines[0].mv, only);
 }
 
+/// Several threads sharing one table still report the mate.
 #[test]
 fn threads_agree_on_a_mate() {
     let b = Board::from_fen("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1").unwrap();
@@ -141,6 +148,7 @@ fn threads_agree_on_a_mate() {
     assert_eq!(lines[0].mate_in(), Some(2));
 }
 
+/// Searching fills the transposition table, and clearing empties it.
 #[test]
 fn transposition_table_is_used_and_cleared() {
     let mut b = Board::start();

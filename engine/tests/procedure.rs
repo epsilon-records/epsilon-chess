@@ -1,4 +1,7 @@
-//! The Swift procedure tests, ported. Fixed depth so results do not depend on machine speed.
+//! The Swift procedure tests, ported: decisions and explanations in positions with a clear
+//! idea.
+//!
+//! They use a fixed depth so that results do not depend on machine speed.
 
 use epsilon_engine::procedure::{
     format_evaluation, ProcedureEngine, ProcedureLimits, Source, Step,
@@ -7,21 +10,25 @@ use epsilon_engine::search::MATE;
 use epsilon_engine::types::{parse_square, Move};
 use epsilon_engine::{Board, START_FEN};
 
+/// An engine with the depth used by most tests.
 fn engine() -> ProcedureEngine {
     ProcedureEngine::new(ProcedureLimits::fixed(4))
 }
 
+/// The decision for a FEN.
 fn decide(fen: &str) -> epsilon_engine::procedure::Decision {
     engine()
         .decide(&Board::from_fen(fen).unwrap())
         .expect("a decision")
 }
 
+/// Parses a UCI move that has to be legal.
 fn mv(b: &mut Board, uci: &str) -> Move {
     b.parse_uci(uci)
         .unwrap_or_else(|| panic!("{uci} not legal"))
 }
 
+/// The text of all notes, joined by spaces.
 fn notes(d: &epsilon_engine::procedure::Decision) -> String {
     d.notes
         .iter()
@@ -30,6 +37,7 @@ fn notes(d: &epsilon_engine::procedure::Decision) -> String {
         .join(" ")
 }
 
+/// Without tactics the note says "quiet" and claims no tempo.
 #[test]
 fn quiet_move() {
     let d = decide(START_FEN);
@@ -47,6 +55,7 @@ fn plays_mate_in_one() {
     assert!(!notes(&d).contains("tempo"));
 }
 
+/// Nc7+ attacks the king and the rook.
 #[test]
 fn finds_knight_fork() {
     let d = decide("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1");
@@ -105,6 +114,7 @@ fn search_overrules_the_procedure_and_says_so() {
     );
 }
 
+/// Several queen moves lose the queen to the pawn on c5.
 #[test]
 fn verification_avoids_hanging_the_queen() {
     let b = Board::from_fen("4k3/8/8/2p5/8/8/8/3QK3 w - - 0 1").unwrap();
@@ -116,6 +126,7 @@ fn verification_avoids_hanging_the_queen() {
     );
 }
 
+/// The pawn on e5 attacks the knight.
 #[test]
 fn defends_attacked_piece() {
     let b = Board::from_fen("4k3/8/8/4p3/3N4/8/8/4K3 w - - 0 1").unwrap();
@@ -127,6 +138,7 @@ fn defends_attacked_piece() {
     );
 }
 
+/// Protecting the pawn carelessly takes the last move from the black king.
 #[test]
 fn avoids_stalemating_a_won_ending() {
     let b = Board::from_fen("8/k1P5/2K5/8/8/8/8/8 w - - 0 1").unwrap();
@@ -135,11 +147,13 @@ fn avoids_stalemating_a_won_ending() {
     assert_ne!(d.source, Source::Stalemate);
 }
 
+/// After d5+ the pawn attacks king and rook, but either could take it.
 #[test]
 fn ignores_fork_when_forker_can_be_taken() {
     assert_ne!(decide("8/8/2r1k3/8/3P4/8/8/7K w - - 0 1").san, "d5+");
 }
 
+/// The pawn that advances two squares can be captured in passing.
 #[test]
 fn verification_sees_en_passant() {
     let mut b = Board::from_fen("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1").unwrap();
@@ -148,6 +162,7 @@ fn verification_sees_en_passant() {
     assert_ne!(engine().decide(&b).unwrap().san, "e4");
 }
 
+/// The attack note never ends without a description.
 #[test]
 fn promotion_note_is_descriptive() {
     let d = decide("8/4P3/8/8/8/8/k7/6K1 w - - 0 1");
@@ -155,8 +170,10 @@ fn promotion_note_is_descriptive() {
     assert!(!attack.text.ends_with(": ."), "{}", attack.text);
 }
 
+/// A position in which White attacks a knight with a pawn and the other knight is loose.
 const BE6_FEN: &str = "r1bqkb1r/pp2pppp/2np4/3P4/4n3/2P5/PP3PPP/RNBQKBNR b KQkq - 0 5";
 
+/// Black avoids both a second piece attacked by the pawn and a check that wins a knight.
 #[test]
 fn does_not_walk_a_second_piece_into_a_pawn_fork() {
     let b = Board::from_fen(BE6_FEN).unwrap();
@@ -181,6 +198,7 @@ fn does_not_walk_a_second_piece_into_a_pawn_fork() {
     );
 }
 
+/// Two losses add up here: the moved bishop and the knight already attacked.
 #[test]
 fn counts_a_piece_moved_en_prise_on_top_of_what_hangs() {
     let mut b = Board::from_fen(BE6_FEN).unwrap();
@@ -208,6 +226,7 @@ fn finds_smothered_mate_by_queen_sacrifice() {
     assert!(v.contains("The procedure's first choice was"), "{v}");
 }
 
+/// The first move gives no check, so the main search has to find this mate.
 #[test]
 fn finds_quiet_mate_in_two() {
     let d = decide("7k/8/5K2/8/8/8/8/6R1 w - - 0 1");
@@ -222,6 +241,7 @@ fn finds_quiet_rook_mate_in_two() {
     assert_eq!(d.evaluation.as_deref(), Some("mate in 2"));
 }
 
+/// Either move order is accepted.
 #[test]
 fn finds_two_move_combination() {
     let d = decide("3r2k1/p2b1p1p/1p6/8/4N3/8/5PPP/3R2K1 w - - 0 1");
@@ -235,6 +255,7 @@ fn prefers_mate_in_one_to_longer_mates() {
     assert!(["Re8#", "Qd8#"].contains(&d.san.as_str()), "{}", d.san);
 }
 
+/// Scores in pawns, and mate distances converted from plies to moves.
 #[test]
 fn evaluation_formatting() {
     assert_eq!(format_evaluation(140), "+1.4");
@@ -250,6 +271,7 @@ fn explains_all_seven_steps() {
     assert_eq!(steps, Step::ALL);
 }
 
+/// The engine accepts when worse, and declines when better or early in the game.
 #[test]
 fn draw_offers() {
     let e = ProcedureEngine::new(ProcedureLimits::fixed(3));
@@ -272,6 +294,7 @@ fn draw_offers() {
     assert!(!e.accepts_draw(&b, 0, 5));
 }
 
+/// Styles repeat their choice, and all of them stay legal.
 #[test]
 fn playing_style_profiles_are_bounded_and_repeatable() {
     use epsilon_engine::procedure::PlayingStyle;
@@ -303,6 +326,7 @@ fn playing_style_profiles_are_bounded_and_repeatable() {
     }
 }
 
+/// Lower targets play measurably worse, judged by a separate search over ten openings.
 #[test]
 fn lower_elo_chooses_weaker_moves_across_openings() {
     use epsilon_engine::search::{Limits, Searcher};
@@ -330,6 +354,7 @@ fn lower_elo_chooses_weaker_moves_across_openings() {
     assert!(totals[0] < totals[1]);
 }
 
+/// A developing move that also attacks a pawn is described as a tempo gain.
 #[test]
 fn developing_attack() {
     let d = decide("4k3/8/8/4p3/8/8/8/4K1N1 w - - 0 2");
