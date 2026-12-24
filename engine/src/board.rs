@@ -174,8 +174,9 @@ impl Board {
     ///
     /// Counters that are missing or unreadable become 0 and 1. The pieces are not checked for
     /// plausibility: pawns on the first or last rank and castling rights without a rook are
-    /// accepted here. [`crate::validate_fen`] applies the stricter rules, and untrusted input
-    /// should pass it before moves are generated.
+    /// accepted here, and generating moves from an impossible position can panic. Untrusted
+    /// input belongs in [`crate::Game::new`] or [`Board::parse_position_command`], which refuse
+    /// such positions, or should pass [`crate::validate_fen`] first.
     ///
     /// # Errors
     ///

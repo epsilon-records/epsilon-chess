@@ -1,12 +1,18 @@
-//! Static consistency checks for positions drafted in an editor, run before moves are
-//! generated.
+//! Static consistency checks for positions from outside, run before moves are generated.
 //!
-//! [`Board::from_fen`] accepts anything it can represent. [`validate`] is stricter and also
-//! rejects positions that no legal move could have produced, such as impossible double checks.
-//! It does not attempt to prove that a position is reachable from the standard starting
+//! [`Board::from_fen`] accepts anything it can represent. The checks here are stricter and also
+//! reject positions that no legal move could have produced, such as impossible double checks.
+//! They do not attempt to prove that a position is reachable from the standard starting
 //! position.
+//!
+//! [`validate`] is for editors and also insists on a canonical FEN. [`playable`] is for programs,
+//! which often leave out the counters, and only checks the position.
 
 use crate::{attacks, types::*, Board};
+
+/// The complaint about an inconsistent en passant square.
+const EN_PASSANT: &str =
+    "En passant needs a double pawn push, empty origin and target, and zero halfmove clock.";
 
 /// Checks that `fen` describes a plausible position, with an explanation suitable for display.
 ///
@@ -15,12 +21,38 @@ use crate::{attacks, types::*, Board};
 /// Returns a sentence for the user when the FEN is malformed or not in canonical form, or when
 /// its pawns, promoted pieces, castling rights, checks or en passant square are inconsistent.
 pub fn validate(fen: &str) -> Result<(), String> {
-    let mut b = Board::from_fen(fen).map_err(|e| e.0)?;
+    let b = Board::from_fen(fen).map_err(|e| e.0)?;
     // The general FEN reader defaults unparseable counters. Require an
     // exact round trip so out-of-range values cannot silently reset.
     if b.to_fen() != fen || b.fullmove == 0 {
         return Err("Check the FEN fields and move counters.".into());
     }
+    // The double push has just reset the clock. Programs that keep a wrong clock do no harm, so
+    // only the editor insists on this.
+    let stale_clock = b.en_passant >= 0 && b.halfmove != 0;
+    check(b)?;
+    if stale_clock {
+        return Err(EN_PASSANT.into());
+    }
+    Ok(())
+}
+
+/// Parses a FEN from outside and refuses an impossible position. Unlike [`validate`], it accepts
+/// every spelling that [`Board::from_fen`] accepts.
+///
+/// # Errors
+///
+/// Returns the reason in words when the FEN is malformed or its position is impossible.
+pub(crate) fn playable(fen: &str) -> Result<Board, String> {
+    let b = Board::from_fen(fen).map_err(|e| e.0)?;
+    check(b.clone())?;
+    Ok(b)
+}
+
+/// The rules shared by [`validate`] and [`playable`]. A position that passes, and every position
+/// reached from it by legal moves, is safe for move generation and search. The board is taken by
+/// value because the last rule takes a move back on it.
+fn check(mut b: Board) -> Result<(), String> {
     for (color, name) in [(WHITE, "White"), (BLACK, "Black")] {
         let base = color * 6;
         // The first and last ranks: a pawn never stands behind its start and promotes on
@@ -89,7 +121,7 @@ pub fn validate(fen: &str) -> Result<(), String> {
         return Err("The last move cannot have produced this combination of checks.".into());
     }
     // The en passant target is the square the pawn skipped. The pawn itself is one step beyond
-    // it, its origin is one step behind it, and the push reset the halfmove clock.
+    // it and its origin is one step behind it.
     if b.en_passant >= 0 {
         let target = b.en_passant as usize;
         let (rank, from, to) = if b.side == WHITE {
@@ -101,12 +133,11 @@ pub fn validate(fen: &str) -> Result<(), String> {
         };
         let pawn = (enemy + PAWN) as u8;
         if target / 8 != rank
-            || b.halfmove != 0
             || b.mailbox[target] != NO_PIECE
             || b.mailbox[from] != NO_PIECE
             || b.mailbox[to] != pawn
         {
-            return Err("En passant needs a double pawn push, empty origin and target, and zero halfmove clock.".into());
+            return Err(EN_PASSANT.into());
         }
         // FEN records the push even if no opposing pawn can capture. Take the push back: the
         // side to move cannot already have been in check while its opponent was still to move.

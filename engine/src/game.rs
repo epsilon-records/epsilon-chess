@@ -143,10 +143,10 @@ pub struct Game {
 }
 
 impl Game {
-    /// Starts a game from a FEN, or returns `None` if it cannot be parsed. See
-    /// [`Board::from_fen`] for what is not checked.
+    /// Starts a game from a FEN, or returns `None` if it cannot be parsed or its position is
+    /// impossible. [`crate::validate_fen`] gives the reason.
     pub fn new(fen: &str) -> Option<Game> {
-        let mut b = Board::from_fen(fen).ok()?;
+        let mut b = crate::setup::playable(fen).ok()?;
         let key = b.repetition_key();
         Some(Game {
             start_fen: fen.to_string(),
@@ -381,8 +381,18 @@ impl Board {
     /// A board from a UCI position command body: "startpos \[moves …\]" or "fen \<fen\> \[moves
     /// …\]". The moves become game history, so repetitions are seen.
     ///
-    /// Returns `None` if the FEN cannot be parsed or any move is illegal.
+    /// Returns `None` if the FEN cannot be parsed, its position is impossible or any move is
+    /// illegal. [`Board::parse_position_command`] also gives the reason.
     pub fn from_position_command(text: &str) -> Option<Board> {
+        Board::parse_position_command(text).ok()
+    }
+
+    /// [`Board::from_position_command`] with an explanation when the command is refused.
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason in words, on one line.
+    pub fn parse_position_command(text: &str) -> Result<Board, String> {
         let tokens: Vec<&str> = text.split_whitespace().collect();
         let mut i;
         let mut board = match tokens.first() {
@@ -397,17 +407,19 @@ impl Board {
                 while i < tokens.len() && tokens[i] != "moves" {
                     i += 1;
                 }
-                Board::from_fen(&tokens[start..i].join(" ")).ok()?
+                crate::setup::playable(&tokens[start..i].join(" "))?
             }
-            _ => return None,
+            _ => return Err("expected startpos or fen".into()),
         };
         if tokens.get(i) == Some(&"moves") {
             for text in &tokens[i + 1..] {
-                let m = board.parse_uci(text)?;
+                let m = board
+                    .parse_uci(text)
+                    .ok_or_else(|| format!("illegal move '{text}'"))?;
                 board.play(m);
             }
         }
-        Some(board)
+        Ok(board)
     }
 }
 
