@@ -3,7 +3,7 @@
 (() => {
   const LOCALES = ['en', 'nl', 'de'];
   const NAME = 'eps_lang';
-  // Same-origin route to https://epsilonkit.id/api/me/preferences.
+  // Same-origin route to https://epsilonkit.id/api/v1/me/preferences.
   const ACCOUNT = '/api/v1/me/preferences';
   const root = document.documentElement;
   const match = (tag) => {

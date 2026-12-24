@@ -12,7 +12,11 @@ The Netlify Functions behind the site forms expose canonical versioned routes un
 | `/api/v1/book-confirm` | POST | Confirm the free book request |
 | `/api/v1/me/preferences` | GET, PUT | Same-origin proxy for account language preference |
 
-The unversioned `/api/newsletter-signup`, `/api/newsletter-confirm`,
+The preference proxy calls the versioned EpsilonKit ID API at
+`https://epsilonkit.id/api/v1/me/preferences`. EpsilonKit ID serves only `/api/v1/`
+routes and returns `X-API-Version: 1`, so no unversioned `/api/` call leaves this site.
+
+Our own unversioned `/api/newsletter-signup`, `/api/newsletter-confirm`,
 `/api/newsletter-status`, `/api/newsletter-stop`, `/api/book-signup`,
 `/api/book-confirm` and `/api/me/preferences` routes are permanent compatible aliases.
 They call the same handlers with identical methods, status codes, redirects and email

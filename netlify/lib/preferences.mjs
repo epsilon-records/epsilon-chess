@@ -1,7 +1,9 @@
 // Same-origin route to the central language preference. epsilonkit.id sends no CORS headers,
 // so its contract (epsilonkit-id docs/preferences.md) asks other origins to proxy it.
 // It holds no credential of its own and never logs or stores the caller's token.
-export const UPSTREAM = 'https://epsilonkit.id/api/me/preferences';
+// EpsilonKit ID serves only versioned routes; unversioned /api/* paths were removed with no
+// redirect (epsilon-records/epsilonkit-id#19), so this must stay on /api/v1/.
+export const UPSTREAM = 'https://epsilonkit.id/api/v1/me/preferences';
 
 const reply = (status, body, headers) =>
   new Response(body, {
