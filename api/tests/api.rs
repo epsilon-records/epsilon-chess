@@ -693,6 +693,27 @@ fn search_cap_and_timeout_return_structured_errors() {
     assert_eq!(error_code(&timeout), "timeout");
 }
 
+/// The limit interrupts a running search, also one that only has a depth and would otherwise
+/// run until its node limit.
+#[test]
+fn timeout_interrupts_a_running_search() {
+    let server = Server::start(Config {
+        request_timeout_ms: 100,
+        ..Default::default()
+    });
+    let position = "r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8";
+    let started = std::time::Instant::now();
+    let reply = post_json(
+        &server,
+        "/v1/analyze",
+        json!({"fen": position, "depth": 16}),
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(reply.status, 504);
+    assert_eq!(error_code(&reply), "timeout");
+    assert!(elapsed < Duration::from_millis(600), "took {elapsed:?}");
+}
+
 /// Flags are parsed strictly.
 #[test]
 fn config_flags_and_env_validation() {
