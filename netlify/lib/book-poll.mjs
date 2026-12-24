@@ -16,17 +16,16 @@ export async function poll({
   if (!check && env.BOOK_DELIVERY_MODE !== 'poll') return;
   const start = env.BOOK_POLL_START;
   const cutoff = Date.parse(start);
-  if (
-    !env.KIT_API_KEY ||
-    (!check &&
-      (!env.RESEND_API_KEY ||
-        !DELIVERY_URL.test(env.BOOK_DELIVERY_URL) ||
-        !Number.isFinite(cutoff) ||
-        new Date(cutoff).toISOString() !== start ||
-        cutoff < day))
-  ) {
-    return log('error', 'book_poll_misconfigured');
-  }
+  const valid = {
+    NEWSLETTER_KIT_API_KEY: env.NEWSLETTER_KIT_API_KEY,
+    NEWSLETTER_RESEND_API_KEY: check || env.NEWSLETTER_RESEND_API_KEY,
+    BOOK_DELIVERY_URL: check || DELIVERY_URL.test(env.BOOK_DELIVERY_URL),
+    BOOK_POLL_START:
+      check ||
+      (Number.isFinite(cutoff) && new Date(cutoff).toISOString() === start && cutoff >= day),
+  };
+  const missing = Object.keys(valid).filter((name) => !valid[name]);
+  if (missing.length) return log('error', 'book_poll_misconfigured', { missing });
   if (!check && now() < cutoff) return;
   const deadline = now() + 20_000;
   try {
@@ -49,7 +48,7 @@ export async function poll({
         url.searchParams.set('added_after', new Date(cutoff - 2 * day).toISOString().slice(0, 10));
       if (cursor) url.searchParams.set('after', cursor);
       const response = await fetch(url, {
-        headers: { 'X-Kit-Api-Key': env.KIT_API_KEY },
+        headers: { 'X-Kit-Api-Key': env.NEWSLETTER_KIT_API_KEY },
         redirect: 'error',
         signal: AbortSignal.timeout(4000),
       });

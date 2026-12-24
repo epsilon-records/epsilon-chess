@@ -8,7 +8,7 @@ The existing Kit V4 key needs [subscriber lookup](https://developers.kit.com/api
 
 Resend sends a 12-hour link to `/book/confirm/` with the proof in the fragment. The page clears it and requires a button click to POST to `/api/v1/book-confirm` (legacy `/api/book-confirm` stays an alias). Keep link tracking disabled for these transactional messages so the provider does not rewrite the private fragments. The first valid POST atomically records consent in the job. A successful subscriber lookup or creation adds a permanent `consent/<id>` record with the request and consent times and notice version. Both paths use the existing `delivery/<id>` and Resend idempotency key. A repeat signup cannot send the book again after success. Edit the words of both messages in `netlify/i18n/` and the layout in `netlify/lib/book-email.mjs`. See [website languages](i18n.md#emails).
 
-The `book-delivery` store holds encrypted pending jobs under `signup/`. The five-minute `book-retries` function recovers expired leases, retries outages with backoff and removes completed and expired jobs. Confirmed work expires after 24 hours. Investigate `signup_retry_queued`, `signup_sync_expired`, `confirmation_expired_unsent`, `confirmation_rejected`, `signup_queue_unavailable` and `book_email_needs_review`. Check Kit permissions and Resend acceptance before intervening. The rolling one-hour window allows 100 total, 10 per IP and three per address, at least ten minutes apart. Repeated and suppressed requests get the same inbox redirect. Production logs use event names only.
+The `book-delivery` store holds encrypted pending jobs under `signup/`. The five-minute `book-retries` function recovers expired leases, retries outages with backoff and removes completed and expired jobs. Confirmed work expires after 24 hours. Investigate `signup_retry_queued`, `signup_sync_expired`, `confirmation_expired_unsent`, `confirmation_rejected`, `signup_queue_unavailable` and `book_email_needs_review`. Check Kit permissions and Resend acceptance before intervening. The rolling one-hour window allows 100 total, 10 per IP and three per address, at least ten minutes apart. Repeated and suppressed requests get the same inbox redirect. Production logs use event names only, plus the names of missing settings.
 
 ### Verification and rollback
 
@@ -21,11 +21,22 @@ For an emergency stop, set `BOOK_DELIVERY_MODE=check` and republish. This pauses
 Keep the poller for pending signups to form 10360724. Netlify runs `book-poll` every five minutes on the published production deploy. There is no public polling URL. Previews and unpublished production deploys cannot run either delivery path. No Kit webhook or upgrade is required by the code. A key alone does not establish that the account can read this form.
 
 1. After approval, publish with `BOOK_DELIVERY_MODE` unset. Keep all variables in Netlify Production, Functions scope only. Mark keys and the private URL secret. Redeploy after each configuration change.
-2. For a read-only probe set only `KIT_API_KEY` and `BOOK_DELIVERY_MODE=check`. After publishing, use **Run now** on the production scheduled function or wait five minutes. This mode requests one active form subscriber, logs only success or failure, and never opens Blobs or calls Resend. Require `book_poll_access_ok`. A 401 or 403 requires checking credentials, permissions and plan eligibility with Kit. Check the form ID for 404. For 429 or 5xx wait for the next run. Do not copy responses into logs or expand key access.
-3. Only with explicit send approval, configure `RESEND_API_KEY` and `BOOK_DELIVERY_URL` as below. Set `BOOK_POLL_START` to a **future** activation instant in UTC with milliseconds (`YYYY-MM-DDTHH:mm:ss.sssZ`) and `BOOK_DELIVERY_MODE=poll`. Publish before that instant. Verify with a new consenting signup after activation. To stop, unset the mode and republish. Keep the original start when resuming. Never delete the ledger. A changed start fails closed.
+2. For a read-only probe set only `NEWSLETTER_KIT_API_KEY` and `BOOK_DELIVERY_MODE=check`. After publishing, use **Run now** on the production scheduled function or wait five minutes. This mode requests one active form subscriber, logs only success or failure, and never opens Blobs or calls Resend. Require `book_poll_access_ok`. A 401 or 403 requires checking credentials, permissions and plan eligibility with Kit. Check the form ID for 404. For 429 or 5xx wait for the next run. Do not copy responses into logs or expand key access.
+3. Only with explicit send approval, configure `NEWSLETTER_RESEND_API_KEY` and `BOOK_DELIVERY_URL` as below. Set `BOOK_POLL_START` to a **future** activation instant in UTC with milliseconds (`YYYY-MM-DDTHH:mm:ss.sssZ`) and `BOOK_DELIVERY_MODE=poll`. Publish before that instant. Verify with a new consenting signup after activation. To stop, unset the mode and republish. Keep the original start when resuming. Never delete the ledger. A changed start fails closed.
 4. Monitor function errors and `book_email_needs_review`. A timeout or API error leaves unfinished work for a later run. A rejected cursor (400/422) restarts scanning. A permanent Resend rejection is retained. Before manual recovery check Resend for prior acceptance.
 
 The [Kit V4 form endpoint](https://developers.kit.com/api-reference/forms/list-subscribers-for-a-form) filters active members of form 10360724. Kit filters by whole dates, so the function also compares each form membership’s `added_at` to the exact start. Earlier joins are excluded even if confirmed later. Each scan restarts from that fixed date after the last page to pick up late confirmations and retry failures. The strong Blobs checkpoint `poll/v1` stores only the start and opaque cursor. Each invocation processes up to 20 two-reader pages within a 20-second work budget. Large lists and outages can delay delivery beyond five minutes. Monitor scan duration as the list grows. See [Netlify schedules](https://docs.netlify.com/build/functions/scheduled-functions/).
+
+## Which settings belong to the book
+
+The names are easy to confuse. **`NEWSLETTER_…` keys belong to the book. `CHESS_NEWSLETTER_…` keys belong to the newsletter.** The book code never reads a `CHESS_NEWSLETTER_…` setting, and the newsletter code never reads the book settings.
+
+| Used by | Kit key | Resend key | Other settings |
+| - | - | - | - |
+| Book | `NEWSLETTER_KIT_API_KEY` | `NEWSLETTER_RESEND_API_KEY` | `BOOK_DELIVERY_MODE`, `BOOK_DELIVERY_URL`, `BOOK_POLL_START`, `BOOK_SIGNUP_SECRET`, and `KIT_WEBHOOK_SECRET` in webhook mode only |
+| [Newsletter](newsletter-email.md) | `CHESS_NEWSLETTER_KIT_API_KEY` | `CHESS_NEWSLETTER_RESEND_API_KEY` | every other `CHESS_NEWSLETTER_…` setting |
+
+The old names `KIT_API_KEY` and `RESEND_API_KEY` are no longer read. If a setting is missing or malformed, the function log shows `signup_misconfigured`, `book_poll_misconfigured` or `book_delivery_misconfigured` with the names of the settings, never their values. While one is missing, the signup form answers 503.
 
 ## Delivery settings
 
@@ -35,8 +46,9 @@ Polling requires the Resend key and private link below. Only the optional webhoo
 
 | Name | Value |
 | - | - |
+| `NEWSLETTER_KIT_API_KEY` | The Kit V4 key for subscriber lookup, subscriber creation and reading form 10360724. |
 | `KIT_WEBHOOK_SECRET` | The endpoint’s whole signing secret, including `whsec_`. Kit shows it once. |
-| `RESEND_API_KEY` | A key with sending access that can send from `madebyepsilon.com`. |
+| `NEWSLETTER_RESEND_API_KEY` | A key with sending access that can send from `madebyepsilon.com`. |
 | `BOOK_DELIVERY_URL` | The complete private link, `https://epsilonchess.org/book/#…`. See [book delivery](book-delivery.md). |
 
 ## Optional signed webhook alternative (only with BOOK_DELIVERY_MODE=webhook)
@@ -77,4 +89,4 @@ The sender is `Epsilon Chess <chess@madebyepsilon.com>`. The `Reply-To` header d
 
 The Resend idempotency key does not include the sender, but Resend compares the whole message. If Resend accepted an email just before a release that changes the sender and the reply was lost, the retry gets `409 invalid_idempotent_request`. The code records it as sent (`book_email_duplicate`), so the reader gets one email, from the old sender. This needs the old and new keys to be in the same Resend account. Resend does not document whether a failed attempt also reserves its key. If it does, the retry would be recorded as sent although nothing arrived, so check Resend for each `book_email_duplicate` in the 24 hours after such a release. Confirmation emails treat a 409 the same way but log only `confirmation_accepted`; an affected reader can sign up again.
 
-Make sure `RESEND_API_KEY` can send from the new domain before releasing. A 401 or 403 from Resend is retried only until the request expires: 12 hours for a confirmation, 24 hours for the book. Links in emails already sent do not depend on the sender and keep working.
+Make sure `NEWSLETTER_RESEND_API_KEY` can send from the new domain before releasing. A 401 or 403 from Resend is retried only until the request expires: 12 hours for a confirmation, 24 hours for the book. Links in emails already sent do not depend on the sender and keep working.

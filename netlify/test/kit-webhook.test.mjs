@@ -12,7 +12,7 @@ const SECRET = 'whsec_test';
 const URL_WITH_KEY = `https://epsilonchess.org/book/#${'k'.repeat(43)}`;
 const ENV = {
   KIT_WEBHOOK_SECRET: SECRET,
-  RESEND_API_KEY: 're_test',
+  NEWSLETTER_RESEND_API_KEY: 're_test',
   BOOK_DELIVERY_URL: URL_WITH_KEY,
 };
 const EMAIL = 'ada@example.com';
@@ -378,7 +378,7 @@ import { poll } from '../lib/book-poll.mjs';
 const polling = {
   ...ENV,
   BOOK_DELIVERY_MODE: 'poll',
-  KIT_API_KEY: 'test-key',
+  NEWSLETTER_KIT_API_KEY: 'test-key',
   BOOK_POLL_START: new Date(NOW).toISOString(),
 };
 const reader = (id, at = NOW) => ({
@@ -408,11 +408,14 @@ test('disabled by default, check mode only reads Kit and redacts errors', async 
     calls++;
     assert.equal(url.pathname, '/v4/forms/10360724/subscribers');
     assert.equal(url.searchParams.get('status'), 'active');
-    assert.equal(options.headers['X-Kit-Api-Key'], polling.KIT_API_KEY);
+    assert.equal(options.headers['X-Kit-Api-Key'], polling.NEWSLETTER_KIT_API_KEY);
     return page([reader(1)]);
   };
   await runPoll(kit, ENV);
-  const check = { BOOK_DELIVERY_MODE: 'check', KIT_API_KEY: polling.KIT_API_KEY };
+  const check = {
+    BOOK_DELIVERY_MODE: 'check',
+    NEWSLETTER_KIT_API_KEY: polling.NEWSLETTER_KIT_API_KEY,
+  };
   await runPoll(kit, check);
   await runPoll(() => new Response(EMAIL, { status: 401 }), check);
   assert.equal(calls, 1);
@@ -482,7 +485,7 @@ test('both entry points refuse previews and unpublished production even when ena
   const { default: scheduled } = await import('../functions/book-poll.mjs');
   const { default: webhook } = await import('../functions/kit-webhook.mjs');
   const original = process.env.BOOK_DELIVERY_MODE;
-  const originalKey = process.env.KIT_API_KEY;
+  const originalKey = process.env.NEWSLETTER_KIT_API_KEY;
   const originalFetch = globalThis.fetch;
   let calls = 0;
   try {
@@ -490,7 +493,7 @@ test('both entry points refuse previews and unpublished production even when ena
       calls++;
       throw new Error('unexpected network request');
     };
-    process.env.KIT_API_KEY = 'test-key';
+    process.env.NEWSLETTER_KIT_API_KEY = 'test-key';
     for (const deploy of [
       { context: 'deploy-preview', published: true },
       { context: 'production', published: false },
@@ -506,14 +509,15 @@ test('both entry points refuse previews and unpublished production even when ena
     assert.equal(calls, 0);
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.KIT_API_KEY;
-    else process.env.KIT_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.NEWSLETTER_KIT_API_KEY;
+    else process.env.NEWSLETTER_KIT_API_KEY = originalKey;
     if (original === undefined) delete process.env.BOOK_DELIVERY_MODE;
     else process.env.BOOK_DELIVERY_MODE = original;
   }
 });
 
 import { signup, drain } from '../lib/signup.mjs';
+import { eventLog } from '../lib/signup-context.mjs';
 
 const origin = 'https://epsilonchess.org';
 const safe = 'delivered@resend.dev';
@@ -572,6 +576,42 @@ function flow(initial, options = {}) {
     confirm: (token, consent = 'yes') => request('/api/v1/book-confirm', { token, consent }),
   };
 }
+
+test('a missing setting is logged by name, without values or a fallback to the old names', async (t) => {
+  const f = flow();
+  const complete = f.ctx.env;
+  const printed = [];
+  t.mock.method(console, 'error', (...args) => printed.push(args.join(' ')));
+  f.ctx.log = eventLog;
+  const pollWith = (env) =>
+    poll({ env, open: () => store, now: () => clock, log: eventLog, fetch: f.ctx.fetch });
+  for (const name of ['NEWSLETTER_KIT_API_KEY', 'NEWSLETTER_RESEND_API_KEY']) {
+    printed.length = 0;
+    f.ctx.env = { ...complete, [name]: undefined, [name.replace('NEWSLETTER_', '')]: 'old-value' };
+    assert.equal((await f.start()).status, 503);
+    await drain(f.ctx);
+    await pollWith(f.ctx.env);
+    assert.deepEqual(printed, [
+      'signup_misconfigured ' + name,
+      'signup_misconfigured ' + name,
+      'book_poll_misconfigured ' + name,
+    ]);
+  }
+  printed.length = 0;
+  f.ctx.env = { ...complete, BOOK_SIGNUP_SECRET: 'bad-value', BOOK_DELIVERY_URL: 'bad-value' };
+  assert.equal((await f.start()).status, 503);
+  assert.deepEqual(printed, ['signup_misconfigured BOOK_DELIVERY_URL BOOK_SIGNUP_SECRET']);
+  printed.length = 0;
+  f.ctx.env = { ...complete, BOOK_DELIVERY_MODE: 'check' };
+  assert.equal((await f.start()).status, 503);
+  eventLog('error', 'book_email_sent', { subscriberId: 1 });
+  assert.deepEqual(
+    printed,
+    ['book_email_sent'],
+    'check mode is silent and other fields are dropped',
+  );
+  assert.equal(f.calls.length, 0);
+});
 
 test('only a deliberate valid POST records consent, creates a subscriber and sends the book once', async () => {
   const f = flow();
