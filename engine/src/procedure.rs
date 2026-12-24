@@ -283,8 +283,12 @@ fn position_seed(board: &Board) -> u64 {
 pub struct ProcedureLimits {
     /// Deepest search in plies (one ply is one side's move).
     pub max_depth: u32,
-    /// Time for the whole decision. `None` means no limit.
+    /// Time for the whole decision. `None` means no limit. The search may stop well before it
+    /// when another iteration is unlikely to pay.
     pub time: Option<Duration>,
+    /// Interrupts the decision after this time, whatever the other limits say. Unlike `time`, it
+    /// has no effect on a search that ends sooner.
+    pub cutoff: Option<Duration>,
     /// Optional deterministic node budget for the look-ahead search.
     pub node_limit: Option<u64>,
     /// How many own moves deep to look for a mate by continuous checks.
@@ -301,6 +305,7 @@ impl ProcedureLimits {
         ProcedureLimits {
             max_depth: 8,
             time: Some(Duration::from_millis(1500)),
+            cutoff: None,
             node_limit: None,
             mate_moves: 3,
             use_book: true,
@@ -312,6 +317,7 @@ impl ProcedureLimits {
         ProcedureLimits {
             max_depth: depth,
             time: None,
+            cutoff: None,
             node_limit: None,
             mate_moves: 3,
             use_book: false,
@@ -742,12 +748,13 @@ impl ProcedureEngine {
     /// The time limit covers the whole decision: analysis, search, and the extra search that
     /// explains a disagreement.
     pub fn decide(&self, board: &Board) -> Option<Decision> {
-        // Time left of the budget, or `None` without a limit.
+        // Time left of a limit, or `None` without one.
         let start = Instant::now();
+        let left = |limit: Option<Duration>| limit.map(|l| l.saturating_sub(start.elapsed()));
+        // Time left before the decision has to end.
         let remaining = || {
-            self.limits
-                .time
-                .map(|limit| limit.saturating_sub(start.elapsed()))
+            let limits = [self.limits.time, self.limits.cutoff];
+            left(limits.into_iter().flatten().min())
         };
         let mut p = board.clone();
         let us = p.side;
@@ -820,6 +827,12 @@ impl ProcedureEngine {
                     .search_limits(self.strength.unwrap_or_else(|| self.limits.style.skill()))
             };
             let mut searcher = Searcher::new(&search_limits);
+            // Only `time` may end the deepening early; the cutoff just stops the search.
+            if self.limits.cutoff.is_some() {
+                searcher
+                    .control
+                    .set_times(left(self.limits.time), remaining());
+            }
             let mut sb = p.clone();
             if let Some(mate) = searcher
                 .mate_by_checks(&mut sb, self.limits.mate_moves)

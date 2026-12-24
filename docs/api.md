@@ -181,7 +181,9 @@ Codes: `invalid_request` (400), `unauthorized` (401), `invalid_fen` (400), `ille
 | Search nodes | 1–2,000,000 (server ceiling; default cap 2,000,000) |
 | Approximate Elo cap | 1,000–2,400 (uncalibrated) |
 | Concurrent searches | 2 by default (configurable 1–64); excess requests get 429 `busy` |
-| Search timeout | 35 s by default; returns 504 `timeout` |
+| Search timeout | 35 s by default; interrupts the search and returns 504 `timeout` |
+| Sending a request, reading a reply | 15 s in all for each; then the connection is closed |
+| Open connections | 64; excess connections get 429 `busy` |
 | PGN output | bounded by the 256-move request cap and 65,536-byte schema cap |
 
 `analyze` and `bestmove` default to at most 8 plies, 1,500 ms and no opening book, matching

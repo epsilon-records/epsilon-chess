@@ -239,6 +239,7 @@ fn limits_with_style(
         use_book,
         max_depth: max_depth.max(1),
         time: (time_ms > 0).then(|| Duration::from_millis(time_ms as u64)),
+        cutoff: None,
         node_limit: None,
         mate_moves,
         style: PlayingStyle::from_code(style),

@@ -583,16 +583,20 @@ fn run_search(
     // Held until the function returns.
     let _permit = state.searches.try_acquire().ok_or_else(ApiError::busy)?;
     let started = Instant::now();
-    let mut engine = ProcedureEngine::new(options.limits);
+    let timeout = Duration::from_millis(state.config.request_timeout_ms);
+    let mut limits = options.limits;
+    // The engine counts whole milliseconds and may stop up to two early. The margin makes sure
+    // that an interrupted search is always recognised as late below.
+    limits.cutoff = Some(timeout + Duration::from_millis(2));
+    let mut engine = ProcedureEngine::new(limits);
     if let Some(rating) = options.elo {
         engine = engine.with_elo(rating);
     }
     let decision = engine
         .decide(&board)
         .map(|value| ffi::decision_json(&value));
-    // The search is not interrupted here. Its own limits end it, and a late result is
-    // discarded.
-    if started.elapsed() >= Duration::from_millis(state.config.request_timeout_ms) {
+    // An interrupted search did not reach what the client asked for, so its result is discarded.
+    if started.elapsed() >= timeout {
         return Err(ApiError::timeout());
     }
     match decision {

@@ -363,3 +363,25 @@ fn developing_attack() {
     assert!(text.contains("This gains a tempo through attack."));
     assert!(!text.contains("This is a quiet move."));
 }
+
+/// The cutoff interrupts a search that has no other limit, and changes nothing about one that
+/// ends sooner.
+#[test]
+fn cutoff_interrupts_only_unfinished_searches() {
+    use std::time::{Duration, Instant};
+    let board =
+        Board::from_fen("r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8")
+            .unwrap();
+    let decide = |depth, cutoff| {
+        let limits = ProcedureLimits {
+            cutoff,
+            ..ProcedureLimits::fixed(depth)
+        };
+        ProcedureEngine::new(limits).decide(&board).unwrap()
+    };
+    let started = Instant::now();
+    decide(64, Some(Duration::from_millis(50)));
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let summary = decide(4, None).summary;
+    assert_eq!(decide(4, Some(Duration::from_secs(600))).summary, summary);
+}

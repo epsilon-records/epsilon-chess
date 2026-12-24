@@ -27,7 +27,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use access::{AllowedOrigins, ApiKey, DEFAULT_ALLOWED_ORIGINS};
 
@@ -61,6 +61,12 @@ pub const MAX_ELO: u32 = 2_400;
 pub const DEFAULT_DEPTH: u32 = 8;
 /// Search time if the client gives neither depth nor time.
 pub const DEFAULT_MOVETIME_MS: u32 = 1_500;
+/// Connections open at once, and so threads. Further ones are answered with status 429.
+const MAX_CONNECTIONS: usize = 64;
+/// Time a client gets to send its request, and again to take the reply.
+const CLIENT_TIME: Duration = Duration::from_secs(15);
+/// Pause after a failed accept, so that a lasting failure does not keep a processor busy.
+const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 /// Largest accepted request line and headers together.
 const MAX_HEADER_BYTES: usize = 16_384;
 
@@ -254,45 +260,142 @@ enum ReadFailure {
 ///
 /// # Errors
 ///
-/// Returns the error if accepting a connection fails for any reason other than an interruption.
+/// None at present: a failure to accept a connection is logged and accepting continues, since most
+/// causes, such as too many open files, pass.
 pub fn serve(listener: TcpListener, config: Config) -> std::io::Result<()> {
     let state = Arc::new(AppState {
         searches: SearchGate::new(config.max_searches),
         config,
     });
+    serve_connections(listener.incoming(), move |stream| {
+        // A failed write means that the client is gone.
+        let _ = handle_connection(&state, stream, CLIENT_TIME);
+    })
+}
+
+/// A place among the open connections, given back when dropped, on every path including a panic.
+struct ConnectionSlot(Arc<AtomicUsize>);
+
+impl ConnectionSlot {
+    /// Takes a place.
+    fn new(active: &Arc<AtomicUsize>) -> Self {
+        active.fetch_add(1, Ordering::SeqCst);
+        ConnectionSlot(Arc::clone(active))
+    }
+}
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs `handler` for each connection on its own thread, at most [`MAX_CONNECTIONS`] at once.
+fn serve_connections<H>(
+    incoming: impl Iterator<Item = std::io::Result<TcpStream>>,
+    handler: H,
+) -> std::io::Result<()>
+where
+    H: Fn(&mut TcpStream) + Send + Sync + 'static,
+{
+    let handler = Arc::new(handler);
     let active = Arc::new(AtomicUsize::new(0));
-    for incoming in listener.incoming() {
-        match incoming {
+    // Whether the previous accept failed too, so that a lasting failure is logged only once.
+    let mut failing = false;
+    for connection in incoming {
+        match connection {
             Ok(mut stream) => {
-                // At most 64 connections, and so 64 threads. Only this thread increments the
-                // counter, so checking first and adding later cannot exceed the limit.
-                if active.load(Ordering::SeqCst) >= 64 {
+                failing = false;
+                // Only this thread increments the counter, so checking first and adding later
+                // cannot exceed the limit.
+                if active.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
                     let reply = handlers::error_reply(429, "busy", "too many open connections");
                     let _ = write_response(&mut stream, None, &reply);
                     continue;
                 }
-                active.fetch_add(1, Ordering::SeqCst);
-                let state = Arc::clone(&state);
-                let active = Arc::clone(&active);
-                std::thread::spawn(move || {
-                    let _ = handle_connection(&state, &mut stream);
-                    active.fetch_sub(1, Ordering::SeqCst);
+                let slot = ConnectionSlot::new(&active);
+                let handler = Arc::clone(&handler);
+                let thread = std::thread::Builder::new().spawn(move || {
+                    let _slot = slot;
+                    handler(&mut stream);
                 });
+                // Without a thread the closure is dropped, which closes the connection and
+                // frees the slot.
+                if let Err(error) = thread {
+                    eprintln!("cannot start a connection thread: {error}");
+                }
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
+            Err(error) => {
+                if !failing {
+                    eprintln!("cannot accept connections, retrying: {error}");
+                }
+                failing = true;
+                std::thread::sleep(ACCEPT_RETRY);
+            }
         }
     }
     Ok(())
 }
 
+/// A connection with one deadline for everything read from or written to it.
+///
+/// A socket timeout alone applies to each call, so a client that sends a byte at a time could
+/// hold its connection for hours.
+struct TimedStream<'a> {
+    /// The connection.
+    stream: &'a mut TcpStream,
+    /// When reads and writes start to fail.
+    deadline: Instant,
+}
+
+impl<'a> TimedStream<'a> {
+    /// Starts the clock.
+    fn new(stream: &'a mut TcpStream, limit: Duration) -> Self {
+        TimedStream {
+            stream,
+            deadline: Instant::now() + limit,
+        }
+    }
+
+    /// The time left, which is the timeout for the next call.
+    fn remaining(&self) -> std::io::Result<Duration> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            Err(std::io::ErrorKind::TimedOut.into())
+        } else {
+            Ok(left)
+        }
+    }
+}
+
+impl Read for TimedStream<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.set_read_timeout(Some(self.remaining()?))?;
+        self.stream.read(buffer)
+    }
+}
+
+impl Write for TimedStream<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.remaining()?))?;
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
 /// Reads one request and writes one reply. A client that connects without sending anything gets
-/// no reply.
-fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Result<()> {
-    // The timeouts apply to each read or write, and stop idle clients from holding a thread.
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
-    let (reply, cors) = match read_request(stream) {
+/// no reply. `limit` applies once to reading the request and again to writing the reply, but not
+/// to the work between them.
+fn handle_connection(
+    state: &AppState,
+    stream: &mut TcpStream,
+    limit: Duration,
+) -> std::io::Result<()> {
+    let (reply, cors) = match read_request(&mut TimedStream::new(stream, limit)) {
         Ok(Some(request)) => {
             let origin = request.headers.get("origin").map(String::as_str);
             let cors = state.config.allowed_origins.header_for(origin);
@@ -312,7 +415,11 @@ fn handle_connection(state: &AppState, stream: &mut TcpStream) -> std::io::Resul
             None,
         ),
     };
-    write_response(stream, cors.as_deref(), &reply)
+    write_response(
+        &mut TimedStream::new(stream, limit),
+        cors.as_deref(),
+        &reply,
+    )
 }
 
 /// Produces the reply for a request. `cors` says whether its origin is allowed.
@@ -332,7 +439,7 @@ fn handle_request(state: &AppState, request: &HttpRequest, cors: bool) -> Reply 
 
 /// Writes status, headers and body. `cors` is the allowed origin to announce.
 fn write_response(
-    stream: &mut TcpStream,
+    stream: &mut impl Write,
     cors: Option<&str>,
     reply: &Reply,
 ) -> std::io::Result<()> {
@@ -368,7 +475,7 @@ fn find_header_end(bytes: &[u8]) -> Option<usize> {
 ///
 /// The parser supports just what the API needs and refuses everything ambiguous, such as
 /// duplicate headers or chunked bodies.
-fn read_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, ReadFailure> {
+fn read_request(stream: &mut impl Read) -> Result<Option<HttpRequest>, ReadFailure> {
     let mut raw = Vec::new();
     let mut buffer = [0u8; 4096];
     let header_end = loop {
@@ -491,5 +598,101 @@ fn reason(status: u16) -> &'static str {
         500 => "Internal Server Error",
         504 => "Gateway Timeout",
         _ => "Error",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// The two ends of a new local connection: client and server.
+    fn connection() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        (client, listener.accept().unwrap().0)
+    }
+
+    /// Everything the server sends until it closes the connection.
+    fn response(client: &mut TcpStream) -> String {
+        let mut text = String::new();
+        client.read_to_string(&mut text).unwrap();
+        text
+    }
+
+    /// A failed accept, such as too many open files, passes; the next client must be served.
+    #[test]
+    fn a_failed_accept_does_not_end_the_server() {
+        let (mut client, server) = connection();
+        let failure = std::io::Error::other("too many open files");
+        let result = serve_connections([Err(failure), Ok(server)].into_iter(), |stream| {
+            stream.write_all(b"served").unwrap();
+        });
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(response(&mut client), "served");
+    }
+
+    /// A handler that panics must give its place back, or the server fills up for good.
+    #[test]
+    fn a_panicking_handler_frees_its_connection_slot() {
+        let (sender, incoming) = mpsc::channel();
+        let served = Arc::new(AtomicUsize::new(0));
+        let server = std::thread::spawn(move || {
+            serve_connections(incoming.into_iter(), move |stream| {
+                if served.fetch_add(1, Ordering::SeqCst) < MAX_CONNECTIONS {
+                    // Unlike `panic!`, this unwinds without printing a message.
+                    std::panic::resume_unwind(Box::new("handler failed"));
+                }
+                stream.write_all(b"served").unwrap();
+            })
+        });
+        let mut last = String::new();
+        for _ in 0..=MAX_CONNECTIONS {
+            let (mut client, connection) = connection();
+            sender.send(Ok(connection)).unwrap();
+            last = response(&mut client);
+        }
+        assert_eq!(last, "served");
+        drop(sender);
+        server.join().unwrap().unwrap();
+    }
+
+    /// A client that keeps sending single bytes must not hold its connection beyond the limit,
+    /// neither in the headers nor in the body.
+    #[test]
+    fn a_trickling_client_is_cut_off() {
+        let limit = Duration::from_millis(300);
+        for start in [
+            "GET /v1/health HTTP/1.1\r\nX-Slow: ",
+            "POST /v1/state HTTP/1.1\r\nContent-Length: 1000\r\n\r\n",
+        ] {
+            let (mut client, mut server) = connection();
+            client.write_all(start.as_bytes()).unwrap();
+            let mut writer = client.try_clone().unwrap();
+            let trickle = std::thread::spawn(move || {
+                // Three seconds in all, unless the server hangs up first.
+                for _ in 0..60 {
+                    if writer.write_all(b"x").is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                let _ = writer.shutdown(std::net::Shutdown::Write);
+            });
+            let state = AppState {
+                searches: SearchGate::new(1),
+                config: Config::default(),
+            };
+            let started = Instant::now();
+            let _ = handle_connection(&state, &mut server, limit);
+            let elapsed = started.elapsed();
+            drop(server);
+            trickle.join().unwrap();
+            assert!(elapsed >= limit, "{start:?} was cut off after {elapsed:?}");
+            assert!(elapsed < limit * 5, "{start:?} held for {elapsed:?}");
+        }
     }
 }
