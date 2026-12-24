@@ -1,0 +1,374 @@
+/* Print stylesheet for the Chess Made Simple PDF edition.
+   Injected after the standalone HTML's own print rules so the whimsical
+   design survives the printer: cream paper, chapter hues, openers with
+   artwork, callouts, diagrams and the promotion finale. */
+
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff8ec;
+    --bg-2: #ffefd9;
+    --surface: #fffdf8;
+    --surface-2: #fff4e2;
+    --ink: #20263a;
+    --ink-soft: #3d4763;
+    --muted: #5f6885;
+    --line: #ecdfc9;
+    --line-strong: #dcc7a4;
+    --accent: #0f9d78;
+    --accent-ink: #0a6b52;
+    --sq-l: #f4e7cd;
+    --sq-d: #c08a5a;
+    --piece-w: #fffdf8;
+    --piece-wl: #2a2f45;
+    --piece-b: #39405c;
+    --piece-bl: #161b2c;
+    --shadow-1: none;
+    --shadow-2: none;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html,
+  body {
+    background: var(--bg) !important;
+    font-size: 11pt;
+    line-height: 1.55;
+  }
+
+  .defs {
+    display: none;
+  }
+
+  /* ---------- cover ---------- */
+  .hero {
+    break-after: page;
+    min-height: 250mm;
+    margin: 0 auto;
+    padding: 1.4rem 1rem 2.4rem;
+    border: 0;
+    background:
+      radial-gradient(
+        34rem 22rem at 88% 8%,
+        color-mix(in srgb, var(--accent) 14%, transparent),
+        transparent 62%
+      ),
+      linear-gradient(165deg, var(--bg-2), var(--bg));
+    display: grid !important;
+    grid-template-columns: 1.12fr 0.88fr !important;
+    align-items: center;
+    gap: 1.2rem;
+  }
+
+  .hero-art-wrap,
+  .hero-art {
+    display: block !important;
+  }
+
+  .hero-art {
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+  }
+
+  .hero-text h1 {
+    font-size: 3.4em;
+    line-height: 1.02;
+  }
+
+  .hero .go {
+    margin-top: 1.2rem;
+  }
+
+  .hero .go .btn {
+    display: inline-block;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    padding: 0.55rem 1.2rem;
+    box-shadow: 3px 3px 0 var(--ink);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: Fredoka, sans-serif;
+    font-weight: 600;
+  }
+
+  /* ---------- contents ---------- */
+  nav#contents {
+    break-after: page;
+    max-width: none;
+    margin: 0 auto;
+    padding: 0.4rem 0 1rem;
+  }
+
+  nav#contents h2 {
+    font-size: 2em;
+    margin-bottom: 0.8rem;
+  }
+
+  nav#contents ol {
+    display: grid !important;
+    grid-auto-flow: column;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(8, auto);
+    column-gap: 1.4rem;
+    row-gap: 0.4rem;
+  }
+
+  nav li {
+    break-inside: avoid;
+  }
+
+  #contents li a {
+    padding: 0.42rem 0.7rem;
+    border-radius: 12px;
+  }
+
+  #contents .num {
+    width: 1.7rem;
+    height: 1.7rem;
+    font-size: 0.82rem;
+  }
+
+  nav li .num {
+    font-family: Fredoka, sans-serif;
+    font-weight: 600;
+    opacity: 0.55;
+    min-width: 1.2em;
+  }
+
+  /* ---------- chapter openers ---------- */
+  section {
+    break-before: page;
+    background: var(--bg);
+  }
+
+  section:first-of-type {
+    break-before: auto;
+  }
+
+  .opener {
+    break-inside: avoid;
+    margin: 0 auto 1.4rem;
+    max-width: none;
+    width: 100%;
+    padding: 1.2rem 1.3rem;
+    border: 2px solid var(--hline);
+    border-radius: 22px;
+    background:
+      radial-gradient(
+        26rem 14rem at 92% 0%,
+        color-mix(in srgb, var(--h) 22%, transparent),
+        transparent 65%
+      ),
+      linear-gradient(160deg, var(--hs), var(--surface));
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .opener-in {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 1.2rem;
+    align-items: center;
+  }
+
+  .opener-text h2 {
+    font-size: 2.2em;
+    line-height: 1.08;
+  }
+
+  .opener .scene {
+    display: block !important;
+    width: 100%;
+    max-width: 18rem;
+    margin: 0 auto;
+    filter: none;
+  }
+
+  .step {
+    display: grid !important;
+    width: 2.4rem;
+    height: 2.4rem;
+    top: 0.9rem;
+    right: 0.9rem;
+  }
+
+  /* ---------- prose and callouts ---------- */
+  .prose {
+    max-width: 46rem;
+    padding: 0.6rem 0.4rem 1rem;
+  }
+
+  .prose h3 {
+    break-after: avoid;
+    font-size: 1.3rem;
+  }
+
+  .prose .lead {
+    font-size: 1.12em;
+  }
+
+  .card,
+  .q,
+  .day,
+  .answer,
+  .extra {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+
+  .cards {
+    break-inside: avoid;
+  }
+
+  .card,
+  .q {
+    background: var(--hs) !important;
+    border: 1.5px solid var(--hline) !important;
+    border-left: 6px solid var(--h) !important;
+  }
+
+  .card .ic,
+  .q .ic {
+    color: var(--h);
+  }
+
+  .card b,
+  .q b,
+  .day b {
+    color: var(--hdeep);
+  }
+
+  .day {
+    background: var(--hs) !important;
+    border: 1.5px solid var(--hline) !important;
+  }
+
+  .week {
+    grid-template-columns: 1fr 1fr;
+    break-inside: avoid;
+  }
+
+  .answer {
+    background: color-mix(in srgb, var(--surface-2) 72%, transparent) !important;
+    border: 1.5px dashed var(--line-strong) !important;
+  }
+
+  details.extra {
+    background: var(--surface) !important;
+    border: 1.5px solid var(--hline) !important;
+  }
+
+  details.extra > summary {
+    background: var(--hs) !important;
+    color: var(--hdeep);
+  }
+
+  details.extra .position {
+    display: block !important;
+    max-width: 22rem;
+    margin: 0 auto;
+  }
+
+  /* The cover-the-answers switch is an interactive control; in print its
+     card stays as a friendly description of the feature. */
+  .cover-card {
+    break-inside: avoid;
+    background: var(--hs) !important;
+    border: 1.5px solid var(--hline) !important;
+  }
+
+  /* ---------- diagrams ---------- */
+  figure.position {
+    break-inside: avoid;
+    max-width: 21rem;
+    margin: 1.6rem auto;
+    padding: 0.9rem;
+    background: var(--surface) !important;
+    border: 1.5px solid var(--line) !important;
+    box-shadow: none;
+  }
+
+  figure.position > figcaption {
+    margin-bottom: 0.55rem;
+  }
+
+  .bd {
+    border: 0;
+  }
+
+  .sq {
+    background: color-mix(in srgb, var(--line) 55%, transparent);
+  }
+
+  /* Static move list that stands in for the interactive stepper. */
+  .pdf-moves {
+    margin: 0.7rem 0 0.15rem;
+    padding-top: 0.6rem;
+    border-top: 1px dashed var(--line-strong);
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+  }
+
+  .pdf-moves b {
+    font-family: Fredoka, sans-serif;
+    color: var(--hdeep, var(--ink));
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+
+  .pdf-moves ul {
+    margin: 0;
+    padding-left: 1.1rem;
+  }
+
+  .pdf-moves li {
+    margin: 0.15rem 0;
+  }
+
+  .pdf-moves .mv {
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .pdf-moves .label {
+    font-style: italic;
+    margin-right: 0.3rem;
+  }
+
+  /* ---------- finale ---------- */
+  .finale {
+    break-before: page;
+    break-inside: avoid;
+    max-width: 40rem;
+    margin: 1rem auto;
+    padding: 1.2rem;
+    border: 2px solid var(--hline);
+    border-radius: 22px;
+    background:
+      radial-gradient(
+        28rem 16rem at 50% 0%,
+        color-mix(in srgb, #d98a00 18%, transparent),
+        transparent 70%
+      ),
+      linear-gradient(160deg, var(--surface-2), var(--surface));
+  }
+
+  .finale .scene {
+    display: block;
+    width: 100%;
+    max-width: 24rem;
+    margin: 0 auto;
+  }
+
+  .pdf-cheer {
+    text-align: center;
+    font-family: Fredoka, sans-serif;
+    font-weight: 600;
+    font-size: 1.3rem;
+    color: var(--hdeep);
+    margin: 0.6rem 0 0;
+  }
+}
