@@ -319,7 +319,7 @@ impl Network {
     ///
     /// Stops after `budget` simulations (at most [`MAX_SIMULATIONS`]) or when `stop`, asked
     /// before each one, returns true. Stopped at once, all counts are zero. The list is empty
-    /// if the game is over.
+    /// only if there is no legal move; a root that is already drawn is still searched.
     pub fn search(&self, b: &mut Board, budget: u32, stop: impl Fn() -> bool) -> Vec<(Move, u32)> {
         self.run(b, budget, stop, None)
     }

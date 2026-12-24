@@ -180,8 +180,9 @@ fn classic(color: u32, x: i32, y: i32, scale: i32, dark_mode: bool) -> u32 {
 ///
 /// `input` holds the FEN placement in 80 bytes, padded with zeros, followed by one byte of
 /// marks for each square. `flags`: bit 0 flips the board, bit 1 adds coordinates, bit 2 selects
-/// dark mode for the frame, and bits 8 to 19 hold the frame's scale in pixels per point (Q8),
-/// where 0 means no frame.
+/// dark mode for the frame, and bits 8 to 19 hold the frame's scale in pixels per point (Q8).
+/// Only scales from 128 to 1024 (0.5 to 4 pixels per point) draw the frame; any other value,
+/// such as 0, leaves it out.
 ///
 /// # Safety
 ///
