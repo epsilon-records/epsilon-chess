@@ -29,21 +29,13 @@ npm ci && npm run check
 
 ## Lighthouse gate
 
-Every Netlify deploy, including Deploy Previews, runs `@netlify/plugin-lighthouse` on the built homepage and fails unless performance, accessibility, best practices and SEO all score 100. The settings in `netlify.toml` are easy to get wrong:
+Every Netlify deploy, including Deploy Previews, runs `@netlify/plugin-lighthouse` once on the built homepage and fails if performance, accessibility, best practices or SEO scores below 90 out of 100. There are no retries. The settings in `netlify.toml` are easy to get wrong:
 
-- Scores run from 0 to 1, so a threshold of `1` means 100. A threshold of `100` would fail every deploy.
+- Scores run from 0 to 1, so a threshold of `0.9` means 90. A threshold of `90` would fail every deploy.
 - The category id is `best-practices`. The plugin only warns about an unknown id such as `best_practices`, then skips it.
 - `fail_deploy_on_score_thresholds` must be the string `"true"`. With a boolean, the audit runs after the deploy and cannot block it.
 
 If Lighthouse itself cannot run, for example because Chrome fails to start, the plugin logs the error but does not fail the deploy. Check the deploy log for `Lighthouse scores for` to confirm that the gate ran.
-
-Plugin version 6 audits each page once and has no setting for repeated runs or a median, so one slow run can block a deploy. To tell noise from a real regression, run:
-
-```sh
-node scripts/lighthouse-median.mjs
-```
-
-It serves `public/`, audits the homepage three times in sequence with the plugin's Lighthouse version (9.6.8, fetched by `npx`), sorts each category's three scores and takes the middle one. It exits with an error if any median is below 100 or a score is missing. It needs Chrome; set `CHROME_PATH` if it is not found. Run it on an idle machine, because load lowers the performance score. It does not replace or relax the Netlify gate, which still judges its own single run. If the median is 100 but a deploy failed on performance, retry the deploy.
 
 ## Search, AI and sharing metadata
 
