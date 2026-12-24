@@ -154,7 +154,7 @@ test('approved English emails have not changed', () => {
       newsletter.confirmationEmail(U + 'c#t', U + 's#t', 'r@example.org'),
       newsletter.welcomeEmail(U + 's#t', 'r@example.org'),
     ].map(hash),
-    ['f90f8a73370f90e7', 'c8098817ca9afedb', 'aa63fa18dda3d76c', '50408febc2c102cc'],
+    ['367c6e3c50c6789c', 'c8098817ca9afedb', 'aa63fa18dda3d76c', '50408febc2c102cc'],
   );
 });
 

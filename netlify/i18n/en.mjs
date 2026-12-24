@@ -344,7 +344,7 @@ export default {
     bookPrivate:
       'Keep this email. The links are private to readers, so please don’t post them publicly.',
     bookWhy:
-      'You received this email because you asked for the book at epsilonchess.org and confirmed your subscription.',
+      'You received this email because you asked for the book and confirmed your subscription.',
     button: 'Button: {name}',
     buttonInline: '(button: {name})',
     formatRead: 'Read in your browser',
