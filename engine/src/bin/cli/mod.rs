@@ -1,16 +1,22 @@
-//! Shell commands share the game rules, teaching search and JSON with the app.
+//! The command-line interface. Shell commands share the game rules, teaching search and JSON
+//! with the app.
+//!
+//! [`run`] parses one command with its options and executes it. `play` starts an interactive
+//! game. All input is validated here, and errors return as text for `main` to print.
 use super::{audit_json, bench, compiler_command, display, eval_command, perft, send, speedtest};
 use epsilon_engine::procedure::{Decision, ProcedureEngine, ProcedureLimits};
 use epsilon_engine::{eval, ffi, strength, validate_fen, Game, Move, START_FEN};
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::time::Duration;
 
+/// Help for the UCI mode, shown by its `help` command.
 pub const UCI_HELP: &str = "UCI: uci, isready, ucinewgame, setoption name NAME [value VALUE],
 position startpos|fen FEN [moves ...], go depth N|movetime MS|infinite,
 stop, ponderhit, quit. Diagnostics: d, flip, eval, evaljson, perft N,
 bench, speedtest, compiler, audit, version, export_net.
 For interactive chess start epsilon-engine play from your shell.";
 
+/// Help for the shell commands.
 const HELP: &str = "Usage: epsilon-engine [COMMAND] [OPTIONS]
 
   play                  Play Epsilon or both sides in a terminal
@@ -39,10 +45,12 @@ Examples:
   epsilon-engine analyze --moves e4 e5 Nf3 --depth 5 --json
   epsilon-engine perft 3";
 
+/// Help within an interactive game.
 const PLAY_HELP: &str = "Enter a move (e4, e2e4, O-O, e7e8q), or:
   board, flip, fen, moves, history, pgn, status, hint, eval, undo, redo, new,
   claim [move], resign, help, quit";
 
+/// Parses a number within an inclusive range.
 fn number(text: &str, min: u32, max: u32) -> Result<u32, String> {
     text.parse()
         .ok()
@@ -50,14 +58,17 @@ fn number(text: &str, min: u32, max: u32) -> Result<u32, String> {
         .ok_or_else(|| format!("expected {min}..{max}, got {text:?}"))
 }
 
+/// Finds the legal move written as `text`, in UCI or algebraic notation.
 fn resolve(game: &mut Game, text: &str) -> Result<Move, String> {
     let board = game.current_mut();
+    // Accept castling written with zeros, 0-0. No other algebraic move contains a zero.
     let san = text.replace('0', "O");
     for mv in board.legal_moves() {
         if mv.uci() == text {
             return Ok(mv);
         }
         let name = board.san(mv);
+        // The signs for check and mate are optional.
         if name == san || name.trim_end_matches(['+', '#']) == san {
             return Ok(mv);
         }
@@ -68,6 +79,8 @@ fn resolve(game: &mut Game, text: &str) -> Result<Move, String> {
     ))
 }
 
+/// Prints the game as PGN, the standard text format for chess games. `start` is the validated
+/// starting FEN.
 fn pgn(game: &Game, start: &str) {
     let result = match game.result() {
         None => "*",
@@ -86,6 +99,8 @@ fn pgn(game: &Game, start: &str) {
 [Black "?"]
 [Result "{result}"]"#
     ));
+    // The format requires these two tags when the game does not begin from the standard
+    // position.
     if start != START_FEN {
         send(&format!(
             r#"[SetUp "1"]
@@ -96,15 +111,18 @@ fn pgn(game: &Game, start: &str) {
     let initial = epsilon_engine::Board::from_fen(start).expect("validated starting position");
     let mut line = String::new();
     for (i, san) in game.sans.iter().enumerate() {
+        // Counts from White's first move, so even plies are White's even if Black starts.
         let ply = i + initial.side;
         let number = initial.fullmove as usize + ply / 2;
         let token = if ply.is_multiple_of(2) {
             format!("{number}. {san}")
+            // A game that begins with Black's move marks the missing White move with dots.
         } else if i == 0 {
             format!("{number}... {san}")
         } else {
             san.clone()
         };
+        // Wrap well within the 80 columns that PGN export allows.
         if line.len() + token.len() + 1 > 70 {
             send(&line);
             line.clear();
@@ -117,10 +135,12 @@ fn pgn(game: &Game, start: &str) {
     if !line.is_empty() {
         line.push(' ');
     }
+    // The movetext ends with the result.
     line.push_str(result);
     send(&line);
 }
 
+/// Prints the opening, if known, and the result or the side to move.
 fn status(game: &Game) {
     if let Some((eco, name)) = game.opening() {
         send(&format!("{eco} {name}"));
@@ -137,6 +157,7 @@ fn status(game: &Game) {
     }
 }
 
+/// Lists the legal moves in both notations.
 fn moves(game: &mut Game) {
     if game.result().is_some() {
         send("No moves. Game over.");
@@ -148,6 +169,7 @@ fn moves(game: &mut Game) {
     }
 }
 
+/// Prints a decision with the note for each step.
 fn explain(d: &Decision) {
     send(&format!("{} ({})  {}", d.san, d.mv.uci(), d.summary));
     if let Some(score) = &d.evaluation {
@@ -161,6 +183,7 @@ fn explain(d: &Decision) {
     }
 }
 
+/// The engine's decision, or `None` if the game is over.
 fn search(game: &Game, engine: &ProcedureEngine) -> Option<Decision> {
     if game.result().is_some() {
         None
@@ -169,9 +192,20 @@ fn search(game: &Game, engine: &ProcedureEngine) -> Option<Decision> {
     }
 }
 
+/// Executes the command line `args`, which must not be empty.
+///
+/// # Errors
+///
+/// Returns a message for unknown commands, invalid or duplicate options, invalid positions and
+/// illegal moves.
+///
+/// # Panics
+///
+/// Panics if `args` is empty.
 pub fn run(args: &[String]) -> Result<(), String> {
     let cmd = args[0].as_str();
     let rest = &args[1..];
+    // Commands without a position come first.
     match cmd {
         "help" | "--help" | "-h" if rest.is_empty() => {
             send(HELP);
@@ -190,6 +224,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             return Ok(());
         }
         "bench" | "speedtest" => {
+            // The upper bound of each argument, chosen by how many there are.
             let limits: &[u32] = match (cmd, rest.len()) {
                 ("bench", 0..=1) => &[64],
                 ("bench", 2..=3) => &[1024, 256, 64],
@@ -212,6 +247,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         _ => return Err(format!("unknown command or invalid arguments: {cmd:?}")),
     }
 
+    // The remaining commands take a position and options.
     let mut args = rest.iter().map(String::as_str).peekable();
     let depth = if cmd == "perft" {
         number(args.next().ok_or("perft requires a depth")?, 0, 10)?
@@ -221,6 +257,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let searching = matches!(cmd, "play" | "analyze" | "bestmove");
     let mut limits = ProcedureLimits::play();
     limits.use_book = cmd == "play";
+    // The human's color, or `None` for both.
     let mut side = Some(0);
     let mut elo = None;
     let mut fen = START_FEN;
@@ -235,6 +272,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         match flag {
             "--fen" => fen = args.next().ok_or_else(missing)?,
             "--moves" => {
+                // Moves continue up to the next option. One argument may hold several moves.
                 while args.peek().is_some_and(|s| !s.starts_with("--")) {
                     replay.extend(args.next().unwrap().split_whitespace());
                 }
@@ -259,6 +297,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     Some(Duration::from_millis(
                         number(args.next().ok_or_else(missing)?, 1, 600000)? as u64,
                     ));
+                // An explicit budget asks for analysis, so skip the book.
                 limits.use_book = false;
             }
             "--elo" if searching => {
@@ -325,17 +364,28 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Plays an interactive game. `human` is the human's color, or `None` if they play both sides.
+/// `fen` is the starting position for PGN export.
+///
+/// # Errors
+///
+/// Returns a message if input or output fails, or if the engine cannot supply a legal move.
 fn play(
     mut game: Game,
     human: Option<usize>,
     engine: &ProcedureEngine,
     fen: &str,
 ) -> Result<(), String> {
+    // The state after `--moves`: `new` returns here and `undo` does not go further back.
     let initial = game.clone();
+    // Whether the board is shown from Black's side.
     let mut black = human == Some(1);
+    // Turns taken back, latest last. Each holds one move, or two with the engine's reply.
     let mut redo: Vec<Vec<Move>> = Vec::new();
     let mut input = io::stdin().lock().lines();
+    // Show a prompt to people but not in piped output.
     let terminal = io::stdin().is_terminal();
+    // Set when the position changed: the engine may have to move, and the board is shown again.
     let mut changed = true;
     send(PLAY_HELP);
     loop {
@@ -399,6 +449,8 @@ fn play(
                     changed = true;
                     continue;
                 }
+                // With the human to move, the last two moves are theirs and the reply.
+                // Otherwise the human's own move ended the game, or they play both sides.
                 let count = if human.is_some_and(|side| side == game.current().side) {
                     2
                 } else {
@@ -426,6 +478,7 @@ fn play(
                 }
                 changed = true;
             }
+            // The commands below need a game in progress.
             _ if game.result().is_some() => send("Game over. Use undo, new or quit."),
             "resign" => {
                 game.resign(game.current().side);

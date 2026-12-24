@@ -1,5 +1,9 @@
+//! The halfmove clock and the move number at their upper limit. Both are `u16` and must
+//! saturate instead of overflowing, and unmaking a move must restore them exactly.
+
 use epsilon_engine::{Board, Game, Limits, Searcher};
 
+/// The move number stays at its maximum while the halfmove clock goes on counting.
 #[test]
 fn game_continues_across_fullmove_limit() {
     let mut game = Game::new("7k/8/8/8/8/8/8/R6K b - - 0 65534").unwrap();
@@ -10,6 +14,7 @@ fn game_continues_across_fullmove_limit() {
     assert_eq!(game.current().halfmove, 4);
 }
 
+/// Saturated counters cannot be restored by subtracting, so undo has to use saved values.
 #[test]
 fn trial_moves_restore_both_counters() {
     for counters in ["65534 65534", "65535 65535"] {
@@ -27,6 +32,7 @@ fn trial_moves_restore_both_counters() {
     }
 }
 
+/// The same through real searches, including check extensions and null moves.
 #[test]
 fn search_restores_counters_after_check_and_quiet_replies() {
     let mut searcher = Searcher::new(&Limits::depth(3));

@@ -16,6 +16,13 @@
 //! # }
 //! ```
 //!
+//! Requests are checked against the documented [`limits`] before anything is sent. Every
+//! failure is an [`Error`], whose variants tell bad input, network trouble, a refusal by the
+//! server and an unexpected response apart.
+//!
+//! The crate has no engine code and does not depend on the engine: everything it knows comes
+//! from the OpenAPI contract, and `tests/contract.rs` checks that the two still agree.
+//!
 //! See `docs/sdk-rust.md` in the repository for the full guide.
 
 #![forbid(unsafe_code)]

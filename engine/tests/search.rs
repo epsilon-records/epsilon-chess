@@ -1,6 +1,14 @@
+//! Search results in tactical positions and in endgames with known outcomes.
+//!
+//! The endgame tests compare against Syzygy tablebases, which hold the perfect result of every
+//! position with few pieces. The engine itself does not use them. Node limits instead of time
+//! keep the tests repeatable. Most positions are also tested with colors swapped, because a
+//! one-sided evaluation bug would show up there.
+
 use epsilon_engine::search::{Limits, Searcher};
 use epsilon_engine::Board;
 
+/// Best move, score and mate distance (in moves) at a fixed depth.
 fn best(fen: &str, depth: u32) -> (String, i32, Option<i32>) {
     let mut b = Board::from_fen(fen).unwrap();
     let mut s = Searcher::new(&Limits::depth(depth));
@@ -16,6 +24,7 @@ fn smothered_mate_in_two() {
     assert_eq!(mate, Some(2));
 }
 
+/// The key move gives no check, so a search of checks alone would miss it.
 #[test]
 fn quiet_mate_in_two() {
     let (mv, _, mate) = best("7k/8/5K2/8/8/8/8/6R1 w - - 0 1", 4);
@@ -30,6 +39,7 @@ fn back_rank_mate_in_one() {
     assert_eq!(mate, Some(1));
 }
 
+/// Either order of the combination wins material.
 #[test]
 fn wins_a_piece_by_combination() {
     let (mv, score, _) = best("3r2k1/p2b1p1p/1p6/8/4N3/8/5PPP/3R2K1 w - - 0 1", 5);
@@ -37,6 +47,7 @@ fn wins_a_piece_by_combination() {
     assert!(score > 100, "{score}");
 }
 
+/// The checks-only search finds the mate no matter how shallow the main search is.
 #[test]
 fn mate_by_checks_finds_the_sacrifice() {
     let mut b = Board::from_fen("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1").unwrap();
@@ -46,9 +57,11 @@ fn mate_by_checks_finds_the_sacrifice() {
     assert_eq!(text, ["d5g8", "f8g8", "h6f7"]);
 }
 
+/// The score must not drop to that of losing the queen.
 #[test]
 fn repetition_is_scored_as_a_draw() {
-    // White is a queen down but can repeat by perpetual check.
+    // Despite the test's name, material is level here and Qd8 is mate at once, so no repetition
+    // is needed to pass.
     let mut b = Board::from_fen("6k1/5ppp/8/8/8/8/q4PPP/3Q2K1 w - - 0 1").unwrap();
     let mut s = Searcher::new(&Limits::depth(4));
     let l = s.best_line(&mut b, 4, |_| {}).unwrap();
@@ -59,6 +72,7 @@ fn repetition_is_scored_as_a_draw() {
     );
 }
 
+/// Best move within a node budget.
 fn best_at_nodes(fen: &str, nodes: u64) -> String {
     let mut b = Board::from_fen(fen).unwrap();
     let limits = Limits {
@@ -72,6 +86,7 @@ fn best_at_nodes(fen: &str, nodes: u64) -> String {
         .uci()
 }
 
+/// Best move within the budget shared by most endgame tests.
 fn best_at_51200_nodes(fen: &str) -> String {
     best_at_nodes(fen, 51_200)
 }

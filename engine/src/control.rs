@@ -1,13 +1,20 @@
-//! On-demand geometric control and legal destinations for position explanations.
+//! On-demand square control and legal destinations, for position explanations.
+//!
+//! "Control" is geometric: a piece controls every square it attacks, even if a pin would stop
+//! it from moving there, because it still keeps the enemy king off. Legal destinations are
+//! listed separately. This is computed only when asked for and is never part of the search. See
+//! `docs/square-control.md`.
 
 use crate::board::Board;
 use crate::rules::{BISHOP_DIRS, ROOK_DIRS};
 use crate::types::*;
 
+/// What one side attacks and defends.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SideControl {
     /// Source squares by target, including absolutely pinned pieces.
     pub attackers: [Bitboard; 64],
+    /// Number of attackers per target square.
     pub attacks: [u32; 64],
     /// Attack count on friendly occupants, zero elsewhere.
     pub defenses: [u32; 64],
@@ -17,24 +24,28 @@ pub struct SideControl {
     pub pinned: Bitboard,
 }
 
+/// Control of the whole board by both sides.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SquareControl {
     /// Indexed by WHITE and BLACK.
     pub sides: [SideControl; 2],
+    /// Squares controlled by both sides.
     pub contested: Bitboard,
+    /// The side to move, [`WHITE`] or [`BLACK`].
     pub side_to_move: usize,
     /// Distinct legal origins by destination for the side to move only.
     pub legal_sources: [Bitboard; 64],
 }
 
 impl Board {
-    /// Explain a snapshot without changing the position or running search.
+    /// Explains the current position without changing it or running a search.
     pub fn square_control(&self) -> SquareControl {
         let sides = std::array::from_fn(|color| {
             let attackers = std::array::from_fn(|s| self.attackers_bb(s, color));
             let attacks = attackers.map(u64::count_ones);
             let mut covered = 0;
             let defenses = std::array::from_fn(|s| {
+                // `covered` is filled in as a side effect while the defenses are worked out.
                 if attacks[s] != 0 {
                     covered |= bit(s);
                 }
@@ -64,6 +75,10 @@ impl Board {
         }
     }
 
+    /// The pieces of `color` that shield their own king from an enemy slider.
+    ///
+    /// Looks along each line from the king: a friendly piece first and a matching enemy slider
+    /// directly behind it make a pin.
     fn absolute_pins(&self, color: usize) -> Bitboard {
         let king = self.king_square(color);
         let mut pinned = 0;

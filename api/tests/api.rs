@@ -1,3 +1,8 @@
+//! End-to-end tests over real TCP connections, each against its own server on a free port.
+//!
+//! They compare responses with the schemas in `openapi.json`, so that server and contract
+//! cannot drift apart.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -6,6 +11,7 @@ use std::time::Duration;
 use epsilon_api::json::{self, Json as Value};
 use epsilon_api::{serve, AllowedOrigins, ApiKey, Config};
 
+/// Converts Rust values to JSON for the `json!` macro.
 trait IntoTestJson {
     fn into_json(self) -> Value;
 }
@@ -51,10 +57,12 @@ impl<T: IntoTestJson> IntoTestJson for Vec<T> {
     }
 }
 
+/// Function form of the conversion, for use inside the macro.
 fn value<T: IntoTestJson>(value: T) -> Value {
     value.into_json()
 }
 
+/// Builds request bodies in JSON notation. Nested objects need their own `json!`.
 macro_rules! json {
     ({}) => {
         Value::Obj(BTreeMap::new())
@@ -71,11 +79,13 @@ macro_rules! json {
     };
 }
 
+/// A running server. Its thread ends with the test process.
 struct Server {
     addr: SocketAddr,
 }
 
 impl Server {
+    /// Starts a server on a port chosen by the system.
     fn start(mut config: Config) -> Self {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
         let addr = listener.local_addr().expect("local addr");
@@ -86,11 +96,13 @@ impl Server {
         Server { addr }
     }
 
+    /// A server with the default configuration.
     fn default() -> Self {
         Self::start(Config::default())
     }
 }
 
+/// A parsed response, with header names in lower case.
 struct Response {
     status: u16,
     headers: BTreeMap<String, String>,
@@ -98,6 +110,7 @@ struct Response {
 }
 
 impl Response {
+    /// The body as JSON. Panics with the text if it is not.
     fn json(&self) -> Value {
         let parse = std::str::from_utf8(&self.body)
             .map_err(|error| error.to_string())
@@ -110,11 +123,13 @@ impl Response {
         })
     }
 
+    /// The body as text.
     fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 }
 
+/// Sends a request without extra headers.
 fn send(
     server: &Server,
     method: &str,
@@ -125,6 +140,7 @@ fn send(
     send_headers(server, method, path, content_type, body, &[])
 }
 
+/// Sends a request, waits for the server to close the connection and parses the response.
 fn send_headers(
     server: &Server,
     method: &str,
@@ -181,6 +197,7 @@ fn send_headers(
     }
 }
 
+/// Sends a JSON body with POST.
 fn post_json(server: &Server, path: &str, body: Value) -> Response {
     send(
         server,
@@ -191,6 +208,7 @@ fn post_json(server: &Server, path: &str, body: Value) -> Response {
     )
 }
 
+/// The code of an error response, or an empty string.
 fn error_code(response: &Response) -> String {
     response.json()["error"]["code"]
         .as_str()
@@ -198,6 +216,8 @@ fn error_code(response: &Response) -> String {
         .to_string()
 }
 
+/// Every route with its method. The router, the contract and the documentation have to agree
+/// with this list.
 const EXPECTED_ROUTES: &[(&str, &str)] = &[
     ("/v1/health", "get"),
     ("/v1/openapi.json", "get"),
@@ -210,6 +230,7 @@ const EXPECTED_ROUTES: &[(&str, &str)] = &[
     ("/v1/pgn", "post"),
 ];
 
+/// Checks that every `$ref` in the contract points to something.
 fn assert_refs_exist(spec: &Value, value: &Value) {
     match value {
         Value::Obj(map) => {
@@ -235,6 +256,7 @@ fn assert_refs_exist(spec: &Value, value: &Value) {
     }
 }
 
+/// The contract is served unchanged and describes exactly the expected routes.
 #[test]
 fn health_and_openapi_contract_cover_the_server() {
     let server = Server::default();
@@ -284,6 +306,7 @@ fn health_and_openapi_contract_cover_the_server() {
     );
 }
 
+/// The required fields of a schema.
 fn schema_required(spec: &Value, name: &str) -> BTreeSet<String> {
     spec["components"]["schemas"][name]["required"]
         .as_array()
@@ -293,14 +316,17 @@ fn schema_required(spec: &Value, name: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The field names of an object.
 fn object_keys(value: &Value) -> BTreeSet<String> {
     value.as_object().expect("object").keys().cloned().collect()
 }
 
+/// The contract from the repository.
 fn load_spec() -> Value {
     json::parse(include_str!("../openapi.json")).unwrap()
 }
 
+/// Valid positions, and each kind of invalid input with its status and code.
 #[test]
 fn position_route_matches_schema_and_validates_input() {
     let server = Server::default();
@@ -387,6 +413,7 @@ fn position_route_matches_schema_and_validates_input() {
     assert_eq!(error_code(&too_large), "payload_too_large");
 }
 
+/// Responses contain exactly the documented fields.
 #[test]
 fn legal_moves_move_and_eval_routes() {
     let server = Server::default();
@@ -450,6 +477,7 @@ fn legal_moves_move_and_eval_routes() {
     assert_eq!(error_code(&bad_eval), "invalid_fen");
 }
 
+/// Search routes and PGN export, including finished games and every option out of range.
 #[test]
 fn analyze_bestmove_and_pgn_routes() {
     let server = Server::default();
@@ -583,6 +611,7 @@ fn analyze_bestmove_and_pgn_routes() {
         .contains("17... h6 18. c7 *"));
 }
 
+/// Errors have a JSON body, and CORS headers appear only for allowed origins.
 #[test]
 fn errors_cors_and_not_found_are_json() {
     let server = Server::default();
@@ -640,6 +669,7 @@ fn errors_cors_and_not_found_are_json() {
     assert!(preflight.headers["access-control-allow-methods"].contains("POST"));
 }
 
+/// Zero slots and zero time force these two errors without depending on timing.
 #[test]
 fn search_cap_and_timeout_return_structured_errors() {
     let busy_server = Server::start(Config {
@@ -663,6 +693,7 @@ fn search_cap_and_timeout_return_structured_errors() {
     assert_eq!(error_code(&timeout), "timeout");
 }
 
+/// Flags are parsed strictly.
 #[test]
 fn config_flags_and_env_validation() {
     let args = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
@@ -693,8 +724,10 @@ fn config_flags_and_env_validation() {
     }
 }
 
+/// Not a real key.
 const KEY: &str = "test-only-key";
 
+/// A server that requires [`KEY`].
 fn keyed_server() -> Server {
     Server::start(Config {
         api_key: Some(ApiKey::new(KEY).unwrap()),
@@ -702,6 +735,7 @@ fn keyed_server() -> Server {
     })
 }
 
+/// Missing, wrong and misplaced keys are refused on every protected route.
 #[test]
 fn api_key_protects_every_route_except_health_and_contract() {
     let server = keyed_server();
@@ -744,6 +778,7 @@ fn api_key_protects_every_route_except_health_and_contract() {
     assert_eq!(missing.status, 404);
 }
 
+/// Clients may send a key to a server that needs none.
 #[test]
 fn without_a_key_any_authorization_header_is_ignored() {
     let server = Server::default();
@@ -758,6 +793,7 @@ fn without_a_key_any_authorization_header_is_ignored() {
     assert_eq!(response.status, 200);
 }
 
+/// Preflights and CORS headers for the default origins.
 #[test]
 fn default_cors_allows_the_docs_page_and_loopback_only() {
     let server = keyed_server();
@@ -819,6 +855,7 @@ fn default_cors_allows_the_docs_page_and_loopback_only() {
     assert_eq!(public.status, 405);
 }
 
+/// The server refuses to start with settings that would weaken its security.
 #[test]
 fn unusable_security_settings_stop_the_server() {
     let start = |vars: &[(&str, &str)], args: &[&str]| {
@@ -851,6 +888,7 @@ fn unusable_security_settings_stop_the_server() {
     }
 }
 
+/// The contract documents the key for every protected route.
 #[test]
 fn contract_documents_authentication() {
     let spec = load_spec();
@@ -867,6 +905,7 @@ fn contract_documents_authentication() {
     }
 }
 
+/// The published copy has to be updated along with the contract.
 #[test]
 fn website_copy_of_the_contract_is_identical() {
     assert_eq!(

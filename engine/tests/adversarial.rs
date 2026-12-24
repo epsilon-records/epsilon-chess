@@ -1,9 +1,12 @@
-//! Replay one case with `cargo test --test adversarial ep_exposes_rank`.
-//! Give each position a stable test name and list every legal UCI move.
-//! Exact lists catch compensating errors that leave a perft count unchanged.
+//! Legal moves in positions built around a single rule.
+//!
+//! Replay one case with `cargo test --test adversarial ep_exposes_rank`. Give each position a
+//! stable test name and list every legal UCI move. Exact lists catch compensating errors that
+//! leave a perft count unchanged.
 
 use epsilon_engine::Board;
 
+/// Checks whether the side to move is in check, and its exact set of legal moves.
 fn position(fen: &str, checked: bool, moves: &str) {
     let mut board = Board::from_fen(fen).expect(fen);
     assert_eq!(board.in_check(), checked, "check status for {fen}");
@@ -14,6 +17,7 @@ fn position(fen: &str, checked: bool, moves: &str) {
     assert_eq!(actual, expected, "legal moves for {fen}");
 }
 
+/// En passant is illegal if it uncovers a check along the rank.
 #[test]
 fn ep_exposes_rank() {
     // Removing both pawns would expose the king on h5 to the rook.
@@ -24,6 +28,7 @@ fn ep_exposes_rank() {
     );
 }
 
+/// En passant can answer a check by the pawn that just advanced two squares.
 #[test]
 fn ep_removes_checker() {
     // Black can capture the checking pawn even though it lands on d3.
@@ -34,6 +39,7 @@ fn ep_removes_checker() {
     );
 }
 
+/// Castling may not pass over an attacked square.
 #[test]
 fn castle_through_attack() {
     // Only the transit square f1 is attacked.
@@ -44,6 +50,7 @@ fn castle_through_attack() {
     );
 }
 
+/// Castling is allowed when only the rook is attacked.
 #[test]
 fn castle_with_attacked_rook() {
     position(
@@ -53,6 +60,7 @@ fn castle_with_attacked_rook() {
     );
 }
 
+/// Promoting by capturing the checking piece resolves the check.
 #[test]
 fn promotion_capture_escapes_check() {
     // A quiet promotion leaves the rook checking down the a-file.
@@ -63,11 +71,13 @@ fn promotion_capture_escapes_check() {
     );
 }
 
+/// No legal move without check.
 #[test]
 fn stalemate() {
     position("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", false, "");
 }
 
+/// No legal move in check.
 #[test]
 fn checkmate() {
     position("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", true, "");

@@ -1,4 +1,4 @@
-// Opening book and opening names.
+//! Opening book and opening names.
 
 use epsilon_engine::board::Board;
 use epsilon_engine::book;
@@ -10,6 +10,7 @@ fn book_is_loaded() {
     assert!(book::size() > 1000, "book has {} positions", book::size());
 }
 
+/// Every weighted choice from the start position is a legal move.
 #[test]
 fn start_position_has_book_moves_and_they_are_legal() {
     let mut b = Board::start();
@@ -19,6 +20,7 @@ fn start_position_has_book_moves_and_they_are_legal() {
     }
 }
 
+/// A book move is labelled as such in the decision.
 #[test]
 fn engine_plays_from_the_book_and_says_so() {
     let b = Board::start();
@@ -31,6 +33,7 @@ fn engine_plays_from_the_book_and_says_so() {
     assert!(d.summary.contains("book"), "{}", d.summary);
 }
 
+/// The fixed-depth limits used for analysis leave the book out.
 #[test]
 fn book_is_off_when_not_asked_for() {
     let b = Board::start();
@@ -40,6 +43,7 @@ fn book_is_off_when_not_asked_for() {
     assert_ne!(d.source, Source::Book);
 }
 
+/// A game is named after the latest named position it passed through.
 #[test]
 fn games_are_named() {
     let mut g = Game::new(epsilon_engine::board::START_FEN).unwrap();

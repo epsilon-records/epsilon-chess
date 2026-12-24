@@ -1,6 +1,9 @@
+//! The command-line interface, tested through the real binary.
+
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
+/// Runs the binary with arguments and standard input, and collects its output.
 fn run(args: &[&str], input: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_epsilon-engine"))
         .args(args)
@@ -18,6 +21,7 @@ fn run(args: &[&str], input: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
+/// Runs the binary, expects success and returns standard output.
 fn ok(args: &[&str], input: &str) -> String {
     let output = run(args, input);
     assert!(
@@ -28,6 +32,7 @@ fn ok(args: &[&str], input: &str) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+/// Without arguments, or with `uci`, the binary speaks UCI.
 #[test]
 fn shell_help_version_and_uci_compatibility() {
     assert!(ok(&["--help"], "").contains("play"));
@@ -39,6 +44,7 @@ fn shell_help_version_and_uci_compatibility() {
     }
 }
 
+/// Moves in algebraic and UCI notation, castling, en passant and underpromotion.
 #[test]
 fn replay_and_special_moves() {
     assert_eq!(
@@ -53,6 +59,7 @@ fn replay_and_special_moves() {
     assert!(ok(&["perft", "3"], "").contains("8902 nodes"));
 }
 
+/// Decisions as text and JSON, and the output when the game is over.
 #[test]
 fn decisions_and_terminal_positions() {
     let fen = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1";
@@ -70,6 +77,7 @@ fn decisions_and_terminal_positions() {
     assert!(ok(&["pgn", "--moves", mate], "").contains("1. f3 e5 2. g4 Qh4# 0-1"));
 }
 
+/// A game that starts with Black uses the "17..." form of move number.
 #[test]
 fn pgn_preserves_black_start() {
     let fen = "4k3/6pp/2P5/8/8/8/8/4K3 b - - 0 17";
@@ -78,6 +86,8 @@ fn pgn_preserves_black_start() {
     assert!(pgn.contains("17... h6 18. c7 *"));
 }
 
+/// Usage errors exit with status 2, write to standard error and print nothing to standard
+/// output.
 #[test]
 fn cli_errors_are_nonzero_and_never_emit_partial_output() {
     for args in [
@@ -101,6 +111,8 @@ fn cli_errors_are_nonzero_and_never_emit_partial_output() {
     }
 }
 
+/// Undo takes back the human's move and the engine's reply together. Redo restores both without
+/// a new search.
 #[test]
 fn play_undoes_and_replays_engine_reply_without_searching_again() {
     let output = ok(&["play", "--depth", "1"], "e4\nundo\nredo\nhistory\nquit\n");
@@ -115,6 +127,8 @@ fn play_undoes_and_replays_engine_reply_without_searching_again() {
     assert!(black.contains("Nothing to undo."));
 }
 
+/// Playing both sides: an illegal move, a draw claimed with an intended move, a new game and a
+/// resignation.
 #[test]
 fn play_local_draw_claim_new_and_resignation() {
     let text = ok(

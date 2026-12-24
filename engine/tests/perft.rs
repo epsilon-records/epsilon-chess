@@ -1,5 +1,12 @@
+//! Move generation tests by perft: the number of legal move sequences of a given length.
+//!
+//! The expected counts are the published values for these positions, known in the chess
+//! programming community as Kiwipete and positions 3 to 5. They are dense with castling, en
+//! passant, promotions and pins, so nearly every rules mistake changes a count.
+
 use epsilon_engine::{Board, START_FEN};
 
+/// Counts the leaf positions at `depth`.
 fn perft(fen: &str, depth: u32) -> u64 {
     Board::from_fen(fen).unwrap().perft(depth)
 }
@@ -38,6 +45,7 @@ fn position5() {
     assert_eq!(perft(POSITION5, 4), 2_103_487);
 }
 
+/// Making and unmaking two plies leaves the position and its hash unchanged.
 #[test]
 fn fen_round_trip_and_hash_restored() {
     for fen in [START_FEN, KIWIPETE, POSITION3, POSITION4, POSITION5] {
@@ -57,6 +65,7 @@ fn fen_round_trip_and_hash_restored() {
     }
 }
 
+/// The hash updated move by move equals one computed from scratch.
 #[test]
 fn incremental_hash_matches_a_fresh_one() {
     let mut b = Board::from_fen(KIWIPETE).unwrap();

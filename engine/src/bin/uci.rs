@@ -1,9 +1,24 @@
-//! UCI front end.
+//! UCI front end: the `epsilon-engine` binary.
+//!
+//! UCI (Universal Chess Interface) is the text protocol by which chess programs drive an engine
+//! over standard input and output. The engine keeps no game state beyond the last `position`
+//! command.
 //!
 //! Standard commands: uci, isready, ucinewgame, setoption, position, go (wtime btime winc binc
 //! movestogo depth nodes mate movetime infinite ponder searchmoves), stop, ponderhit, quit.
-//! Developer commands, as in Stockfish: bench, speedtest, perft, go perft, d, eval,
-//! evaljson, flip, compiler, audit, export_net.
+//! Developer commands, as in Stockfish: bench, speedtest, perft, go perft, d, eval, evaljson,
+//! flip, compiler, audit, export_net.
+//!
+//! With other command-line arguments the binary is an ordinary command-line tool; see `cli`.
+//!
+//! # Threads
+//!
+//! * A reader thread forwards lines from standard input through a channel, so that `stop` and
+//!   `quit` arrive while the engine is thinking.
+//! * The main thread interprets commands and never searches, apart from the blocking developer
+//!   commands.
+//! * A worker thread runs each `go` and prints its `bestmove`. At most one worker exists. Any
+//!   command that changes the position or the table stops and joins it first.
 
 mod cli;
 
@@ -26,11 +41,14 @@ use epsilon_engine::{Board, START_FEN};
 
 // MARK: Output and the debug log
 
+/// The debug log, `None` while logging is off. Global because every line sent or received goes
+/// through it, from any thread.
 fn log_file() -> &'static Mutex<Option<File>> {
     static LOG: OnceLock<Mutex<Option<File>>> = OnceLock::new();
     LOG.get_or_init(|| Mutex::new(None))
 }
 
+/// Writes a line to the debug log if it is open. Logging failures never disturb the engine.
 fn log(prefix: &str, line: &str) {
     if let Ok(mut guard) = log_file().lock() {
         if let Some(f) = guard.as_mut() {
@@ -39,6 +57,8 @@ fn log(prefix: &str, line: &str) {
     }
 }
 
+/// Prints one line and flushes it at once, because a GUI waits for each answer. Write errors
+/// are ignored: they mean the GUI has gone away.
 fn send(line: &str) {
     log("<<", line);
     let mut out = io::stdout().lock();
@@ -46,24 +66,37 @@ fn send(line: &str) {
     let _ = out.flush();
 }
 
+/// Reports the root move being searched and its number, counted from 1.
 fn report_currmove(m: Move, n: usize) {
     send(&format!("info currmove {} currmovenumber {n}", m.uci()));
 }
 
 // MARK: Options
 
+/// The engine options that `setoption` changes.
 #[derive(Clone)]
 struct Options {
+    /// Size of the transposition table in MB.
     hash_mb: usize,
+    /// Search threads.
     threads: usize,
+    /// Number of best lines to report.
     multipv: usize,
+    /// Whether to suggest a move to ponder on.
     ponder: bool,
+    /// Whether to play from the built-in opening book.
     own_book: bool,
+    /// Milliseconds kept back for each move to cover communication delays.
     move_overhead: u64,
+    /// Nodes per millisecond, to replace the clock with a node count; 0 means off.
     nodestime: u64,
+    /// Skill level from 0 to 20.
     skill: u32,
+    /// Use `elo` instead of `skill`.
     limit_strength: bool,
+    /// Target rating for `limit_strength`.
     elo: u32,
+    /// Whether to add win, draw and loss estimates to the output.
     show_wdl: bool,
 }
 
@@ -86,6 +119,7 @@ impl Default for Options {
 }
 
 impl Options {
+    /// The effective skill. A target rating overrides the skill level.
     fn skill(&self) -> Skill {
         if self.limit_strength {
             Skill::from_elo(self.elo)
@@ -95,6 +129,7 @@ impl Options {
     }
 }
 
+/// Announces the options with their types, defaults and ranges, as the `uci` command requires.
 fn print_options() {
     let o = Options::default();
     send("option name Debug Log File type string default <empty>");
@@ -130,16 +165,24 @@ fn print_options() {
 
 // MARK: Go
 
+/// A parsed `go` command.
 struct Go {
+    /// Depth and node limits.
     limits: Limits,
-    /// (soft, hard) time limits.
+    /// (soft, hard) time limits. The search aims for the soft one and never exceeds the hard
+    /// one.
     times: Option<(Duration, Duration)>,
+    /// Search until `stop`.
     infinite: bool,
+    /// Think on the opponent's time until `ponderhit` or `stop`.
     ponder: bool,
+    /// Look for a mate in this many moves.
     mate: Option<u32>,
+    /// Consider only these root moves; empty means all.
     searchmoves: Vec<Move>,
 }
 
+/// Words that end a `searchmoves` list.
 const GO_KEYWORDS: [&str; 13] = [
     "wtime",
     "btime",
@@ -156,6 +199,7 @@ const GO_KEYWORDS: [&str; 13] = [
     "perft",
 ];
 
+/// The number that follows `key`, if present and valid.
 fn value(tokens: &[&str], key: &str) -> Option<u64> {
     tokens
         .iter()
@@ -164,8 +208,8 @@ fn value(tokens: &[&str], key: &str) -> Option<u64> {
         .and_then(|v| v.parse().ok())
 }
 
-/// Time management: an optimum share of the clock (soft limit, adjusted by the search for
-/// stability) and a maximum (hard limit), after the move overhead.
+/// Parses `go` and does the time management: an optimum share of the clock (soft limit,
+/// adjusted by the search for stability) and a maximum (hard limit), after the move overhead.
 fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
     let mut g = Go {
         limits: Limits {
@@ -199,6 +243,7 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
         g.limits.nodes = Some(g.limits.nodes.map_or(cap, |n| n.min(cap)));
     }
     if let Some(ms) = value(tokens, "movetime") {
+        // Exactly this long, so both limits are the same.
         let t = Duration::from_millis(ms.saturating_sub(o.move_overhead).max(1));
         g.times = Some((t, t));
         return g;
@@ -211,10 +256,16 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
     if let Some(ms) = value(tokens, clock) {
         let inc = value(tokens, inc).unwrap_or(0) as f64;
         let left = (ms.saturating_sub(o.move_overhead)).max(1) as f64;
+        // Without a stated number of moves, plan for 50 minus half the moves played, but at
+        // least 25.
         let to_go = value(tokens, "movestogo")
             .map(|m| m.clamp(1, 50) as f64)
             .unwrap_or_else(|| (50.0 - board.fullmove as f64 / 2.0).max(25.0));
+        // An even share of the clock plus most of the increment, but at most a fifth of what is
+        // left.
         let optimum = (left / to_go + inc * 0.8).min(left * 0.2).max(1.0);
+        // A difficult move may take 4.5 times as long, within 40 percent of the clock. If this
+        // is the last move before new time is added, it may use 85 percent.
         let maximum = (optimum * 4.5)
             .min(left * if to_go <= 1.0 { 0.85 } else { 0.4 })
             .max(optimum);
@@ -232,6 +283,7 @@ fn parse_go(tokens: &[&str], board: &mut Board, o: &Options) -> Go {
     g
 }
 
+/// A score in UCI form. Mates are given in moves, negative when the engine is being mated.
 fn score_text(score: i32) -> String {
     match mate_in(score) {
         Some(n) => format!("mate {n}"),
@@ -239,7 +291,9 @@ fn score_text(score: i32) -> String {
     }
 }
 
+/// One UCI `info` line. `wdl` is (win, draw, loss) in permille.
 fn info_line(i: &SearchInfo, wdl: Option<(u32, u32, u32)>) -> String {
+    // At least 1 ms, to avoid dividing by zero.
     let ms = i.time.as_millis().max(1);
     let pv: Vec<String> = i.pv.iter().map(|m| m.uci()).collect();
     let bound = match i.bound {
@@ -265,6 +319,7 @@ fn info_line(i: &SearchInfo, wdl: Option<(u32, u32, u32)>) -> String {
     )
 }
 
+/// A random-looking number from the clock, good enough to vary play at reduced strength.
 fn random() -> u64 {
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -273,7 +328,11 @@ fn random() -> u64 {
     t.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (t >> 31)
 }
 
-/// Searches and answers with bestmove. Runs on its own thread so "stop" and "ponderhit" are read.
+/// Searches and answers with `bestmove`. Runs on its own thread so "stop" and "ponderhit" are
+/// read.
+///
+/// `halt` is separate from the control's stop flag: the search sets the latter itself when a
+/// limit is reached, while `halt` only ever means that the GUI wants the answer now.
 fn go(
     mut board: Board,
     g: Go,
@@ -294,10 +353,12 @@ fn go(
         }
     }
     let skill = o.skill();
+    // Start the clock settings only now, so that a book lookup does not count.
     if let Some((soft, hard)) = g.times {
         control.set_times(Some(soft), Some(hard));
     }
     let opts = RootOptions {
+        // Reduced strength needs several lines to choose from, even if the GUI asked for one.
         multipv: o.multipv.max(skill.multipv()),
         searchmoves: g.searchmoves.clone(),
         mate: g.mate,
@@ -305,6 +366,7 @@ fn go(
     };
     let material = board.non_pawn_material();
     let show_wdl = o.show_wdl;
+    // Only this many lines were requested, so hide the extra ones.
     let shown = o.multipv;
     let lines: Vec<SearchLine> = search_threads(
         &board,
@@ -343,6 +405,8 @@ fn go(
 
 // MARK: Developer commands
 
+/// Positions for `bench` and `speedtest`: openings, middlegames, endgames and move-generation
+/// stress tests. Changing them changes the bench signature.
 const BENCH: [&str; 12] = [
     START_FEN,
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -359,7 +423,9 @@ const BENCH: [&str; 12] = [
 ];
 
 /// `bench [hash] [threads] [depth]`, or `bench <depth>`: a fixed search of set positions.
-/// The node total is the engine's signature: it changes only when the search changes.
+///
+/// With one thread the node total is the engine's signature: it changes only when the search or
+/// evaluation changes.
 fn bench(args: &[&str]) {
     let nums: Vec<u64> = args.iter().filter_map(|a| a.parse().ok()).collect();
     let (hash, threads, depth) = match nums.as_slice() {
@@ -372,6 +438,7 @@ fn bench(args: &[&str]) {
     let mut nodes = 0u64;
     for (i, fen) in BENCH.iter().enumerate() {
         let board = Board::from_fen(fen).expect("bench position");
+        // A fresh table per position keeps the results independent of each other.
         let tt = Arc::new(TranspositionTable::new(hash));
         let control = SearchControl::new(&Limits::depth(depth));
         search_threads(
@@ -399,7 +466,8 @@ fn bench(args: &[&str]) {
     send(&format!("Nodes/second    : {}", nodes as u128 * 1000 / ms));
 }
 
-/// `speedtest [threads] [seconds]`: nodes per second with all threads on a fixed set.
+/// `speedtest [threads] [seconds]`: nodes per second with all threads on a fixed set. `hash` is
+/// in MB. The time is divided evenly among the positions.
 fn speedtest(args: &[&str], hash: usize) {
     let threads = args
         .first()
@@ -441,10 +509,12 @@ fn speedtest(args: &[&str], hash: usize) {
     send(&format!("Nodes/second     : {}", nodes as u128 * 1000 / ms));
 }
 
+/// Prints the board from White's side.
 fn display(b: &Board) {
     display_from(b, false);
 }
 
+/// Prints the board, seen by Black if `black` is set, with FEN, hash key and checking pieces.
 fn display_from(b: &Board, black: bool) {
     let mut out = String::from("\n +---+---+---+---+---+---+---+---+\n");
     for row in 0..8 {
@@ -452,6 +522,7 @@ fn display_from(b: &Board, black: bool) {
         for column in 0..8 {
             let file = if black { 7 - column } else { column };
             let p = b.mailbox[rank * 8 + file];
+            // 12 marks an empty square; 0 to 11 index the letters by color and kind.
             let c = if p as usize >= 12 {
                 ' '
             } else {
@@ -481,6 +552,8 @@ fn display_from(b: &Board, black: bool) {
     send(&format!("Checkers: {}", checkers.join(" ")));
 }
 
+/// Prints the evaluation term by term, for both sides and both game phases (MG middlegame, EG
+/// endgame).
 fn eval_command(b: &Board) {
     let d = eval::detailed_breakdown(b);
     let s = &d.summary;
@@ -541,6 +614,7 @@ fn eval_command(b: &Board) {
     ));
 }
 
+/// Quotes and escapes a string for JSON.
 fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -559,6 +633,7 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+/// Prints the build details that `build.rs` recorded.
 fn compiler_command() {
     send(&format!("Compiled by       : {}", env!("EPSILON_RUSTC")));
     send(&format!("Compilation target: {}", env!("EPSILON_TARGET")));
@@ -582,7 +657,10 @@ fn compiler_command() {
     ));
 }
 
+/// Build details as JSON, along with the statements that make up the classical engine policy. A
+/// test and `scripts/audit_classical.py` check them.
 fn audit_json() -> String {
+    // Unknown (no git at build time) becomes null rather than a guess.
     let dirty = match env!("EPSILON_GIT_DIRTY") {
         "true" => "true",
         "false" => "false",
@@ -604,6 +682,8 @@ fn audit_json() -> String {
 
 // MARK: Main loop
 
+/// Starts UCI mode without arguments, as GUIs do, or else runs a command-line command. Exits
+/// with status 2 on a usage error.
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["uci"] {
@@ -614,8 +694,10 @@ fn main() {
     }
 }
 
+/// The UCI main loop. Returns on `quit` or at the end of input.
 fn uci() {
     let (tx, rx) = mpsc::channel::<String>();
+    // Standard input is read on its own thread. It ends with the process.
     thread::spawn(move || {
         for line in io::stdin().lock().lines() {
             let Ok(line) = line else { break };
@@ -630,6 +712,7 @@ fn uci() {
     let mut tt = Arc::new(TranspositionTable::new(o.hash_mb));
     // The running search: its thread, control and halt flag.
     let mut worker: Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)> = None;
+    // Stops the running search, waits for it to print its move, and clears the slot.
     let finish =
         |worker: &mut Option<(thread::JoinHandle<()>, Arc<SearchControl>, Arc<AtomicBool>)>| {
             if let Some((handle, control, halt)) = worker.take() {
@@ -664,6 +747,7 @@ fn uci() {
                 tt.clear();
             }
             "position" => {
+                // An invalid position is ignored and the previous one stays.
                 finish(&mut worker);
                 if let Some(b) = Board::from_position_command(&tokens[1..].join(" ")) {
                     board = b;
@@ -686,6 +770,8 @@ fn uci() {
                     halt.clone(),
                 );
                 let handle = thread::Builder::new()
+                    // The search recurses deeply and keeps move lists on the stack, so reserve
+                    // 32 MB.
                     .stack_size(32 << 20)
                     .spawn(move || go(b, g, oo, t, c, h))
                     .expect("search thread");
@@ -699,6 +785,8 @@ fn uci() {
                 }
             }
             "setoption" => {
+                // Names are case-insensitive and may contain spaces. The value keeps its case,
+                // because it can be a file path.
                 let text = tokens.join(" ");
                 let lower = text.to_lowercase();
                 let name_end = lower.find(" value ").unwrap_or(lower.len());
@@ -787,6 +875,8 @@ fn uci() {
     }
 }
 
+/// Counts the leaf positions at `depth` and prints the count below each root move. Comparing
+/// these counts with known values tests the move generator.
 fn perft(board: &mut Board, depth: u32) {
     let start = Instant::now();
     let mut total = 0;
@@ -811,11 +901,13 @@ fn perft(board: &mut Board, depth: u32) {
 mod time_management_tests {
     use super::*;
 
+    /// The soft and hard limits in milliseconds.
     fn durations(g: &Go) -> (u64, u64) {
         let (soft, hard) = g.times.expect("clock limits should be set");
         (soft.as_millis() as u64, hard.as_millis() as u64)
     }
 
+    /// Both limits equal the move time minus the overhead.
     #[test]
     fn fixed_movetime_reserves_move_overhead() {
         let mut board = Board::from_fen(START_FEN).unwrap();
@@ -827,6 +919,7 @@ mod time_management_tests {
         assert_eq!(durations(&g), (950, 950));
     }
 
+    /// The hard limit stays within 40 percent of the clock.
     #[test]
     fn clock_allocation_respects_increment_and_hard_cap() {
         let mut board = Board::from_fen(START_FEN).unwrap();
@@ -842,6 +935,7 @@ mod time_management_tests {
         assert!(hard <= 24_000);
     }
 
+    /// With 50 ms left after overhead, no limit exceeds 50 ms.
     #[test]
     fn low_clock_never_allocates_more_than_available_after_overhead() {
         let mut board = Board::from_fen(START_FEN).unwrap();
@@ -860,6 +954,7 @@ mod time_management_tests {
         assert!(hard <= 50);
     }
 
+    /// 40 percent of Black's 12 seconds is 4.8 seconds.
     #[test]
     fn black_clock_is_used_when_black_is_to_move() {
         let mut board =
@@ -875,6 +970,7 @@ mod time_management_tests {
         assert!(hard <= 4_800);
     }
 
+    /// `nodestime` replaces the time limits with a node limit.
     #[test]
     fn node_time_mode_uses_deterministic_node_budget() {
         let mut board = Board::from_fen(START_FEN).unwrap();
@@ -891,6 +987,7 @@ mod time_management_tests {
         assert!(g.limits.nodes.unwrap() > 0);
     }
 
+    /// An explicit node limit and the one from `nodestime` combine to the smaller.
     #[test]
     fn node_time_respects_the_tighter_node_limit() {
         let mut board = Board::start();
@@ -909,6 +1006,7 @@ mod time_management_tests {
         }
     }
 
+    /// The node cap has to be part of the limits before the control copies them.
     #[test]
     fn skill_node_cap_applies_before_search_control_is_created() {
         let mut board = Board::start();
@@ -930,6 +1028,7 @@ mod time_management_tests {
         );
     }
 
+    /// The audit output states the classical engine policy.
     #[test]
     fn classical_audit_json_reports_build_metadata() {
         let j = audit_json();

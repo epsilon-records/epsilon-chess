@@ -1,7 +1,13 @@
+//! Draws by claim (threefold repetition, 50 moves) and automatic draws (fivefold repetition, 75
+//! moves).
+
 use epsilon_engine::{Board, Game, GameResult, START_FEN};
 
+/// Four plies that return to the starting position.
 const CYCLE: [&str; 4] = ["g1f3", "g8f6", "f3g1", "f6g8"];
 
+/// A threefold repetition only counts when claimed and can be undone. The fifth occurrence ends
+/// the game by itself.
 #[test]
 fn repetition_claims_are_optional_and_undoable() {
     let mut game = Game::new(START_FEN).unwrap();
@@ -10,6 +16,7 @@ fn repetition_claims_are_optional_and_undoable() {
         if ply < 8 {
             assert!(!game.claim_draw(None));
         }
+        // The next move would produce the third occurrence. Claiming with it must not play it.
         if ply == 7 {
             let before = game.position_command();
             assert!(!game.claim_draw(Some("f6g5"))); // illegal
@@ -21,6 +28,7 @@ fn repetition_claims_are_optional_and_undoable() {
             game.undo();
             assert_eq!(game.position_command(), before);
         }
+        // Third and fourth occurrence on the board.
         if ply == 8 || ply == 12 {
             assert!(game.claim_draw(None));
             assert_eq!(game.adjudication, Some(GameResult::ThreefoldRepetition));
@@ -37,6 +45,7 @@ fn repetition_claims_are_optional_and_undoable() {
     assert_eq!(game.result(), Some(GameResult::FivefoldRepetition));
 }
 
+/// A claim needs 100 plies without a capture or pawn move, including the declared move.
 #[test]
 fn fifty_move_claims_require_a_legal_non_resetting_move() {
     let mut game = Game::new("7k/8/8/8/8/r7/1P6/R5K1 w - - 98 50").unwrap();
@@ -60,6 +69,7 @@ fn fifty_move_claims_require_a_legal_non_resetting_move() {
     assert!(!game.claim_draw(None));
 }
 
+/// The 75-move rule applies automatically, but checkmate on the last move takes precedence.
 #[test]
 fn seventy_five_moves_is_automatic_but_mate_wins() {
     let mut game = Game::new("7k/8/5KQ1/8/8/8/8/8 w - - 149 76").unwrap();
@@ -73,6 +83,8 @@ fn seventy_five_moves_is_automatic_but_mate_wins() {
     assert!(!game.claim_draw(None));
 }
 
+/// Positions are the same if side to move, castling rights and possible en passant captures are
+/// the same. The move counters do not matter.
 #[test]
 fn repetition_uses_rights_turn_and_only_legal_en_passant() {
     fn key(fen: &str) -> String {
@@ -84,10 +96,13 @@ fn repetition_uses_rights_turn_and_only_legal_en_passant() {
     assert_eq!(key(base), key(&base.replace("0 1", "42 99")));
     let legal = "k7/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
     assert_ne!(key(legal), key(&legal.replace("d6", "-")));
+    // The pawn is pinned by the rook on e8, so the capture is not legal and the square does not
+    // count.
     let pinned = "k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
     assert_eq!(key(pinned), key(&pinned.replace("d6", "-")));
 }
 
+/// A lost castling right makes the position different, although the pieces look the same.
 #[test]
 fn returning_rook_does_not_restore_castling_rights() {
     let mut game = Game::new("4k1n1/8/8/8/8/8/8/4K2R w K - 0 1").unwrap();
@@ -99,6 +114,7 @@ fn returning_rook_does_not_restore_castling_rights() {
     assert!(game.claim_draw(Some("h1h2"))); // third occurrence with the rook on h2
 }
 
+/// The C interface lists the valid claims, and none after the game has ended.
 #[test]
 fn bridge_offers_only_valid_claims_and_clears_them_on_completion() {
     use epsilon_engine::ffi::ec_game_claim_draw;
@@ -106,6 +122,8 @@ fn bridge_offers_only_valid_claims_and_clears_them_on_completion() {
     use std::ffi::{CStr, CString};
 
     fn state(game: &Game) -> String {
+        // SAFETY: `game` is a live reference, and the returned string is freed exactly once,
+        // after copying it.
         unsafe {
             let text = ec_game_state(game);
             assert!(!text.is_null());
@@ -123,6 +141,7 @@ fn bridge_offers_only_valid_claims_and_clears_them_on_completion() {
     assert!(state(&game)
         .contains(r#""drawClaims":[{"uci":"f6g8","reason":"Draw by threefold repetition."}]"#));
     let intended = CString::new("f6g8").unwrap();
+    // SAFETY: `game` is live, and both string arguments are null or point to a live C string.
     unsafe {
         assert!(!ec_game_claim_draw(&mut game, std::ptr::null()));
         assert!(ec_game_claim_draw(&mut game, intended.as_ptr()));
@@ -132,6 +151,8 @@ fn bridge_offers_only_valid_claims_and_clears_them_on_completion() {
     assert!(game.play_uci("f6g8"));
     assert!(state(&game)
         .contains(r#""drawClaims":[{"uci":null,"reason":"Draw by threefold repetition."}"#));
+    // SAFETY: as above. The byte array is NUL-terminated and lives to the end of the statement.
+    // It is not valid UTF-8 on purpose.
     unsafe {
         assert!(!ec_game_claim_draw(&mut game, [0xffu8, 0].as_ptr().cast()));
         assert!(ec_game_claim_draw(&mut game, std::ptr::null()));

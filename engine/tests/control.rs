@@ -1,11 +1,17 @@
+//! Square control: which pieces attack and defend each square, which are pinned, and which
+//! legal moves reach it.
+
 use epsilon_engine::{types::*, Board};
 
+/// Square index from a name such as "e4".
 fn sq(name: &str) -> usize {
     parse_square(name).unwrap()
 }
 
+/// The knight on e2 is pinned to the king on e1 by the rook on e8.
 const PIN: &str = "k3r3/8/8/2p5/8/2P5/4N3/4K3 w - - 0 1";
 
+/// A pinned piece still controls squares, but has no legal move to them.
 #[test]
 fn pinned_knight_and_pawn_contest_an_empty_square() {
     let report = Board::from_fen(PIN).unwrap().square_control();
@@ -24,6 +30,7 @@ fn pinned_knight_and_pawn_contest_an_empty_square() {
     assert_eq!(report.legal_sources[sq("c4")], bit(sq("c3")));
 }
 
+/// Rays stop at the first piece. If it is a friendly piece, it counts as defended.
 #[test]
 fn friendly_blocker_is_defended_and_stops_the_ray() {
     let report = Board::from_fen("7k/8/8/8/P7/8/8/R6K w - - 0 1")
@@ -36,6 +43,7 @@ fn friendly_blocker_is_defended_and_stops_the_ray() {
     assert_eq!(report.legal_sources[sq("a4")], 0);
 }
 
+/// A pinned bishop may move along the pinning line, up to capturing the attacker.
 #[test]
 fn diagonal_pin_allows_moves_along_the_ray() {
     let report = Board::from_fen("7k/8/8/4b3/8/8/1B6/K7 w - - 0 1")
@@ -47,6 +55,8 @@ fn diagonal_pin_allows_moves_along_the_ray() {
     assert_eq!(report.legal_sources[sq("c1")], 0);
 }
 
+/// The report is repeatable, mirrors with the colors swapped, and agrees with a slow
+/// recomputation from each piece's attacks.
 #[test]
 fn repeated_and_color_swapped_maps_match_forward_attacks() {
     for board in [Board::start(), Board::from_fen(PIN).unwrap()] {
@@ -61,6 +71,7 @@ fn repeated_and_color_swapped_maps_match_forward_attacks() {
             assert_eq!(x.pinned.swap_bytes(), y.pinned);
             let mut covered = 0;
             for s in 0..64 {
+                // XOR with 56 flips the rank. `swap_bytes` does the same to a whole bitboard.
                 let t = s ^ 56;
                 let mut sources = 0;
                 for from in 0..64 {
@@ -84,6 +95,7 @@ fn repeated_and_color_swapped_maps_match_forward_attacks() {
     }
 }
 
+/// The report ignores the move counters and leaves the board unchanged, even at their maximum.
 fn check_counter_snapshot(side: &str, counters: &str) {
     let position = format!("7k/8/8/8/8/8/8/K7 {side} - -");
     let fen = format!("{position} {counters}");
@@ -103,6 +115,7 @@ fn max_halfmove_with_quiet_move() {
     check_counter_snapshot("w", "65535 1");
 }
 
+/// Four promotion choices count as one origin square.
 #[test]
 fn promotions_share_one_legal_origin() {
     let mut board = Board::from_fen("7k/P7/8/8/8/8/8/7K w - - 0 1").unwrap();
@@ -120,6 +133,7 @@ fn promotions_share_one_legal_origin() {
     );
 }
 
+/// With two pieces between king and rook, neither is pinned.
 #[test]
 fn second_blocker_prevents_absolute_pin() {
     let board = Board::from_fen("k3r3/8/8/4p3/8/2P5/4N3/4K3 w - - 0 1").unwrap();

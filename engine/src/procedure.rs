@@ -1,5 +1,18 @@
-//! The seven-step procedure from "A Systematic Procedure for Move Selection in Chess",
-//! verified by look-ahead search, with an explanation for every step.
+//! The seven-step procedure from "A Systematic Procedure for Move Selection in Chess", verified
+//! by look-ahead search, with an explanation for every step.
+//!
+//! A decision combines two parts:
+//!
+//! 1. The *procedure* rates every legal move by the ideas a human would check: threats, forks,
+//!    pins and skewers, attacks, defense, and use of the least valuable unit. It looks one move
+//!    ahead.
+//! 2. The *search* ([`crate::search`]) looks deeper and has the last word. When it prefers
+//!    another move, the explanation says so and compares both scores.
+//!
+//! The opening book comes before both. [`ProcedureEngine::decide`] runs everything and returns
+//! a [`Decision`] with the move and a note for each [`Step`].
+//!
+//! Values are in centipawns (100 is one pawn) and from the mover's point of view, unless noted.
 
 use std::time::{Duration, Instant};
 
@@ -9,18 +22,27 @@ use crate::search::{self, Limits, RootOptions, SearchLine, Searcher, MATE, MATE_
 use crate::strength::{Skill, MAX_SKILL};
 use crate::types::*;
 
+/// The steps of the procedure, in order. The numbers are the ones shown to the user.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Step {
+    /// What does the opponent threaten to win?
     OpponentThreat = 1,
+    /// Can one piece attack two targets at once?
     Fork,
+    /// Can a line piece attack through one piece at another?
     Pin,
+    /// Is there a good check, capture or threat?
     Attack,
+    /// How can the opponent's threat be met?
     Defense,
+    /// Can a cheaper piece do the same job?
     LeastValuableUnit,
+    /// Does the move hold up against the best replies?
     Verification,
 }
 
 impl Step {
+    /// All steps in order.
     pub const ALL: [Step; 7] = [
         Step::OpponentThreat,
         Step::Fork,
@@ -31,6 +53,7 @@ impl Step {
         Step::Verification,
     ];
 
+    /// Title for display.
     pub fn title(self) -> &'static str {
         match self {
             Step::OpponentThreat => "Opponent's threat",
@@ -47,20 +70,32 @@ impl Step {
 /// Which part of the procedure produced the chosen move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {
+    /// A forced mate, including mate in one.
     Checkmate,
+    /// Attacks two targets at once.
     Fork,
+    /// Holds a piece in front of a more valuable one.
     Pin,
+    /// Attacks a valuable piece with another target behind it.
     Skewer,
+    /// A check, capture or threat without a named motif.
     Attack,
+    /// Reduces what the opponent threatens to win.
     Defense,
+    /// No tactic; chosen for the position.
     Quiet,
+    /// Every option loses something, and this move was rated best.
     DamageControl,
+    /// Ends the game as a draw.
     Stalemate,
+    /// The search found a line clearly better than the procedure's choice.
     Combination,
+    /// Known opening theory.
     Book,
 }
 
 impl Source {
+    /// Label for display.
     pub fn label(self) -> &'static str {
         match self {
             Source::Checkmate => "Attack: checkmate",
@@ -77,6 +112,7 @@ impl Source {
         }
     }
 
+    /// Stable identifier for JSON clients.
     pub fn key(self) -> &'static str {
         match self {
             Source::Checkmate => "checkmate",
@@ -93,6 +129,7 @@ impl Source {
         }
     }
 
+    /// The step this source belongs to, or `None` if no single step decided.
     pub fn step(self) -> Option<Step> {
         match self {
             Source::Checkmate | Source::Attack | Source::Combination => Some(Step::Attack),
@@ -104,20 +141,29 @@ impl Source {
     }
 }
 
+/// The explanation of one step.
 #[derive(Clone, Debug)]
 pub struct StepNote {
+    /// The step explained.
     pub step: Step,
+    /// One or more sentences for display.
     pub text: String,
     /// True for the step that decided the move.
     pub decisive: bool,
 }
 
+/// The chosen move with its explanation.
 #[derive(Clone, Debug)]
 pub struct Decision {
+    /// The move to play.
     pub mv: Move,
+    /// The move in standard algebraic notation.
     pub san: String,
+    /// What produced the move.
     pub source: Source,
+    /// One sentence that sums up the choice.
     pub summary: String,
+    /// A note for each step, in order.
     pub notes: Vec<StepNote>,
     /// The line the search expects, in algebraic notation; empty when no search ran.
     pub line: String,
@@ -129,19 +175,25 @@ pub struct Decision {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
 pub enum PlayingStyle {
+    /// Plays the best move of the search.
     #[default]
     Balanced = 0,
+    /// Leans towards forcing moves among nearly equal ones.
     Tactical = 1,
+    /// Leans towards quiet improving moves among nearly equal ones.
     Positional = 2,
+    /// Plays at a reduced skill level.
     BeginnerFriendly = 3,
 }
 impl PlayingStyle {
+    /// All styles in code order.
     pub const ALL: [PlayingStyle; 4] = [
         PlayingStyle::Balanced,
         PlayingStyle::Tactical,
         PlayingStyle::Positional,
         PlayingStyle::BeginnerFriendly,
     ];
+    /// The style for a C interface code. Unknown codes mean balanced.
     pub fn from_code(code: u32) -> Self {
         match code {
             1 => Self::Tactical,
@@ -150,6 +202,8 @@ impl PlayingStyle {
             _ => Self::Balanced,
         }
     }
+    /// How many root moves the search should score exactly, so that there is something to
+    /// choose from.
     pub fn search_multipv(self) -> usize {
         if self == Self::Balanced {
             1
@@ -157,6 +211,7 @@ impl PlayingStyle {
             4
         }
     }
+    /// The [`Skill`] level for this style.
     pub fn skill_level(self) -> u32 {
         if self == Self::BeginnerFriendly {
             7
@@ -164,11 +219,16 @@ impl PlayingStyle {
             MAX_SKILL
         }
     }
+    /// The skill used when no explicit rating was requested.
     fn skill(self) -> Skill {
         Skill {
             level: self.skill_level(),
         }
     }
+    /// The style's preference for a candidate, in centipawns.
+    ///
+    /// The clamp limits how much a style may give away: a move can only overtake a better one
+    /// by at most the spread of the bias (30 for tactical, 50 for positional).
     fn bias(self, c: &Candidate) -> i32 {
         match self {
             Self::Balanced | Self::BeginnerFriendly => 0,
@@ -182,10 +242,12 @@ impl PlayingStyle {
                 .clamp(-25, 25),
         }
     }
+    /// Index of the line to play. `lines` is sorted best first, so 0 is the search's choice.
     fn choose_line(self, lines: &[SearchLine], candidates: &[Candidate], seed: u64) -> usize {
         if lines.len() < 2 || self == Self::Balanced {
             return 0;
         }
+        // Beginner play makes human-like slips through the skill model, not through a bias.
         if self == Self::BeginnerFriendly {
             return self.skill().pick(lines, seed);
         }
@@ -204,6 +266,9 @@ impl PlayingStyle {
             .unwrap_or(0)
     }
 }
+
+/// A seed derived from the position (64-bit FNV-1a over the FEN), so that reduced-strength play
+/// picks the same move again for the same position.
 fn position_seed(board: &Board) -> u64 {
     board
         .to_fen()
@@ -213,15 +278,20 @@ fn position_seed(board: &Board) -> u64 {
         })
 }
 
+/// Limits and options for a decision.
 #[derive(Clone, Copy, Debug)]
 pub struct ProcedureLimits {
+    /// Deepest search in plies (one ply is one side's move).
     pub max_depth: u32,
+    /// Time for the whole decision. `None` means no limit.
     pub time: Option<Duration>,
     /// Optional deterministic node budget for the look-ahead search.
     pub node_limit: Option<u64>,
+    /// How many own moves deep to look for a mate by continuous checks.
     pub mate_moves: u32,
     /// Play from the opening book while the position is in it.
     pub use_book: bool,
+    /// The playing style.
     pub style: PlayingStyle,
 }
 
@@ -248,6 +318,7 @@ impl ProcedureLimits {
             style: PlayingStyle::Balanced,
         }
     }
+    /// Search limits after applying the skill's own caps. The tighter limit wins.
     fn search_limits(&self, skill: Skill) -> Limits {
         let nodes = match (skill.max_nodes(), self.node_limit) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -261,47 +332,76 @@ impl ProcedureLimits {
     }
 }
 
+/// A legal move with everything the procedure's one-move analysis found out about it.
 #[derive(Clone)]
 struct Candidate {
+    /// The move.
     mv: Move,
+    /// The kind of the moving piece, before promotion.
     kind: usize,
+    /// The position after the move.
     after: Board,
+    /// Value captured, plus the gain from promotion.
     capture_gain: i32,
+    /// The move gives check.
     gives_check: bool,
+    /// The move is checkmate.
     mates: bool,
+    /// The move is stalemate.
     stalemates: bool,
+    /// Score of a stalemate: positive when the mover was behind in material.
     draw_value: i32,
+    /// What the opponent's best reply wins, from `verify`.
     risk: i32,
+    /// Explains `risk`; empty when there is none.
     risk_reason: String,
+    /// Material won by a fork.
     fork_gain: i32,
+    /// The forked squares.
     fork_targets: Vec<usize>,
+    /// Nominal worth of a pin.
     pin_value: i32,
+    /// Describes the pin.
     pin_text: String,
+    /// Material won by a skewer.
     skewer_gain: i32,
+    /// Describes the skewer.
     skewer_text: String,
+    /// Worth of attacking an already pinned piece again.
     pile_on_gain: i32,
+    /// The pinned piece attacked.
     pile_on_target: Option<usize>,
+    /// The most that the moved piece threatens to win by exchange.
     threat_gain: i32,
+    /// The square of that threat.
     threat_target: Option<usize>,
+    /// Positional tie-break from `quiet_score`.
     quiet: i32,
+    /// Number of own undefended pieces after the move.
     loose_pieces: i32,
 }
 
 impl Candidate {
+    /// Material won minus material risked.
     fn net(&self) -> i32 {
         self.capture_gain - self.risk
     }
+    /// Combined value of the motifs along a line.
     fn line_value(&self) -> i32 {
         self.pin_value + self.skewer_gain + self.pile_on_gain
     }
+    /// A quiet, useful move that also makes a threat, so the opponent has to respond.
     fn gains_tempo_through_attack(&self) -> bool {
         !self.gives_check && self.capture_gain <= 0 && self.threat_gain > 0 && self.quiet > 0
     }
+    /// Worth of threats and checks. A threat counts only a quarter, because the opponent moves
+    /// next and can meet it.
     fn attack_value(&self) -> i32 {
         self.threat_gain / 4 + if self.gives_check { 10 } else { 0 }
     }
 }
 
+/// Names what stands on a square, for example "knight on f3".
 fn piece_text(b: &Board, s: usize) -> String {
     match b.piece_at(s) {
         Some((_, k)) => format!("{} on {}", PIECE_NAMES[k], square_name(s)),
@@ -326,6 +426,7 @@ pub fn pawns(centipawns: i32) -> String {
 
 /// Formats a search score for the mover: "+1.4", "-0.3", "mate in 3" or "mated in 2".
 pub fn format_evaluation(score: i32) -> String {
+    // The distance to mate is in plies. Halving it, rounded up, gives moves.
     if score >= MATE_THRESHOLD {
         return format!("mate in {}", (MATE - score + 1) / 2);
     }
@@ -335,12 +436,17 @@ pub fn format_evaluation(score: i32) -> String {
     format!("{:+.1}", score as f64 / 100.0)
 }
 
+/// Runs the procedure under fixed limits. Holds no state between decisions.
 pub struct ProcedureEngine {
+    /// The limits applied to every decision.
     pub limits: ProcedureLimits,
+    /// Reduced strength requested through a target rating. It overrides the style's skill and
+    /// choice.
     strength: Option<Skill>,
 }
 
 impl ProcedureEngine {
+    /// An engine that plays at the style's default strength.
     pub fn new(limits: ProcedureLimits) -> Self {
         ProcedureEngine {
             limits,
@@ -348,7 +454,7 @@ impl ProcedureEngine {
         }
     }
 
-    /// Use the same search caps and line selection as UCI_LimitStrength.
+    /// Uses the same search caps and line selection as `UCI_LimitStrength`.
     pub fn with_elo(mut self, elo: u32) -> Self {
         self.strength = Some(Skill::from_elo(elo));
         self
@@ -356,12 +462,15 @@ impl ProcedureEngine {
 
     // MARK: Candidate analysis
 
+    /// Analyzes one legal move in position `p`. `None` only if there is no piece on the origin
+    /// square.
     fn analyse(&self, m: Move, p: &mut Board) -> Option<Candidate> {
         let (us, kind) = p.piece_at(m.from())?;
         let mut after = p.after(m);
         let mut c = Candidate {
             mv: m,
             kind,
+            // Placeholder. `after` is still needed below and moves in at each return.
             after: Board::start(),
             capture_gain: p.captured_piece(m).map(|(_, k)| VALUES[k]).unwrap_or(0)
                 + m.promotion().map(|k| VALUES[k] - VALUES[PAWN]).unwrap_or(0),
@@ -420,6 +529,8 @@ impl ProcedureEngine {
         c.skewer_gain = skewer;
         c.skewer_text = skewer_text;
 
+        // Attacking a pinned piece again pays when the new attacker is worth less than the
+        // piece.
         let reach = after.attacked_from(m.to());
         let moved_value = after.piece_at(m.to()).map(|(_, k)| VALUES[k]).unwrap_or(0);
         for pinned in pinned_pieces(&after, us) {
@@ -433,6 +544,7 @@ impl ProcedureEngine {
             }
         }
 
+        // The best capture threatened by the moved piece itself.
         for t in squares(reach) {
             let Some((vc, vk)) = after.piece_at(t) else {
                 continue;
@@ -450,9 +562,14 @@ impl ProcedureEngine {
         Some(c)
     }
 
-    /// Step 7, one move deep: the worst material loss `us` faces after the opponent's best reply.
+    /// Step 7, one move deep: the worst material loss `us` faces after the opponent's best
+    /// reply, with the reason.
+    ///
     /// A piece the move itself places en prise counts on top of anything already hanging.
+    /// Allowing mate in one returns 100,000, which outweighs any material.
     fn verify(&self, after: &mut Board, us: usize, moved: usize) -> (i32, String) {
+        // First, what is hanging elsewhere: only the largest loss counts, as the opponent has
+        // one move.
         let mut worst = 0;
         let mut reason = String::new();
         for s in squares(after.by_color[us]) {
@@ -476,6 +593,7 @@ impl ProcedureEngine {
                 );
             }
         }
+        // Then the moved piece itself.
         if let Some((color, kind)) = after.piece_at(moved) {
             if color == us {
                 let loss = after.exposure(moved);
@@ -495,6 +613,7 @@ impl ProcedureEngine {
                 }
             }
         }
+        // Finally, try every reply for mates, captures and forks.
         for reply in after.legal_moves() {
             let mut next = after.after(reply);
             if next.in_check() && !next.has_legal_move() {
@@ -530,6 +649,7 @@ impl ProcedureEngine {
         (worst, reason)
     }
 
+    /// Rates a candidate for the procedure's own choice. Higher is better.
     fn score(c: &Candidate) -> i32 {
         if c.mates {
             return 1_000_000;
@@ -537,7 +657,10 @@ impl ProcedureEngine {
         if c.stalemates {
             return c.draw_value;
         }
+        // One piece often shows several motifs at once. Take the best instead of counting it
+        // twice.
         let motif = c.fork_gain.max(c.line_value()).max(c.attack_value());
+        // Step 6 as a small bonus: the cheaper the piece, the larger, from 18 for a pawn.
         let unit = ((1000 - exchange_value(c.kind)) / 50).max(0);
         let tempo = if c.gains_tempo_through_attack() {
             10
@@ -547,6 +670,8 @@ impl ProcedureEngine {
         c.net() + motif + c.quiet / 2 + tempo + unit - 15 * c.loose_pieces
     }
 
+    /// Names the main reason for a move. The order matters: the most specific motif that does
+    /// not lose material comes first.
     fn source(c: &Candidate, current_threat: i32) -> Source {
         if c.mates {
             return Source::Checkmate;
@@ -600,6 +725,7 @@ impl ProcedureEngine {
         });
         let Some(line) = s.best_line(&mut b, depth.min(self.limits.max_depth), |_| {}) else {
             return false;
+            // The search scores for the side to move.
         };
         let ours = if b.side == color {
             line.score
@@ -611,8 +737,12 @@ impl ProcedureEngine {
 
     // MARK: Decision
 
-    /// Runs the procedure for the side to move. None when there is no legal move.
+    /// Runs the procedure for the side to move. `None` when there is no legal move.
+    ///
+    /// The time limit covers the whole decision: analysis, search, and the extra search that
+    /// explains a disagreement.
     pub fn decide(&self, board: &Board) -> Option<Decision> {
+        // Time left of the budget, or `None` without a limit.
         let start = Instant::now();
         let remaining = || {
             self.limits
@@ -634,6 +764,7 @@ impl ProcedureEngine {
             .iter()
             .filter_map(|&m| self.analyse(m, &mut p))
             .collect();
+        // The first of equal candidates wins, which keeps the choice deterministic.
         let mut best_i = 0;
         let mut best_score = i32::MIN;
         for (i, c) in candidates.iter().enumerate() {
@@ -752,11 +883,13 @@ impl ProcedureEngine {
         } else {
             search_source.unwrap_or_else(|| Self::source(best, current_threat))
         };
+        // From here on the move is fixed. The rest writes the explanation.
         let decisive = chosen.step();
         let line_text = p.san_line(&line_moves);
         let evaluation_text = evaluation.map(format_evaluation);
 
         let san_of = |m: Move| p.clone().san(m);
+        // The first candidate with the highest key.
         let top = |list: Vec<&Candidate>, key: &dyn Fn(&Candidate) -> i32| -> Option<Candidate> {
             let mut best: Option<&Candidate> = None;
             for c in list {
@@ -766,6 +899,7 @@ impl ProcedureEngine {
             }
             best.cloned()
         };
+        // Only suggest moves that do not lose material.
         let safe: Vec<&Candidate> = candidates
             .iter()
             .filter(|c| c.net() >= 0 && !c.stalemates)
@@ -928,6 +1062,7 @@ impl ProcedureEngine {
         }
 
         // 5. Defense
+        // When in check every legal move is a defense.
         let in_check = p.in_check();
         if current_threat == 0 && !in_check {
             note(Step::Defense, "Nothing to defend.".into());
@@ -970,6 +1105,7 @@ impl ProcedureEngine {
             );
         }
 
+        // Could a more valuable piece have gone to the same square?
         // 6. Least valuable unit
         let same_job = candidates.iter().find(|c| {
             c.mv.to() == best.mv.to()
@@ -998,6 +1134,7 @@ impl ProcedureEngine {
 
         // 7. Verification
         let best_san = san_of(best.mv);
+        // Prefer the name of the opening after the move, then the one before it.
         let opening = book_i
             .and_then(|_| crate::book::opening_name(&best.after.clone().repetition_key()))
             .or_else(|| crate::book::opening_name(&p.clone().repetition_key()));
@@ -1099,6 +1236,7 @@ impl ProcedureEngine {
     }
 }
 
+/// Describes how a move meets the main threat. The first description that fits is used.
 fn defense_kind(c: &Candidate, threats: &[(usize, i32)], p: &Board) -> String {
     let us = p.side;
     let threatened = threats
@@ -1109,12 +1247,14 @@ fn defense_kind(c: &Candidate, threats: &[(usize, i32)], p: &Board) -> String {
     if c.gives_check || c.threat_gain > threats.first().map(|t| t.1).unwrap_or(0) {
         return "counters with a bigger threat".into();
     }
+    // Moving onto an attacker's square with a capture removes it.
     if before & bit(c.mv.to()) != 0 && p.captured_piece(c.mv).is_some() {
         return "captures the attacker".into();
     }
     if c.mv.from() == threatened {
         return format!("moves the threatened {} to safety", PIECE_NAMES[c.kind]);
     }
+    // Fewer attackers without a capture or retreat: something now stands in between.
     if c.after.attackers_bb(threatened, 1 - us).count_ones() < before.count_ones() {
         return "interposes on the line of attack".into();
     }
@@ -1125,6 +1265,7 @@ fn defense_kind(c: &Candidate, threats: &[(usize, i32)], p: &Board) -> String {
     format!("defends the {name} on {}", square_name(threatened))
 }
 
+/// The one-sentence summary for a move found by the procedure.
 fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
     match source {
         Source::Checkmate => format!("{san} is checkmate."),
@@ -1158,7 +1299,8 @@ fn summary_text(c: &Candidate, source: Source, san: &str) -> String {
     }
 }
 
-/// Material the piece on `forker` wins by attacking two targets at once; the victim is to move.
+/// Material the piece on `forker` wins by attacking two targets at once, and the target
+/// squares. The victim is to move.
 fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
     let Some((color, kind)) = pos.piece_at(forker) else {
         return (0, vec![]);
@@ -1181,6 +1323,7 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
             targets.push(t);
             continue;
         }
+        // Taking a defended piece costs the forker in return.
         let defended = pos.attackers_bb(t, vc) != 0;
         let g = if defended {
             (VALUES[vk] - VALUES[kind]).max(0)
@@ -1209,7 +1352,11 @@ fn fork_gain(pos: &Board, forker: usize, attacker: usize) -> (i32, Vec<usize>) {
     (gain, if gain > 0 { targets } else { vec![] })
 }
 
-/// Pins and skewers created by the slider on `s`.
+/// Pins and skewers created by the slider on `s`: (pin value, pin text, skewer gain, skewer
+/// text).
+///
+/// Both need two enemy pieces in a row on one line. In a pin the front piece shields a more
+/// valuable one. In a skewer the front piece has to move away and exposes the one behind.
 fn line_motifs(pos: &Board, s: usize, us: usize) -> (i32, String, i32, String) {
     let Some((color, kind)) = pos.piece_at(s) else {
         return (0, String::new(), 0, String::new());
@@ -1238,6 +1385,9 @@ fn line_motifs(pos: &Board, s: usize, us: usize) -> (i32, String, i32, String) {
         if bc == us {
             continue;
         }
+        // The pin values are nominal: a pin restricts a piece but does not win it by itself. An
+        // absolute pin, against the king, is worth more because the piece may not leave the
+        // line.
         if fk != KING && fk != PAWN && (bk == KING || VALUES[bk] > VALUES[fk]) {
             let value = if bk == KING { 40 } else { 30 };
             if value > pin {
@@ -1273,7 +1423,7 @@ fn line_motifs(pos: &Board, s: usize, us: usize) -> (i32, String, i32, String) {
     (pin, pin_text, skewer, skewer_text)
 }
 
-/// Enemy pieces currently pinned by `us`'s sliders.
+/// Enemy pieces currently pinned by `us`'s sliders, to the king or to a more valuable piece.
 fn pinned_pieces(pos: &Board, us: usize) -> Vec<usize> {
     let mut out = vec![];
     for s in squares(pos.by_color[us]) {
@@ -1304,20 +1454,24 @@ fn pinned_pieces(pos: &Board, us: usize) -> Vec<usize> {
 
 /// Positional tie-breaks for quiet moves: development, centre, castling, keeping the queen back.
 fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
+    // Pieces other than pawns and kings, both sides together.
     let mut non_pawn = 0;
     for c in 0..2 {
         for k in KNIGHT..=QUEEN {
             non_pawn += p.pieces[c * 6 + k].count_ones() as i32 * VALUES[k];
         }
     }
+    // About a rook and two minor pieces per side.
     let endgame = non_pawn <= 2600;
     let to_file = (m.to() & 7) as i32;
     let to_rank = (m.to() >> 3) as i32;
+    // 1 in the four central squares, up to 7 on the edge. Doubled coordinates avoid fractions.
     let centre_distance = (2 * to_file - 7).abs().max((2 * to_rank - 7).abs());
     let home_rank = if us == WHITE { 0 } else { 7 };
     let fullmove = p.fullmove as i32;
     match kind {
         PAWN => {
+            // Advance towards promotion.
             if endgame {
                 5 * if us == WHITE { to_rank } else { 7 - to_rank }
             } else if to_file == 3 || to_file == 4 {
@@ -1332,6 +1486,7 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
         }
         KNIGHT | BISHOP => {
             let mut s = 0;
+            // Leaving the home rank is development; going back there is not.
             if (m.from() >> 3) as i32 == home_rank {
                 s += 25;
             }
@@ -1341,6 +1496,7 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
             s + (7 - centre_distance) * 3
         }
         ROOK => {
+            // Early rook moves cost time and can forfeit castling.
             if !endgame && fullmove < 12 {
                 -10
             } else {
@@ -1348,6 +1504,7 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
             }
         }
         QUEEN => {
+            // An early queen gets chased around.
             if fullmove < 10 {
                 -30
             } else {
@@ -1355,6 +1512,7 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
             }
         }
         _ => {
+            // Castle in the middlegame, otherwise keep the king at home until the endgame.
             if m.is_castle() {
                 60
             } else if endgame {
@@ -1366,6 +1524,7 @@ fn quiet_score(m: Move, kind: usize, us: usize, p: &Board) -> i32 {
     }
 }
 
+/// Material of `us` minus that of the opponent.
 fn material_balance(us: usize, p: &Board) -> i32 {
     let mut total = 0;
     for k in PAWN..KING {
@@ -1392,7 +1551,8 @@ fn loose_pieces(us: usize, pos: &Board) -> i32 {
 /// The draw-offer search depth used by the app.
 pub const DRAW_OFFER_DEPTH: u32 = 5;
 
-/// For callers that want the search's own mate distance.
+/// Moves to mate for a search score, or `None` if it is not a mate score. Same as
+/// [`search::mate_in`].
 pub fn mate_in(score: i32) -> Option<i32> {
     search::mate_in(score)
 }

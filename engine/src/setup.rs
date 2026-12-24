@@ -1,7 +1,19 @@
-//! Static consistency for editor drafts, before generating moves. This does
-//! not attempt to prove reachability from the standard starting position.
+//! Static consistency checks for positions drafted in an editor, run before moves are
+//! generated.
+//!
+//! [`Board::from_fen`] accepts anything it can represent. [`validate`] is stricter and also
+//! rejects positions that no legal move could have produced, such as impossible double checks.
+//! It does not attempt to prove that a position is reachable from the standard starting
+//! position.
+
 use crate::{attacks, types::*, Board};
 
+/// Checks that `fen` describes a plausible position, with an explanation suitable for display.
+///
+/// # Errors
+///
+/// Returns a sentence for the user when the FEN is malformed or not in canonical form, or when
+/// its pawns, promoted pieces, castling rights, checks or en passant square are inconsistent.
 pub fn validate(fen: &str) -> Result<(), String> {
     let mut b = Board::from_fen(fen).map_err(|e| e.0)?;
     // The general FEN reader defaults unparseable counters. Require an
@@ -11,15 +23,21 @@ pub fn validate(fen: &str) -> Result<(), String> {
     }
     for (color, name) in [(WHITE, "White"), (BLACK, "Black")] {
         let base = color * 6;
+        // The first and last ranks: a pawn never stands behind its start and promotes on
+        // arrival.
         let pawns = b.pieces[base + PAWN];
         if pawns & 0xff00_0000_0000_00ff != 0 {
             return Err("Pawns cannot be on rank 1 or 8.".into());
         }
+        // Pieces beyond the starting set must be promoted pawns, so each one uses up one of the
+        // eight pawns. Bishops are counted per square color because a side starts with one on
+        // each.
         let extra = |kind: usize, limit| b.pieces[base + kind].count_ones().saturating_sub(limit);
         let bishops = b.pieces[base + BISHOP];
         let promoted = extra(QUEEN, 1)
             + extra(ROOK, 2)
             + extra(KNIGHT, 2)
+            // The two masks select the light squares and the dark squares.
             + [0x55aa_55aa_55aa_55aa, 0xaa55_aa55_aa55_aa55]
                 .iter()
                 .map(|mask| (bishops & mask).count_ones().saturating_sub(1))
@@ -27,6 +45,8 @@ pub fn validate(fen: &str) -> Result<(), String> {
         if pawns.count_ones() + promoted > 8 {
             return Err(format!("{name} has too many pawns or promoted pieces."));
         }
+        // A castling right requires that the king and that rook never moved, so both must be at
+        // home. Bits 1 and 2 are White's kingside and queenside rights, and Black's are 4 and 8.
         let home = color * 56;
         for (flag, file, wing) in [(1, 7, "kingside"), (2, 0, "queenside")] {
             if b.castling & (flag << (2 * color)) != 0
@@ -44,6 +64,8 @@ pub fn validate(fen: &str) -> Result<(), String> {
             "The side that just moved cannot be in check. Check the kings or change turns.".into(),
         );
     }
+    // Collect every piece that checks the side to move. Attack sets are symmetric, so looking
+    // outwards from the king finds the attackers.
     let king = b.king_square(b.side);
     let enemy = (1 - b.side) * 6;
     let pawns = attacks::PAWN_ATTACKS[b.side][king] & b.pieces[enemy + PAWN];
@@ -57,6 +79,8 @@ pub fn validate(fen: &str) -> Result<(), String> {
     let opposed = |pair: Bitboard, rays: fn(usize, Bitboard) -> Bitboard| {
         pair.count_ones() == 2 && rays(pair.trailing_zeros() as usize, 0) & pair != 0
     };
+    // One move gives check with the moved piece, with a line it uncovers, or with both. That
+    // allows at most two checkers, of which at most one is a pawn or knight.
     if opposed(straight, attacks::rook)
         || opposed(diagonal, attacks::bishop)
         || (pawns | knights).count_ones() > 1
@@ -64,9 +88,13 @@ pub fn validate(fen: &str) -> Result<(), String> {
     {
         return Err("The last move cannot have produced this combination of checks.".into());
     }
+    // The en passant target is the square the pawn skipped. The pawn itself is one step beyond
+    // it, its origin is one step behind it, and the push reset the halfmove clock.
     if b.en_passant >= 0 {
         let target = b.en_passant as usize;
         let (rank, from, to) = if b.side == WHITE {
+            // `wrapping_sub` keeps a nonsense target from panicking here. The rank test below
+            // rejects it before the wrapped value is used as an index.
             (5, target + 8, target.wrapping_sub(8))
         } else {
             (2, target.wrapping_sub(8), target + 8)
@@ -80,7 +108,8 @@ pub fn validate(fen: &str) -> Result<(), String> {
         {
             return Err("En passant needs a double pawn push, empty origin and target, and zero halfmove clock.".into());
         }
-        // FEN records the push even if no opposing pawn can capture.
+        // FEN records the push even if no opposing pawn can capture. Take the push back: the
+        // side to move cannot already have been in check while its opponent was still to move.
         b.clear(to);
         b.set(from, pawn);
         if b.in_check() {
@@ -93,6 +122,7 @@ pub fn validate(fen: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Counters saturate at `u16::MAX`, and undo must restore the exact earlier values.
     #[test]
     fn editor_reopens_maximum_move_and_undo_restores_counters() {
         let start = "7k/8/8/8/8/8/8/R6K b - - 0 65534";
@@ -106,6 +136,7 @@ mod tests {
         assert_eq!(validate(start), Ok(()));
     }
 
+    /// Out-of-range counters must be rejected rather than silently replaced by defaults.
     #[test]
     fn editor_counter_bounds() {
         let fen = |counters: &str| format!("7k/8/8/8/8/8/8/R6K b - - {counters}");
@@ -117,6 +148,8 @@ mod tests {
         }
     }
 
+    /// Two checkers on one line through the king are impossible, but a genuine discovered
+    /// double check is accepted.
     #[test]
     fn double_checks() {
         for fen in [
@@ -132,6 +165,7 @@ mod tests {
         assert_eq!(validate(&game.current().to_fen()), Ok(()));
     }
 
+    /// One accepted or rejected example per rule in [`validate`].
     #[test]
     fn editor_positions() {
         for fen in [

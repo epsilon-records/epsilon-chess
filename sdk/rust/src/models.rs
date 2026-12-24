@@ -1,5 +1,16 @@
+//! Response bodies of the v1 contract.
+//!
+//! These types mirror the schemas in `api/openapi.json`, and `tests/contract.rs` checks every
+//! field in both directions. Unknown response fields are ignored, so a newer server can add
+//! some. An unknown enum value, on the other hand, is a decoding error.
+//!
+//! Squares are numbered 0 (a1), 1 (b1) to 63 (h8). Scores are in centipawns, hundredths of a
+//! pawn.
+
 use serde::{Deserialize, Serialize};
 
+/// Defines a response object: camel-case JSON names, public fields and the usual derives.
+/// `#[non_exhaustive]` keeps later additions compatible.
 macro_rules! model {
     ($(#[$doc:meta])* $name:ident { $($(#[$field_doc:meta])* $field:ident: $type:ty,)* }) => {
         $(#[$doc])*
@@ -12,6 +23,7 @@ macro_rules! model {
     };
 }
 
+/// Defines an enum of plain JSON strings in camel case.
 macro_rules! choices {
     ($(#[$doc:meta])* $name:ident { $($(#[$variant_doc:meta])* $variant:ident,)* }) => {
         $(#[$doc])*
