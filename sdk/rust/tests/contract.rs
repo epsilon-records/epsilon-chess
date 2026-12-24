@@ -19,6 +19,8 @@ fn round_trip<T: DeserializeOwned + Serialize>(spec: &Value, name: &str) {
     }
 }
 
+/// The table covers every schema in the contract, so a new one fails here until the SDK
+/// supports it.
 #[test]
 fn types_match_every_contract_schema() {
     let spec = spec();
@@ -64,10 +66,13 @@ fn types_match_every_contract_schema() {
     assert_eq!(covered, schemas);
 }
 
+/// Every operation in the contract has a client method that uses the right method, path and
+/// body.
 #[test]
 fn client_covers_every_operation() {
     let spec = spec();
     let mut expected = BTreeSet::new();
+    // For each path, a valid response made from its schema.
     let mut replies = Vec::new();
     for (path, methods) in spec["paths"].as_object().unwrap() {
         for (method, operation) in methods.as_object().unwrap() {
@@ -107,6 +112,7 @@ fn client_covers_every_operation() {
     assert_eq!(called, expected);
     for request in requests.iter().filter(|request| request.method == "POST") {
         assert_eq!(request.header("content-type"), ["application/json"]);
+        // Exactly one length and no chunked encoding, as the server requires.
         assert_eq!(request.header("content-length").len(), 1);
         assert!(request.header("transfer-encoding").is_empty());
         let body: Value = serde_json::from_slice(&request.body).unwrap();
@@ -119,6 +125,7 @@ fn client_covers_every_operation() {
     }
 }
 
+/// Every documented code has its own variant, and the constants equal the contract's bounds.
 #[test]
 fn error_codes_and_limits_match_the_contract() {
     let spec = spec();
@@ -142,6 +149,7 @@ fn error_codes_and_limits_match_the_contract() {
     assert_eq!(spec["servers"][0]["url"], DEFAULT_BASE_URL);
 }
 
+/// The contract has no feature that the SDK would silently miss.
 #[test]
 fn contract_still_has_no_cross_cutting_features() {
     // docs/sdk-rust.md says these do not apply. Revisit the SDK if the contract adds them.

@@ -9,9 +9,11 @@ use std::time::Duration;
 use common::Stub;
 use epsilon_chess_sdk::*;
 
+/// A valid health response.
 const HEALTH: &str =
     r#"{"status":"ok","service":"epsilon-api","version":"1.2.3","apiVersion":"v1"}"#;
 
+/// Builds a client that must be refused, and returns the message.
 fn config_error(builder: ClientBuilder) -> String {
     match builder.build() {
         Err(Error::Config(message)) => message,
@@ -19,6 +21,7 @@ fn config_error(builder: ClientBuilder) -> String {
     }
 }
 
+/// Returns the kind of a transport error, after checking that it names its cause.
 fn transport_kind(result: Result<HealthResponse, Error>) -> TransportErrorKind {
     match result {
         Err(Error::Transport(error)) => {
@@ -29,6 +32,8 @@ fn transport_kind(result: Result<HealthResponse, Error>) -> TransportErrorKind {
     }
 }
 
+/// The API's error body gives its code and message, and only a busy or unavailable server is
+/// worth a retry.
 #[test]
 fn api_errors_are_structured() {
     for (status, code, retryable) in [
@@ -54,6 +59,8 @@ fn api_errors_are_structured() {
     }
 }
 
+/// Other error bodies are cut to 512 characters and kept apart from successful responses with
+/// the wrong content.
 #[test]
 fn other_statuses_and_bad_bodies_are_distinct() {
     let page = "x".repeat(2_000);
@@ -73,6 +80,7 @@ fn other_statuses_and_bad_bodies_are_distinct() {
     }
 }
 
+/// A newer server may add fields.
 #[test]
 fn unknown_response_fields_are_ignored() {
     let body = HEALTH.replace('{', r#"{"added":true,"#);
@@ -80,6 +88,7 @@ fn unknown_response_fields_are_ignored() {
     assert_eq!(health.unwrap().version, "1.2.3");
 }
 
+/// Timeouts, refused connections and oversized bodies are told apart.
 #[test]
 fn transport_failures_are_classified() {
     // Accepts connections in the backlog but never answers.
@@ -91,16 +100,20 @@ fn transport_failures_are_classified() {
     let kind = transport_kind(client.build().unwrap().health());
     assert_eq!(kind, TransportErrorKind::Timeout);
 
+    // Nobody listens on the port now, so connecting fails.
     drop(silent);
     let error = Client::new(&url).unwrap().health().unwrap_err();
     assert!(error.is_retryable(), "{error:?}");
     assert_eq!(transport_kind(Err(error)), TransportErrorKind::Connect);
 
+    // One MiB over the cap.
     let large = Stub::fixed(200, " ".repeat(9 * 1024 * 1024));
     let kind = transport_kind(Client::new(&large.url).unwrap().health());
     assert_eq!(kind, TransportErrorKind::ResponseTooLarge);
 }
 
+/// Each limit is enforced one step beyond its bound, before any traffic; the bounds themselves
+/// are allowed.
 #[test]
 fn invalid_requests_are_never_sent() {
     let stub = Stub::fixed(500, "");
@@ -147,6 +160,7 @@ fn invalid_requests_are_never_sent() {
             other => panic!("{field}: expected a validation error, got {other:?}"),
         }
     }
+    // Not one of them reached the server.
     assert!(stub.requests().is_empty());
 
     let widest = position()
@@ -157,6 +171,8 @@ fn invalid_requests_are_never_sent() {
     assert_eq!(widest.validate(), Ok(()));
 }
 
+/// A path prefix is kept, a repeated header replaces the earlier one, and `Debug` hides
+/// secrets.
 #[test]
 fn headers_and_base_path_are_applied_once() {
     let stub = Stub::fixed(200, HEALTH);
@@ -179,6 +195,7 @@ fn headers_and_base_path_are_applied_once() {
     assert_eq!(request.header("user-agent"), [agent]);
 }
 
+/// Bad URLs, headers and timeouts are refused, without repeating a secret in the message.
 #[test]
 fn invalid_configuration_is_rejected() {
     for url in [
@@ -199,6 +216,7 @@ fn invalid_configuration_is_rejected() {
     for url in ["http://localhost", "http://[::1]", "http://[::1]:8787"] {
         assert!(Client::new(url).is_ok(), "{url}");
     }
+    // HTTPS depends on the optional crate feature.
     let https = Client::new("https://chess.example");
     assert_eq!(https.is_ok(), cfg!(feature = "rustls"));
 

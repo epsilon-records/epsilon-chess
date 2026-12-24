@@ -8,8 +8,10 @@ use epsilon_chess_sdk::*;
 use serde::Serialize;
 use serde_json::Value;
 
+/// White mates with Ra8, since Black's own pawns block the king's escape.
 const BACK_RANK: &str = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1";
 
+/// The server to test, from the environment.
 fn url() -> String {
     std::env::var("EPSILON_API_URL").expect("set EPSILON_API_URL")
 }
@@ -26,11 +28,13 @@ fn raw(path: &str, body: &impl Serialize) -> Value {
         body.len()
     )
     .unwrap();
+    // The server closes the connection after its response, so read to the end.
     let mut response = String::new();
     stream.read_to_string(&mut response).unwrap();
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 
+/// Asserts that a typed response, turned back into JSON, equals the raw one.
 fn same(typed: &impl Serialize, path: &str, body: &impl Serialize) {
     assert_eq!(
         serde_json::to_value(typed).unwrap(),
@@ -39,6 +43,7 @@ fn same(typed: &impl Serialize, path: &str, body: &impl Serialize) {
     );
 }
 
+/// Each operation decodes the real responses without losing a field, including a finished game.
 #[test]
 #[ignore = "needs a running epsilon-api"]
 fn typed_responses_match_the_real_server() {
@@ -46,6 +51,7 @@ fn typed_responses_match_the_real_server() {
     assert_eq!(client.health().unwrap().api_version, "v1");
     assert_eq!(client.openapi().unwrap()["openapi"], "3.1.0");
 
+    // Fool's mate, the shortest possible game.
     let mate = PositionRequest::new().moves(["f3", "e5", "g4", "Qh4#"]);
     for request in [
         PositionRequest::new(),
@@ -90,6 +96,7 @@ fn typed_responses_match_the_real_server() {
     );
 }
 
+/// Real refusals arrive as [`Error::Api`] with the documented status and code.
 #[test]
 #[ignore = "needs a running epsilon-api"]
 fn real_server_errors_are_structured() {
