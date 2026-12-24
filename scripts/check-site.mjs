@@ -147,7 +147,9 @@ const readerScript = fs.readFileSync(path.join(root, 'book/reader.js'), 'utf8');
 for (const source of [home, inbox, reader, readerScript, llms])
   assert.match(source, /Chess Made Simple/);
 assert.match(reader, /<a [^>]*id="read"[^>]*>Read in browser<\/a>/);
-assert.ok(readerScript.includes("id('read').href = html"));
+assert.ok(readerScript.includes("id('read').href = URL.createObjectURL"));
+assert.ok(readerScript.includes('forReaderTab(htmlFile)'));
+assert.ok(readerScript.includes('/book/edition.css'), 'reader tab can style the blob under CSP');
 assert.match(reader, /15 chapters · 35 min 1 sec/);
 for (const [asset, button] of [
   ['mp3', 'listen'],

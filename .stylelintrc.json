@@ -8,7 +8,7 @@
   },
   "overrides": [
     {
-      "files": ["public/styles.css", "public/api-docs/api-docs.css"],
+      "files": ["public/styles.css", "public/api-docs/api-docs.css", "public/book/edition.css"],
       "rules": {
         "no-descending-specificity": null
       }
