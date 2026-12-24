@@ -16,14 +16,16 @@ const json = { type: 'json' };
 const mac = (env, value) => createHmac('sha256', env.BOOK_SIGNUP_SECRET).update(value).digest();
 const token = (env, id) => id + '.' + mac(env, 'confirm/' + id).toString('base64url');
 
-export function configured(env) {
-  return (
-    env.BOOK_DELIVERY_MODE === 'poll' &&
-    env.KIT_API_KEY &&
-    env.RESEND_API_KEY &&
-    DELIVERY_URL.test(env.BOOK_DELIVERY_URL) &&
-    /^[A-Za-z0-9_-]{43}$/.test(env.BOOK_SIGNUP_SECRET ?? '')
-  );
+// Names of missing or malformed settings, never their values.
+function missingSettings(env) {
+  const valid = {
+    BOOK_DELIVERY_MODE: env.BOOK_DELIVERY_MODE === 'poll',
+    NEWSLETTER_KIT_API_KEY: env.NEWSLETTER_KIT_API_KEY,
+    NEWSLETTER_RESEND_API_KEY: env.NEWSLETTER_RESEND_API_KEY,
+    BOOK_DELIVERY_URL: DELIVERY_URL.test(env.BOOK_DELIVERY_URL),
+    BOOK_SIGNUP_SECRET: /^[A-Za-z0-9_-]{43}$/.test(env.BOOK_SIGNUP_SECRET ?? ''),
+  };
+  return Object.keys(valid).filter((name) => !valid[name]);
 }
 
 // Only queued jobs need an address. Bind each ciphertext to its random job ID.
@@ -72,7 +74,10 @@ async function subscriber(ctx, email, create = false) {
   const response = await ctx.fetch(url, {
     method: create ? 'POST' : 'GET',
     redirect: 'error',
-    headers: { 'X-Kit-Api-Key': ctx.env.KIT_API_KEY, 'Content-Type': 'application/json' },
+    headers: {
+      'X-Kit-Api-Key': ctx.env.NEWSLETTER_KIT_API_KEY,
+      'Content-Type': 'application/json',
+    },
     body: create ? JSON.stringify({ email_address: email, state: 'active' }) : undefined,
     signal: AbortSignal.timeout(4000),
   });
@@ -143,7 +148,7 @@ async function processJob(ctx, id) {
         {
           ...ctx,
           deadline,
-          apiKey: env.RESEND_API_KEY,
+          apiKey: env.NEWSLETTER_RESEND_API_KEY,
           idempotencyKey: 'confirm/' + id,
           onRetry: () => log('warn', 'confirmation_retry'),
         },
@@ -194,8 +199,13 @@ const redirect = (path, locale) =>
 const say = (status, key, locale, params) => reply(status, t(locale, 'api', key, params));
 
 export async function signup(request, ctx) {
-  const { store, env, now } = ctx;
-  if (!configured(env)) return say(503, 'signupUnavailable', requestLocale(request));
+  const { store, env, now, log } = ctx;
+  const missing = missingSettings(env);
+  if (missing.length) {
+    // Check mode is a deliberate stop.
+    if (env.BOOK_DELIVERY_MODE !== 'check') log('error', 'signup_misconfigured', { missing });
+    return say(503, 'signupUnavailable', requestLocale(request));
+  }
   if (
     request.method !== 'POST' ||
     request.headers.get('origin') !== origin ||
@@ -260,7 +270,12 @@ export async function signup(request, ctx) {
 }
 
 export async function drain(ctx) {
-  if (!configured(ctx.env)) return;
+  const missing = missingSettings(ctx.env);
+  if (missing.length) {
+    if (ctx.env.BOOK_DELIVERY_MODE === 'poll')
+      ctx.log('error', 'signup_misconfigured', { missing });
+    return;
+  }
   const until = ctx.now() + 10000;
   const window = await ctx.store.getWithMetadata('signup-window', json);
   if (window?.data.length && window.data.every((x) => ctx.now() - x.at >= hour)) {

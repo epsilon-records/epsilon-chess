@@ -117,7 +117,7 @@ export async function deliver(
       to: [email],
     },
     {
-      apiKey: env.RESEND_API_KEY,
+      apiKey: env.NEWSLETTER_RESEND_API_KEY,
       idempotencyKey: `chess-made-simple/${id}`,
       deadline,
       now,
@@ -163,7 +163,7 @@ export async function handleKitWebhook(
   { store, env, log = consoleLog, now = Date.now, fetch, sleep },
 ) {
   const deadline = now() + BUDGET_MS;
-  const missing = ['KIT_WEBHOOK_SECRET', 'RESEND_API_KEY', 'BOOK_DELIVERY_URL'].filter(
+  const missing = ['KIT_WEBHOOK_SECRET', 'NEWSLETTER_RESEND_API_KEY', 'BOOK_DELIVERY_URL'].filter(
     (name) => !env[name],
   );
   if (!missing.includes('BOOK_DELIVERY_URL') && !DELIVERY_URL.test(env.BOOK_DELIVERY_URL))

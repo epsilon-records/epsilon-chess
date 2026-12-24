@@ -26,7 +26,7 @@ Set these on the `epsilonchess.org` Netlify site in the **Production** context, 
 | `CHESS_NEWSLETTER_REPLY_TO` | no | Optional valid reply-to mailbox. Defaults to `nate@epsilonchess.org`. An invalid value fails closed. |
 | `CHESS_NEWSLETTER_TEST_ADDRESS` | no | Required for `controlled` mode only. One lowercase approved test inbox. |
 
-The existing book variables (`BOOK_*`, `KIT_API_KEY`, `RESEND_API_KEY`, `BOOK_SIGNUP_SECRET`, `BOOK_DELIVERY_MODE`, `BOOK_POLL_START`, `BOOK_DELIVERY_URL`) are not read by this newsletter code and must be left unchanged. The newsletter uses Netlify Blobs store `chess-newsletter` with strong consistency, separate from the book `book-delivery` store.
+`NEWSLETTER_KIT_API_KEY` and `NEWSLETTER_RESEND_API_KEY`, without the `CHESS_` prefix, belong to the book despite their names. See [which settings belong to the book](book-email.md#which-settings-belong-to-the-book). The book variables (`BOOK_*`, `NEWSLETTER_KIT_API_KEY`, `NEWSLETTER_RESEND_API_KEY`, `BOOK_SIGNUP_SECRET`, `BOOK_DELIVERY_MODE`, `BOOK_POLL_START`, `BOOK_DELIVERY_URL`) are not read by this newsletter code and must be left unchanged. The newsletter uses Netlify Blobs store `chess-newsletter` with strong consistency, separate from the book `book-delivery` store.
 
 ## Exact provider operations
 
