@@ -1,7 +1,7 @@
 // The Epsilon Chess newsletter emails. The words live in netlify/i18n/; sending logic lives elsewhere.
 import { t } from './i18n.mjs';
 
-export const FROM = 'Epsilon Chess <newsletter@mail.epsilonchess.org>';
+export const FROM = 'Epsilon Chess <chess@madebyepsilon.com>';
 export const DEFAULT_REPLY_TO = 'nate@epsilonchess.org';
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

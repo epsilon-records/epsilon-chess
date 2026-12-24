@@ -297,7 +297,7 @@ test('one confirmation, deliberate same-origin confirmation, one tag and one wel
   assert.deepEqual(row.tags, [9001]);
   assert.ok(c.writes.every((write) => !write.includes('/forms/')));
   for (const message of c.mail(ada)) {
-    assert.equal(message.body.from, 'Epsilon Chess <newsletter@mail.epsilonchess.org>');
+    assert.equal(message.body.from, 'Epsilon Chess <chess@madebyepsilon.com>');
     assert.equal(message.body.reply_to, 'nate@epsilonchess.org');
     assert.equal(message.body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
     assert.ok(message.body.headers['List-Unsubscribe'].includes('/api/v1/newsletter-stop?token='));
@@ -484,6 +484,33 @@ test('uncertain acceptance reuses the same idempotency key and never duplicates'
     c.writes.filter((write) => write === 'POST /v4/tags/9001/subscribers/100').length,
     1,
   );
+});
+
+test('a sender change between attempts sends nothing twice and keeps emailed links working', async () => {
+  const c = setup();
+  // Resend accepted each message from the old address, but the reply was lost before the release.
+  const acceptedFromOldSender = (kind) => {
+    const item = c.mail(ada, kind)[0];
+    item.body.from = 'Epsilon Chess <newsletter@mail.epsilonchess.org>';
+    item.sealed = JSON.stringify(item.body);
+  };
+  c.loseReply = (method, url) => url.hostname === 'api.resend.com';
+  await c.signup(ada);
+  acceptedFromOldSender('confirm');
+  c.loseReply = null;
+  await c.drain(5 * 60 * 1000);
+  assert.deepEqual(c.counts(ada), [1, 0]);
+  assert.ok(c.logs.some((entry) => entry.name === 'newsletter_confirmation_accepted'));
+
+  c.loseReply = (method, url) => url.hostname === 'api.resend.com';
+  assert.equal((await c.confirm(c.confirmToken(ada))).status, 303);
+  acceptedFromOldSender('welcome');
+  c.loseReply = null;
+  await c.drain(5 * 60 * 1000);
+  assert.deepEqual(c.counts(ada), [1, 1]);
+  assert.ok(c.logs.some((entry) => entry.name === 'newsletter_welcome_accepted'));
+  assert.equal((await c.stop(c.stopToken(ada))).status, 303);
+  assert.ok(c.logs.some((entry) => entry.name === 'newsletter_stopped'));
 });
 
 test('opt-out blocks future signups, removes the dedicated tag and keeps other lists', async () => {
