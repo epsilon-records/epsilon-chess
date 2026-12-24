@@ -246,10 +246,8 @@ fn limits_with_style(
 }
 
 /// A new game from a FEN, or the standard start when `fen` is null or empty. Null if the FEN is
-/// invalid.
-///
-/// Only [`Board::from_fen`]'s checks apply. Check a position from an editor with
-/// [`ec_setup_error`] first.
+/// invalid or
+/// its position is impossible. [`ec_setup_error`] gives the reason.
 ///
 /// # Safety
 ///
@@ -493,7 +491,8 @@ pub unsafe extern "C" fn ec_accepts_draw(
     )
 }
 
-/// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN.
+/// Whether `color` (0 white, 1 black) has enough material to checkmate in this FEN. False if the
+/// FEN is invalid or its position is impossible.
 ///
 /// # Safety
 ///
@@ -501,7 +500,7 @@ pub unsafe extern "C" fn ec_accepts_draw(
 #[no_mangle]
 pub unsafe extern "C" fn ec_has_mating_material(fen: *const c_char, color: u32) -> bool {
     read(fen)
-        .and_then(|f| Board::from_fen(&f).ok())
+        .and_then(|f| crate::setup::playable(&f).ok())
         .is_some_and(|b| b.has_mating_material((color & 1) as usize))
 }
 

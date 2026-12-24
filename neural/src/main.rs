@@ -137,11 +137,12 @@ fn main() {
                     eval::evaluate(&board)
                 ),
             },
-            // An invalid position is ignored, and the previous one stays.
+            // A refused position is reported, and the previous one stays.
             ["position", rest @ ..] => {
                 worker.finish(true);
-                if let Some(b) = Board::from_position_command(&rest.join(" ")) {
-                    board = b;
+                match Board::parse_position_command(&rest.join(" ")) {
+                    Ok(b) => board = b,
+                    Err(reason) => println!("info string position refused: {reason}"),
                 }
             }
             ["go", rest @ ..] => {

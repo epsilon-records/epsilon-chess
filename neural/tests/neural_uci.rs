@@ -54,6 +54,15 @@ fn opt_in_and_fallback() {
     }
 }
 
+/// A position that would crash the search is refused, and the host goes on.
+#[test]
+fn impossible_position_is_refused() {
+    let output = run("position fen P3k3/8/8/8/8/8/8/4K3 w - - 0 1\ngo depth 2\nisready\n");
+    assert!(output.contains("info string position refused: "));
+    assert!(output.contains("bestmove "));
+    assert!(output.contains("readyok"));
+}
+
 /// The recorded pilot games are legal and end as stated, and the training and held-out games
 /// share neither first moves nor positions.
 #[test]

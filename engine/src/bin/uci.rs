@@ -747,10 +747,11 @@ fn uci() {
                 tt.clear();
             }
             "position" => {
-                // An invalid position is ignored and the previous one stays.
+                // A refused position is reported, and the previous one stays.
                 finish(&mut worker);
-                if let Some(b) = Board::from_position_command(&tokens[1..].join(" ")) {
-                    board = b;
+                match Board::parse_position_command(&tokens[1..].join(" ")) {
+                    Ok(b) => board = b,
+                    Err(reason) => send(&format!("info string position refused: {reason}")),
                 }
             }
             "go" => {
