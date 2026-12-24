@@ -557,7 +557,7 @@ function flow(initial, options = {}) {
     return signup(
       new Request(origin + path, {
         method: 'POST',
-        headers: { origin: from },
+        headers: from === null ? {} : { origin: from },
         body: new URLSearchParams(fields),
       }),
       ctx,
@@ -683,6 +683,101 @@ test('blocks cross-site requests, traps, repeated addresses and expired links', 
   assert.equal((await store.list({ prefix: 'signup/' })).blobs.length, 0);
   await f.start();
   assert.notEqual(f.proof(), proof);
+});
+
+const bookSite = 'https://chessmadesimple.org';
+
+test('the book site can post a signup, and readers land on our pages in their language', async () => {
+  for (const [from, locale, prefix] of [
+    [origin, 'en', ''],
+    [bookSite, 'en', ''],
+    [bookSite, 'nl', '/nl'],
+    [bookSite, 'de', '/de'],
+  ]) {
+    const f = flow();
+    const before = sends.length;
+    const inbox = origin + prefix + '/book/check-email/';
+    const started = await f.start({ locale, website: '' }, from);
+    assert.equal(started.status, 303);
+    assert.equal(started.headers.get('location'), inbox);
+    assert.equal(sends.length, before + 1);
+    assert.ok(sends.at(-1).body.text.includes(origin + prefix + '/book/confirm/#'));
+    const repeated = await f.start({ locale }, from);
+    assert.equal(repeated.status, 303);
+    assert.equal(repeated.headers.get('location'), inbox);
+    assert.equal(sends.length, before + 1, 'a repeat sends nothing');
+    clock += 3600000;
+  }
+  const invalid = await flow().start({ locale: 'de', email_address: 'nope' }, bookSite);
+  assert.equal(invalid.status, 400);
+  assert.equal(await invalid.text(), 'Gib eine gültige E-Mail-Adresse ein.');
+});
+
+test('look-alike, null and missing origins cannot sign up', async () => {
+  const f = flow();
+  for (const from of [
+    'http://chessmadesimple.org',
+    'https://www.chessmadesimple.org',
+    'https://book.chessmadesimple.org',
+    'https://chessmadesimple.org.example.com',
+    'https://evil-chessmadesimple.org',
+    'https://chessmadesimple.org:8443',
+    'https://chessmadesimple.org/',
+    'https://chessmadesimple.org, https://epsilonchess.org',
+    'https://chessmadesimple.com',
+    'https://CHESSMADESIMPLE.org',
+    'http://epsilonchess.org',
+    'https://www.epsilonchess.org',
+    'null',
+    '',
+    null,
+  ])
+    assert.equal((await f.start({}, from)).status, 403, String(from));
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual((await store.list()).blobs, []);
+});
+
+test('the book site cannot confirm a signup', async () => {
+  const f = flow();
+  await f.start({}, bookSite);
+  const token = f.proof();
+  for (const path of ['/api/v1/book-confirm', '/api/book-confirm', '/api/v1/other'])
+    assert.equal((await f.request(path, { token, consent: 'yes' }, bookSite)).status, 403, path);
+  assert.equal(await store.get('consent/8'), null);
+  assert.equal(sends.length, 1);
+  assert.equal((await f.confirm(token)).status, 303, 'the reader can still confirm here');
+});
+
+test('the hourly limits count each book site reader by IP, and everyone together', async () => {
+  const f = flow();
+  // Every address is new to Kit.
+  f.ctx.fetch = async (target) =>
+    new URL(target).hostname === 'api.resend.com'
+      ? ok()
+      : Response.json({ subscribers: [], pagination: { has_next_page: false } });
+  let count = 0;
+  const join = (ip) => {
+    f.ctx.ip = ip;
+    return f.start({ email_address: `reader${count++}@example.com`, locale: 'nl' }, bookSite);
+  };
+  for (let i = 0; i < 10; i++) assert.equal((await join('192.0.2.1')).status, 303);
+  const limited = await join('192.0.2.1');
+  assert.equal(limited.status, 429);
+  assert.equal(await limited.text(), 'Te veel aanvragen. Probeer het over een uur opnieuw.');
+  assert.equal((await join('192.0.2.2')).status, 303, 'another reader is not affected');
+
+  const window = await store.get('signup-window', { type: 'json' });
+  assert.equal(window.length, 11);
+  const others = Array.from({ length: 88 }, (_, i) => ({
+    at: clock,
+    client: `client${i}`,
+    address: `address${i}`,
+  }));
+  await store.setJSON('signup-window', [...window, ...others]);
+  assert.equal((await join('192.0.2.3')).status, 303, 'signup 100');
+  assert.equal((await join('192.0.2.4')).status, 429, 'signup 101');
+  clock += 3600000;
+  assert.equal((await join('192.0.2.1')).status, 303);
 });
 
 test('scheduled retries recover confirmation and Kit outages without replaying consent', async () => {

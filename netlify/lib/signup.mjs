@@ -11,6 +11,8 @@ import { localizePath, matchLocale, requestLocale, t } from './i18n.mjs';
 import { sendEmail } from './resend.mjs';
 
 const origin = 'https://epsilonchess.org';
+// Exact origins whose book form may post a signup. Confirmation accepts only our own.
+const signupOrigins = [origin, 'https://chessmadesimple.org'];
 const hour = 3600000;
 const json = { type: 'json' };
 const mac = (env, value) => createHmac('sha256', env.BOOK_SIGNUP_SECRET).update(value).digest();
@@ -206,9 +208,11 @@ export async function signup(request, ctx) {
     if (env.BOOK_DELIVERY_MODE !== 'check') log('error', 'signup_misconfigured', { missing });
     return say(503, 'signupUnavailable', requestLocale(request));
   }
+  const path = new URL(request.url).pathname.replace(/^\/api\/v1(?=\/)/, '/api');
+  const origins = path === '/api/book-signup' ? signupOrigins : [origin];
   if (
     request.method !== 'POST' ||
-    request.headers.get('origin') !== origin ||
+    !origins.includes(request.headers.get('origin')) ||
     request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded'
   )
     return reply(403);
@@ -222,7 +226,6 @@ export async function signup(request, ctx) {
     say(400, 'invalidLink', locale, {
       url: 'epsilonchess.org' + (locale === 'en' ? '' : '/' + locale + '/'),
     });
-  const path = new URL(request.url).pathname.replace(/^\/api\/v1(?=\/)/, '/api');
   if (path === '/api/book-confirm') {
     const proof = fields.get('token') ?? '';
     if (!/^[\w-]{32}\.[\w-]{43}$/.test(proof) || fields.get('consent') !== 'yes') return invalid();
