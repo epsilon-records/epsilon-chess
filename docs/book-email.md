@@ -36,7 +36,7 @@ Polling requires the Resend key and private link below. Only the optional webhoo
 | Name | Value |
 | - | - |
 | `KIT_WEBHOOK_SECRET` | The endpoint’s whole signing secret, including `whsec_`. Kit shows it once. |
-| `RESEND_API_KEY` | A key with sending access, limited to `mail.epsilonchess.org`. |
+| `RESEND_API_KEY` | A key with sending access that can send from `madebyepsilon.com`. |
 | `BOOK_DELIVERY_URL` | The complete private link, `https://epsilonchess.org/book/#…`. See [book delivery](book-delivery.md). |
 
 ## Optional signed webhook alternative (only with BOOK_DELIVERY_MODE=webhook)
@@ -71,4 +71,10 @@ The function tries Resend up to three times within Kit’s 10-second limit. If t
 
 If Kit marks a delivery permanently failed or the function logs `book_email_needs_review`, check Resend and the function logs first. Resend may have accepted the email before the function failed to record it. Send manually only after confirming the original was never accepted. Logs never contain email addresses, keys or the private link.
 
-`Epsilon Chess <chess@mail.epsilonchess.org>` cannot receive mail. The `Reply-To` header directs replies to `nate@epsilonchess.org`.
+The sender is `Epsilon Chess <chess@madebyepsilon.com>`. The `Reply-To` header directs replies to `nate@epsilonchess.org`.
+
+## Changing the sender
+
+The Resend idempotency key does not include the sender, but Resend compares the whole message. If Resend accepted an email just before a release that changes the sender and the reply was lost, the retry gets `409 invalid_idempotent_request`. The code records it as sent (`book_email_duplicate`), so the reader gets one email, from the old sender. This needs the old and new keys to be in the same Resend account. Resend does not document whether a failed attempt also reserves its key. If it does, the retry would be recorded as sent although nothing arrived, so check Resend for each `book_email_duplicate` in the 24 hours after such a release. Confirmation emails treat a 409 the same way but log only `confirmation_accepted`; an affected reader can sign up again.
+
+Make sure `RESEND_API_KEY` can send from the new domain before releasing. A 401 or 403 from Resend is retried only until the request expires: 12 hours for a confirmation, 24 hours for the book. Links in emails already sent do not depend on the sender and keep working.

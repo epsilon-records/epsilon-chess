@@ -1,7 +1,7 @@
 // The book delivery emails. The words live in netlify/i18n/; sending logic lives elsewhere.
 import { t } from './i18n.mjs';
 
-export const FROM = 'Epsilon Chess <chess@mail.epsilonchess.org>';
+export const FROM = 'Epsilon Chess <chess@madebyepsilon.com>';
 
 const FORMATS = ['Read', 'Pdf', 'Epub', 'Html', 'Listen', 'Mp3', 'Chapters'];
 

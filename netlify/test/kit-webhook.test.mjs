@@ -161,7 +161,7 @@ test('sends one complete email when a book reader confirms', async () => {
   const [{ url, headers, body }] = sends;
   assert.equal(url, 'https://api.resend.com/emails');
   assert.equal(headers['idempotency-key'], 'chess-made-simple/1');
-  assert.equal(body.from, 'Epsilon Chess <chess@mail.epsilonchess.org>');
+  assert.equal(body.from, 'Epsilon Chess <chess@madebyepsilon.com>');
   assert.deepEqual(body.to, [EMAIL]);
   assert.equal(body.subject, 'Your free copy of Chess Made Simple');
   assert.equal(body.reply_to, 'nate@epsilonchess.org');
@@ -223,6 +223,33 @@ test('recovers a send whose record was lost, reusing the idempotency key', async
   assert.equal(await post(events), 200);
   assert.equal(sends.length, 1);
   assert.equal(sends[0].headers['idempotency-key'], 'chess-made-simple/1');
+});
+
+test('a sender change between attempts never sends the book twice', async () => {
+  // The previous release sent from the old address and Resend accepted it, but the reply was lost.
+  const accepted = new Map();
+  let previousRelease = true;
+  const provider = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (previousRelease) body.from = 'Epsilon Chess <chess@mail.epsilonchess.org>';
+    const sealed = JSON.stringify(body);
+    const key = init.headers['idempotency-key'];
+    if (accepted.has(key) && accepted.get(key) !== sealed)
+      return fail(409, 'invalid_idempotent_request')();
+    accepted.set(key, sealed);
+    if (previousRelease) throw new Error('lost reply');
+    return ok();
+  };
+  const events = [joined({ state: 'active' })];
+  assert.equal(await post(events, { fetch: provider }), 503);
+  previousRelease = false;
+  clock += 30_000;
+  assert.equal(await post(events, { fetch: provider }), 200);
+  assert.equal(accepted.size, 1);
+  assert.equal(logged('book_email_duplicate').length, 1);
+  assert.equal((await store.get('delivery/1', { type: 'json' })).status, 'sent');
+  assert.equal(await post(events, { fetch: provider }), 200);
+  assert.equal(logged('book_email_already_sent').length, 1);
 });
 
 test('a stale claim can be taken over only once', async () => {
@@ -552,7 +579,7 @@ test('only a deliberate valid POST records consent, creates a subscriber and sen
   const proof = f.proof();
   assert.deepEqual(f.calls, ['GET /v4/subscribers', 'POST /emails']);
   const message = sends[0].body;
-  assert.equal(message.from, 'Epsilon Chess <chess@mail.epsilonchess.org>');
+  assert.equal(message.from, 'Epsilon Chess <chess@madebyepsilon.com>');
   assert.equal(message.reply_to, 'nate@epsilonchess.org');
   assert.ok(message.html.includes(proof));
   assert.ok(!message.text.includes(URL_WITH_KEY));
