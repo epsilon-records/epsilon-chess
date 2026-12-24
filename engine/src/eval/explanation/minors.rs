@@ -1,6 +1,13 @@
-//! Static exchange preferences, never a search score or a forced trade.
+//! Advice on which minor pieces (bishops and knights) to keep.
+//!
+//! The advice comes from fixed rules about the current board. It is never a search score, and
+//! it does not claim that a trade can be forced.
+
 use super::*;
 
+/// One sentence of advice for color `c`, or `None` when no rule applies clearly.
+///
+/// The rules run from the most specific to the most general, and the first match wins.
 pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
     let us = |kind: usize| b.pieces[6 * c + kind];
     let them = |kind: usize| b.pieces[6 * (1 - c) + kind];
@@ -16,10 +23,11 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
     let bishops = us(BISHOP);
     let knights = us(KNIGHT);
 
-    // A pinned piece cannot freely use its apparent range. Avoid a trade
-    // recommendation while in check or when a minor shields our king.
+    // A pinned piece cannot freely use its apparent range. Give no advice while in check or
+    // when a minor piece shields our king.
     let own_king = b.king_square(c);
     let exposed = |sq| {
+        // Would a slider reach our king if this piece were gone?
         let occ = b.occupied() & !bit(sq);
         attacks::rook(own_king, occ) & (them(ROOK) | them(QUEEN)) != 0
             || attacks::bishop(own_king, occ) & (them(BISHOP) | them(QUEEN)) != 0
@@ -28,7 +36,9 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
         return None;
     }
 
-    // Two knights on the board alone are not evidence of cooperation.
+    // Cooperating knights: both must attack the same piece or both must reach the king's area.
+    // Two knights on the board alone are not evidence of cooperation. The piece count excludes
+    // a bare king against two knights, which cannot force mate.
     if knights.count_ones() == 2 && b.occupied().count_ones() > 4 {
         let mut attacks = squares(knights).map(|sq| b.attacked_from(sq));
         let first = attacks.next()?;
@@ -53,8 +63,10 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
         }
     }
 
+    // Mobility as the evaluation counts it: not onto our own pieces or into pawn attacks.
     let available = !b.by_color[c] & !pawn_attacks(1 - c, them(PAWN));
     let reach = |sq| (b.attacked_from(sq) & available).count_ones() as i32;
+    // An active bishop pair, one on each color.
     if bishops.count_ones() == 2
         && bishops & LIGHT != 0
         && bishops & !LIGHT != 0
@@ -63,6 +75,8 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
         return Some(format!("{side} should favor keeping the bishop pair on {}. Both have open diagonals and together they cover both colors.", pair(bishops)));
     }
 
+    // One bishop each on opposite square colors. They can never meet, which favors the defender
+    // in an ending and the attacker when more pieces are left.
     let opposite = bishops.count_ones() == 1
         && them(BISHOP).count_ones() == 1
         && (bishops & LIGHT != 0) != (them(BISHOP) & LIGHT != 0);
@@ -78,6 +92,7 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
     {
         return Some(format!("Opposite-colored bishops often make it harder to convert a lead. {side} can aim to blockade pawns on {color} squares where the other bishop cannot intervene."));
     }
+    // The most mobile piece of each kind stands for the rest.
     let bishop = squares(bishops).max_by_key(|&sq| reach(sq));
     let knight = squares(knights).max_by_key(|&sq| reach(sq));
     if opposite {
@@ -87,8 +102,9 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
         }
     }
 
-    // Compare each piece with its own mobility norm, not raw range alone.
-    // Avoid picking a winner for a small difference or two undeveloped pieces.
+    // Bishop against knight, or the reverse. Compare each piece with its own mobility norm, not
+    // raw range alone, and avoid picking a winner for a small difference or two undeveloped
+    // pieces.
     if !opposite
         && bishops.count_ones() == 1
         && knights == 0
@@ -106,6 +122,7 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
     {
         return Some(format!("{side} should consider keeping the knight on {} against the bishop. A pawn supports it and no enemy pawn currently attacks it.", square_name(knight?)));
     }
+    // We have both kinds: compare how far each is above or below its norm.
     let mut advice = None;
     if let (Some(bs), Some(ns)) = (bishop, knight) {
         let bm = reach(bs);
@@ -129,12 +146,14 @@ pub(super) fn guidance(b: &Board, c: usize) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// The advice for one side of a position, or an empty string.
     fn plan(fen: &str, c: usize) -> String {
         read(&Board::from_fen(fen).unwrap()).minor_plans[c]
             .clone()
             .unwrap_or_default()
     }
 
+    /// Reach decides, whichever piece has it, and a pinned piece silences the advice.
     #[test]
     fn compares_reach_from_either_side_without_a_blanket_preference() {
         assert!(plan(crate::START_FEN, WHITE).is_empty());
@@ -145,6 +164,7 @@ mod tests {
         assert!(plan("4r1k1/8/8/4N3/8/8/1P1P4/2B1K3 w - - 0 1", WHITE).is_empty());
     }
 
+    /// Knights that merely stand near each other get no advice.
     #[test]
     fn coordinated_knights_require_a_shared_target_or_king_attack() {
         let pair = "6k1/p7/8/4N1N1/8/8/8/4K3 w - - 0 1";
@@ -155,6 +175,7 @@ mod tests {
         assert!(plan("6k1/p7/8/8/8/8/8/1N2K1N1 w - - 0 1", WHITE).is_empty());
     }
 
+    /// Opposite bishops read as drawish alone but as an attacking asset with rooks on.
     #[test]
     fn opposite_bishops_distinguish_attacks_from_drawish_endings() {
         let ending = "2b3k1/p7/8/8/8/8/P7/2B1K3 w - - 0 1";
@@ -169,6 +190,7 @@ mod tests {
         assert!(!plan(attack, BLACK).contains("harder to convert"));
     }
 
+    /// The single-minor rules and the bishop pair.
     #[test]
     fn active_pair_and_supported_knight() {
         assert!(plan("1n4k1/8/8/8/3B4/8/8/4K3 w - - 0 1", WHITE).contains("open diagonals"));
