@@ -276,6 +276,8 @@ export default {
     'footer.by': 'Von <a>Epsilon Records</a>, Amsterdam.',
     'footer.label': 'Fußzeile',
     'footer.newsletter': 'Newsletter',
+    'footer.status': 'Systemstatus',
+    'footer.statusLabel': 'Systemstatus (öffnet in neuem Tab)',
     'meta.software':
       'Ein natives Schachprogramm für macOS mit Epsilon Engine und verständlichen Erklärungen zu den Zügen.',
     'meta.newsInboxTitle':

@@ -269,6 +269,8 @@ export default {
     'footer.by': 'By <a>Epsilon Records</a>, Amsterdam.',
     'footer.label': 'Footer',
     'footer.newsletter': 'Newsletter',
+    'footer.status': 'System status',
+    'footer.statusLabel': 'System status (opens in new tab)',
     'meta.software':
       'A native macOS chess application powered by Epsilon Engine, with clear move explanations built in.',
     'meta.newsInboxTitle': 'Check your inbox for the Epsilon Chess newsletter · Epsilon Chess',
