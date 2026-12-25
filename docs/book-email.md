@@ -8,7 +8,17 @@ The existing Kit V4 key needs [subscriber lookup](https://developers.kit.com/api
 
 Resend sends a 12-hour link to `/book/confirm/` with the proof in the fragment. The page clears it and requires a button click to POST to `/api/v1/book-confirm` (legacy `/api/book-confirm` stays an alias). Keep link tracking disabled for these transactional messages so the provider does not rewrite the private fragments. The first valid POST atomically records consent in the job. A successful subscriber lookup or creation adds a permanent `consent/<id>` record with the request and consent times and notice version. Both paths use the existing `delivery/<id>` and Resend idempotency key. A repeat signup cannot send the book again after success. Edit the words of both messages in `netlify/i18n/` and the layout in `netlify/lib/book-email.mjs`. See [website languages](i18n.md#emails).
 
-The `book-delivery` store holds encrypted pending jobs under `signup/`. The five-minute `book-retries` function recovers expired leases, retries outages with backoff and removes completed and expired jobs. Confirmed work expires after 24 hours. Investigate `signup_retry_queued`, `signup_sync_expired`, `confirmation_expired_unsent`, `confirmation_rejected`, `signup_queue_unavailable` and `book_email_needs_review`. Check Kit permissions and Resend acceptance before intervening. The rolling one-hour window allows 100 total, 10 per IP and three per address, at least ten minutes apart. Repeated and suppressed requests get the same inbox redirect. Production logs use event names only, plus the names of missing settings.
+The `book-delivery` store holds encrypted pending jobs under `signup/`. The five-minute `book-retries` function recovers expired leases, retries outages with backoff and removes completed and expired jobs. Confirmed work expires after 24 hours. Investigate `signup_retry_queued`, `signup_sync_expired`, `confirmation_expired_unsent`, `confirmation_rejected`, `signup_queue_unavailable` and `book_email_needs_review`. Check Kit permissions and Resend acceptance before intervening. The rolling one-hour window allows 500 total, 10 per IP and three per address, at least ten minutes apart. Repeated and suppressed requests get the same inbox redirect. Production logs use event names only, plus the names of missing settings.
+
+### Signup limit alerts
+
+When 400 signups (80%) and when all 500 are reached within an hour, `book-retries` emails `nate@epsilonchess.org` through the book's Resend key. It runs every five minutes, so an alert can arrive about five minutes late, but it never delays a signup. Each kind is sent at most once an hour. A failed alert is logged as `signup_alert_failed` and tried again on the next run for up to an hour. The message has fixed text and no reader data. The logs also show `signup_alert_warning` and `signup_alert_limit`.
+
+500 an hour is a limit, not a tested capacity. These come first in a sudden burst:
+
+- **Simultaneous signups.** Every signup updates one shared record and gives up after four lost attempts. Readers who lose see the “Too many requests” message although the limit is not reached, and no alert is sent for this.
+- **Kit.** An API key allows [120 requests in 60 seconds](https://developers.kit.com/api-reference/rate-limits). A signup uses one and a confirmation one or two. Requests over that are queued and retried, so the email arrives late.
+- **Resend.** The team limit is 10 requests a second, shared with every other sender on the account. Sends over it are retried, then queued.
 
 ### Verification and rollback
 

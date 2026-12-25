@@ -9,11 +9,11 @@ import { deliver, DELIVERY_URL } from './book-delivery.mjs';
 import { confirmationEmail } from './book-email.mjs';
 import { localizePath, matchLocale, requestLocale, t } from './i18n.mjs';
 import { sendEmail } from './resend.mjs';
+import { ALERT_LOOKBACK, alertOnLimit, HOUR as hour, SIGNUP_LIMIT } from './signup-alert.mjs';
 
 const origin = 'https://epsilonchess.org';
 // Exact origins whose book form may post a signup. Confirmation accepts only our own.
 const signupOrigins = [origin, 'https://chessmadesimple.org'];
-const hour = 3600000;
 const json = { type: 'json' };
 const mac = (env, value) => createHmac('sha256', env.BOOK_SIGNUP_SECRET).update(value).digest();
 const token = (env, id) => id + '.' + mac(env, 'confirm/' + id).toString('base64url');
@@ -54,15 +54,16 @@ async function admit({ store, env, now, ip }, email) {
   for (let i = 0; i < 4; i++) {
     const old = await store.getWithMetadata('signup-window', json);
     const at = now();
-    const recent = (old?.data ?? []).filter((x) => at - x.at < hour);
+    const kept = (old?.data ?? []).filter((x) => at - x.at < hour + ALERT_LOOKBACK);
+    const recent = kept.filter((x) => at - x.at < hour);
     const same = recent.filter((x) => x.address === address);
     if (same.some((x) => at - x.at < 600000) || same.length >= 3) return 'duplicate';
-    if (recent.length >= 100 || recent.filter((x) => x.client === client).length >= 10)
+    if (recent.length >= SIGNUP_LIMIT || recent.filter((x) => x.client === client).length >= 10)
       return 'limited';
-    recent.push({ at, client, address });
+    kept.push({ at, client, address });
     const result = await store.setJSON(
       'signup-window',
-      recent,
+      kept,
       old ? { onlyIfMatch: old.etag } : { onlyIfNew: true },
     );
     if (result.modified) return 'ok';
@@ -281,6 +282,7 @@ export async function drain(ctx) {
   }
   const until = ctx.now() + 10000;
   const window = await ctx.store.getWithMetadata('signup-window', json);
+  if (window) await alertOnLimit(window.data, ctx);
   if (window?.data.length && window.data.every((x) => ctx.now() - x.at >= hour)) {
     await ctx.store.setJSON('signup-window', [], { onlyIfMatch: window.etag });
   }

@@ -768,16 +768,122 @@ test('the hourly limits count each book site reader by IP, and everyone together
 
   const window = await store.get('signup-window', { type: 'json' });
   assert.equal(window.length, 11);
-  const others = Array.from({ length: 88 }, (_, i) => ({
+  const others = Array.from({ length: 488 }, (_, i) => ({
     at: clock,
     client: `client${i}`,
     address: `address${i}`,
   }));
   await store.setJSON('signup-window', [...window, ...others]);
-  assert.equal((await join('192.0.2.3')).status, 303, 'signup 100');
-  assert.equal((await join('192.0.2.4')).status, 429, 'signup 101');
+  assert.equal((await join('192.0.2.3')).status, 303, 'signup 500');
+  assert.equal((await join('192.0.2.4')).status, 429, 'signup 501');
   clock += 3600000;
   assert.equal((await join('192.0.2.1')).status, 303);
+});
+
+const seed = (count, at = clock) =>
+  Array.from({ length: count }, (_, i) => ({ at, client: `client${i}`, address: `address${i}` }));
+const alerts = () =>
+  sends.filter(({ headers }) => /^signup-alert/.test(headers['idempotency-key']));
+const alertKinds = () => alerts().map(({ headers }) => headers['idempotency-key'].split('/')[1]);
+
+test('simultaneous signups never pass the overall limit', async () => {
+  await store.setJSON('signup-window', seed(498));
+  const responses = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => {
+      const f = flow('cancelled');
+      f.ctx.ip = `192.0.2.${i + 1}`;
+      f.ctx.fetch = async () =>
+        Response.json({ subscribers: [], pagination: { has_next_page: false } });
+      return f.start({ email_address: `reader${i}@example.com` });
+    }),
+  );
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [303, 303, 429, 429, 429, 429]);
+  assert.equal((await store.get('signup-window', { type: 'json' })).length, 500);
+});
+
+test('the 400th and 500th signup in an hour each send one alert an hour, without reader data', async () => {
+  const f = flow();
+  await store.setJSON('signup-window', seed(399));
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds(), []);
+
+  await store.setJSON('signup-window', seed(498));
+  await f.start();
+  await Promise.all([drain(f.ctx), drain(f.ctx)]);
+  assert.deepEqual(new Set(alertKinds()), new Set(['warning']));
+  assert.equal(new Set(alerts().map(({ headers }) => headers['idempotency-key'])).size, 1);
+  sends = [];
+  clock += 300000;
+  const window = await store.get('signup-window', { type: 'json' });
+  await store.setJSON('signup-window', [...window, ...seed(1)]);
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds(), ['limit']);
+  const [{ body }] = alerts();
+  assert.deepEqual(body.to, ['nate@epsilonchess.org']);
+  assert.match(body.text, /limit of 500/);
+  assert.doesNotMatch(
+    JSON.stringify(body),
+    new RegExp(`${safe}|192\\.0\\.2|client|address|${'k'.repeat(43)}`),
+  );
+
+  // Still full: nothing more within the hour, then one more of each.
+  for (let i = 0; i < 11; i++) {
+    clock += 300000;
+    await drain(f.ctx);
+  }
+  assert.equal(alerts().length, 1);
+  clock += 300000;
+  await store.setJSON('signup-window', seed(500));
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds().sort(), ['limit', 'limit', 'warning']);
+});
+
+test('an alert still sees a peak that ended before the scheduled run', async () => {
+  const f = flow();
+  await store.setJSON('signup-window', [...seed(499, clock - 3599000), ...seed(1)]);
+  clock += 240000;
+  await f.start();
+  assert.equal((await store.get('signup-window', { type: 'json' })).length, 501);
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds().sort(), ['limit', 'warning']);
+});
+
+test('signups spread over more than an hour send no alert', async () => {
+  const f = flow();
+  await store.setJSON('signup-window', [...seed(399, clock - 3600000), ...seed(399)]);
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds(), []);
+});
+
+test('a failed alert is retried and never affects signups or the retry queue', async () => {
+  const options = { failSend: true };
+  const f = flow(null, options);
+  await f.start();
+  await store.setJSON('signup-window', seed(500));
+  clock += 300000;
+  options.failSend = false;
+  const { fetch: provider } = f.ctx;
+  const attempts = [];
+  f.ctx.fetch = async (url, init) => {
+    const key = init.headers['idempotency-key'];
+    if (!key?.startsWith('signup-alert')) return provider(url, init);
+    attempts.push(key);
+    throw new Error('offline');
+  };
+  sends = [];
+  await drain(f.ctx);
+  assert.equal(sends.length, 1, 'the queued confirmation is still sent');
+  assert.equal(logged('signup_alert_failed').length, 2);
+  await store.setJSON('signup-window', seed(499));
+  f.ctx.ip = '192.0.2.9';
+  assert.equal((await f.start({ email_address: 'other@example.com' })).status, 303);
+
+  f.ctx.fetch = provider;
+  sends = [];
+  clock += 300000;
+  await drain(f.ctx);
+  assert.deepEqual(alertKinds().sort(), ['limit', 'warning']);
+  assert.ok(alerts().every(({ headers }) => attempts.includes(headers['idempotency-key'])));
 });
 
 test('scheduled retries recover confirmation and Kit outages without replaying consent', async () => {
