@@ -353,7 +353,7 @@ export default {
     bookPrivate:
       'Bewahre diese E-Mail auf. Die Links sind nur für Leser bestimmt, also veröffentliche sie bitte nicht.',
     bookWhy:
-      'Du erhältst diese E-Mail, weil du das Buch auf epsilonchess.org angefordert und deine Anmeldung bestätigt hast.',
+      'Du erhältst diese E-Mail, weil du das Buch angefordert und deine Anmeldung bestätigt hast.',
     button: 'Schaltfläche: {name}',
     buttonInline: '(Schaltfläche: {name})',
     formatRead: 'Im Browser lesen',

@@ -349,7 +349,7 @@ export default {
     bookHow: 'Elke link opent je persoonlijke boekpagina. Kies daar de bijbehorende knop.',
     bookPrivate: 'Bewaar deze e-mail. De links zijn alleen voor lezers, dus deel ze niet openbaar.',
     bookWhy:
-      'Je ontvangt deze e-mail omdat je het boek hebt aangevraagd op epsilonchess.org en je inschrijving hebt bevestigd.',
+      'Je ontvangt deze e-mail omdat je het boek hebt aangevraagd en je inschrijving hebt bevestigd.',
     button: 'Knop: {name}',
     buttonInline: '(knop: {name})',
     formatRead: 'Lezen in je browser',
