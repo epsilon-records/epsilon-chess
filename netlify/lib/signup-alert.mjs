@@ -50,7 +50,7 @@ async function alertOnce(alert, times, { store, env, fetch, sleep, now, log }, d
   if (!fresh) log('error', 'signup_alert_' + alert.kind);
   const { outcome } = await sendEmail(
     {
-      from: 'Epsilon Chess <chess@madebyepsilon.com>',
+      from: 'Epsilon Chess <chess@eps.ceo>',
       to: ['nate@epsilonchess.org'],
       subject: alert.subject,
       text: alert.text,

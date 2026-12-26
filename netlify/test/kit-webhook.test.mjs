@@ -161,7 +161,7 @@ test('sends one complete email when a book reader confirms', async () => {
   const [{ url, headers, body }] = sends;
   assert.equal(url, 'https://api.resend.com/emails');
   assert.equal(headers['idempotency-key'], 'chess-made-simple/1');
-  assert.equal(body.from, 'Epsilon Chess <chess@madebyepsilon.com>');
+  assert.equal(body.from, 'Epsilon Chess <chess@eps.ceo>');
   assert.deepEqual(body.to, [EMAIL]);
   assert.equal(body.subject, 'Your free copy of Chess Made Simple');
   assert.equal(body.reply_to, 'nate@epsilonchess.org');
@@ -619,7 +619,7 @@ test('only a deliberate valid POST records consent, creates a subscriber and sen
   const proof = f.proof();
   assert.deepEqual(f.calls, ['GET /v4/subscribers', 'POST /emails']);
   const message = sends[0].body;
-  assert.equal(message.from, 'Epsilon Chess <chess@madebyepsilon.com>');
+  assert.equal(message.from, 'Epsilon Chess <chess@eps.ceo>');
   assert.equal(message.reply_to, 'nate@epsilonchess.org');
   assert.ok(message.html.includes(proof));
   assert.ok(!message.text.includes(URL_WITH_KEY));

@@ -58,7 +58,7 @@ Polling requires the Resend key and private link below. Only the optional webhoo
 | - | - |
 | `NEWSLETTER_KIT_API_KEY` | The Kit V4 key for subscriber lookup, subscriber creation and reading form 10360724. |
 | `KIT_WEBHOOK_SECRET` | The endpoint’s whole signing secret, including `whsec_`. Kit shows it once. |
-| `NEWSLETTER_RESEND_API_KEY` | A key with sending access that can send from `madebyepsilon.com`. |
+| `NEWSLETTER_RESEND_API_KEY` | A key with sending access that can send from `eps.ceo`. |
 | `BOOK_DELIVERY_URL` | The complete private link, `https://epsilonchess.org/book/#…`. See [book delivery](book-delivery.md). |
 
 ## Optional signed webhook alternative (only with BOOK_DELIVERY_MODE=webhook)
@@ -93,7 +93,7 @@ The function tries Resend up to three times within Kit’s 10-second limit. If t
 
 If Kit marks a delivery permanently failed or the function logs `book_email_needs_review`, check Resend and the function logs first. Resend may have accepted the email before the function failed to record it. Send manually only after confirming the original was never accepted. Logs never contain email addresses, keys or the private link.
 
-The sender is `Epsilon Chess <chess@madebyepsilon.com>`. The `Reply-To` header directs replies to `nate@epsilonchess.org`.
+The sender is `Epsilon Chess <chess@eps.ceo>`. The `Reply-To` header directs replies to `nate@epsilonchess.org`.
 
 ## Changing the sender
 

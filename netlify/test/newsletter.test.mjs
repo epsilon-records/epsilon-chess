@@ -297,7 +297,7 @@ test('one confirmation, deliberate same-origin confirmation, one tag and one wel
   assert.deepEqual(row.tags, [9001]);
   assert.ok(c.writes.every((write) => !write.includes('/forms/')));
   for (const message of c.mail(ada)) {
-    assert.equal(message.body.from, 'Epsilon Chess <chess@madebyepsilon.com>');
+    assert.equal(message.body.from, 'Epsilon Chess <chess@eps.ceo>');
     assert.equal(message.body.reply_to, 'nate@epsilonchess.org');
     assert.equal(message.body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
     assert.ok(message.body.headers['List-Unsubscribe'].includes('/api/v1/newsletter-stop?token='));
