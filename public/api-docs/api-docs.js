@@ -7,7 +7,7 @@
   const MAX_SHOWN = 200_000;
   const ACCESS_ERRORS = {
     401: 'The key is missing or wrong. Enter a key this server accepts, then send again.',
-    402: 'The server requires payment or more credit before it accepts this request.',
+    402: 'The server requires payment before it accepts this request.',
     403: 'The server understood the request but does not allow it. Check what this key may do.',
     429: 'The server is busy or a rate limit was reached. Wait a moment, then send again.',
   };
