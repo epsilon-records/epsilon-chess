@@ -1,0 +1,64 @@
+name: Apple hosted checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-hosted-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - name: Build and test without distribution credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build-engine.sh
+          bash scripts/build-uci-release.sh macos
+          swift build
+          swift test
+          rustup target add aarch64-apple-ios-sim
+          cargo build --manifest-path engine/Cargo.toml --locked --lib --target aarch64-apple-ios-sim
+          rm -rf Frameworks/EpsilonEngine.xcframework
+          xcodebuild -create-xcframework \
+            -library build/engine/libepsilon_engine_macos.a -headers engine/include \
+            -library engine/target/aarch64-apple-ios-sim/debug/libepsilon_engine.a -headers engine/include \
+            -output Frameworks/EpsilonEngine.xcframework
+          bash scripts/prepare-ios-assets.sh
+          command -v xcodegen || brew install xcodegen
+          cat >> project.yml <<'YAML'
+
+            SimulatorTests:
+              type: bundle.unit-test
+              platform: iOS
+              sources: [Tests/ChessCoreTests/BoardCoordinatesTests.swift]
+              dependencies:
+                - target: ChessCore-iOS
+              settings:
+                GENERATE_INFOPLIST_FILE: YES
+                PRODUCT_BUNDLE_IDENTIFIER: com.epsilonrecords.chess.tests
+          schemes:
+            SimulatorCI:
+              build:
+                targets:
+                  EpsilonChess-iOS: all
+              test:
+                targets: [SimulatorTests]
+          YAML
+          xcodegen generate
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for rt,ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in rt for d in ds if d["name"].startswith("iPhone")))')
+          xcodebuild -project EpsilonChess.xcodeproj -scheme SimulatorCI -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test
