@@ -31,6 +31,11 @@ jobs:
           bash scripts/build-uci-release.sh macos
           swift build
           swift test
+      - name: Build and test the iOS simulator target
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
           rustup target add aarch64-apple-ios-sim
           cargo build --manifest-path engine/Cargo.toml --locked --lib --target aarch64-apple-ios-sim
           rm -rf Frameworks/EpsilonEngine.xcframework
