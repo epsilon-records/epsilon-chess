@@ -1,5 +1,7 @@
 # Epsilon Chess
 
+[![Netlify Status](https://api.netlify.com/api/v1/badges/b7143ffd-0af7-493e-bb89-70e981f0c836/deploy-status)](https://app.netlify.com/projects/epsilon-chess/deploys) [![Build and test](https://github.com/epsilon-records/epsilon-chess/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/epsilon-records/epsilon-chess/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/epsilon-records/epsilon-chess)](https://github.com/epsilon-records/epsilon-chess/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 <img src="Resources/AppIcon.png" alt="Epsilon Chess app icon" width="128">
 
 A native macOS chess game that explains its moves. The computer chooses each move with a
