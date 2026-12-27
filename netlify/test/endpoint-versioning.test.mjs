@@ -42,8 +42,8 @@ test('the Kit provider webhook remains unversioned', () => {
   assert.equal(kitWebhook.method, 'POST');
 });
 
-test('every EpsilonKit ID call uses /api/v1', () => {
-  // EpsilonKit ID serves only versioned routes (epsilon-records/epsilonkit-id#19), and
+test('every Epsilon ID call uses /api/v1', () => {
+  // Epsilon ID serves only versioned routes (epsilon-records/epsilonkit-id#19), and
   // answers unversioned /api/* paths with 404 and no redirect.
   assert.equal(UPSTREAM, 'https://epsilonkit.id/api/v1/me/preferences');
   const root = path.resolve(import.meta.dirname, '../..');
@@ -64,5 +64,5 @@ test('every EpsilonKit ID call uses /api/v1', () => {
     }
   };
   for (const dir of ['docs', 'netlify', 'public', 'scripts', 'sdk']) walk(path.join(root, dir));
-  assert.deepEqual(offenders, [], 'unversioned EpsilonKit ID routes would return 404');
+  assert.deepEqual(offenders, [], 'unversioned Epsilon ID routes would return 404');
 });
